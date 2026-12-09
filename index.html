@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+<meta name="googlebot" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#040506">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>야간 당직 : 13번 문 · 멀티</title>
+<link rel="stylesheet" href="css/game.css">
+<link rel="stylesheet" href="css/lobby.css">
+</head>
+<body>
+<div id="stage">
+
+  <canvas id="view"></canvas>
+
+  <div id="fx" aria-hidden="true">
+    <div class="scan"></div>
+    <div class="noise"></div>
+    <div class="vig"></div>
+    <div id="anom"></div>
+  </div>
+
+  <div id="tags" aria-hidden="true"></div>
+
+  <div id="loading">
+    <div class="ld-num">13</div>
+    <div class="ld-text">구관 3층 · 전원 복구 중</div>
+    <div class="ld-bar"><i></i></div>
+  </div>
+
+  <!-- ───────── HUD ───────── -->
+  <div id="hud">
+    <div id="hud-tl">
+      <div class="door-line"><span id="door-count">01</span><span class="door-of">/ 13</span></div>
+      <div class="door-rule"></div>
+      <div id="obj-text">다음 문을 찾아라</div>
+      <div id="squad-line"><span class="sq-dot"></span><span id="squad-n">2인</span><span id="fuse-badge" class="hide">퓨즈</span></div>
+      <div id="net-line"><span id="net-chip">방 ABC1</span><span id="net-people">1명 접속</span></div>
+      <div id="pips"><i id="pip0"></i><i id="pip1"></i><i id="pip2"></i></div>
+    </div>
+    <div id="hud-tr">
+      <button id="btn-auto" class="icon wide" aria-label="AI 자동">AI 자동</button>
+      <button id="btn-radio" class="icon" aria-label="무전">📻</button>
+      <button id="btn-mute" class="icon" aria-label="소리">🔊</button>
+      <button id="btn-pause" class="icon" aria-label="일시정지">❚❚</button>
+    </div>
+    <div id="crosshair"></div>
+    <div id="sub"></div>
+    <div id="hint"></div>
+    <div id="prompt"></div>
+    <div id="sta"><i id="sta-fill"></i></div>
+    <div id="stagecard"></div>
+  </div>
+
+  <!-- ───────── 조작 ───────── -->
+  <div id="lookzone"></div>
+  <div id="movezone">
+    <div id="stick">
+      <div class="stick-ring"></div>
+      <div id="stick-knob"></div>
+    </div>
+  </div>
+  <div id="buttons">
+    <button id="btn-flash" class="ctl" aria-label="손전등">🔦</button>
+    <button id="btn-act" class="ctl act" aria-label="상호작용">✋</button>
+  </div>
+
+  <div id="locker-view" aria-hidden="true"></div>
+
+  <!-- ───────── 무전 / 채팅 ───────── -->
+  <div id="radio">
+    <div class="rd-head">
+      <span id="radio-title">무전 · 동료 1명</span>
+      <button id="radio-close" aria-label="닫기">✕</button>
+    </div>
+    <div id="radio-log"></div>
+    <div class="rd-quick">
+      <button class="qc" data-cmd="follow">따라와</button>
+      <button class="qc" data-cmd="scatter">흩어져서 찾아</button>
+      <button class="qc" data-cmd="cover">조심해·숨어</button>
+      <button class="qc" data-cmd="lead">앞장서</button>
+    </div>
+    <div class="rd-input">
+      <input id="radio-input" type="text" placeholder="무전 내용을 입력…" autocomplete="off" maxlength="60">
+      <button id="radio-send">전송</button>
+    </div>
+  </div>
+
+  <div id="tutorial">
+    <div class="tut"><b>이동</b><span>왼쪽 조이스틱 · WASD</span></div>
+    <div class="tut"><b>시점</b><span>오른쪽 화면 드래그</span></div>
+    <div class="tut"><b>손전등</b><span>F · 🔦 버튼</span></div>
+    <div class="tut"><b>상호작용</b><span>E · ✋ 버튼</span></div>
+  </div>
+
+  <!-- ───────── 타이틀 (로비 뒤 배경) ───────── -->
+  <div id="title">
+    <div class="t-inner">
+      <div class="t-overline">세정고등학교 구관 · 지하 3층</div>
+      <h1>
+        <span class="t-kr">야간 당직</span>
+        <span class="t-num">13</span><span class="t-unit">번 문</span>
+      </h1>
+      <div class="t-rule"><i></i></div>
+      <p class="t-tag">문을 열 때마다, 무언가 깨어난다.</p>
+      <button id="btn-start" hidden><span>당직 시작</span></button>
+      <div class="t-opts">
+        <div class="t-opt-row">
+          <span class="t-opt-lab">동료</span>
+          <div id="opt-count">
+            <button class="cnt" data-n="0">혼자</button>
+            <button class="cnt on" data-n="1">1명</button>
+            <button class="cnt" data-n="4">4명</button>
+            <button class="cnt" data-n="9">9명</button>
+            <button class="cnt" data-n="29">29명</button>
+          </div>
+        </div>
+        <div class="t-opt-row small">
+          <button id="opt-auto" class="toggle">AI 자동 플레이</button>
+          <span class="t-opt-hint">인원이 많을수록 괴물이 거칠어진다</span>
+        </div>
+      </div>
+      <div class="t-help">
+        <span><b>이동</b> 조이스틱 / WASD</span>
+        <span><b>시점</b> 드래그</span>
+        <span><b>손전등</b> F</span>
+        <span><b>사용</b> E</span>
+        <span><b>무전</b> 📻</span>
+      </div>
+      <div class="t-warn">이어폰 권장 · 깜빡임과 큰 소리가 있습니다</div>
+    </div>
+    <div class="t-fade"></div>
+  </div>
+
+  <!-- ───────── 패널 ───────── -->
+  <div id="pause" class="panel">
+    <div class="p-box">
+      <div class="p-kicker">PAUSE</div>
+      <h2>잠시 멈춤</h2>
+      <button id="btn-resume" class="p-btn">계속하기</button>
+      <button id="btn-pause-restart" class="p-btn ghost">처음부터</button>
+      <button id="btn-pause-title" class="p-btn ghost">타이틀로</button>
+      <button id="btn-mute2" class="p-btn ghost">소리 켜기 / 끄기</button>
+      <button id="btn-leave" class="p-btn ghost danger">방 나가기</button>
+    </div>
+  </div>
+
+  <div id="dead" class="panel">
+    <div class="p-box">
+      <div class="p-kicker red">RECORD ENDED</div>
+      <h2>당직 기록이 끊겼다</h2>
+      <p class="p-sub" id="dead-sub">1번 문 · 0초</p>
+      <button id="btn-stage-retry" class="p-btn">이 문부터 다시</button>
+      <button id="btn-retry" class="p-btn ghost">처음부터</button>
+    </div>
+  </div>
+
+  <div id="win" class="panel">
+    <div class="p-box">
+      <div class="p-kicker green">ESCAPED</div>
+      <h2>탈출</h2>
+      <p class="p-sub">13번 문 너머, 아침이 왔다.</p>
+      <div class="p-stats">
+        <div><span>기록</span><b><i id="win-time">0</i>초</b></div>
+        <div><span>죽은 횟수</span><b><i id="win-deaths">0</i></b></div>
+      </div>
+      <button id="btn-again" class="p-btn">다시 당직</button>
+    </div>
+  </div>
+
+  <!-- ───────── 비공개 잠금 화면 / 로비 ───────── -->
+  <div id="lobby">
+    <div class="lb-bg" aria-hidden="true"></div>
+    <div class="lb-box">
+      <div class="lb-head">
+        <div class="lb-kicker">PRIVATE SESSION · 비공개 방</div>
+        <h1>야간 당직 <b>13</b>번 문</h1>
+        <p class="lb-sub">방 코드와 비밀번호를 아는 사람만 들어올 수 있어.</p>
+      </div>
+
+      <div class="lb-tabs">
+        <button class="lb-tab on" data-mode="host">방 만들기</button>
+        <button class="lb-tab" data-mode="join">방 들어가기</button>
+        <button class="lb-tab" data-mode="solo">혼자 하기</button>
+      </div>
+
+      <div id="lb-form" class="lb-form">
+        <label class="lb-f">
+          <span>닉네임</span>
+          <input id="lb-name" type="text" maxlength="10" placeholder="닉네임" autocomplete="off" autocapitalize="off">
+        </label>
+
+        <div id="lb-room-row" class="lb-two">
+          <label class="lb-f">
+            <span>방 코드</span>
+            <input id="lb-code" class="mono" type="text" maxlength="8" placeholder="A1B2" autocomplete="off" autocapitalize="characters" inputmode="latin">
+          </label>
+          <label class="lb-f">
+            <span>비밀번호</span>
+            <span class="lb-pass-wrap">
+              <input id="lb-pass" type="password" maxlength="20" placeholder="4자 이상" autocomplete="new-password">
+              <button id="lb-pass-eye" type="button" aria-label="비밀번호 보기">👁</button>
+            </span>
+          </label>
+        </div>
+
+        <div id="lb-squad-row" class="lb-opt">
+          <span class="lb-opt-lab">AI 동료</span>
+          <div id="lb-count" class="lb-cnt">
+            <button class="cnt" data-n="0">혼자</button>
+            <button class="cnt" data-n="1">1</button>
+            <button class="cnt on" data-n="4">4</button>
+            <button class="cnt" data-n="9">9</button>
+            <button class="cnt" data-n="29">29</button>
+          </div>
+          <div class="lb-opt-sub"><b id="lb-count-n">4명</b><span id="lb-squad-hint">AI 동료 4명</span></div>
+        </div>
+
+        <div id="lb-err" class="lb-err"></div>
+        <button id="lb-go" class="lb-main">방 만들기</button>
+        <p id="lb-tip" class="lb-tip">방 코드와 비밀번호를 정하면 그 조합으로만 들어올 수 있는 방이 열려.</p>
+      </div>
+
+      <div id="lb-room" class="lb-room hide">
+        <div class="lb-room-top">
+          <div class="lb-code-big">
+            <span>방 코드</span>
+            <b id="lb-room-code" class="mono">----</b>
+          </div>
+          <div class="lb-room-side">
+            <div><span>내 역할</span><b id="lb-room-role">방장</b></div>
+            <div><span>비밀번호</span><b id="lb-room-pass">••••</b></div>
+          </div>
+        </div>
+        <div class="lb-roster" id="lb-roster"></div>
+        <div id="lb-count-row" class="lb-ai-cap"><span id="lb-ai-cap">총 5인으로 시작 (최대 30인)</span></div>
+        <div class="lb-hint" id="lb-hint">친구에게 방 코드와 비밀번호를 알려줘.</div>
+        <button id="lb-start" class="lb-main">당직 시작</button>
+        <button id="lb-wait" class="lb-main ghost" style="display:none" disabled>방장이 시작하기를 기다리는 중…</button>
+        <div class="lb-room-actions">
+          <button id="lb-copy" class="lb-mini">링크 복사</button>
+          <button id="lb-back" class="lb-mini">나가기</button>
+        </div>
+      </div>
+
+      <div class="lb-foot">
+        검색에 노출되지 않는 페이지야 · 링크·코드·비밀번호는 친구에게만
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script src="js/gl.js"></script>
+<script src="js/mesh.js"></script>
+<script src="js/level.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/input.js"></script>
+<script src="js/squad.js"></script>
+<script src="js/render.js"></script>
+<script src="js/render2d.js"></script>
+<script src="js/game.js"></script>
+<script src="js/vendor/peerjs.min.js"></script>
+<script src="js/net.js"></script>
+<script src="js/mp.js"></script>
+<script src="js/lobby.js"></script>
+</body>
+</html>

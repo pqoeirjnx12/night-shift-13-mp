@@ -1,0 +1,1020 @@
+/* =========================================================================
+   야간 당직 : 13번 문  —  render.js
+   순수 WebGL : 절차적 재질 · 손전등 스포트 · 점광원 · 지수 안개 · 글로우 · 포스트
+   ========================================================================= */
+(function (NS) {
+  'use strict';
+  const { M4, GL } = NS;
+  const M = NS.MESH.M;
+
+  const NL = 6;
+
+  /* ------------------------------------------------------------ shaders */
+  const WORLD_VS = `
+attribute vec3 aPos;
+attribute vec3 aNrm;
+attribute vec2 aUV;
+attribute float aMat;
+attribute float aAO;
+uniform mat4 uProj, uView, uModel;
+uniform mat3 uNrmMat;
+varying vec3 vP;
+varying vec3 vN;
+varying vec2 vUV;
+varying float vMat;
+varying float vAO;
+void main() {
+  vec4 wp = uModel * vec4(aPos, 1.0);
+  vP = wp.xyz;
+  vN = normalize(uNrmMat * aNrm);
+  vUV = aUV;
+  vMat = aMat;
+  vAO = aAO;
+  gl_Position = uProj * uView * wp;
+}`;
+
+  const WORLD_FS = `
+#ifdef HAS_DERIV
+#extension GL_OES_standard_derivatives : enable
+#endif
+precision highp float;
+varying vec3 vP;
+varying vec3 vN;
+varying vec2 vUV;
+varying float vMat;
+varying float vAO;
+
+uniform float uTime;
+uniform vec3 uCam;
+uniform vec3 uCamDir;
+uniform vec3 uAmb;
+uniform vec3 uFogCol;
+uniform float uFogD;
+uniform vec3 uTint;
+uniform float uWet;
+uniform float uEmit;
+uniform float uOverride;
+uniform vec3 uOverrideCol;
+uniform float uAnom;
+
+uniform vec3 uLPos[${NL}];
+uniform vec3 uLCol[${NL}];
+uniform float uLRange[${NL}];
+uniform float uLFlick[${NL}];
+
+uniform vec3 uFlashCol;
+uniform float uFlashOn;
+uniform vec3 uFlashDir;
+uniform float uFlashInner;
+uniform float uFlashOuter;
+uniform float uFlashDist;
+uniform float uExposure;
+uniform float uFlashPower;
+uniform float uDbg;
+uniform float uMatForce;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i), b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0)), d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float fbm(vec2 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 3; i++) { s += a * vnoise(p); p *= 2.03; a *= 0.5; }
+  return s;
+}
+float seg(vec2 q, vec2 c, vec2 h) {
+  vec2 d = abs(q - c) - h;
+  return 1.0 - smoothstep(0.0, 0.012, max(d.x, d.y));
+}
+float digitMask(vec2 q, int D) {
+  if (q.x < 0.02 || q.x > 0.98 || q.y < 0.02 || q.y > 0.98) return 0.0;
+  float th = 0.045;
+  float on[7];
+  on[0] = (D != 1 && D != 4) ? 1.0 : 0.0;
+  on[1] = (D != 5 && D != 6) ? 1.0 : 0.0;
+  on[2] = (D != 2) ? 1.0 : 0.0;
+  on[3] = (D != 1 && D != 4 && D != 7) ? 1.0 : 0.0;
+  on[4] = (D == 0 || D == 2 || D == 6 || D == 8) ? 1.0 : 0.0;
+  on[5] = (D == 0 || D == 4 || D == 5 || D == 6 || D == 8 || D == 9) ? 1.0 : 0.0;
+  on[6] = (D == 2 || D == 3 || D == 4 || D == 5 || D == 6 || D == 8 || D == 9) ? 1.0 : 0.0;
+  float m = 0.0;
+  if (on[0] > 0.5) m = max(m, seg(q, vec2(0.5, 0.94), vec2(0.30, th)));
+  if (on[1] > 0.5) m = max(m, seg(q, vec2(0.91, 0.72), vec2(th, 0.18)));
+  if (on[2] > 0.5) m = max(m, seg(q, vec2(0.91, 0.28), vec2(th, 0.18)));
+  if (on[3] > 0.5) m = max(m, seg(q, vec2(0.5, 0.06), vec2(0.30, th)));
+  if (on[4] > 0.5) m = max(m, seg(q, vec2(0.09, 0.28), vec2(th, 0.18)));
+  if (on[5] > 0.5) m = max(m, seg(q, vec2(0.09, 0.72), vec2(th, 0.18)));
+  if (on[6] > 0.5) m = max(m, seg(q, vec2(0.5, 0.50), vec2(0.30, th)));
+  return m;
+}
+
+void main() {
+  vec3 N = normalize(vN);
+  vec2 uv = vUV;
+  vec3 alb = vec3(0.3);
+  float rough = 0.85;
+  float specAmt = 0.0;
+  float emitAmt = 0.0;
+  vec3 emitCol = vec3(0.0);
+
+  int mi = int(vMat + 0.5);
+  if (uMatForce > 0.5) mi = int(uMatForce + 0.5);
+
+  if (mi == 0) {                                   /* 바닥 타일 */
+    vec2 g = uv / 0.6;
+    vec2 id = floor(g);
+    vec2 f = fract(g);
+    float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+    float grout = smoothstep(0.0, 0.03, edge);
+    float checker = mod(id.x + id.y, 2.0);
+    alb = mix(vec3(0.088, 0.089, 0.082), vec3(0.118, 0.113, 0.100), checker);
+    alb *= 0.78 + 0.4 * hash21(id * 1.7);
+    alb = mix(vec3(0.035, 0.035, 0.033), alb, grout);
+    float stain = fbm(uv * 0.7 + 4.0);
+    alb *= 0.62 + 0.75 * stain;
+    float pud = smoothstep(0.52, 0.78, fbm(uv * 0.33 + 11.0)) * uWet;
+    alb = mix(alb, alb * 0.35 + vec3(0.02, 0.026, 0.028), pud);
+    rough = mix(0.9, 0.12, pud);
+    specAmt = pud;
+  } else if (mi == 1) {                            /* 콘크리트 벽 */
+    alb = vec3(0.170, 0.176, 0.160) * uTint;
+    float n = fbm(vec2(uv.x * 0.55, uv.y * 0.8));
+    alb *= 0.62 + 0.62 * n;
+    alb *= 0.8 + 0.4 * fbm(vec2(uv.x * 3.0, uv.y * 0.25) + 7.0);
+    float peel = smoothstep(0.56, 0.72, fbm(uv * 0.9 + 2.0));
+    alb = mix(alb, vec3(0.40, 0.395, 0.36), peel * 0.5);
+    float dirt = smoothstep(1.9, 0.9, uv.y);
+    alb *= mix(1.0, 0.55, dirt);
+    float mold = smoothstep(0.6, 0.85, fbm(vec2(uv.x * 0.5, uv.y * 2.1) + 20.0));
+    alb = mix(alb, vec3(0.06, 0.075, 0.06), mold * 0.55);
+    rough = 0.95;
+  } else if (mi == 2) {                            /* 하단 타일 */
+    vec2 g = vec2(uv.x / 0.3, uv.y / 0.15);
+    vec2 id = floor(g);
+    vec2 f = fract(g);
+    float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+    float grout = smoothstep(0.0, 0.05, edge);
+    alb = vec3(0.165, 0.190, 0.172) * uTint;
+    alb *= 0.82 + 0.22 * hash21(id * 2.3);
+    alb = mix(vec3(0.05, 0.055, 0.05), alb, grout);
+    float grime = fbm(uv * 1.6 + 3.0);
+    alb *= 0.55 + 0.6 * grime;
+    alb *= mix(0.55, 1.0, smoothstep(0.0, 1.1, uv.y));
+    rough = 0.55 + 0.3 * grime;
+    specAmt = 0.35;
+  } else if (mi == 3) {                            /* 천장 패널 */
+    vec2 g = uv / 0.6;
+    vec2 id = floor(g);
+    vec2 f = fract(g);
+    float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+    float seam = smoothstep(0.0, 0.04, edge);
+    alb = vec3(0.115, 0.115, 0.108) * uTint;
+    alb *= 0.85 + 0.2 * hash21(id * 3.7);
+    alb = mix(vec3(0.10, 0.10, 0.095), alb, seam);
+    float stain = fbm(uv * 0.6 + 9.0);
+    alb *= 0.65 + 0.55 * stain;
+    float water = smoothstep(0.62, 0.8, fbm(uv * 0.28 + 30.0));
+    alb = mix(alb, vec3(0.20, 0.17, 0.11), water * 0.7);
+    rough = 1.0;
+  } else if (mi == 4) {                            /* 도장 금속 */
+    alb = vec3(0.155, 0.165, 0.158) * uTint;
+    alb *= 0.75 + 0.45 * fbm(vec2(uv.x * 8.0, uv.y * 45.0));
+    float chip = smoothstep(0.66, 0.78, fbm(uv * 5.0 + 12.0));
+    alb = mix(alb, vec3(0.30, 0.15, 0.07), chip * 0.8);
+    rough = 0.45 + 0.35 * chip;
+    specAmt = 0.5;
+  } else if (mi == 5) {                            /* 나무 */
+    alb = vec3(0.115, 0.065, 0.036) * uTint;
+    float grain = fbm(vec2(uv.x * 3.0, uv.y * 40.0));
+    alb *= 0.7 + 0.6 * grain;
+    alb *= 0.8 + 0.4 * fbm(uv * 1.3);
+    rough = 0.65;
+    specAmt = 0.15;
+  } else if (mi == 6) {                            /* 사물함 철판 */
+    alb = vec3(0.105, 0.125, 0.118) * uTint;
+    alb *= 0.92 + 0.08 * fbm(vec2(uv.x * 12.0, uv.y * 3.0));
+    alb *= 0.7 + 0.6 * fbm(uv * 2.2 + 5.0);
+    float rust = smoothstep(0.62, 0.8, fbm(uv * 7.0 + 17.0));
+    alb = mix(alb, vec3(0.24, 0.11, 0.05), rust * 0.7);
+    rough = 0.5;
+    specAmt = 0.4;
+  } else if (mi == 7) {                            /* 형광등 */
+    alb = vec3(0.95);
+    emitAmt = 2.6;
+    emitCol = vec3(1.0, 0.97, 0.88);
+    rough = 0.3;
+  } else if (mi == 8) {                            /* 적색 비상등 */
+    alb = vec3(0.6, 0.05, 0.03);
+    emitAmt = 1.5;
+    emitCol = vec3(1.0, 0.09, 0.05);
+  } else if (mi == 9) {                            /* 비상구 */
+    alb = vec3(0.1, 0.7, 0.3);
+    emitAmt = 1.0;
+    emitCol = vec3(0.16, 1.0, 0.42);
+  } else if (mi == 10) {                           /* 종이 / 안내판 */
+    alb = vec3(0.30, 0.29, 0.255) * uTint;
+    alb *= 0.75 + 0.3 * fbm(uv * 4.0);
+    float lines = step(0.55, fract(uv.y * 26.0)) * step(0.12, fract(uv.x * 1.1));
+    alb = mix(alb, vec3(0.20, 0.19, 0.17), lines * 0.55);
+    alb = mix(alb, vec3(0.30, 0.05, 0.05), smoothstep(0.8, 0.95, uv.y) * 0.5);
+    rough = 0.9;
+  } else if (mi == 11) {                           /* 그림자 괴물 */
+    alb = vec3(0.014, 0.014, 0.017);
+    float n = fbm(uv * 6.0 + uTime * 0.15);
+    alb += vec3(0.018) * n;
+    rough = 0.75;
+    specAmt = 0.35;
+  } else if (mi == 12) {                           /* 물바닥 */
+    alb = vec3(0.045, 0.06, 0.062);
+    float w = fbm(uv * 1.2 + vec2(uTime * 0.06, uTime * 0.04));
+    alb *= 0.7 + 0.6 * w;
+    rough = 0.06;
+    specAmt = 1.0;
+  } else if (mi == 13) {                           /* 놋쇠 */
+    alb = vec3(0.30, 0.23, 0.10);
+    alb *= 0.8 + 0.3 * fbm(uv * 20.0);
+    rough = 0.35;
+    specAmt = 0.7;
+  } else if (mi == 14) {                           /* 유리 */
+    alb = vec3(0.03, 0.045, 0.05);
+    rough = 0.1;
+    specAmt = 0.9;
+  } else if (mi == 15) {                           /* 핏자국 */
+    alb = vec3(0.09, 0.012, 0.01);
+    alb *= 0.6 + 0.7 * fbm(uv * 3.0);
+    rough = 0.15;
+    specAmt = 0.8;
+  } else if (mi == 16) {                           /* 녹슨 배관 */
+    alb = vec3(0.20, 0.115, 0.065);
+    alb *= 0.6 + 0.8 * fbm(uv * 12.0);
+    rough = 0.75;
+  } else if (mi == 17) {                           /* 패브릭 */
+    alb = vec3(0.115, 0.135, 0.125) * uTint;
+    alb *= 0.8 + 0.3 * fbm(uv * 14.0);
+    rough = 1.0;
+  } else if (mi == 18) {                           /* 고무 */
+    alb = vec3(0.035, 0.035, 0.035);
+    rough = 0.9;
+  } else if (mi == 19) {                           /* 괴물 눈 */
+    alb = vec3(0.9, 0.1, 0.08);
+    emitAmt = 3.0;
+    emitCol = vec3(1.0, 0.12, 0.06);
+  } else if (mi == 20) {                           /* 동료 재킷 */
+    alb = vec3(0.075, 0.082, 0.070) * uTint;
+    alb *= 0.82 + 0.3 * fbm(uv * 9.0);
+    alb *= 0.9 + 0.2 * fbm(vec2(uv.x * 20.0, uv.y * 20.0));
+    rough = 0.95;
+  } else if (mi == 21) {                           /* 동료 피부 */
+    alb = vec3(0.105, 0.082, 0.066) * uTint;
+    alb *= 0.85 + 0.25 * fbm(uv * 12.0);
+    rough = 0.8;
+  } else if (mi == 22) {                           /* 손전등 렌즈 */
+    alb = vec3(1.0);
+    emitAmt = 3.0;
+    emitCol = vec3(1.0, 0.94, 0.78);
+  } else if (mi == 23) {                           /* 친구 재킷 (푸른빛) */
+    alb = vec3(0.070, 0.098, 0.115) * uTint;
+    alb *= 0.82 + 0.3 * fbm(uv * 9.0);
+    alb *= 0.9 + 0.2 * fbm(vec2(uv.x * 20.0, uv.y * 20.0));
+    rough = 0.9;
+    specAmt = 0.2;
+  } else if (mi >= 100) {                          /* 문 번호 표찰 */
+    int num = mi - 100;
+    float tens = floor(float(num) / 10.0);
+    float ones = float(num) - tens * 10.0;
+    alb = vec3(0.24, 0.23, 0.195);
+    alb *= 0.8 + 0.25 * fbm(uv * 18.0);
+    float m = 0.0;
+    if (tens > 0.5) m = digitMask(vec2((uv.x - 0.10) / 0.34, uv.y), int(tens + 0.5));
+    m = max(m, digitMask(vec2((uv.x - 0.55) / 0.34, uv.y), int(ones + 0.5)));
+    alb = mix(alb, vec3(0.82, 0.80, 0.72), m);
+    emitAmt = m * 0.18;
+    emitCol = vec3(0.9, 0.87, 0.78);
+    rough = 0.4;
+    specAmt = 0.5;
+  }
+
+  /* --- 절차적 노멀 (그라우트/이음선) --- */
+  vec3 Np = N;
+  float bump = 0.0;
+  if (mi == 0 || mi == 2 || mi == 3) {
+    float px = 0.6, py = 0.6;
+    if (mi == 2) { px = 0.3; py = 0.15; }
+    vec2 g = vec2(uv.x / px, uv.y / py);
+    vec2 f = fract(g);
+    float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+    bump = smoothstep(0.0, 0.035, edge) * 0.6;
+  } else if (mi == 6) {
+    bump = 0.0;
+  } else if (mi == 5) {
+    bump = fbm(vec2(uv.x * 4.0, uv.y * 30.0)) * 0.35;
+  } else if (mi == 1) {
+    bump = fbm(uv * 2.0) * 0.25;
+  }
+  if (bump > 0.001) {
+#ifdef HAS_DERIV
+    vec3 dpx = dFdx(vP), dpy = dFdy(vP);
+    vec3 t = normalize(dpx - N * dot(dpx, N));
+    vec3 bt = normalize(cross(N, t));
+    float hx = dFdx(bump), hy = dFdy(bump);
+    Np = normalize(N - t * hx * 3.0 - bt * hy * 3.0);
+#endif
+  }
+  N = Np;
+
+  vec3 V = normalize(uCam - vP);
+
+  /* --- 조명 --- */
+  vec3 col = alb * uAmb * (0.42 + 0.58 * vAO) * mix(0.65, 1.0, N.y * 0.5 + 0.5);
+  // 바닥/천장 반사광
+  col += alb * uAmb * 0.35 * mix(vec3(0.5, 0.7, 0.7), vec3(0.6, 0.55, 0.45), N.y * 0.5 + 0.5) * vAO;
+
+  for (int i = 0; i < ${NL}; i++) {
+    vec3 Ld = uLPos[i] - vP;
+    float d = length(Ld);
+    if (d > uLRange[i]) continue;
+    float att = 1.0 - d / uLRange[i];
+    att = pow(att, 2.2);
+    float ndl = max(dot(N, Ld / d), 0.0);
+    float wrap = ndl * 0.92 + 0.08;
+    col += alb * uLCol[i] * att * wrap * (0.35 + 0.65 * vAO) * uLFlick[i];
+  }
+
+  // 손전등
+  vec3 toF = normalize(vP - uCam);
+  float cosA = dot(toF, uFlashDir);
+  float cone = smoothstep(uFlashInner, uFlashOuter, cosA);
+  float fd = length(vP - uCam);
+  float fatt = 1.0 / (1.0 + 0.018 * fd * fd);
+  float ndlF = max(dot(N, -toF), 0.0);
+  col += alb * uFlashCol * cone * fatt * uFlashOn * (ndlF * 0.9 + 0.1) * uFlashDist * uFlashPower;
+  // 카메라 주변 미약한 반사광
+  col += alb * vec3(0.030, 0.032, 0.034) * (1.0 / (1.0 + 0.25 * fd * fd)) * vAO;
+  // 손전등 근처 산란광
+  col += alb * uFlashCol * uFlashOn * 0.05 * fatt * vAO;
+
+  // 스페큘러
+  if (specAmt > 0.001) {
+    vec3 H = normalize(V - uCamDir);
+    float s = pow(max(dot(N, H), 0.0), 26.0) * specAmt * (0.3 + 0.7 * cone) * uFlashOn;
+    col += uFlashCol * s * 0.22;
+    // 천장등 스페큘러
+    for (int i = 0; i < ${NL}; i++) {
+      vec3 Ld = uLPos[i] - vP;
+      float d = length(Ld);
+      if (d > uLRange[i]) continue;
+      vec3 Hc = normalize(V + Ld / d);
+      float s2 = pow(max(dot(N, Hc), 0.0), 48.0) * specAmt;
+      col += uLCol[i] * s2 * 0.05 * uLFlick[i];
+    }
+  }
+
+  // 발광
+  if (uOverride > 0.5) {
+    col = uOverrideCol * uEmit;
+    emitAmt = 0.0;
+  } else if (emitAmt > 0.001) {
+    col += emitCol * emitAmt * uEmit;
+  }
+
+  // 이상현상 색
+  col += uAnom * vec3(0.06, 0.0, 0.11) * (0.4 + 0.6 * vAO);
+
+  vec3 litCol = col;
+  if (uDbg > 0.5) {
+    if (uDbg < 1.5) col = alb;
+    else if (uDbg < 2.5) col = vec3(float(mi) / 20.0);
+    else if (uDbg < 3.5) col = N * 0.5 + 0.5;
+    else col = litCol;
+    gl_FragColor = vec4(col, 1.0);
+    return;
+  }
+  // 안개
+  float dist = length(vP - uCam);
+  float fog = 1.0 - exp(-pow(dist * uFogD, 2.0));
+  fog = clamp(fog, 0.0, 0.985);
+  col = mix(col, uFogCol * (0.7 + 0.5 * vAO), fog);
+
+  col *= uExposure;
+  col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+  col = pow(clamp(col, 0.0, 1.0), vec3(0.92));
+  gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
+}`;
+
+  const GLOW_VS = `
+attribute vec3 aPos;
+attribute vec2 aCorner;
+attribute vec4 aColor;
+attribute vec2 aSize;
+uniform mat4 uProj, uView;
+varying vec2 vC;
+varying vec4 vCol;
+void main() {
+  vec4 vp = uView * vec4(aPos, 1.0);
+  vp.x += aCorner.x * aSize.x;
+  vp.y += aCorner.y * aSize.y;
+  vC = aCorner;
+  vCol = aColor;
+  gl_Position = uProj * vp;
+}`;
+
+  const GLOW_FS = `
+precision mediump float;
+varying vec2 vC;
+varying vec4 vCol;
+void main() {
+  float r = length(vC);
+  if (r > 1.0) discard;
+  float a = pow(1.0 - r, 2.6);
+  gl_FragColor = vec4(vCol.rgb * vCol.a * a, 1.0);
+}`;
+
+  const DUST_VS = `
+attribute vec3 aPos;
+attribute float aSeed;
+uniform mat4 uProj, uView;
+uniform vec3 uCam;
+uniform vec3 uCamDir;
+uniform float uTime;
+uniform float uFlashOn;
+uniform float uPx;
+varying float vA;
+void main() {
+  vec3 p = aPos;
+  p.x += sin(uTime * 0.13 + aSeed * 6.28) * 0.6;
+  p.y += sin(uTime * 0.09 + aSeed * 11.0) * 0.25 + mod(uTime * 0.02 + aSeed, 1.0) * 0.3;
+  p.z += cos(uTime * 0.11 + aSeed * 3.1) * 0.6;
+  // 카메라 주위로 감싸기
+  vec3 rel = p - uCam;
+  rel.xz = mod(rel.xz + 8.0, 16.0) - 8.0;
+  p = uCam + rel;
+  vec4 vp = uView * vec4(p, 1.0);
+  gl_Position = uProj * vp;
+  float d = length(p - uCam);
+  vec3 toP = normalize(p - uCam);
+  float cone = smoothstep(0.42, 0.86, dot(toP, uCamDir));
+  float a = cone * (0.10 + 0.9 * uFlashOn) * smoothstep(9.0, 1.0, d);
+  a *= 0.55 + 0.45 * sin(uTime * 1.7 + aSeed * 30.0);
+  vA = a;
+  gl_PointSize = max(1.0, uPx * (1.4 / (1.0 + d * 0.45)));
+}`;
+
+  const DUST_FS = `
+precision mediump float;
+varying float vA;
+void main() {
+  vec2 c = gl_PointCoord - 0.5;
+  float r = length(c);
+  if (r > 0.5) discard;
+  float a = pow(1.0 - r * 2.0, 2.0) * vA;
+  gl_FragColor = vec4(vec3(0.85, 0.82, 0.7) * a, 1.0);
+}`;
+
+  const POST_VS = `
+attribute vec2 aPos;
+varying vec2 vUv;
+void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+  const POST_FS = `
+precision mediump float;
+varying vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uRes;
+uniform float uTime;
+uniform float uVig;
+uniform float uGrain;
+uniform float uDamage;
+uniform float uGlitch;
+uniform float uFade;
+uniform float uFlash;
+uniform vec3 uTint;
+
+float hash(vec2 p) {
+  p = fract(p * vec2(443.897, 441.423));
+  p += dot(p, p + 19.19);
+  return fract(p.x * p.y);
+}
+void main() {
+  vec2 c = vUv - 0.5;
+  float r2 = dot(c, c);
+  vec2 uv = 0.5 + c * (1.0 - 0.06 * r2 * 1.4);
+  float t = uTime;
+  if (uGlitch > 0.002) {
+    float band = floor(uv.y * 52.0 + t * 2.4);
+    float h = hash(vec2(band, floor(t * 16.0)));
+    float on = step(0.62, hash(vec2(band * 1.7, floor(t * 7.0))));
+    uv.x += (h - 0.5) * 0.05 * uGlitch * on;
+    uv.y += (hash(vec2(band, 3.0)) - 0.5) * 0.004 * uGlitch;
+  }
+  float ab = 0.0011 + uDamage * 0.0035 + uGlitch * 0.005;
+  vec3 col;
+  col.r = texture2D(uTex, uv + vec2(ab, 0.0)).r;
+  col.g = texture2D(uTex, uv).g;
+  col.b = texture2D(uTex, uv - vec2(ab, 0.0)).b;
+
+  float l = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(vec3(l) * vec3(0.80, 0.94, 1.0), col, 0.88);
+  col = pow(max(col, 0.0), vec3(0.95, 0.99, 1.06)) * uTint;
+  col = (col - 0.5) * 1.08 + 0.5;
+
+  float v = smoothstep(1.02, 0.20, length(c) * uVig);
+  col *= v;
+
+  float edge = smoothstep(0.30, 0.86, length(c));
+  col += vec3(0.32, 0.015, 0.012) * edge * uDamage;
+  col += vec3(0.05, 0.0, 0.08) * uGlitch * (0.4 + edge);
+
+  float g = hash(uv * uRes + t * 61.0) - 0.5;
+  col += g * uGrain;
+  col *= 1.0 - 0.028 * sin(vUv.y * uRes.y * 1.5);
+  col = mix(col, vec3(1.0, 0.96, 0.9), uFlash);
+  col *= (1.0 - uFade);
+  gl_FragColor = vec4(max(col, 0.0), 1.0);
+}`;
+
+  /* ------------------------------------------------------------ renderer */
+  const R = {
+    gl: null, canvas: null,
+    W: 1, H: 1, sceneScale: 1, dpr: 1,
+    world: null, glow: null, dust: null, post: null,
+    mesh: null, doorMesh: null, unit: null,
+    fbo: null, fboTex: null, fboDepth: null,
+    glowBuf: null, glowData: null, dustBuf: null, dustCount: 420,
+    postBuf: null, stats: { tris: 0, drawCalls: 0 },
+    attrCache: {},
+
+    init(canvas) {
+      // iOS WKWebView 등: webgl → experimental-webgl → webgl2 순서로 시도
+      const opts = {
+        alpha: false, antialias: true, depth: true, stencil: false,
+        powerPreference: 'high-performance', preserveDrawingBuffer: false
+      };
+      let gl = null, ctxName = '';
+      for (const name of ['webgl', 'experimental-webgl', 'webgl2']) {
+        try { gl = canvas.getContext(name, opts); } catch (e) { gl = null; }
+        if (gl) { ctxName = name; break; }
+      }
+      if (!gl) {
+        if (NS.Renderer2D) {
+          // WebGL 을 아예 못 쓰는 환경(인앱 브라우저 등) → Canvas 2D 폴백으로 같은 화면을 그린다
+          NS.Renderer2D.attach(this, canvas);
+          this.gl = null;
+          return this;
+        }
+        throw new Error('WebGL context unavailable (webgl/experimental-webgl/webgl2 all failed)');
+      }
+      this.gl = gl; this.canvas = canvas; this.ctxName = ctxName;
+      const hasDeriv = !!gl.getExtension('OES_standard_derivatives');
+      this.hasDeriv = hasDeriv;
+      this.isGL2 = (typeof WebGL2RenderingContext !== 'undefined') && (gl instanceof WebGL2RenderingContext);
+      try { gl.getExtension('OES_element_index_uint'); } catch (e) {}
+
+      // 확장이 없으면 dFdx/dFdy(법선 범프)만 빼고 같은 셰이더를 쓴다
+      const fsPrefix = hasDeriv ? '#define HAS_DERIV 1\n' : '';
+      this.world = GL.program(gl, WORLD_VS, fsPrefix + WORLD_FS, 'world');
+      this.glow = GL.program(gl, GLOW_VS, GLOW_FS, 'glow');
+      this.dust = GL.program(gl, DUST_VS, DUST_FS, 'dust');
+      this.post = GL.program(gl, POST_VS, POST_FS, 'post');
+
+      // 풀스크린 트라이앵글
+      this.postBuf = GL.buffer(gl, new Float32Array([-1, -1, 3, -1, -1, 3]));
+      // 글로우 동적 버퍼
+      this.glowMax = 96;
+      this.glowData = new Float32Array(this.glowMax * 4 * 11);
+      this.glowBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.glowBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, this.glowData.byteLength, gl.DYNAMIC_DRAW);
+
+      // 먼지
+      const dp = new Float32Array(this.dustCount * 4);
+      for (let i = 0; i < this.dustCount; i++) {
+        dp[i * 4] = (Math.random() - 0.5) * 16;
+        dp[i * 4 + 1] = Math.random() * 2.9 + 0.05;
+        dp[i * 4 + 2] = (Math.random() - 0.5) * 16;
+        dp[i * 4 + 3] = Math.random();
+      }
+      this.dustArr = dp;
+      this.dustBuf = GL.buffer(gl, dp);
+
+      // 단위 박스 / 구
+      this.unit = this.makeUnitMeshes();
+      return this;
+    },
+
+    makeUnitMeshes() {
+      const { Builder, box } = NS.MESH;
+      const b = new Builder();
+      box(b, 0, 0, 0, 1, 1, 1, 0, 11, 1);
+      const boxMesh = this.upload(b);
+      const s = new Builder();
+      const seg = 10, rings = 7;
+      for (let r = 0; r < rings; r++) {
+        const v0 = r / rings * Math.PI, v1 = (r + 1) / rings * Math.PI;
+        for (let i = 0; i < seg; i++) {
+          const u0 = i / seg * Math.PI * 2, u1 = (i + 1) / seg * Math.PI * 2;
+          const P = (u, v) => [Math.sin(v) * Math.cos(u) * 0.5, Math.cos(v) * 0.5, Math.sin(v) * Math.sin(u) * 0.5];
+          const Nn = (u, v) => [Math.sin(v) * Math.cos(u), Math.cos(v), Math.sin(v) * Math.sin(u)];
+          const a = P(u0, v0), c = P(u1, v0), d = P(u1, v1), e = P(u0, v1);
+          s.tri(a, c, d, Nn(u0, v0), [u0, v0], [u1, v0], [u1, v1], 11, 1);
+          s.tri(a, d, e, Nn(u0, v0), [u0, v0], [u1, v1], [u0, v1], 11, 1);
+        }
+      }
+      return { box: boxMesh, sphere: this.upload(s) };
+    },
+
+    upload(builder) {
+      const gl = this.gl;
+      const n = builder.uv ? builder.mat.length : 0;
+      const data = new Float32Array(n * 10);
+      for (let i = 0; i < n; i++) {
+        data[i * 10] = builder.pos[i * 3];
+        data[i * 10 + 1] = builder.pos[i * 3 + 1];
+        data[i * 10 + 2] = builder.pos[i * 3 + 2];
+        data[i * 10 + 3] = builder.nrm[i * 3];
+        data[i * 10 + 4] = builder.nrm[i * 3 + 1];
+        data[i * 10 + 5] = builder.nrm[i * 3 + 2];
+        data[i * 10 + 6] = builder.uv[i * 2];
+        data[i * 10 + 7] = builder.uv[i * 2 + 1];
+        data[i * 10 + 8] = builder.mat[i];
+        data[i * 10 + 9] = builder.ao[i];
+      }
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      return { buf, count: n };
+    },
+
+    setStage(stage) {
+      const gl = this.gl;
+      if (this.mesh) { gl.deleteBuffer(this.mesh.buf); this.mesh = null; }
+      if (this.doorMesh) { gl.deleteBuffer(this.doorMesh.buf); }
+      this.stage = stage;
+      this.mesh = this.upload(stage.mesh);
+      this.doorMesh = this.upload(this.buildDoorMesh(stage.door));
+      this.stats.tris = this.mesh.count / 3;
+    },
+
+    buildDoorMesh(door) {
+      const { Builder, box } = NS.MESH;
+      const b = new Builder();
+      const W = 1.55, H = 2.32, T = 0.085;
+      // 문짝 본체 (앞면 z=+T/2)
+      box(b, W / 2, H / 2, 0, W, H, T, 0, M.WOOD, 0.95);
+      // 패널 몰딩 2개
+      box(b, W / 2, H * 0.72, T / 2 + 0.012, W - 0.28, H * 0.32, 0.03, 0, M.WOOD, 1);
+      box(b, W / 2, H * 0.30, T / 2 + 0.012, W - 0.28, H * 0.30, 0.03, 0, M.WOOD, 1);
+      // 번호 표찰
+      box(b, W / 2, 1.62, T / 2 + 0.022, 0.42, 0.24, 0.012, 0, 100 + door.number, 1);
+      // 손잡이
+      box(b, W - 0.17, 1.02, T / 2 + 0.05, 0.035, 0.035, 0.11, 0, M.BRASS, 1);
+      box(b, W - 0.17, 0.92, T / 2 + 0.05, 0.035, 0.2, 0.035, 0, M.BRASS, 1);
+      // 경첩
+      box(b, 0.05, 1.9, -T / 2 - 0.01, 0.06, 0.16, 0.04, 0, M.METAL, 1);
+      box(b, 0.05, 0.45, -T / 2 - 0.01, 0.06, 0.16, 0.04, 0, M.METAL, 1);
+      return b;
+    },
+
+    resize(cssW, cssH, dpr) {
+      const gl = this.gl;
+      this.dpr = dpr;
+      this.W = Math.max(2, Math.round(cssW * dpr * this.sceneScale));
+      this.H = Math.max(2, Math.round(cssH * dpr * this.sceneScale));
+      this.canvas.width = Math.round(cssW * dpr);
+      this.canvas.height = Math.round(cssH * dpr);
+      this.canvas.style.width = cssW + 'px';
+      this.canvas.style.height = cssH + 'px';
+      if (this.fbo) {
+        gl.deleteFramebuffer(this.fbo); gl.deleteTexture(this.fboTex); gl.deleteRenderbuffer(this.fboDepth);
+      }
+      this.fboTex = GL.texture(gl, this.W, this.H);
+      this.fboDepth = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, this.fboDepth);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, this.W, this.H);
+      this.fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.fboTex, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.fboDepth);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    },
+
+    setQuality(scale) {
+      if (Math.abs(scale - this.sceneScale) < 0.01) return;
+      this.sceneScale = scale;
+      const c = this.canvas;
+      this.resize(parseFloat(c.style.width) || c.clientWidth, parseFloat(c.style.height) || c.clientHeight, this.dpr);
+    },
+
+    /* -------------------------------------------------- draw */
+    render(state) {
+      const gl = this.gl, S = this.stage;
+      if (!S) return;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+      gl.viewport(0, 0, this.W, this.H);
+      gl.clearColor(S.fogCol[0], S.fogCol[1], S.fogCol[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+
+      const cam = state.cam;
+      const proj = state.proj;
+      const view = state.view;
+      const p = this.world;
+
+      gl.useProgram(p);
+
+      gl.uniformMatrix4fv(p.u('uProj'), false, proj);
+      gl.uniformMatrix4fv(p.u('uView'), false, view);
+      gl.uniform1f(p.u('uTime'), state.time);
+      gl.uniform3fv(p.u('uCam'), cam.pos);
+      gl.uniform3fv(p.u('uCamDir'), cam.dir);
+      gl.uniform3fv(p.u('uAmb'), S.amb);
+      gl.uniform3fv(p.u('uFogCol'), S.fogCol);
+      gl.uniform1f(p.u('uFogD'), S.fog * (state.fogMul || 1));
+      gl.uniform3fv(p.u('uTint'), S.tint);
+      gl.uniform1f(p.u('uWet'), S.wet);
+      gl.uniform1f(p.u('uEmit'), state.emitMul == null ? 1 : state.emitMul);
+      gl.uniform1f(p.u('uOverride'), 0);
+      gl.uniform3fv(p.u('uOverrideCol'), [0, 0, 0]);
+      gl.uniform1f(p.u('uAnom'), state.anomaly || 0);
+
+      // 조명 업로드
+      const lp = new Float32Array(NL * 3), lc = new Float32Array(NL * 3),
+            lr = new Float32Array(NL), lf = new Float32Array(NL);
+      for (let i = 0; i < NL; i++) {
+        const l = state.lights[i];
+        if (l) {
+          lp[i * 3] = l.x; lp[i * 3 + 1] = l.y; lp[i * 3 + 2] = l.z;
+          const k = l.power * (l.flick != null ? l.flick : 1);
+          lc[i * 3] = l.color[0] * k; lc[i * 3 + 1] = l.color[1] * k; lc[i * 3 + 2] = l.color[2] * k;
+          lr[i] = l.radius; lf[i] = 1;
+        } else { lr[i] = 0; }
+      }
+      gl.uniform3fv(p.u('uLPos'), lp);
+      gl.uniform3fv(p.u('uLCol'), lc);
+      gl.uniform1fv(p.u('uLRange'), lr);
+      gl.uniform1fv(p.u('uLFlick'), lf);
+
+      gl.uniform3fv(p.u('uFlashCol'), state.flashColor);
+      gl.uniform1f(p.u('uFlashOn'), state.flashOn);
+      gl.uniform3fv(p.u('uFlashDir'), cam.dir);
+      gl.uniform1f(p.u('uFlashInner'), state.flashInner);
+      gl.uniform1f(p.u('uFlashOuter'), state.flashOuter);
+      gl.uniform1f(p.u('uFlashDist'), state.flashDist == null ? 1 : state.flashDist);
+      gl.uniform1f(p.u('uExposure'), state.exposure == null ? 1.25 : state.exposure);
+      gl.uniform1f(p.u('uFlashPower'), state.flashPower == null ? 0.85 : state.flashPower);
+      gl.uniform1f(p.u('uDbg'), state.dbg || 0);
+      gl.uniform1f(p.u('uMatForce'), -1);
+
+      // 정적 메시
+      const I = M4.ident();
+      gl.uniformMatrix4fv(p.u('uModel'), false, I);
+      gl.uniformMatrix3fv(p.u('uNrmMat'), false, new Float32Array([1,0,0,0,1,0,0,0,1]));
+      this.drawMesh(this.mesh, p);
+
+      // 문
+      const d = S.door;
+      const yaw = Math.atan2(-d.dirX, -d.dirZ);
+      const hx = d.x + (-d.dirZ) * (-0.77), hz = d.z + (d.dirX) * (-0.77);
+      const dm = M4.trs(hx, 0, hz, yaw + d.angle, 1, 1, 1);
+      gl.uniformMatrix4fv(p.u('uModel'), false, dm);
+      gl.uniformMatrix3fv(p.u('uNrmMat'), false, M4.normalMat(dm));
+      this.drawMesh(this.doorMesh, p);
+
+      // 괴물/그림자
+      if (state.creatures) {
+        for (const c of state.creatures) this.drawCreature(p, c, state);
+      }
+      // AI 동료
+      if (state.companions) {
+        for (const c of state.companions) this.drawCompanion(p, c);
+        gl.uniform1f(p.u('uMatForce'), -1);
+      }
+
+      // 발광 패널 (깜빡임)
+      if (state.emitters) {
+        gl.uniform1f(p.u('uOverride'), 1);
+        for (const e of state.emitters) {
+          gl.uniform3fv(p.u('uOverrideCol'), e.color);
+          gl.uniform1f(p.u('uEmit'), e.level);
+          const m = M4.trs(e.x, e.y, e.z, e.yaw || 0, e.sx || 1, e.sy || 1, e.sz || 1);
+          gl.uniformMatrix4fv(p.u('uModel'), false, m);
+          gl.uniformMatrix3fv(p.u('uNrmMat'), false, M4.normalMat(m));
+          this.drawMesh(this.unit.box, p);
+        }
+        gl.uniform1f(p.u('uOverride'), 0);
+      }
+
+      // 글로우 (가산 합성)
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.depthMask(false);
+      this.drawGlow(state.glows || []);
+      this.drawDust(state);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+
+      // 포스트
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      gl.disable(gl.DEPTH_TEST);
+      const q = this.post;
+      gl.useProgram(q);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.postBuf);
+      const aPos = q.a('aPos');
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.fboTex);
+      gl.uniform1i(q.u('uTex'), 0);
+      gl.uniform2f(q.u('uRes'), this.W, this.H);
+      gl.uniform1f(q.u('uTime'), state.time);
+      gl.uniform1f(q.u('uVig'), state.vignette == null ? 1 : state.vignette);
+      gl.uniform1f(q.u('uGrain'), state.grain == null ? 0.055 : state.grain);
+      gl.uniform1f(q.u('uDamage'), state.damage || 0);
+      gl.uniform1f(q.u('uGlitch'), state.glitch || 0);
+      gl.uniform1f(q.u('uFade'), state.fade || 0);
+      gl.uniform1f(q.u('uFlash'), state.flash || 0);
+      gl.uniform3fv(q.u('uTint'), state.tint || [1, 1, 1]);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.disableVertexAttribArray(aPos);
+    },
+
+    drawMesh(mesh, prog) {
+      const gl = this.gl;
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buf);
+      const stride = 10 * 4;
+      const a = prog.a('aPos'), n = prog.a('aNrm'), u = prog.a('aUV'), m = prog.a('aMat'), ao = prog.a('aAO');
+      gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 3, gl.FLOAT, false, stride, 0);
+      gl.enableVertexAttribArray(n); gl.vertexAttribPointer(n, 3, gl.FLOAT, false, stride, 12);
+      gl.enableVertexAttribArray(u); gl.vertexAttribPointer(u, 2, gl.FLOAT, false, stride, 24);
+      gl.enableVertexAttribArray(m); gl.vertexAttribPointer(m, 1, gl.FLOAT, false, stride, 32);
+      gl.enableVertexAttribArray(ao); gl.vertexAttribPointer(ao, 1, gl.FLOAT, false, stride, 36);
+      gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+      this.stats.drawCalls++;
+    },
+
+    drawPart(prog, x, y, z, yaw, sx, sy, sz, pitch, roll) {
+      const m = M4.trs(x, y, z, yaw || 0, sx, sy, sz);
+      if (pitch || roll) {
+        const c = Math.cos(pitch || 0), s = Math.sin(pitch || 0);
+        // 간단한 X축 회전
+        const r0 = m[0], r1 = m[1], r2 = m[2];
+        const r4 = m[4], r5 = m[5], r6 = m[6];
+        const r8 = m[8], r9 = m[9], r10 = m[10];
+        m[4] = r4 * c + r8 * s; m[5] = r5 * c + r9 * s; m[6] = r6 * c + r10 * s;
+        m[8] = -r4 * s + r8 * c; m[9] = -r5 * s + r9 * c; m[10] = -r6 * s + r10 * c;
+      }
+      const gl = this.gl;
+      gl.uniformMatrix4fv(prog.u('uModel'), false, m);
+      gl.uniformMatrix3fv(prog.u('uNrmMat'), false, M4.normalMat(m));
+    },
+
+    drawCreature(prog, c, state) {
+      const gl = this.gl;
+      const t = c.time || 0;
+      const speed = c.speed || 0;
+      const stride = Math.sin(t * 7.5) * (0.5 + speed * 0.5);
+      const lean = c.lean || 0;
+      const yaw = c.yaw;
+      const sc = c.scale || 1;
+      // 몸통
+      this.drawPart(prog, c.x, 1.32 * sc, c.z, yaw, 0.62 * sc, 1.15 * sc, 0.34 * sc, lean);
+      this.drawMesh(this.unit.box, prog);
+      // 어깨
+      this.drawPart(prog, c.x, 1.86 * sc, c.z, yaw, 0.86 * sc, 0.22 * sc, 0.3 * sc, lean);
+      this.drawMesh(this.unit.box, prog);
+      // 머리
+      const hx = c.x + Math.sin(yaw) * (0.12 * sc), hz = c.z + Math.cos(yaw) * (0.12 * sc);
+      this.drawPart(prog, hx, 2.06 * sc, hz, yaw, 0.3 * sc, 0.34 * sc, 0.3 * sc, lean + (c.headTilt || 0));
+      this.drawMesh(this.unit.sphere, prog);
+      // 팔
+      for (const s of [-1, 1]) {
+        const ox = Math.cos(yaw) * s * 0.42 * sc, oz = -Math.sin(yaw) * s * 0.42 * sc;
+        this.drawPart(prog, c.x + ox, 1.55 * sc, c.z + oz, yaw, 0.13 * sc, 0.8 * sc, 0.13 * sc, 0.35 + stride * s * 0.9 * (c.arms ? 1 : 0.2));
+        this.drawMesh(this.unit.box, prog);
+        this.drawPart(prog, c.x + ox * 1.1, 0.95 * sc, c.z + oz * 1.1, yaw, 0.11 * sc, 0.7 * sc, 0.11 * sc, 0.15 + stride * s * 0.5);
+        this.drawMesh(this.unit.box, prog);
+      }
+      // 다리
+      for (const s of [-1, 1]) {
+        const ox = Math.cos(yaw) * s * 0.17 * sc, oz = -Math.sin(yaw) * s * 0.17 * sc;
+        this.drawPart(prog, c.x + ox, 0.55 * sc, c.z + oz, yaw, 0.17 * sc, 0.9 * sc, 0.17 * sc, -stride * s * 0.8);
+        this.drawMesh(this.unit.box, prog);
+        this.drawPart(prog, c.x + ox, 0.14 * sc, c.z + oz, yaw, 0.15 * sc, 0.3 * sc, 0.2 * sc, stride * s * 0.3);
+        this.drawMesh(this.unit.box, prog);
+      }
+    },
+
+    drawCompanion(prog, c) {
+      const gl = this.gl;
+      const sc = 0.94, yaw = c.yaw, t = c.phase || 0;
+      const sw = Math.sin(t * 3.2) * 0.5;
+      const lod = c.lod || 0;
+      gl.uniform1f(prog.u('uMatForce'), c.friend ? 23 : 20);
+      // 몸통
+      this.drawPart(prog, c.x, 1.22 * sc, c.z, yaw, 0.36 * sc, 0.72 * sc, 0.23 * sc, 0.03);
+      this.drawMesh(this.unit.box, prog);
+      if (lod < 2) {
+        // 다리
+        for (const sgn of [-1, 1]) {
+          const ox = Math.cos(yaw) * sgn * 0.12, oz = -Math.sin(yaw) * sgn * 0.12;
+          this.drawPart(prog, c.x + ox, 0.42 * sc, c.z + oz, yaw, 0.14 * sc, 0.84 * sc, 0.14 * sc, sw * sgn * 0.55);
+          this.drawMesh(this.unit.box, prog);
+        }
+      }
+      if (lod < 1) {
+        // 어깨
+        this.drawPart(prog, c.x, 1.52 * sc, c.z, yaw, 0.44 * sc, 0.13 * sc, 0.24 * sc, 0.03);
+        this.drawMesh(this.unit.box, prog);
+        // 팔
+        for (const sgn of [-1, 1]) {
+          const ox = Math.cos(yaw) * sgn * 0.3, oz = -Math.sin(yaw) * sgn * 0.3;
+          this.drawPart(prog, c.x + ox, 1.15 * sc, c.z + oz, yaw, 0.11 * sc, 0.6 * sc, 0.11 * sc, -sw * sgn * 0.5);
+          this.drawMesh(this.unit.box, prog);
+        }
+      }
+      // 머리
+      gl.uniform1f(prog.u('uMatForce'), 21);
+      this.drawPart(prog, c.x + Math.sin(yaw) * 0.04, 1.705 * sc, c.z + Math.cos(yaw) * 0.04, yaw, 0.165 * sc, 0.195 * sc, 0.165 * sc, 0);
+      this.drawMesh(this.unit.sphere, prog);
+      // 손전등 렌즈
+      if (lod < 2) {
+        gl.uniform1f(prog.u('uMatForce'), 22);
+        const fx = c.x + Math.sin(yaw) * 0.40 + Math.cos(yaw) * 0.30;
+        const fz = c.z + Math.cos(yaw) * 0.40 - Math.sin(yaw) * 0.30;
+        this.drawPart(prog, fx, 1.06 * sc, fz, yaw, 0.05, 0.05, 0.07, 0);
+        this.drawMesh(this.unit.box, prog);
+      }
+      gl.uniform1f(prog.u('uMatForce'), -1);
+    },
+
+    drawGlow(glows) {
+      const gl = this.gl, prog = this.glow;
+      if (!glows.length) return;
+      const n = Math.min(glows.length, this.glowMax);
+      const arr = this.glowData;
+      const S = 11;
+      let o = 0;
+      const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      for (let i = 0; i < n; i++) {
+        const g = glows[i];
+        for (let c = 0; c < 4; c++) {
+          arr[o++] = g.x; arr[o++] = g.y; arr[o++] = g.z;
+          arr[o++] = cs[c][0]; arr[o++] = cs[c][1];
+          arr[o++] = g.color[0]; arr[o++] = g.color[1]; arr[o++] = g.color[2];
+          arr[o++] = g.a;
+          arr[o++] = g.size; arr[o++] = g.size;
+        }
+      }
+      gl.useProgram(prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.glowBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, arr.subarray(0, n * 4 * S), gl.DYNAMIC_DRAW);
+      const strideB = S * 4;
+      const aP = prog.a('aPos'), aC = prog.a('aCorner'), aCol = prog.a('aColor'), aS = prog.a('aSize');
+      gl.enableVertexAttribArray(aP); gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, strideB, 0);
+      gl.enableVertexAttribArray(aC); gl.vertexAttribPointer(aC, 2, gl.FLOAT, false, strideB, 12);
+      gl.enableVertexAttribArray(aCol); gl.vertexAttribPointer(aCol, 4, gl.FLOAT, false, strideB, 20);
+      gl.enableVertexAttribArray(aS); gl.vertexAttribPointer(aS, 2, gl.FLOAT, false, strideB, 36);
+      gl.uniformMatrix4fv(prog.u('uProj'), false, this._proj);
+      gl.uniformMatrix4fv(prog.u('uView'), false, this._view);
+      for (let i = 0; i < n; i++) gl.drawArrays(gl.TRIANGLE_FAN, i * 4, 4);
+    },
+
+    drawDust(state) {
+      const gl = this.gl, prog = this.dust;
+      gl.useProgram(prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.dustBuf);
+      const aP = prog.a('aPos'), aS = prog.a('aSeed');
+      gl.enableVertexAttribArray(aP); gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 16, 0);
+      gl.enableVertexAttribArray(aS); gl.vertexAttribPointer(aS, 1, gl.FLOAT, false, 16, 12);
+      gl.uniformMatrix4fv(prog.u('uProj'), false, this._proj);
+      gl.uniformMatrix4fv(prog.u('uView'), false, this._view);
+      gl.uniform3fv(prog.u('uCam'), state.cam.pos);
+      gl.uniform3fv(prog.u('uCamDir'), state.cam.dir);
+      gl.uniform1f(prog.u('uTime'), state.time);
+      gl.uniform1f(prog.u('uFlashOn'), state.flashOn);
+      gl.uniform1f(prog.u('uPx'), 2.4 * this.dpr * this.sceneScale);
+      gl.drawArrays(gl.POINTS, 0, this.dustCount);
+    }
+  };
+
+  // proj/view 캐시 (글로우/먼지 셰이더용)
+  const origRender = R.render;
+  R.render = function (state) {
+    this._proj = state.proj; this._view = state.view;
+    return origRender.call(this, state);
+  };
+
+  NS.Renderer = R;
+})(window.NS);
