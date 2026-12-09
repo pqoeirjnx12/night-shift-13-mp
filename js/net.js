@@ -156,6 +156,12 @@
           const name = String(msg.name || '친구').slice(0, 10);
           this.peers[peerId] = { name: name, hp: 3, stage: 1 };
           try { conn.send({ t: 'welcome', name: this.myName, key: this.key, players: this.playerList(), max: this.MAX_PLAYERS }); } catch (e) {}
+          // 이미 게임이 시작된 방이면 새로 들어온 친구도 바로 합류시킨다
+          try {
+            if (NS.MP && NS.MP.role === 'host' && NS.MP.started && NS.Game && NS.Game.G.mode === 'play') {
+              conn.send({ t: 'start', ai: NS.Game.G.squadCount | 0 });
+            }
+          } catch (e) {}
           this._roster();
           if (this.onStatus) this.onStatus(name + ' 님이 들어왔어.', 'ok');
           if (this.onMessage) this.onMessage({ t: '_join', name: name, id: peerId }, peerId, name);

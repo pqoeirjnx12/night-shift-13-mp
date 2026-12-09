@@ -1264,7 +1264,7 @@
   NS.Game = {
     boot, startGame, restartGame, retryStage, resume, onPause, onMute,
     loadStage, damage, G,
-    netStage, netOpenDoor, netStageAdvance, netFusePick, netChat, netAiLine, netToast, netHostLeft,
+    netStage, netOpenDoor, netStageAdvance, netFusePick, netChat, netAiLine, netToast, netHostLeft, netEvent,
     showSub, showHint, pushRadio,
     debug: {
       stage(n) { loadStage(n); G.mode = 'play'; Input.setEnabled(true); },
