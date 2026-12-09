@@ -581,3 +581,22 @@ input, textarea, select,
   #bat { margin-top: 6px; width: 60px; }
   #js-face { width: 92%; }
 }
+
+/* 타이틀 뒤로 어슴푸레 떠오르는 얼굴 */
+#t-face {
+  position: absolute; left: 50%; top: 12%; width: 92%; max-width: 560px;
+  transform: translateX(-50%);
+  opacity: 0; pointer-events: none; z-index: 1;
+  filter: grayscale(.5) contrast(1.25) brightness(1.25);
+  mix-blend-mode: screen;
+  animation: tFace 11s ease-in-out infinite;
+}
+@keyframes tFace {
+  0% { opacity: .18; }
+  18% { opacity: .42; }
+  30% { opacity: .22; }
+  44% { opacity: .48; }
+  70% { opacity: .18; }
+  100% { opacity: .18; }
+}
+.t-inner { position: relative; z-index: 1; }
