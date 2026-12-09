@@ -51,6 +51,12 @@
         el('lb-pass-eye').textContent = p.type === 'password' ? '👁' : '🙈';
       });
       window.addEventListener('beforeunload', () => { try { NS.NET.leave(); } catch (e) {} });
+      // iOS: 첫 터치에서 오디오를 미리 열어 둔다 (게스트는 시작이 방장 손에 있어서)
+      const unlockOnce = () => { try { NS.Audio.unlock(); } catch (e) {} };
+      document.addEventListener('pointerdown', function once(e) {
+        unlockOnce();
+        document.removeEventListener('pointerdown', once, true);
+      }, true);
 
       // URL ?room=CODE 이면 참가 탭으로
       const q = new URLSearchParams(location.search);
@@ -98,7 +104,7 @@
       for (const b of document.querySelectorAll('#lobby .lb-tab')) b.classList.toggle('on', b.dataset.mode === m);
       document.body.classList.toggle('lb-solo', m === 'solo');
       el('lb-room-row').style.display = m === 'solo' ? 'none' : '';
-      el('lb-squad-row').style.display = m === 'solo' ? '' : 'none';
+      el('lb-squad-row').style.display = m === 'join' ? 'none' : '';   // 방장도 AI 인원을 정한다
       el('lb-go').textContent = m === 'host' ? '방 만들기' : (m === 'join' ? '방 들어가기' : '혼자 시작하기');
       el('lb-tip').textContent = m === 'host'
         ? '방 코드와 비밀번호를 정하면 그 조합으로만 들어올 수 있는 방이 열려.'
@@ -140,6 +146,7 @@
     /* ------------------------------------------------------------ 실행 */
     async go() {
       const mode = this.mode;
+      try { NS.Audio.unlock(); } catch (e) {}   // 사용자 탭 = 오디오 잠금 해제
       const name = this.name();
       this.saveName();
       if (mode === 'solo') {
@@ -189,7 +196,7 @@
       el('lb-wait').style.display = role === 'host' ? 'none' : '';
       el('lb-hint').textContent = role === 'host'
         ? '친구에게 방 코드와 비밀번호를 알려줘.'
-        : '방장이 시작하기를 기다리는 중…';
+        : '방장이 시작하기를 기다리는 중… (소리는 화면을 한 번 탭하면 켜져)';
       el('lb-count-row').style.display = role === 'host' ? '' : 'none';
       this.renderRoster(players && players.length ? players : [{ id: 'host', name: NS.NET.myName, host: true }]);
     },
