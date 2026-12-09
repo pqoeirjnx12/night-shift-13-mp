@@ -240,7 +240,7 @@
       ctx.globalCompositeOperation = 'source-over';
 
       /* ---------- 괴물 / 동료 실루엣 ---------- */
-      if (state.creatures) for (const c of state.creatures) this.drawActor(ctx, vp, W, H, c, c.kind === 'chase' ? [0.03, 0.03, 0.036] : [0.05, 0.03, 0.03], c.scale || 1, cx, cy, cz);
+      if (state.creatures && !(NS.MonsterArt && NS.MonsterArt.ready())) for (const c of state.creatures) this.drawActor(ctx, vp, W, H, c, c.kind === 'chase' ? [0.03, 0.03, 0.036] : [0.05, 0.03, 0.03], c.scale || 1, cx, cy, cz);
       if (state.companions) for (const c of state.companions) this.drawActor(ctx, vp, W, H, c, c.friend ? [0.16, 0.24, 0.30] : [0.13, 0.15, 0.13], 0.95, cx, cy, cz);
 
       /* ---------- 손전등 빛무리 ---------- */

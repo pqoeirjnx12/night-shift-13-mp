@@ -18,8 +18,10 @@
 <div id="stage">
 
   <canvas id="view"></canvas>
+  <canvas id="sp" aria-hidden="true"></canvas>
 
   <div id="fx" aria-hidden="true">
+    <div id="danger"></div>
     <div class="scan"></div>
     <div class="noise"></div>
     <div class="vig"></div>
@@ -43,6 +45,7 @@
       <div id="squad-line"><span class="sq-dot"></span><span id="squad-n">2인</span><span id="fuse-badge" class="hide">퓨즈</span></div>
       <div id="net-line"><span id="net-chip">방 ABC1</span><span id="net-people">1명 접속</span></div>
       <div id="pips"><i id="pip0"></i><i id="pip1"></i><i id="pip2"></i></div>
+      <div id="bat" aria-label="손전등 배터리"><i id="bat-fill"></i></div>
     </div>
     <div id="hud-tr">
       <button id="btn-auto" class="icon wide" aria-label="AI 자동">AI 자동</button>
@@ -72,6 +75,12 @@
   </div>
 
   <div id="locker-view" aria-hidden="true"></div>
+
+  <!-- ───────── 점프스케어 ───────── -->
+  <div id="jumpscare" aria-hidden="true">
+    <img id="js-face" src="assets/monsters/jumpscare.webp" alt="">
+    <div id="js-flash"></div>
+  </div>
 
   <!-- ───────── 무전 / 채팅 ───────── -->
   <div id="radio">
@@ -265,6 +274,7 @@
 <script src="js/squad.js"></script>
 <script src="js/render.js"></script>
 <script src="js/render2d.js"></script>
+<script src="js/monster-art.js"></script>
 <script src="js/game.js"></script>
 <script src="js/vendor/peerjs.min.js"></script>
 <script src="js/net.js"></script>

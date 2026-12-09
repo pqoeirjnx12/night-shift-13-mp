@@ -882,6 +882,8 @@ void main() {
 
     drawCreature(prog, c, state) {
       const gl = this.gl;
+      // 괴물 일러스트 스프라이트가 준비되면 상자·구 도형 대신 사진 실루엣이 그려진다(game.js #sp)
+      if (NS.MonsterArt && NS.MonsterArt.ready()) return;
       const t = c.time || 0;
       const speed = c.speed || 0;
       const stride = Math.sin(t * 7.5) * (0.5 + speed * 0.5);

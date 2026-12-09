@@ -17,13 +17,16 @@
     scare: 'assets/audio/scare.m4a',
     siren: 'assets/audio/siren.m4a',
     locked: 'assets/audio/locked.m4a',
-    breath: 'assets/audio/breath.m4a'
+    breath: 'assets/audio/breath.m4a',
+    scream: 'assets/audio/scream.m4a',
+    knock: 'assets/audio/knock.m4a'
   };
   const LOOPS = { ambient: 0.55, heartbeat: 0.0, siren: 0.0, breath: 0.0 };
-  const POOL = { step: 4, door: 2, flicker: 2, rush: 1, psst_left: 1, psst_right: 1, scare: 1, locked: 2, heartbeat: 1, siren: 1, ambient: 1, breath: 1 };
+  const POOL = { step: 4, door: 2, flicker: 2, rush: 1, psst_left: 1, psst_right: 1, scare: 1, locked: 2, heartbeat: 1, siren: 1, ambient: 1, breath: 1, scream: 1, knock: 1 };
 
   const A = {
     els: {}, loops: {}, pools: {}, unlocked: false, muted: false, master: 0.9,
+    duckCur: 1, duckTarget: 1, duckRate: 60,
     loaded: false, baseVolume: {},
 
     init() {
@@ -87,6 +90,12 @@
       }, 260);
     },
 
+    /* 점프스케어 직전 '찰나의 정적' — 전체 볼륨을 부드럽게 덮는다 */
+    duck(v, rate) {
+      this.duckTarget = v;
+      this.duckRate = rate || 60;
+    },
+
     setMuted(m) {
       this.muted = m;
       if (m) {
@@ -110,7 +119,7 @@
         el.pause();
         el.currentTime = 0;
         el.loop = !!opts.loop;
-        el.volume = Math.min(1, (opts.vol == null ? 0.8 : opts.vol) * this.master);
+        el.volume = Math.min(1, (opts.vol == null ? 0.8 : opts.vol) * this.master * this.duckCur);
         if (opts.rate) el.playbackRate = opts.rate;
         else el.playbackRate = 1;
         const p = el.play();
@@ -144,6 +153,8 @@
 
     tick(dt) {
       this._revive = (this._revive || 0) + dt;
+      const dk = Math.min(1, dt * (this.duckRate || 60));
+      this.duckCur += ((this.duckTarget == null ? 1 : this.duckTarget) - this.duckCur) * dk;
       for (const k in this.loops) {
         const L = this.loops[k];
         if (!L.playing && L.target > 0.01 && !this.muted && this.unlocked && this._revive > 1.2) {
@@ -154,7 +165,11 @@
         const tgt = this.muted ? 0 : L.target;
         if (Math.abs(L.cur - tgt) > 0.001) {
           L.cur += (tgt - L.cur) * Math.min(1, dt * 3.5);
-          try { L.el.volume = Math.max(0, Math.min(1, L.cur * this.master)); } catch (e) {}
+        }
+        const vol = Math.max(0, Math.min(1, L.cur * this.master * this.duckCur));
+        if (Math.abs((L._v == null ? -1 : L._v) - vol) > 0.0015) {
+          L._v = vol;
+          try { L.el.volume = vol; } catch (e) {}
         }
       }
     },

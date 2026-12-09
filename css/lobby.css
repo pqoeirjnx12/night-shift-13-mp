@@ -105,7 +105,8 @@
   border: 1px solid rgba(180, 200, 210, .14);
   background: #0a0d0f;
   color: #e8eef0;
-  font: 500 15px/1.2 inherit;
+  /* iOS는 16px 미만 입력창에서 자동 확대하므로 16px 이상 유지 */
+  font: 500 16px/1.2 inherit;
   outline: none;
   transition: .16s;
 }
