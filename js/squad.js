@@ -95,7 +95,7 @@
         const p = pointOnPath(stage.path, d), q = pointOnPath(stage.path, d + 1);
         const yaw = Math.atan2(q.x - p.x, q.z - p.z);
         this.fuse = {
-          x: p.x + Math.cos(yaw) * 0.9, z: p.z - Math.sin(yaw) * 0.9,
+          x: p.x + Math.cos(yaw) * 0.45, z: p.z - Math.sin(yaw) * 0.45,
           y: 0.55, prog: d, taken: false, by: null, announced: false
         };
         if (this.members.length) {
@@ -586,7 +586,7 @@
           const sp = this.fuseSeeker();
           if (sp && sp.id === m.id) {
             tx = this.fuse.x; tz = this.fuse.z;
-            if (Math.hypot(m.x - this.fuse.x, m.z - this.fuse.z) < 0.9) {
+            if (Math.hypot(m.x - this.fuse.x, m.z - this.fuse.z) < 1.05) {
               this.fuse.taken = true; this.fuse.by = m.id; this.fuseHolder = m;
               m.carry = 'fuse';
               this.say('찾았다! 퓨즈. 이리 와.', true);
@@ -596,7 +596,7 @@
         }
         if (m.carry && !m.hidden) {
           tx = P.x; tz = P.z;
-          if (Math.hypot(m.x - P.x, m.z - P.z) < 1.7) {
+          if (Math.hypot(m.x - P.x, m.z - P.z) < 1.55) {
             if (m.carry === 'fuse') {
               G.hasFuse = true; this.fuseTaken = true;
               this.say('퓨즈 여기! 문 열 수 있어.', true);
@@ -610,7 +610,7 @@
         }
 
         /* 사물함/상자 수색 — 수색 담당은 가까운 캐비닛으로 가서 실제로 뒤진다 */
-        if (st === 'gosearch' || (this.mode === 'free' && m.role === 'sweep' && m.state === 'explore')) {
+        if (!m.carry && (st === 'gosearch' || (this.mode === 'free' && m.role === 'sweep' && m.state === 'explore'))) {
           const sp = this.nearestSearchable(m);
           if (sp) {
             const d = Math.hypot(sp.s.x - m.x, sp.s.z - m.z);
@@ -665,13 +665,13 @@
         /* 플레이어/동료와 겹치지 않게 */
         const pdx = m.x - P.x, pdz = m.z - P.z;
         const pdist = Math.hypot(pdx, pdz);
-        const minD = this.mode === 'follow' ? 1.75 : this.spacer;
+        const minD = m.carry ? 0.9 : (this.mode === 'follow' ? 1.75 : this.spacer);
         if (pdist < minD && pdist > 1e-3) {
           const k = (minD - pdist) / pdist;
           m.x += pdx * k; m.z += pdz * k;
         }
         // 플레이어 시야 정면 가리지 않기 — 앞에 서 있으면 옆/뒤로 비켜난다
-        if (pdist < 4.8 && pdist > 1e-3) {
+        if (!m.carry && pdist < 4.8 && pdist > 1e-3) {
           const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
           const dot = (pdx * fx + pdz * fz) / pdist;      // 앞쪽(+1) / 뒤쪽(-1)
           if (dot > 0.05) {
@@ -744,6 +744,7 @@
 
     fuseSeeker() {
       if (!this.members.length) return null;
+      if (this.fuse && this.fuse.taken) return null;
       let m = this.seeker != null ? this.members[this.seeker] : null;
       if (m && (m.hidden || m.state === 'flee')) m = null;
       if (!m) m = this.members.find(x => !x.hidden && x.state !== 'flee' && x.state !== 'hide') || null;
