@@ -417,7 +417,7 @@ void main() {
   float cosA = dot(toF, uFlashDir);
   float cone = smoothstep(uFlashInner, uFlashOuter, cosA);
   float fd = length(vP - uCam);
-  float fatt = 1.0 / (1.0 + 0.018 * fd * fd);
+  float fatt = 1.0 / (1.0 + 0.010 * fd * fd);
   float ndlF = max(dot(N, -toF), 0.0);
   col += alb * uFlashCol * cone * fatt * uFlashOn * (ndlF * 0.9 + 0.1) * uFlashDist * uFlashPower;
   // 카메라 주변 미약한 반사광

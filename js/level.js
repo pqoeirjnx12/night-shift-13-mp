@@ -230,7 +230,7 @@
       lights.push({
         x: lx, y: 2.72, z: lz,
         color: cfg.theme === 'emergency' ? [1.0, 0.28, 0.22] : (cfg.theme === 'boiler' ? [1.0, 0.78, 0.52] : [0.92, 0.96, 1.0]),
-        radius: 5.6, power: busy ? 2.2 : 2.6, flicker: flick, phase: rnd() * 9, spd: 0.6 + rnd() * 1.4, kind: 'ceil',
+        radius: 6.6, power: busy ? 2.9 : 3.4, flicker: flick, phase: rnd() * 9, spd: 0.6 + rnd() * 1.4, kind: 'ceil',
         fixture: { yaw: yaw + Math.PI / 2, len: busy ? 0.9 : 1.3 }
       });
       // 비상 유도등
@@ -465,7 +465,9 @@
       n: cfg.n, cfg, theme, g, GW, GH, CS, WALL_H, wet,
       spawn, path, door, doorEdge, mesh, lights, lockers, colliders, props, anomaly, searchables, puddles,
       totalLength: total,
-      tint: theme.tint, fogCol: theme.fogCol, amb: theme.amb, fog: cfg.fog
+      tint: theme.tint, fogCol: theme.fogCol,
+      // 기본 환경광을 조금 올려 복도·문·동료가 어둠에 묻히지 않게 한다
+      amb: [theme.amb[0] * 1.45, theme.amb[1] * 1.45, theme.amb[2] * 1.45], fog: cfg.fog
     };
   }
 

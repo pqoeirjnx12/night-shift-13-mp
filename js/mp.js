@@ -311,12 +311,13 @@
 
     /* ------------------------------------------------------------ 렌더 연결 */
     pushCompanions(companions, glows, lights, P, G) {
+      const qp = NS.qualityParams ? NS.qualityParams() : { lod: 1, cull: 26 };
       for (const id in this.remote) {
         const r = this.remote[id];
         if (!r || r.hp <= 0 || r.hidden) continue;
         const d = Math.hypot(r.x - P.x, r.z - P.z);
-        if (d > 26) continue;
-        const lod = d < 9 ? 0 : (d < 16 ? 1 : 2);
+        if (d > qp.cull) continue;
+        const lod = d < 9 * qp.lod ? 0 : (d < 16 * qp.lod ? 1 : 2);
         companions.push({ x: r.x, z: r.z, yaw: r.yaw, phase: r.phase || 0, lod: lod, d: d, friend: true });
         if (d < 10) {
           const cols = [[0.55, 0.85, 1.0], [0.62, 1.0, 0.7], [1.0, 0.86, 0.45], [1.0, 0.62, 0.85]];

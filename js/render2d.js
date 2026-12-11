@@ -519,7 +519,7 @@
     lightAt(x, y, z, cosA, dist, nx, ny, nz) {
       const S = this.stage, L = this._L;
       const amb = S.amb || [0.05, 0.05, 0.05];
-      let lr = amb[0] * 1.25, lg = amb[1] * 1.25, lb = amb[2] * 1.25;
+      let lr = amb[0] * 1.40, lg = amb[1] * 1.40, lb = amb[2] * 1.40;
       const hasN = !!(nx || ny || nz);
       const lights = this._lights;
       for (let i = 0; i < lights.length; i++) {
@@ -547,8 +547,8 @@
       // 손전등
       const fo = this._flashOn;
       if (fo > 0.001) {
-        const cone = smoothstep(0.55, 0.90, cosA);
-        const fatt = 1 / (1 + 0.018 * dist * dist);
+        const cone = smoothstep(0.66, 0.945, cosA);
+        const fatt = 1 / (1 + 0.010 * dist * dist);
         let k = fo * cone * fatt * this._flashPower;
         if (hasN && k > 0.0005) {
           const hx = this._px - x, hy = this.eye - y, hz = this._pz - z;
@@ -660,7 +660,9 @@
       const ms = nowMs() - t0;
       this.emaMs = this.emaMs * 0.88 + ms * 0.12;
       this.frames++;
-      if (this.frames > 40 && this.frames - this.lastScaleCheck > 50) {
+      // 화질 컨트롤러(NS.Quality)가 해상도를 맡으면 여기서는 건드리지 않는다
+      const qOwns = !!(NS.Quality && NS.Quality.active);
+      if (!qOwns && this.frames > 40 && this.frames - this.lastScaleCheck > 50) {
         this.lastScaleCheck = this.frames;
         if (this.emaMs > 24 && this.sceneScale > this.scaleMin) {
           this.sceneScale = Math.max(this.scaleMin, this.sceneScale * 0.92);
@@ -769,7 +771,9 @@
       if (pud.length && H > hz0 + 2) {
         ctx.save();
         ctx.beginPath(); ctx.rect(0, Math.max(0, hz0), W, H - Math.max(0, hz0)); ctx.clip();
-        for (let i = 0; i < pud.length; i++) {
+        const pMul = NS.qualityParams ? NS.qualityParams().puddle : 1;
+        const pN = Math.min(pud.length, Math.max(6, Math.round(pud.length * pMul)));
+        for (let i = 0; i < pN; i++) {
           const q = pud[i];
           const dxp = q.x - px, dzp = q.z - pz;
           const dep = dxp * dirX + dzp * dirZ;
@@ -853,8 +857,11 @@
       const aTileR = 0.165 * tint[0], aTileG = 0.190 * tint[1], aTileB = 0.172 * tint[2];
       const aBaseR = 0.145 * tint[0], aBaseG = 0.150 * tint[1], aBaseB = 0.145 * tint[2];
 
-      for (let x = 0; x < W; x++) {
-        const camX = (2 * x + 1) / W - 1;
+      const qp = NS.qualityParams ? NS.qualityParams() : { ray: 1 };
+      const step = Math.max(1, Math.min(4, Math.round(qp.ray || 1)));
+      for (let x = 0; x < W; x += step) {
+        const sw = Math.min(step, W - x);          // 이 열이 덮는 픽셀 폭 (rayStep)
+        const camX = (2 * (x + sw * 0.5)) / W - 1; // 스트립 중심 광선
         const rdx = dirX + planeX * camX;
         const rdz = dirZ + planeZ * camX;
         const adx = Math.abs(rdx) || 1e-9, adz = Math.abs(rdz) || 1e-9;
@@ -883,7 +890,7 @@
         }
         if (!hit) dist = CS * 60;
         const d = Math.max(0.08, dist);
-        zb[x] = d;
+        for (let i = 0; i < sw; i++) zb[x + i] = d;
 
         const hx = px + rdx * d, hz = pz + rdz * d;
         const cosA = 1 / Math.sqrt(1 + camX * camX * tanH * tanH);
@@ -905,15 +912,15 @@
           const lum = Math.max(lr, lg, lb);
           const br = clamp(lum * 0.62, 0.06, 1);
           const u = clamp((dt + 1.5) / 3, 0, 0.9995);
-          ctx.drawImage(doorArt, u * doorArtW, 0, Math.max(1, doorArtW / 96), doorArt.height, x, yTop, 1.15, yBot - yTop);
+          ctx.drawImage(doorArt, u * doorArtW, 0, Math.max(1, doorArtW / 96), doorArt.height, x, yTop, Math.max(1.15, sw) , yBot - yTop);
           if (br < 0.985) {
             ctx.fillStyle = 'rgba(2,3,4,' + (1 - br).toFixed(3) + ')';
-            ctx.fillRect(x, yTop, 1.15, yBot - yTop);
+            ctx.fillRect(x, yTop, Math.max(1.15, sw) , yBot - yTop);
           }
           if (fogF > 0.02) {
             ctx.globalAlpha = fogF * 0.95;
             ctx.fillStyle = fogCss;
-            ctx.fillRect(x, yTop, 1.15, yBot - yTop);
+            ctx.fillRect(x, yTop, Math.max(1.15, sw) , yBot - yTop);
             ctx.globalAlpha = 1;
           }
           continue;
@@ -936,23 +943,23 @@
         cr = aWallR * lr * nz2; cg = aWallG * lg * nz2; cb = aWallB * lb * nz2;
         cr += (fogR - cr) * fogF; cg += (fogG - cg) * fogF; cb += (fogB - cb) * fogF;
         ctx.fillStyle = rgb(tone(cr * expo), tone(cg * expo), tone(cb * expo));
-        ctx.fillRect(x, yTop, 1, Math.max(0.6, yMid - yTop));
+        ctx.fillRect(x, yTop, sw , Math.max(0.6, yMid - yTop));
         cr = aWallR * lr * nzB * 0.9; cg = aWallG * lg * nzB * 0.9; cb = aWallB * lb * nzB * 0.9;
         cr += (fogR - cr) * fogF; cg += (fogG - cg) * fogF; cb += (fogB - cb) * fogF;
         ctx.fillStyle = rgb(tone(cr * expo), tone(cg * expo), tone(cb * expo));
-        ctx.fillRect(x, yMid, 1, Math.max(0.6, yB - yMid));
+        ctx.fillRect(x, yMid, sw , Math.max(0.6, yB - yMid));
 
         // 하단 타일
         cr = aTileR * lr * grout * nz2; cg = aTileG * lg * grout * nz2; cb = aTileB * lb * grout * nz2;
         cr += (fogR - cr) * fogF; cg += (fogG - cg) * fogF; cb += (fogB - cb) * fogF;
         ctx.fillStyle = rgb(tone(cr * expo), tone(cg * expo), tone(cb * expo));
-        ctx.fillRect(x, yB, 1, Math.max(0.6, yA - yB));
+        ctx.fillRect(x, yB, sw , Math.max(0.6, yA - yB));
 
         // 걸레받이
         cr = aBaseR * lr * nzB; cg = aBaseG * lg * nzB; cb = aBaseB * lb * nzB;
         cr += (fogR - cr) * fogF; cg += (fogG - cg) * fogF; cb += (fogB - cb) * fogF;
         ctx.fillStyle = rgb(tone(cr * expo), tone(cg * expo), tone(cb * expo));
-        ctx.fillRect(x, yA, 1, Math.max(0.6, yBot - yA));
+        ctx.fillRect(x, yA, sw , Math.max(0.6, yBot - yA));
 
         /* ---- 벽면 디테일 : 벽지 벗겨짐 · 물얼룩 · 낙서 · 금 ---- */
         const wn = hash1(panel * 1.31 + mapX * 3.77 + mapZ * 9.13 + side * 2.7);
@@ -967,10 +974,10 @@
           pg = pg * lg * 1.15 + (fogG - pg * lg) * fogF;
           pb = pb * lb * 1.15 + (fogB - pb * lb) * fogF;
           ctx.fillStyle = rgb(tone(pr * expo), tone(pg * expo), tone(pb * expo));
-          ctx.fillRect(x, y0, 1, Math.max(0.6, y1 - y0));
+          ctx.fillRect(x, y0, sw , Math.max(0.6, y1 - y0));
           if ((u * 6) % 1 < 0.18) {
             ctx.fillStyle = 'rgba(0,0,0,0.18)';
-            ctx.fillRect(x, y0, 1, Math.max(0.6, y1 - y0));
+            ctx.fillRect(x, y0, sw , Math.max(0.6, y1 - y0));
           }
         }
         if (wn2 > 0.52) {
@@ -979,7 +986,7 @@
           let sr = 0.088 * tint[0] * lr, sg = 0.080 * tint[1] * lg, sb = 0.062 * tint[2] * lb;
           sr += (fogR - sr) * fogF; sg += (fogG - sg) * fogF; sb += (fogB - sb) * fogF;
           ctx.fillStyle = rgb(tone(sr * expo), tone(sg * expo), tone(sb * expo));
-          ctx.fillRect(x, y0, 1, Math.max(0.6, y1 - y0));
+          ctx.fillRect(x, y0, sw , Math.max(0.6, y1 - y0));
         }
         if (wn > 0.46 && wn2 > 0.34) {
           // 낙서 — 벽에 그은 듯한 어두운 획 (몇 열에만)
@@ -989,33 +996,33 @@
             const y0 = yAt(1.14 + hb * 0.3), hh = Math.max(0.7, f * 0.09 / d);
             const tone2 = hb > 0.84 ? [0.24, 0.17, 0.16] : (hb > 0.7 ? [0.17, 0.19, 0.22] : [0.12, 0.115, 0.11]);
             ctx.fillStyle = 'rgba(' + ((tone2[0] * lr * 210 * (1 - fogF)) | 0) + ',' + ((tone2[1] * lg * 210 * (1 - fogF)) | 0) + ',' + ((tone2[2] * lb * 210 * (1 - fogF)) | 0) + ',' + (0.5 * (1 - fogF)).toFixed(2) + ')';
-            ctx.fillRect(x, y0, 1, hh);
+            ctx.fillRect(x, y0, sw , hh);
           }
         }
         if (wn2 > 0.74 && (u * 6.25) % 1 < 0.05) {
           // 금 간 벽 — 폭 1~2px 의 가는 선
           const y0 = yAt(3.0), y1 = yAt(1.2 + wn * 0.6);
           ctx.fillStyle = 'rgba(0,0,0,' + (0.45 * (1 - fogF)).toFixed(2) + ')';
-          ctx.fillRect(x, y0, 1, Math.max(0.6, y1 - y0));
+          ctx.fillRect(x, y0, sw , Math.max(0.6, y1 - y0));
         }
         // 타일 세로 줄눈 (하단 타일)
         if ((u * 3.333) % 1 < 0.04) {
           ctx.fillStyle = 'rgba(0,0,0,0.32)';
-          ctx.fillRect(x, yB, 1, Math.max(0.6, yA - yB));
+          ctx.fillRect(x, yB, sw , Math.max(0.6, yA - yB));
         }
 
         // 이음선 (타일 상단 / 걸레받이 상단)
         if (yA - yB > 1.5) {
           ctx.fillStyle = 'rgba(0,0,0,0.45)';
-          ctx.fillRect(x, yB, 1, 1);
-          ctx.fillRect(x, yA, 1, 1);
+          ctx.fillRect(x, yB, sw , 1);
+          ctx.fillRect(x, yA, sw , 1);
         }
         // 가까운 벽은 타일 줄눈을 추가로 그린다
         if (yA - yB > 13) {
           ctx.fillStyle = 'rgba(0,0,0,0.30)';
-          if (yA - yB > 34) ctx.fillRect(x, horizon + f * (eye - 0.29) / d, 1, 1);
-          ctx.fillRect(x, horizon + f * (eye - 0.59) / d, 1, 1);
-          ctx.fillRect(x, horizon + f * (eye - 0.89) / d, 1, 1);
+          if (yA - yB > 34) ctx.fillRect(x, horizon + f * (eye - 0.29) / d, sw , 1);
+          ctx.fillRect(x, horizon + f * (eye - 0.59) / d, sw , 1);
+          ctx.fillRect(x, horizon + f * (eye - 0.89) / d, sw , 1);
         }
       }
     },
@@ -1680,7 +1687,9 @@
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const dz = this.dust;
-      for (let i = 0; i < dz.length; i++) {
+      const dMul = NS.qualityParams ? NS.qualityParams().dust : 1;
+      const dN = Math.min(dz.length, Math.max(24, Math.round(dz.length * dMul)));
+      for (let i = 0; i < dN; i++) {
         const p = dz[i];
         let wx = px + (((p.x + Math.sin(t * 0.13 + p.ph) * 0.6 - px) % 16) + 24) % 16 - 8;
         let wz = pz + (((p.z + Math.cos(t * 0.11 + p.ph * 1.7) * 0.6 - pz) % 16) + 24) % 16 - 8;

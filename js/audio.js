@@ -7,6 +7,7 @@
 
   const FILES = {
     ambient: 'assets/audio/ambient.m4a',
+    bgm: 'assets/audio/bgm.m4a',
     step: 'assets/audio/step.m4a',
     door: 'assets/audio/door.m4a',
     flicker: 'assets/audio/flicker.m4a',
@@ -19,10 +20,11 @@
     locked: 'assets/audio/locked.m4a',
     breath: 'assets/audio/breath.m4a',
     scream: 'assets/audio/scream.m4a',
-    knock: 'assets/audio/knock.m4a'
+    knock: 'assets/audio/knock.m4a',
+    impact: 'assets/audio/impact.m4a'
   };
-  const LOOPS = { ambient: 0.55, heartbeat: 0.0, siren: 0.0, breath: 0.0 };
-  const POOL = { step: 4, door: 2, flicker: 2, rush: 1, psst_left: 1, psst_right: 1, scare: 1, locked: 2, heartbeat: 1, siren: 1, ambient: 1, breath: 1, scream: 1, knock: 1 };
+  const LOOPS = { ambient: 0.55, bgm: 0.0, heartbeat: 0.0, siren: 0.0, breath: 0.0 };
+  const POOL = { step: 4, door: 2, flicker: 2, rush: 1, psst_left: 1, psst_right: 1, scare: 1, locked: 2, heartbeat: 1, siren: 1, ambient: 1, bgm: 1, breath: 1, scream: 1, knock: 1, impact: 2 };
 
   const A = {
     els: {}, loops: {}, pools: {}, unlocked: false, muted: false, master: 0.9,
@@ -106,6 +108,7 @@
       } else {
         // 다시 켜면 앰비언트 복귀
         if (this.loops.ambient) this.loopTo('ambient', this.loops.ambient.target || 0.5);
+        if (this.loops.bgm) this.loopTo('bgm', this.loops.bgm.target || 0.5);
       }
     },
 

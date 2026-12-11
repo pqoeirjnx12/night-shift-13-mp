@@ -19,8 +19,10 @@
     look: null,
     locked: false,
     handlers: {},
-    /* 터치 드래그 / 마우스 드래그 / 포인터 락 마우스 */
-    sens: { touch: 0.0042, drag: 0.0030, mouse: 0.0026 },
+    /* 터치 드래그 / 마우스 드래그 / 포인터 락 마우스 (rad / px) */
+    sens: { touch: 0.0065, drag: 0.0032, mouse: 0.0024 },
+    sensLevel: 'normal',
+    sensMul: 1,
 
     init(cb) {
       this.handlers = cb || {};
@@ -28,6 +30,8 @@
       const moveZone = document.getElementById('movezone');
       const stickEl = document.getElementById('stick');
       const knobEl = document.getElementById('stick-knob');
+
+      this.setSens(this.loadSens());
 
       const mq = (window.matchMedia) ? window.matchMedia('(pointer: coarse)') : null;
       const syncPointer = () => { this.touchMode = !!(mq && mq.matches); };
@@ -146,8 +150,9 @@
         const mx = clampNum(e.movementX || 0, -200, 200);
         const my = clampNum(e.movementY || 0, -200, 200);
         if (!mx && !my) return;
-        this.lookDX += mx * this.sens.mouse;
-        this.lookDY += my * this.sens.mouse;
+        const sm = this.sens.mouse * this.sensMul;
+        this.lookDX += mx * sm;
+        this.lookDY += my * sm;
       });
 
       /* ---------- 입력 시작 (한 곳에서만 판정) ---------- */
@@ -184,7 +189,7 @@
         const dx = e.clientX - L.x, dy = e.clientY - L.y;
         L.x = e.clientX; L.y = e.clientY;
         L.moved += Math.abs(dx) + Math.abs(dy);
-        const sens = L.touch ? this.sens.touch : this.sens.drag;
+        const sens = (L.touch ? this.sens.touch : this.sens.drag) * this.sensMul;
         this.lookDX += dx * sens;
         this.lookDY += dy * sens;
         if (e.cancelable) e.preventDefault();
@@ -274,6 +279,25 @@
 
     sprintKey() {
       return !!(this.keys.ShiftLeft || this.keys.ShiftRight);
+    },
+
+    /* 시점 감도: 느림 / 보통 / 빠름 */
+    setSens(level) {
+      const MAP = { slow: 0.72, normal: 1, fast: 1.34 };
+      if (!(level in MAP)) level = 'normal';
+      this.sensLevel = level;
+      this.sensMul = MAP[level];
+      try { if (window.localStorage) window.localStorage.setItem('ns13.sens', level); } catch (e) {}
+    },
+    loadSens() {
+      try {
+        const v = window.localStorage && window.localStorage.getItem('ns13.sens');
+        if (v === 'slow' || v === 'normal' || v === 'fast') return v;
+      } catch (e) {}
+      return 'normal';
+    },
+    sensLabel() {
+      return this.sensLevel === 'slow' ? '느림' : (this.sensLevel === 'fast' ? '빠름' : '보통');
     },
 
     consumeLook() {

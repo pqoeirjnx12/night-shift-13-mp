@@ -130,6 +130,7 @@
         return;
       }
     }
+    initQuality(glOk);
     loadStage(1, true);
     resize();
     window.addEventListener('resize', resize);
@@ -142,13 +143,55 @@
     requestAnimationFrame(frame);
   }
 
+  /* ---------------------------------------------------------------- 화질 자동 조절 */
+  function gpuInfo() {
+    const out = { gpu: '', maxTex: 0, renderer2d: G.rendererName === 'canvas2d' };
+    try {
+      const gl = Renderer && Renderer.gl;
+      if (gl) {
+        const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+        out.gpu = String(dbg ? (gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : (gl.getParameter(gl.RENDERER) || ''));
+        out.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 0;
+      }
+    } catch (e) {}
+    return out;
+  }
+
+  function initQuality() {
+    if (!NS.Quality) return;
+    const gi = gpuInfo();
+    const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    NS.Quality.init({
+      gpu: gi.gpu, maxTex: gi.maxTex, coarse: coarse, renderer2d: gi.renderer2d,
+      onChange: () => { resize(); syncQualityUI(); }
+    });
+    syncQualityUI();
+  }
+
+  function syncQualityUI() {
+    const Q = NS.Quality;
+    const st = el('q-state');
+    if (Q && st) {
+      st.textContent = Q.modeLabel();
+      for (const b of document.querySelectorAll('#q-opts .qbtn')) b.classList.toggle('on', b.dataset.q === Q.mode);
+    }
+    const ss = el('sens-state');
+    if (ss) {
+      ss.textContent = Input.sensLabel();
+      for (const b of document.querySelectorAll('#sens-opts .qbtn')) b.classList.toggle('on', b.dataset.s === Input.sensLevel);
+    }
+  }
+
   let resizeRaf = 0;
   function resize() {
     if (resizeRaf) return;
     resizeRaf = requestAnimationFrame(() => {
       resizeRaf = 0;
       const w = window.innerWidth, h = window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // 화질 단계에 따라 렌더 해상도를 낮춘다 (고 1.0 · 중 0.78 · 저 0.6)
+      const base = Math.min(window.devicePixelRatio || 1, 2);
+      const qs = (NS.Quality && NS.Quality.active) ? NS.Quality.params.dpr : 1;
+      const dpr = Math.max(0.75, base * qs);
       Renderer.resize(w, h, dpr);
       const sp = el('sp');
       if (sp) {
@@ -278,12 +321,14 @@
     document.body.classList.remove('playing');
     const p = G.stage.spawn;
     G.player.x = p.x; G.player.z = p.z; G.player.yaw = p.yaw;
-    Audio.loopTo('ambient', 0.5);
+    Audio.loopTo('ambient', 0.42);
+    Audio.loopTo('bgm', 0.30);
   }
 
   function startGame(aiOverride) {
-    Audio.unlock();
-    Audio.loopTo('ambient', 0.55);
+    Audio.unlock();               // 사용자 탭 → 아이폰에서도 소리 허용
+    Audio.loopTo('ambient', 0.30);
+    Audio.loopTo('bgm', 0.58);     // 공포 BGM (루프)
     el('title').classList.remove('show');
     el('loading').classList.add('gone');
     el('hud').classList.add('show');
@@ -335,7 +380,7 @@
     Audio.setMuted(!Audio.muted);
     document.body.classList.toggle('muted', Audio.muted);
     el('btn-mute').innerHTML = Audio.muted ? '🔇' : '🔊';
-    if (!Audio.muted && G.mode === 'title') Audio.loopTo('ambient', 0.5);
+    if (!Audio.muted && G.mode === 'title') { Audio.loopTo('ambient', 0.42); Audio.loopTo('bgm', 0.30); }
   }
 
   /* ---------------------------------------------------------------- 전체화면 */
@@ -494,6 +539,9 @@
     if (d.final) {
       // 마지막 문: 탈출
       setTimeout(() => win(), 900);
+    } else if (Math.random() < 0.16) {
+      // 문 너머에 무언가 서 있었다 — 짧고 강한 얼굴
+      setTimeout(() => jumpScare(Math.random() < 0.5 ? 'whisper' : 'anomaly', 900), 480);
     }
   }
 
@@ -503,7 +551,9 @@
     let dt = (now - last) / 1000;
     last = now;
     if (!isFinite(dt) || dt <= 0) dt = 0.016;
+    const rawDt = dt;
     dt = Math.min(dt, 0.1);
+    if (NS.Quality && G.mode !== 'pause') NS.Quality.tick(rawDt);
     G.time = (G.time || 0) + dt;
 
     if (G.mode === 'play') update(dt);
@@ -812,13 +862,14 @@
           Audio.play('flicker', { vol: 0.6, rate: 0.8 });
           if (NS.MP && NS.MP.started) NS.MP.hostRushResolve(G, ok);
           if (!ok) {
-            jumpScare('jumpscare', 780);
+            jumpScare('rush', 980);
             damage(1, '러시에게 붙잡혔다');
             G.glitch = 1;
             G.shake = 0.7;
           } else {
             showSub('…지나간다', 2400);
             G.shake = 0.4;
+            if (Math.random() < 0.34) setTimeout(() => jumpScare('rush', 820), 880);
           }
           G.flashLevel = 0.25;
         }
@@ -883,7 +934,7 @@
       if (A.gaze > 0.5 && !G._hinted2) { showSub('고개를 돌려…', 1600); G._hinted2 = true; }
     }
     if (A.gaze > 1.15) {
-      jumpScare('jumpscare', 820);
+      jumpScare('anomaly', 980);
       damage(1, '쳐다봤다');
       G.glitch = 1.3;
       G.shake = 0.8;
@@ -1078,41 +1129,66 @@
       showSub('…쉬잇…', 2000);
       G.glitch = Math.max(G.glitch, 0.2);
     } else if (kind === 'face') {
-      jumpScare('jumpscare', 820);
+      jumpScare('face', 940);
       showSub('…무언가 얼굴을 들이댔다', 2200);
       if (G.squadCount > 0) NS.Squad.say('꺄아악! …지금 뭐였어.', true);
     }
   }
 
-  /* 전체 화면 점프스케어: 찰나의 정적 → 비명 + 격렬한 흔들림 + 얼굴 클로즈업 */
+  /* 괴물별 전용 얼굴 — 러시/추격/속삭임/이상현상 */
+  const JS_FACES = {
+    jumpscare: ['assets/monsters/jumpscare.webp', 'k-face'],
+    face: ['assets/monsters/jumpscare.webp', 'k-face'],
+    rush: ['assets/monsters/rusher.webp', 'k-rush'],
+    rusher: ['assets/monsters/rusher.webp', 'k-rush'],
+    chase: ['assets/monsters/pursuer-face.webp', 'k-chase'],
+    pursuer: ['assets/monsters/pursuer-face.webp', 'k-chase'],
+    stalker: ['assets/monsters/pursuer-face.webp', 'k-stalker'],
+    whisper: ['assets/monsters/wraith.webp', 'k-whisper'],
+    anomaly: ['assets/monsters/wraith.webp', 'k-anomaly']
+  };
+
+  /* 전체 화면 점프스케어: 찰나의 정적(암전) → 비명 + 저음 임팩트 + 강한 흔들림 →
+     괴물 얼굴이 카메라로 돌진(0.45배 → 1.28배) → 붉은 잔상과 함께 사라짐 */
   function jumpScare(kind, ms) {
     const ov = el('jumpscare');
     if (!ov) return;
     const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-    if (G.jsLock && now - G.jsLock < 2600) return;
+    if (G.jsLock && now - G.jsLock < 2200) return;
     G.jsLock = now;
-    const dur = ms || 900;
-    Audio.duck(0, 70);
-    G.silence = 0.12;
+    const dur = ms || 1000;
+    const face = JS_FACES[kind] || JS_FACES.jumpscare;
+    const img = el('js-face'), ghost = el('js-ghost');
+    try { if (img) img.src = face[0]; if (ghost) ghost.src = face[0]; } catch (e) {}
+
+    // 1) 찰나의 정적 — 소리를 죽이고 화면을 검게
+    Audio.duck(0, 90);
+    G.silence = 0.14;
+    ov.className = '';
+    void ov.offsetWidth;
+
+    // 2) 0.12초 뒤 폭발: 비명 + 저음 임팩트 + 돌진
     setTimeout(() => {
-      Audio.duck(1, 45);
+      Audio.duck(1, 36);
       Audio.play('scream', { vol: 1 });
-      ov.classList.remove('on');
-      void ov.offsetWidth;
-      ov.classList.add('on');
+      Audio.play('impact', { vol: 1 });
+      ov.className = 'on ' + face[1];
       const st = el('stage');
-      st.classList.remove('shake-hard');
-      void st.offsetWidth;
-      st.classList.add('shake-hard');
-      G.shake = Math.max(G.shake, 1.5);
-      G.glitch = Math.max(G.glitch, 1.2);
-      G.white = Math.max(G.white, 0.5);
-      G.damageFx = Math.max(G.damageFx, 0.8);
-      setTimeout(() => {
-        ov.classList.remove('on');
+      if (st) {
         st.classList.remove('shake-hard');
+        void st.offsetWidth;
+        st.classList.add('shake-hard');
+      }
+      G.shake = Math.max(G.shake, 2.0);
+      G.glitch = Math.max(G.glitch, 1.4);
+      G.white = Math.max(G.white, 0.6);
+      G.damageFx = Math.max(G.damageFx, 0.95);
+      G.flashFx = Math.max(G.flashFx, 0.7);
+      setTimeout(() => {
+        ov.className = '';
+        if (st) st.classList.remove('shake-hard');
       }, dur);
-    }, 130);
+    }, 120);
   }
 
   /* ---------------------------------------------------------------- 괴물 스프라이트 */
@@ -1188,7 +1264,8 @@
     G.startMs = performance.now();
     G.deaths = 0;
     Audio.stopAllLoops();
-    Audio.loopTo('ambient', 0.55);
+    Audio.loopTo('ambient', 0.30);
+    Audio.loopTo('bgm', 0.58);
     loadStage(1);
     Input.setEnabled(true);
     updateHUD(true);
@@ -1202,7 +1279,8 @@
     G.fade = 1;
     loadStage(G.stageN);
     Input.setEnabled(true);
-    Audio.loopTo('ambient', 0.55);
+    Audio.loopTo('ambient', 0.30);
+    Audio.loopTo('bgm', 0.58);
     setTimeout(() => { G.fade = 0; }, 400);
   }
 
@@ -1370,11 +1448,12 @@
     // 동료
     const companions = [];
     if (G.squadCount > 0 && NS.Squad.members.length) {
+      const qp = NS.qualityParams ? NS.qualityParams() : { lod: 1, cull: 26, detail: 1 };
       for (const m of NS.Squad.members) {
         if (m.hidden) continue;
         const dm = Math.hypot(m.x - P.x, m.z - P.z);
-        if (dm > 26) continue;
-        const lod = dm < 7 ? 0 : (dm < 13 ? 1 : 2);
+        if (dm > qp.cull) continue;
+        const lod = dm < 7 * qp.lod ? 0 : (dm < 13 * qp.lod ? 1 : 2);
         companions.push({
           x: m.x, z: m.z, yaw: m.yaw, phase: m.phase, lod, d: dm,
           moving: Math.hypot(m.vx || 0, m.vz || 0) > 0.35,
@@ -1438,7 +1517,7 @@
       lights, glows, emit: null, emitters: emit, creatures, companions,
       flashOn: G.flashLevel,
       flashColor: [1.0, 0.94, 0.82],
-      flashInner: 0.66, flashOuter: 0.905, dbg: NS.G.dbg || 0,
+      flashInner: 0.78, flashOuter: 0.945, dbg: NS.G.dbg || 0,
       flashDist: 1.0,
       fogMul: 1,
       emitMul: 1,
@@ -1450,8 +1529,8 @@
       fade: clamp(G.fade, 0, 1),
       flash: clamp(G.flashFx + G.white, 0, 1),
       tint: [1, 1, 1],
-      exposure: G.mode === 'title' ? 2.6 : 1.25,
-      flashPower: (G.mode === 'title' ? 2.7 : (NS.G.flashPower || 1.95))
+      exposure: G.mode === 'title' ? 2.7 : 1.52,
+      flashPower: (G.mode === 'title' ? 2.7 : (NS.G.flashPower || 2.45))
     };
     if (NOGLOW) state.glows = [];
     Renderer.render(state);
@@ -1637,6 +1716,11 @@
       squad() { return NS.Squad.members; },
       squadInfo() { return { count: NS.Squad.count, mode: NS.Squad.mode, fuse: NS.Squad.fuse, taken: NS.Squad.fuseTaken }; },
       auto(v) { G.autoOn = v; el('btn-auto').classList.toggle('on', v); },
+      quality() {
+        const Q = NS.Quality;
+        return Q ? { mode: Q.mode, level: Q.level, autoStart: Q.autoStart, fps: +Q.fps.toFixed(1),
+                     params: Q.params, W: Renderer.W, H: Renderer.H, renderer: G.rendererName } : null;
+      },
       force2d() {
         if (useFallbackRenderer('debug')) {
           resize();
@@ -1668,6 +1752,21 @@
     el('btn-pause-restart').addEventListener('click', (e) => { e.preventDefault(); restartGame(); });
     el('btn-pause-title').addEventListener('click', (e) => { e.preventDefault(); el('pause').classList.remove('show'); showTitle(); });
     el('btn-mute2').addEventListener('click', (e) => { e.preventDefault(); onMute(); });
+
+    // 화질 선택 (자동 / 고 / 중 / 저)
+    for (const b of document.querySelectorAll('#q-opts .qbtn')) {
+      b.addEventListener('pointerdown', (e) => {
+        e.stopPropagation(); e.preventDefault();
+        if (NS.Quality) { NS.Quality.set(b.dataset.q); syncQualityUI(); }
+      });
+    }
+    // 시점 감도 (느림 / 보통 / 빠름)
+    for (const b of document.querySelectorAll('#sens-opts .qbtn')) {
+      b.addEventListener('pointerdown', (e) => {
+        e.stopPropagation(); e.preventDefault();
+        Input.setSens(b.dataset.s); syncQualityUI();
+      });
+    }
     el('pause').addEventListener('click', (e) => { if (e.target === el('pause')) resume(); });
 
     // 전체화면

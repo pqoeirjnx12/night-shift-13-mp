@@ -87,7 +87,9 @@
 
   <!-- ───────── 점프스케어 ───────── -->
   <div id="jumpscare" aria-hidden="true">
+    <img id="js-ghost" src="assets/monsters/jumpscare.webp" alt="" aria-hidden="true">
     <img id="js-face" src="assets/monsters/jumpscare.webp" alt="">
+    <div id="js-red"></div>
     <div id="js-flash"></div>
   </div>
 
@@ -169,6 +171,25 @@
     <div class="p-box">
       <div class="p-kicker">PAUSE</div>
       <h2>잠시 멈춤</h2>
+      <div class="p-quality">
+        <span class="p-q-lab">화질</span>
+        <div id="q-opts">
+          <button class="qbtn on" data-q="auto">자동</button>
+          <button class="qbtn" data-q="high">고</button>
+          <button class="qbtn" data-q="mid">중</button>
+          <button class="qbtn" data-q="low">저</button>
+        </div>
+        <span id="q-state" class="p-q-state">자동 · 고</span>
+      </div>
+      <div class="p-quality">
+        <span class="p-q-lab">시점 감도</span>
+        <div id="sens-opts">
+          <button class="qbtn" data-s="slow">느림</button>
+          <button class="qbtn on" data-s="normal">보통</button>
+          <button class="qbtn" data-s="fast">빠름</button>
+        </div>
+        <span id="sens-state" class="p-q-state">보통</span>
+      </div>
       <button id="btn-resume" class="p-btn">계속하기</button>
       <button id="btn-pause-restart" class="p-btn ghost">처음부터</button>
       <button id="btn-pause-title" class="p-btn ghost">타이틀로</button>
@@ -287,6 +308,7 @@
 <script src="js/mesh.js"></script>
 <script src="js/level.js"></script>
 <script src="js/audio.js"></script>
+<script src="js/quality.js"></script>
 <script src="js/input.js"></script>
 <script src="js/squad.js"></script>
 <script src="js/render.js"></script>
