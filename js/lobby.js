@@ -68,7 +68,9 @@
         const n = localStorage.getItem('ns13.name');
         if (n) el('lb-name').value = n;
       } catch (e) {}
-      el('lb-code').value = randCode(4);
+      // 초대 링크(?room=)로 들어왔으면 그 코드를 그대로 두고, 아니면 무작위 코드를 채운다
+      if (code) el('lb-code').value = code;
+      else el('lb-code').value = randCode(4);
       this.refreshSquad();
       this.setMode(code ? 'join' : 'host');
 

@@ -237,9 +237,16 @@
     G.blackoutT = 0;
     G.beatIdx = 0;
     G.beats = directorBeats(G.stageN);
-    updateHUD(true);
+    // 층이 바뀌면 지난 층의 안내·자막이 남지 않게
+    if (el('hint')) el('hint').classList.remove('show');
+    if (el('sub')) el('sub').classList.remove('show');
+    if (el('prompt')) el('prompt').classList.remove('show');
+    G.hintTimer = 0; G.subTimer = 0; G.lastPrompt = '';
+    // 퓨즈 여부를 먼저 확정한 뒤 HUD 를 갱신해야 배지가 바로 맞게 나온다
     G.needsFuse = [4, 8, 12].includes(G.stage.n) && !cfg.noFuse;
     G.hasFuse = false; G.fuseFound = false;
+    updateHUD(true);
+    G.sessionHasFuse = false;
     NS.Squad.onSay = (line) => {
       pushRadio(line); showSub(line, 3200);
       if (G.netRole === 'host' && NS.MP && NS.MP.started && NS.NET) NS.NET.broadcast({ t: 'ai', x: line });
@@ -323,6 +330,37 @@
     G.player.x = p.x; G.player.z = p.z; G.player.yaw = p.yaw;
     Audio.loopTo('ambient', 0.42);
     Audio.loopTo('bgm', 0.30);
+    syncTitleButtons();
+  }
+
+  /* 타이틀 버튼 — 방(친구) 없이 혼자 할 때는 '당직 시작', 방에 있을 때는 '로비로'만 */
+  function syncTitleButtons() {
+    const netted = (G.netRole === 'host' || G.netRole === 'guest');
+    const bs = el('btn-start');
+    if (bs) bs.hidden = netted;
+    const tl = el('btn-title-lobby');
+    if (tl) tl.hidden = !netted;
+  }
+
+  /* 방에서 나와 로비로 — 페이지를 새로 고치지 않고 바로 돌아간다 */
+  function toLobby() {
+    try { NS.NET.leave(); } catch (e) {}
+    if (NS.MP) { NS.MP.started = false; NS.MP.role = 'none'; NS.MP.reset(); }
+    G.netRole = 'offline';
+    G.squadCount = 0;
+    Audio.stopAllLoops();
+    Input.setEnabled(false);
+    el('pause').classList.remove('show');
+    el('dead').classList.remove('show');
+    el('win').classList.remove('show');
+    el('locker-view').classList.remove('show');
+    el('radio').classList.remove('show');
+    el('btn-radio').classList.remove('on');
+    el('hud').classList.remove('show');
+    el('title').classList.remove('show');
+    G.mode = 'title';
+    G.titleT = 0;
+    if (NS.LB) { NS.LB.show(); NS.LB.leaveRoom(); }
   }
 
   function startGame(aiOverride) {
@@ -343,9 +381,11 @@
     G.autoOn = el('opt-auto').classList.contains('on');
     loadStage(1);
     if (NS.MP && (G.netRole === 'host' || G.netRole === 'guest')) updSquadHud();
+    syncTitleButtons();
     G.fade = 1;
     Input.setEnabled(true);
     showHint('어두운 복도 끝, 13번 문을 찾아라', 4200);
+    syncTutorial();
     setTimeout(() => { if (G.mode === 'play' && G.stageN === 1) el('tutorial').classList.add('show'); }, 900);
     setTimeout(() => el('tutorial').classList.remove('show'), 9000);
   }
@@ -431,6 +471,21 @@
     Audio.play('flicker', { vol: 0.18, rate: 1.3 });
   }
 
+  /* 조작 안내 — 터치 기기에서는 키보드/마우스 문구 대신 손가락 조작으로 */
+  function syncTutorial() {
+    const rows = document.querySelectorAll('#tutorial .tut');
+    if (!rows.length) return;
+    const touch = !!Input.touchMode;
+    const T = touch
+      ? [['이동', '왼쪽 아래 조이스틱'], ['시점', '오른쪽 화면 드래그'], ['손전등', '🔦 버튼'], ['상호작용', '✋ 버튼']]
+      : [['이동', 'WASD · 방향키'], ['시점', '화면 클릭 후 마우스'], ['손전등', 'F'], ['상호작용', 'E · Space']];
+    for (let i = 0; i < rows.length && i < T.length; i++) {
+      const b = rows[i].querySelector('b'), s = rows[i].querySelector('span');
+      if (b) b.textContent = T[i][0];
+      if (s) s.textContent = T[i][1];
+    }
+  }
+
   function onInteract() {
     if (G.mode !== 'play') return;
     if (G.hidden) { exitLocker(); return; }
@@ -469,6 +524,8 @@
     G.searchObj = null; G.searchT = 0;
     o.searched = true;
     if (NS.Squad && NS.Squad.markSearched) NS.Squad.markSearched(o);
+    // 방 안의 모두에게 "이 캐비닛은 비었다"를 알린다
+    if (NS.MP && NS.MP.started && NS.NET) NS.NET.send({ t: 'cab', id: o.id });
     if (o.loot === 'battery') {
       G.battery = Math.min(100, G.battery + 34);
       Audio.play('locked', { vol: 0.3, rate: 1.7 });
@@ -570,6 +627,12 @@
     if (G.hintTimer > 0) { G.hintTimer -= dt; if (G.hintTimer <= 0) el('hint').classList.remove('show'); }
     if (G.subTimer > 0) { G.subTimer -= dt; if (G.subTimer <= 0) el('sub').classList.remove('show'); }
 
+    // 플레이 중이 아니면 이름표(동료/친구)를 즉시 감춘다 (타이틀·사망·클리어 화면에 남지 않게)
+    if (G.mode !== 'play') {
+      const ta = el('tags-ai');
+      if (ta && ta.style.display !== 'none') ta.style.display = 'none';
+      if (NS.MP) { const t = el('tags'); if (t && t.style.display !== 'none') t.style.display = 'none'; }
+    }
     Audio.tick(dt);
     renderScene(dt);
     requestAnimationFrame(frame);
@@ -750,7 +813,8 @@
 
   /* ---------------------------------------------------------------- 프롬프트 */
   function updatePrompt() {
-    let text = '', key = 'E';
+    // 터치 기기에서는 키보드 키 대신 손가락 아이콘
+    let text = '', key = Input.touchMode ? '✋' : 'E';
     if (G.hidden) {
       text = '사물함에서 나오기';
     } else {
@@ -759,7 +823,7 @@
       if (G.searchObj) text = '뒤지는 중…';
       else if (sp && sp.d < 1.6 && (!lk || sp.d <= lk.d)) text = '캐비닛 뒤지기';
       else if (lk && lk.d < 1.9) text = '사물함에 숨기';
-      else if (G.doorNear) text = G.stage.door.open ? '문으로 들어가기' : (G.needsFuse && !G.hasFuse ? '퓨즈가 필요하다' : (G.stage.door.final ? '비상구 열기' : G.stage.door.number + '번 문 열기'));
+      else if (G.doorNear) text = G.stage.door.open ? '문으로 들어가기' : ((G.needsFuse && !G.hasFuse && !G.sessionHasFuse) ? '퓨즈가 필요하다' : (G.stage.door.final ? '비상구 열기' : G.stage.door.number + '번 문 열기'));
     }
     const p = el('prompt');
     if (text !== G.lastPrompt) {
@@ -816,7 +880,7 @@
       if (G.squadCount > 0) NS.Squad.event('whisper');
     } else if (type === 'anomaly') {
       G.evtTimer = 0;
-      if (G.anomalyState === 'dead') return;
+      if (!G.anomaly || G.anomalyState === 'dead') { G.evt = null; G.evtPhase = ''; return; }
       G.anomaly.active = true;
       G.anomalyState = 'active';
       showSub('…복도 끝에 누가 서 있다', 2600);
@@ -957,6 +1021,8 @@
 
   /* ---------------------------------------------------------------- 괴물 */
   function updateCreatures(dt) {
+    // 참가는 괴물 위치를 방장에게서 받아 보간만 한다 (여기서 다시 계산하면 prog 가 없어 NaN)
+    if (G.netRole === 'guest') return;
     for (const c of G.creatures) {
       c.time += dt;
       if (c.kind === 'rush') {
@@ -1055,7 +1121,7 @@
       Audio.play('locked', { vol: 0.18, rate: 0.6 });
       G.glitch = Math.max(G.glitch, 0.6);
       showSub('손전등이 죽었다 — 어둠에 눈을 맞춰', 2800);
-      if (G.squadCount > 0) NS.Squad.say('불 꺼졌어?! 손전등 아껴야 해!', true);
+      if (G.squadCount > 0 && G.netRole !== 'guest') NS.Squad.say('불 꺼졌어?! 손전등 아껴야 해!', true);
     }
     const fill = el('bat-fill'), wrap = el('bat');
     if (fill) fill.style.width = G.battery.toFixed(1) + '%';
@@ -1293,6 +1359,15 @@
       el('obj-text').textContent = G.chase ? '비상구까지 도달하라' :
         (G.stageN >= 13 ? '마지막 문을 열어라' : '다음 문을 찾아라');
       for (let i = 0; i < 3; i++) el('pip' + i).classList.toggle('off', i >= G.hp);
+      const fb = el('fuse-badge');
+      if (fb) {
+        const got = !!(G.hasFuse || G.sessionHasFuse);
+        const need = !!G.needsFuse;
+        fb.classList.toggle('hide', !need);
+        fb.classList.toggle('got', got);
+        const txt = got ? '퓨즈 확보' : '퓨즈 필요';
+        if (fb.textContent !== txt) fb.textContent = txt;
+      }
     }
   }
   function showHint(t, ms) {
@@ -1312,7 +1387,7 @@
   function updateAiTags() {
     const box = el('tags-ai');
     if (!box || !G.stage) return;
-    if (G.mode !== 'play') { box.style.display = 'none'; return; }
+    if (G.mode !== 'play') { if (box.style.display !== 'none') box.style.display = 'none'; return; }
     box.style.display = '';
     const list = [];
     const P = G.player;
@@ -1533,7 +1608,12 @@
       flashPower: (G.mode === 'title' ? 2.7 : (NS.G.flashPower || 2.45))
     };
     if (NOGLOW) state.glows = [];
-    Renderer.render(state);
+    try {
+      Renderer.render(state);
+    } catch (e) {
+      // 한 프레임 오류로 게임 루프가 멈추지 않게 (같은 오류는 한 번만 기록)
+      if (!G.renderErr) { G.renderErr = 1; console.warn('[night-shift] render error', e); }
+    }
     drawSpriteLayer(state, proj, view);
   }
 
@@ -1620,6 +1700,14 @@
   function netStage(n) {
     if (!n || n === G.stageN) return;
     if (G.mode === 'transition') { G.pendingStage = n; return; }
+    if (G.mode === 'dead' || G.mode === 'win') {
+      // 방장이 다음 층(또는 처음)으로 넘어갔으니 함께 복귀한다
+      el('dead').classList.remove('show');
+      el('win').classList.remove('show');
+      G.hp = 3; G.stamina = 100; G.deathDrop = 0;
+      G.mode = 'play';
+      Input.setEnabled(true);
+    }
     if (G.mode !== 'play') { loadStage(n); return; }
     NS.Squad.fuse = null; NS.Squad.fuseTaken = false;
     G.mode = 'transition';
@@ -1670,6 +1758,10 @@
     showSub(text, 2600);
   }
 
+  function netWin() {
+    if (G.mode === 'play' || G.mode === 'transition') win();
+  }
+
   function netHostLeft() {
     showSub('방장과 연결이 끊겼다', 6000);
     showHint('방장이 나갔어. 타이틀로 나가서 다시 들어와 줘.', 6000);
@@ -1698,6 +1790,7 @@
     boot, startGame, restartGame, retryStage, resume, onPause, onMute,
     loadStage, damage, G,
     netStage, netOpenDoor, netStageAdvance, netFusePick, netChat, netAiLine, netToast, netHostLeft, netEvent,
+    netWin, toLobby,
     showSub, showHint, pushRadio,
     debug: {
       stage(n) { loadStage(n); G.mode = 'play'; Input.setEnabled(true); },
@@ -1739,11 +1832,11 @@
     boot();
     if (NS.LB) NS.LB.init();
     const leave = el('btn-leave');
-    if (leave) leave.addEventListener('click', (e) => {
-      e.preventDefault();
-      try { NS.NET.leave(); } catch (err) {}
-      location.href = location.pathname;
-    });
+    if (leave) leave.addEventListener('click', (e) => { e.preventDefault(); toLobby(); });
+    const tl = el('btn-title-lobby');
+    if (tl) tl.addEventListener('click', (e) => { e.preventDefault(); toLobby(); });
+    const wl = el('btn-win-lobby');
+    if (wl) wl.addEventListener('click', (e) => { e.preventDefault(); toLobby(); });
     el('btn-start').addEventListener('click', (e) => { e.preventDefault(); startGame(); });
     el('btn-retry').addEventListener('click', (e) => { e.preventDefault(); restartGame(); });
     el('btn-again').addEventListener('click', (e) => { e.preventDefault(); restartGame(); });

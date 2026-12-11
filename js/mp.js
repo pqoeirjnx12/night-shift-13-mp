@@ -75,6 +75,13 @@
         case 'chat':
           NS.Game.netChat(msg.from || '친구', msg.x || '', role === 'guest');
           break;
+        case 'cab': {
+          const st = NS.Game.G.stage;
+          const s = st && st.searchables ? st.searchables[msg.id] : null;
+          if (s) s.searched = true;
+          if (role === 'host') NS.NET.broadcast(msg);   // 방장이 방 전체로 다시 뿌린다
+          break;
+        }
         case 'st':
           if (role === 'host') this.readGuestState(fromId, msg.s);
           break;
@@ -163,15 +170,31 @@
         ev: G.evt || '', ep: G.evtPhase || '',
         cr: cr, pl: pl, fu: fu, has: G.hasFuse ? 1 : 0,
         an: (G.anomaly && G.anomaly.active) ? 1 : 0,
-        ai: G.squadCount | 0, anom: G.anomalyState
+        ai: G.squadCount | 0, anom: G.anomalyState,
+        cs: this.searchedIds(G)
       });
+    },
+
+    /* 이미 뒤진 캐비닛 번호 — 참가 화면에도 같은 상태로 보이게 */
+    searchedIds(G) {
+      const out = [];
+      const list = (G.stage && G.stage.searchables) || [];
+      for (let i = 0; i < list.length; i++) if (list[i].searched) out.push(i);
+      return out;
     },
 
     broadcastSquad(G) {
       const m = [];
       const list = NS.Squad.members || [];
       for (const s of list) m.push([this.r2(s.x), this.r2(s.z), this.r2(s.yaw), s.hidden ? 1 : 0, this.r2(s.phase || 0)]);
-      NS.NET.broadcast({ t: 'sq', m: m });
+      const msg = { t: 'sq', m: m };
+      // 이름·역할은 바뀔 때만 함께 보낸다 (참가 화면 이름표용)
+      const key = list.map(s => (s.name || '') + '|' + (s.role || '')).join(',');
+      if (key !== this._nmKey) {
+        this._nmKey = key;
+        msg.nm = list.map(s => [s.name || '', s.role || '']);
+      }
+      NS.NET.broadcast(msg);
     },
 
     r2(v) { return Math.round((v || 0) * 100) / 100; },
@@ -200,9 +223,22 @@
       if (G.stageN !== m.st) { this.remote = {}; NS.Game.netStage(m.st); return; }
       this.hostAi = m.ai | 0;
       const d = G.stage.door;
-      if (m.door && !d.open) d.open = true;
+      if (m.door && !d.open) {
+        d.open = true;
+        // 마지막 문은 방장이 열면 모두의 엔딩
+        if (d.final && NS.Game.netWin) NS.Game.netWin();
+      }
       if (m.ang != null && d.open) d.angle = m.ang;
       G.sessionHasFuse = !!m.has;
+      G.hasFuse = !!m.has;
+
+      // 이미 뒤진 캐비닛
+      if (m.cs && m.cs.length) {
+        for (const i of m.cs) {
+          const s = (G.stage.searchables || [])[i];
+          if (s) s.searched = true;
+        }
+      }
 
       if (G.needsFuse && m.fu) {
         const f = NS.Squad.fuse || (NS.Squad.fuse = { x: m.fu[0], z: m.fu[1], y: 0.55, taken: false, prog: 0 });
@@ -253,15 +289,19 @@
       if (!m || !m.m) return;
       this.aiM = m.m;
       const arr = [];
+      const nm = m.nm || null;
       for (let i = 0; i < m.m.length; i++) {
         const e = m.m[i];
         arr.push({
-          id: i, name: '', x: e[0], z: e[1], yaw: e[2], hidden: !!e[3], phase: e[4],
+          id: i, name: nm && nm[i] ? nm[i][0] : '', role: nm && nm[i] ? nm[i][1] : '',
+          x: e[0], z: e[1], yaw: e[2], hidden: !!e[3], phase: e[4],
           vx: 0, vz: 0, flash: true, ai: true
         });
       }
       NS.Squad.members = arr;
       NS.Squad.count = arr.length;
+      // 참가 화면에서도 AI 동료를 그린다 (렌더·이름표 코드가 squadCount 를 본다)
+      if (NS.Game && NS.Game.G) NS.Game.G.squadCount = arr.length;
     },
 
     /* ------------------------------------------------------------ 부드럽게 */
@@ -349,6 +389,8 @@
     updateTags(G) {
       const box = document.getElementById('tags');
       if (!box) return;
+      if (G.mode !== 'play') { if (box.style.display !== 'none') box.style.display = 'none'; return; }
+      box.style.display = '';
       const cam = G.cam, proj = this._proj, view = this._view;
       if (!proj || !view) return;
       const W = window.innerWidth, H = window.innerHeight;

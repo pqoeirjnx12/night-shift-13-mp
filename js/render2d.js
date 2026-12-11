@@ -1649,6 +1649,7 @@
       const items = [];
       for (let i = 0; i < glows.length; i++) {
         const g = glows[i];
+        if (!isFinite(g.x) || !isFinite(g.z)) continue;
         const ddx = g.x - px, ddz = g.z - pz;
         const dep = ddx * dirX + ddz * dirZ;
         if (dep < 0.15 || dep > 30) continue;
@@ -1663,6 +1664,7 @@
         const it = items[i], g = it.g, d = it.d;
         const x = it.sx, y = this.syOf(g.y == null ? 1.2 : g.y, d);
         const rad = f * (g.size == null ? 0.4 : g.size) / d;
+        if (!isFinite(x) || !isFinite(y) || !isFinite(rad)) continue;
         if (rad < 0.8 || x < -rad * 2 || x > W + rad * 2) continue;
         const cx = clamp(Math.floor(x), 0, W - 1);
         if (this.zBuf[cx] <= d - 0.12) continue;

@@ -34,7 +34,13 @@
       this.setSens(this.loadSens());
 
       const mq = (window.matchMedia) ? window.matchMedia('(pointer: coarse)') : null;
-      const syncPointer = () => { this.touchMode = !!(mq && mq.matches); };
+      const mf = (window.matchMedia) ? window.matchMedia('(pointer: fine)') : null;
+      const syncPointer = () => {
+        // 손가락 기기 판정 — coarse 포인터, 또는 fine 포인터가 없으면서 터치 지원
+        const coarse = !!(mq && mq.matches);
+        const fine = !!(mf && mf.matches);
+        this.touchMode = coarse || (!fine && (navigator.maxTouchPoints || 0) > 0);
+      };
       syncPointer();
       if (mq) {
         if (mq.addEventListener) mq.addEventListener('change', syncPointer);

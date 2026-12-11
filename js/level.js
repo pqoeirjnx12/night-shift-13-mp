@@ -254,6 +254,18 @@
     }
 
     /* ---------- 사물함 ---------- */
+    // 벽에 붙은 칸 → 사물함 후보. 실제 배치는 아래에서 (1) 무작위 분산 + (2) 러시 대피 보강
+    const losG = (x0, z0, x1, z1) => {
+      const dd = Math.hypot(x1 - x0, z1 - z0);
+      const nn = Math.ceil(dd / 0.28);
+      for (let i = 1; i < nn; i++) {
+        const t = i / nn;
+        const cx = Math.floor((x0 + (x1 - x0) * t) / CS), cy = Math.floor((z0 + (z1 - z0) * t) / CS);
+        if (cx < 0 || cy < 0 || cx >= GW || cy >= GH) return false;
+        if (g[cy * GW + cx] !== 1) return false;
+      }
+      return true;
+    };
     const cand = [];
     for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) {
       if (g[idx(x, y)] !== 1) continue;
@@ -265,22 +277,48 @@
       if (sides.length !== 1) continue;                 // 복도 한쪽 벽에만
       const d = Math.hypot(wx(x) + CS / 2 - spawn.x, wz(y) + CS / 2 - spawn.z);
       if (d < 4 || d > total - 2) continue;
-      cand.push({ x, y, side: sides[0], d });
+      const [sx, sy] = sides[0];
+      cand.push({
+        x, y, side: sides[0], d,
+        cxx: wx(x) + CS / 2 + sx * (CS / 2 - 0.28),
+        czz: wz(y) + CS / 2 + sy * (CS / 2 - 0.28)
+      });
     }
     cand.sort((a, c) => a.d - c.d);
+    const placeLocker = (pick) => {
+      const [sx, sy] = pick.side;
+      const yaw = sx === 1 ? -Math.PI / 2 : sx === -1 ? Math.PI / 2 : sy === 1 ? Math.PI : 0;
+      const cxx = pick.cxx, czz = pick.czz;
+      const id = lockers.length;
+      locker(b, cxx, czz, yaw, pick.y * 3 + pick.x);
+      const fwd = rotY(0, 0.55, yaw);
+      lockers.push({ x: cxx, z: czz, yaw, fx: cxx + fwd[0], fz: czz + fwd[1], id: id });
+      const a = Math.abs(Math.cos(yaw)) * 0.5 + Math.abs(Math.sin(yaw)) * 0.5;
+      colliders.push({ x0: cxx - a, x1: cxx + a, z0: czz - a, z1: czz + a, h: 2.0, kind: 'locker', id: id });
+    };
     const want = cfg.lockers;
     for (let i = 0; i < want && cand.length; i++) {
       const pick = cand.splice(Math.floor(rnd() * Math.min(cand.length, 10)), 1)[0];
       if (!pick) break;
-      const [sx, sy] = pick.side;
-      const yaw = sx === 1 ? -Math.PI / 2 : sx === -1 ? Math.PI / 2 : sy === 1 ? Math.PI : 0;
-      const cxx = wx(pick.x) + CS / 2 + sx * (CS / 2 - 0.28);
-      const czz = wz(pick.y) + CS / 2 + sy * (CS / 2 - 0.28);
-      locker(b, cxx, czz, yaw, pick.y * 3 + pick.x);
-      const fwd = rotY(0, 0.55, yaw);
-      lockers.push({ x: cxx, z: czz, yaw, fx: cxx + fwd[0], fz: czz + fwd[1], id: i });
-      const a = Math.abs(Math.cos(yaw)) * 0.5 + Math.abs(Math.sin(yaw)) * 0.5;
-      colliders.push({ x0: cxx - a, x1: cxx + a, z0: czz - a, z1: czz + a, h: 2.0, kind: 'locker', id: i });
+      placeLocker(pick);
+    }
+    /* 러시 대피 공정성 — 러시가 나오는 층은 경로 어디서든 사물함이 6.5m 안에 보이도록 채운다.
+       (경고 4.8초 · 달리기 4.55m/s 로는 약 7m 까지 닿는다) */
+    if (cfg.events.includes('rush')) {
+      const reach = 6.5;
+      const hasNear = (px, pz) => lockers.some(l => Math.hypot(l.fx - px, l.fz - pz) <= reach && losG(px, pz, l.fx, l.fz));
+      for (let f = 0.12; f <= 0.97; f += 0.045) {
+        const p = pointOnPath(path, total * f);
+        if (hasNear(p.x, p.z)) continue;
+        let best = null, bd = 1e9;
+        for (const c of cand) {
+          const dd = Math.hypot(c.cxx - p.x, c.czz - p.z);
+          if (dd < bd) { bd = dd; best = c; }
+        }
+        if (!best || bd > 11) continue;
+        cand.splice(cand.indexOf(best), 1);
+        placeLocker(best);
+      }
     }
 
     /* ---------- 소품 ---------- */
