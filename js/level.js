@@ -5,7 +5,19 @@
 (function (NS) {
   'use strict';
   const { M, Builder, box, locker, crate, chair, gurney, bucket, desk, pillar,
-    pipeRun, poster, extinguisher, ceilingLight, exitSign, cable, sideDoor, rotY } = NS.MESH;
+    pipeRun, poster, extinguisher, ceilingLight, exitSign, cable, sideDoor, rotY,
+    cabinet, board, trash } = NS.MESH;
+
+  /* 쪽지(단서) 문구 — 캐비닛/상자에서 나온다 */
+  const NOTES = [
+    '13번 문은 열지 마. …열려 있으면 더 조심해.',
+    '러시는 불이 죽은 뒤에 온다. 사물함이 아니면 살아남지 못했다.',
+    '3층 복도 끝, 거울은 보지 말 것. 눈이 마주치면 따라온다.',
+    '배터리는 아껴. 어둠이 길어지면 그것도 꺼진다.',
+    '야간 당직 명단 — 김, 이, 박 … 전원 미귀가.',
+    '문패가 13인 문은 없다. 세어 보면 알 거야.',
+    '여기서 뛰면 안 돼. 뛰는 소리를 따라온다.'
+  ];
 
   const CS = 1.5;          // 셀 한 변 (m)
   const WALL_H = 3.0;      // 천장 높이
@@ -155,6 +167,8 @@
     const lockers = [];
     const colliders = [];
     const props = [];
+    const searchables = [];
+    const puddles = [];
     const theme = THEMES[cfg.theme];
     const wet = cfg.theme === 'flood' ? 1 : (cfg.theme === 'boiler' ? 0.5 : 0.25);
 
@@ -169,6 +183,17 @@
         t === 1 && wet > 0.6 && ((x * 7 + y * 3) % 5 === 0) ? M.WATER : M.FLOOR, ao);
       b.quad([x0, WALL_H, z0], [x1, WALL_H, z0], [x1, WALL_H, z1], [x0, WALL_H, z1], [0, -1, 0],
         [x0, z0], [x1, z0], [x1, z1], [x0, z1], M.CEIL, 0.55);
+      // 바닥 물웅덩이 — 반사 재질 (테마별 빈도)
+      const puddleK = cfg.theme === 'flood' ? 2 : (cfg.theme === 'boiler' ? 5 : 9);
+      if ((x * 13 + y * 29) % puddleK === 0) {
+        const cx = (x + 0.5) * CS, cz = (y + 0.5) * CS;
+        const pw = 0.7 + ((x * 7 + y * 3) % 5) * 0.16, ph = 0.6 + ((x * 3 + y * 11) % 4) * 0.2;
+        const px = cx + ((x * 5) % 3 - 1) * 0.32, pz = cz + ((y * 7) % 3 - 1) * 0.3;
+        b.quad([px - pw / 2, 0.012, pz + ph / 2], [px + pw / 2, 0.012, pz + ph / 2],
+          [px + pw / 2, 0.012, pz - ph / 2], [px - pw / 2, 0.012, pz - ph / 2], [0, 1, 0],
+          [0, 0], [pw, 0], [pw, ph], [0, ph], M.WATER, 1);
+        puddles.push({ x: px, z: pz, w: pw, h: ph, a: 0.55 + ((x + y) % 4) * 0.1 });
+      }
     }
 
     /* ---------- 벽 ---------- */
@@ -181,7 +206,7 @@
         // 출구 문이 놓이는 벽면은 포털이 대신 만든다
         if (onDoorPlane(door, x, y, dx, dy)) continue;
 
-        addWall(b, x, y, dx, dy, g, wet);
+        addWall(b, x, y, dx, dy, g, wet, { x, y, dx, dy, theme: cfg.theme, n: cfg.n });
       }
     }
 
@@ -293,7 +318,7 @@
       const yaw = s.side[0] === 1 ? Math.PI / 2 : s.side[0] === -1 ? -Math.PI / 2 : s.side[1] === 1 ? Math.PI : 0;
       const yawFace = yaw + Math.PI; // 벽을 등지고 방을 봄
       props.push({ kind, x: px, z: pz, yaw: yawFace });
-      const rad = kind === 'gurney' ? 0.95 : kind === 'desk' ? 0.75 : 0.5;
+      const rad = kind === 'gurney' ? 0.95 : kind === 'desk' ? 0.75 : kind === 'board' ? 0.3 : 0.5;
       colliders.push({ x0: px - rad, x1: px + rad, z0: pz - rad, z1: pz + rad, h: 1.0, kind });
       if (kind === 'crate') crate(b, px, pz, yawFace, 0.75 + rnd() * 0.3);
       if (kind === 'chair') chair(b, px, pz, yawFace, rnd() > 0.7);
@@ -301,21 +326,65 @@
       if (kind === 'bucket') bucket(b, px, pz);
       if (kind === 'desk') desk(b, px, pz, yawFace);
       if (kind === 'ext') extinguisher(b, px, pz);
+      if (kind === 'board') { board(b, px, 1.72, pz, yawFace, 1.1 + rnd() * 0.3, 0.72); }
+      if (kind === 'trash') trash(b, px, pz);
+      if (kind === 'crateStack') {
+        crate(b, px, pz, yawFace, 0.78);
+        const q = rotY(0.2, 0.15, yawFace);
+        crate(b, px + q[0], pz + q[1], yawFace + 0.4, 0.6);
+      }
     };
     const themeProps = {
-      hotel: ['chair', 'bucket', 'chair', 'ext', 'crate'],
-      school: ['crate', 'chair', 'chair', 'bucket', 'ext'],
-      ward: ['gurney', 'chair', 'gurney', 'bucket', 'ext'],
-      boiler: ['crate', 'bucket', 'crate', 'ext', 'chair'],
-      flood: ['crate', 'bucket', 'gurney', 'chair'],
-      emergency: ['crate', 'gurney', 'crate', 'chair']
+      hotel: ['chair', 'bucket', 'chair', 'ext', 'crate', 'board', 'trash', 'desk'],
+      school: ['crate', 'chair', 'chair', 'bucket', 'ext', 'board', 'trash', 'desk'],
+      ward: ['gurney', 'chair', 'gurney', 'bucket', 'ext', 'board', 'trash'],
+      boiler: ['crate', 'bucket', 'crate', 'ext', 'chair', 'trash', 'crateStack'],
+      flood: ['crate', 'bucket', 'gurney', 'chair', 'trash', 'crateStack'],
+      emergency: ['crate', 'gurney', 'crate', 'chair', 'trash', 'crateStack']
     }[cfg.theme] || ['crate'];
 
-    const propCount = cfg.theme === 'emergency' ? 9 : 8 + Math.floor(rnd() * 3);
+    const propCount = cfg.theme === 'emergency' ? 12 : 12 + Math.floor(rnd() * 4);
     for (let i = 0; i < propCount; i++) {
       const s = pickSpot();
       if (!s) break;
       addProp(s, themeProps[Math.floor(rnd() * themeProps.length)]);
+    }
+
+    /* ---------- 수색 오브젝트 : 복도 캐비닛 (손전등 배터리 · 쪽지) ---------- */
+    const cabSpots = [];
+    for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) {
+      if (g[idx(x, y)] !== 1) continue;
+      const sides = [];
+      if (solid(x, y - 1)) sides.push([0, -1]);
+      if (solid(x, y + 1)) sides.push([0, 1]);
+      if (solid(x - 1, y)) sides.push([-1, 0]);
+      if (solid(x + 1, y)) sides.push([1, 0]);
+      if (sides.length !== 1) continue;
+      const px = wx(x) + CS / 2, pz = wz(y) + CS / 2;
+      const dd = Math.hypot(px - spawn.x, pz - spawn.z);
+      if (dd < 4.5 || dd > total - 2.5) continue;
+      if (lockers.some(l => Math.hypot(l.x - px, l.z - pz) < 1.9)) continue;
+      if (props.some(pr => Math.hypot(pr.x - px, pr.z - pz) < 1.5)) continue;
+      cabSpots.push({ x, y, side: sides[0], d: dd });
+    }
+    const wantCab = 3 + (cfg.n % 3);
+    let batteryLeft = 2 + (cfg.n % 2);
+    for (let i = 0; i < wantCab && cabSpots.length; i++) {
+      const pickC = cabSpots.splice(Math.floor(rnd() * cabSpots.length), 1)[0];
+      if (!pickC) break;
+      const [sx, sy] = pickC.side;
+      const yaw = sx === 1 ? -Math.PI / 2 : sx === -1 ? Math.PI / 2 : sy === 1 ? Math.PI : 0;
+      const cxx = wx(pickC.x) + CS / 2 + sx * (CS / 2 - 0.3);
+      const czz = wz(pickC.y) + CS / 2 + sy * (CS / 2 - 0.3);
+      if (colliders.some(c => cxx > c.x0 - 0.5 && cxx < c.x1 + 0.5 && czz > c.z0 - 0.5 && czz < c.z1 + 0.5)) continue;
+      cabinet(b, cxx, czz, yaw);
+      colliders.push({ x0: cxx - 0.55, x1: cxx + 0.55, z0: czz - 0.42, z1: czz + 0.42, h: 1.7, kind: 'cabinet' });
+      const loot = batteryLeft > 0 && (i % 2 === 0 || i === wantCab - 1) ? 'battery' : (i % 3 === 1 ? 'empty' : 'note');
+      if (loot === 'battery') batteryLeft--;
+      searchables.push({
+        id: i, x: cxx, z: czz, yaw, loot,
+        note: NOTES[(cfg.n * 3 + i) % NOTES.length], searched: false
+      });
     }
 
     /* ---------- 벽걸이 ---------- */
@@ -335,7 +404,8 @@
       const pz = wz(y) + CS / 2 + side[1] * (CS / 2 - 0.04);
       if (lockers.some(l => Math.hypot(l.x - px, l.z - pz) < 1.3)) continue;
       if (signCount % 3 === 1) {
-        sideDoor(b, wx(x) + CS / 2 + side[0] * (CS / 2 - 0.03), wz(y) + CS / 2 + side[1] * (CS / 2 - 0.03), yaw, 0, cfg.theme === 'boiler' ? M.METAL : M.WOOD);
+        sideDoor(b, wx(x) + CS / 2 + side[0] * (CS / 2 - 0.03), wz(y) + CS / 2 + side[1] * (CS / 2 - 0.03), yaw,
+          ((cfg.n * 3 + signCount) % 13) + 1, cfg.theme === 'boiler' ? M.METAL : M.WOOD);
       } else {
         const kind = rnd() > 0.45 ? 'sign' : 'frame';
         const w = kind === 'sign' ? 0.44 : 0.52, h = kind === 'sign' ? 0.3 : 0.4;
@@ -393,7 +463,7 @@
 
     return {
       n: cfg.n, cfg, theme, g, GW, GH, CS, WALL_H, wet,
-      spawn, path, door, doorEdge, mesh, lights, lockers, colliders, props, anomaly,
+      spawn, path, door, doorEdge, mesh, lights, lockers, colliders, props, anomaly, searchables, puddles,
       totalLength: total,
       tint: theme.tint, fogCol: theme.fogCol, amb: theme.amb, fog: cfg.fog
     };
@@ -409,7 +479,7 @@
     return c;
   }
 
-  function addWall(b, x, y, dx, dy, g, wet) {
+  function addWall(b, x, y, dx, dy, g, wet, deco) {
     const x0 = wx(x), x1 = wx(x + 1), z0 = wz(y), z1 = wz(y + 1);
     const H = WALL_H;
     let p0, p1, n;
@@ -432,6 +502,63 @@
     // 상부 몰딩
     b.quadV([p0[0], H - 0.09, p0[1]], [p1[0], H - 0.09, p1[1]], [p1[0], H, p1[1]], [p0[0], H, p0[1]], n,
       [0, 0], [len, 0], [len, 0.09], [0, 0.09], M.METAL, 0.75, 0.75, 0.7, 0.7);
+
+    /* ---- 벽면 디테일 데칼 : 벽지 벗겨짐 · 물얼룩 · 낙서 · 금 간 타일 ---- */
+    if (!deco) return;
+    const h1 = hash2(deco.x * 3.7 + deco.y * 1.3, dx * 5.1 + dy * 2.9);
+    const h2 = hash2(deco.y * 7.1 + deco.x * 2.2, dx * 3.3 + dy * 7.7);
+    const off = 0.014;
+    const at = (t) => [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t];
+    const quadT = (t0, t1, y0, y1, m, uo) => {
+      const a = at(t0), c = at(t1);
+      const ox = n[0] * off, oz = n[2] * off;
+      const u0 = (uo || 0), u1 = (uo || 0) + (t1 - t0) * len;
+      b.quadV([a[0] + ox, y0, a[1] + oz], [c[0] + ox, y0, c[1] + oz],
+        [c[0] + ox, y1, c[1] + oz], [a[0] + ox, y1, a[1] + oz], n,
+        [u0, y0], [u1, y0], [u1, y1], [u0, y1], m, 0.9, 0.9, 1, 1);
+    };
+    // 벽지 벗겨짐 — 세로로 찢긴 조각 여러 개 (삐죽한 실루엣)
+    if (deco.theme !== 'boiler' && h1 > 0.58) {
+      const t0 = 0.12 + h2 * 0.36;
+      const base = 1.28 + h1 * 0.3;
+      const top = 2.56 - h2 * 0.34;
+      // 벽지 밑 회벽
+      quadT(t0, Math.min(1, t0 + 0.34), base - 0.05, top + 0.04, M.PLASTER, h1 * 2);
+      const strips = 2 + ((h1 * 10) | 0) % 3;
+      for (let k = 0; k < strips; k++) {
+        const a0 = t0 + (k / strips) * 0.34;
+        const w = 0.34 / strips - 0.01;
+        const jag = 0.06 + hash2(h2 * 9.1 + k * 3.3, h1 * 5.7) * 0.3;
+        quadT(a0, Math.min(1, a0 + w), base + jag * 0.35, top - jag, M.WALLPAPER, h1 * 3 + k);
+      }
+      // 아래로 말려 내려온 조각
+      quadT(Math.min(1, t0 + 0.3), Math.min(1, t0 + 0.38), base - 0.1, base + 0.22, M.WALLPAPER, h2 * 4);
+    }
+    // 물얼룩 — 천장에서 번진 자국
+    if (h2 > 0.5) {
+      const t0 = 0.3 + h1 * 0.42;
+      quadT(t0, Math.min(1, t0 + 0.3), 2.05 + h2 * 0.28, 2.92, M.STAIN, h2 * 2);
+      quadT(Math.min(1, t0 + 0.06), Math.min(1, t0 + 0.16), 1.7 + h1 * 0.2, 2.4, M.STAIN, h1 * 2);
+    }
+    // 낙서 — 얇은 획 몇 줄 (벽에 그은 듯)
+    if (h1 > 0.5 && h2 > 0.3) {
+      const n = 2 + ((h2 * 10) | 0) % 2;
+      for (let k = 0; k < n; k++) {
+        const a0 = 0.18 + h2 * 0.42 + k * 0.045;
+        const y = 1.16 + h1 * 0.18 + k * 0.07;
+        quadT(a0, Math.min(1, a0 + 0.22 + h1 * 0.12), y, y + 0.035, M.GRAFFITI, k * 2 + h1);
+      }
+    }
+    // 금 간 타일
+    if (h2 > 0.74) {
+      const t0 = 0.5 + h1 * 0.3;
+      quadT(t0, Math.min(1, t0 + 0.035), 0.2, 1.0 + h1 * 0.1, M.CRACK, 0);
+    }
+  }
+
+  function hash2(a, b) {
+    const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+    return s - Math.floor(s);
   }
 
   function buildPortal(b, door, cfg) {

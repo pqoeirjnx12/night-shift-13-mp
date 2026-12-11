@@ -8,7 +8,8 @@
   const M = {
     FLOOR: 0, WALL: 1, TILE: 2, CEIL: 3, METAL: 4, WOOD: 5, LOCKER: 6,
     TUBE: 7, EXIT_RED: 8, EXIT_GREEN: 9, PAPER: 10, SHADOW: 11, WATER: 12,
-    BRASS: 13, GLASS: 14, BLOOD: 15, RUST: 16, FABRIC: 17, RUBBER: 18, EYE: 19
+    BRASS: 13, GLASS: 14, BLOOD: 15, RUST: 16, FABRIC: 17, RUBBER: 18, EYE: 19,
+    WALLPAPER: 24, GRAFFITI: 25, BOARD: 26, STAIN: 27, CRACK: 28, PLASTER: 29, EXT: 33
   };
 
   function Builder() {
@@ -192,8 +193,9 @@
   }
 
   function extinguisher(b, x, z) {
-    cylinder(b, x, 0.35, z, 0.11, 0.62, 'y', M.EXIT_RED, 10);
+    cylinder(b, x, 0.35, z, 0.11, 0.62, 'y', M.EXT, 10);
     box(b, x, 0.7, z, 0.06, 0.12, 0.06, 0, M.METAL, 0.8);
+    box(b, x, 0.42, z + 0.09, 0.13, 0.2, 0.012, 0, M.PAPER, 1);
   }
 
   function ceilingLight(b, x, z, len, yaw, noTube) {
@@ -209,8 +211,61 @@
     box(b, x, y, z, w || 0.5, 0.2, 0.05, yaw, M.EXIT_GREEN, 1);
   }
 
+  function cabinet(b, x, z, yaw) {
+    // 복도 캐비닛 — 두 짝 문, 손잡이, 녹, 상단 먼지 (수색 가능한 오브젝트)
+    const W = 1.06, H = 1.66, D = 0.5;
+    box(b, x, H / 2, z, W, H, D, yaw, M.METAL, 0.92);
+    const r = rotY(0, D / 2 + 0.012, yaw);
+    const cx = x + r[0], cz = z + r[1];
+    for (const s of [-1, 1]) {
+      const pr = rotY(s * W * 0.245, 0, yaw);
+      box(b, cx + pr[0], H / 2, cz + pr[1], W * 0.46, H - 0.10, 0.025, yaw, M.LOCKER, 0.9, { zn: false });
+      // 손잡이
+      const hr = rotY(s * 0.09, 0.05, yaw);
+      box(b, cx + hr[0], H * 0.52, cz + hr[1], 0.028, 0.16, 0.035, yaw, M.BRASS, 1);
+      // 문 패널 홈
+      const gr = rotY(s * W * 0.245, 0.04, yaw);
+      box(b, cx + gr[0], H * 0.74, cz + gr[1], W * 0.36, 0.02, 0.01, yaw, M.SHADOW, 0.7);
+    }
+    // 상판 / 하단 녹
+    box(b, x, H + 0.02, z, W + 0.04, 0.05, D + 0.04, yaw, M.METAL, 0.7);
+    box(b, x, 0.10, z, W + 0.01, 0.2, D + 0.01, yaw, M.RUST, 0.55);
+    // 상단 환기 슬랫
+    for (let i = 0; i < 3; i++) box(b, cx, H - 0.10 - i * 0.05, cz + 0.02, W - 0.7, 0.018, 0.012, yaw, M.SHADOW, 0.5);
+  }
+
+  function board(b, x, y, z, yaw, w, h) {
+    // 게시판 — 코르크 + 종이 여러 장 + 못
+    w = w || 1.15; h = h || 0.8;
+    box(b, x, y, z, w + 0.1, h + 0.1, 0.04, yaw, M.WOOD, 0.85);
+    const r = rotY(0, 0.024, yaw);
+    box(b, x + r[0], y, z + r[1], w, h, 0.012, yaw, M.BOARD, 1);
+    for (let i = 0; i < 4; i++) {
+      const ox = ((i % 2) - 0.5) * w * 0.42 + (i > 1 ? 0.02 : -0.02);
+      const oy = (i > 1 ? -1 : 1) * h * 0.22;
+      const pr = rotY(ox, 0.032, yaw);
+      box(b, x + pr[0], y + oy, z + pr[1], w * 0.3, h * 0.32, 0.006, yaw, M.PAPER, 0.95);
+    }
+  }
+
+  function trash(b, x, z) {
+    cylinder(b, x, 0.28, z, 0.19, 0.56, 'y', M.METAL, 8);
+    box(b, x, 0.58, z, 0.36, 0.04, 0.36, 0, M.RUBBER, 0.8);
+    box(b, x - 0.04, 0.62, z + 0.02, 0.2, 0.08, 0.18, 0.5, M.PAPER, 0.8);
+  }
+
+  function plate(b, x, y, z, w, h, yaw, num) {
+    // 문패 — UV 를 0~1 로 정규화해 숫자(01~13)가 제대로 찍히게 한다
+    const hx = w / 2, hy = h / 2;
+    const c = (dx, dy) => { const r = rotY(dx, 0, yaw); return [x + r[0], y + dy, z + r[1]]; };
+    const n = rotY(0, 1, yaw);
+    const nn = [n[0], 0, n[1]];
+    b.quadV(c(-hx, -hy), c(hx, -hy), c(hx, hy), c(-hx, hy), nn,
+      [0, 0], [1, 0], [1, 1], [0, 1], 100 + (num | 0), 1, 1, 1, 1);
+  }
+
   function sideDoor(b, x, z, yaw, num, mat) {
-    // 벽에 붙은 닫힌 문 (장식용) — 문틀 + 문짝 + 표찰
+    // 벽에 붙은 닫힌 문 (장식용) — 문틀 + 문짝 + 문패(01~13)
     const W = 1.0, H = 2.12, T = 0.05;
     // 문틀
     for (const sgn of [-1, 1]) {
@@ -224,8 +279,9 @@
     // 패널
     box(b, x, H * 0.72, z + 0.03, W - 0.24, H * 0.3, 0.02, yaw, mat || M.WOOD, 1);
     box(b, x, H * 0.32, z + 0.03, W - 0.24, H * 0.26, 0.02, yaw, mat || M.WOOD, 1);
-    // 표찰 + 손잡이
-    box(b, x, 1.62, z + 0.035, 0.2, 0.1, 0.01, yaw, M.BRASS, 1);
+    // 문패(번호) + 손잡이
+    const nr = rotY(0, 0.04, yaw);
+    plate(b, x + nr[0], 1.62, z + nr[1], 0.26, 0.14, yaw, ((num || 0) % 13) || 13);
     box(b, x + rotY(W / 2 - 0.13, 0, yaw)[0], 1.0, z + rotY(W / 2 - 0.13, 0, yaw)[1] + 0.05, 0.04, 0.04, 0.09, yaw, M.BRASS, 1);
   }
 
@@ -235,6 +291,7 @@
 
   NS.MESH = {
     M, Builder, box, cylinder, rotY, locker, crate, chair, gurney, bucket, desk,
-    pillar, pipeRun, poster, extinguisher, ceilingLight, exitSign, cable, sideDoor
+    pillar, pipeRun, poster, extinguisher, ceilingLight, exitSign, cable, sideDoor,
+    cabinet, board, trash, plate
   };
 })(window.NS);

@@ -4,7 +4,9 @@
    ========================================================================= */
 (function (NS) {
   'use strict';
-  const { LEVEL, Audio, Input, Renderer, M4 } = NS;
+  const { LEVEL, Audio, Input, M4 } = NS;
+  // WebGL 을 못 쓰는 환경(iOS WKWebView·인앱 브라우저)에서는 Canvas 2D 폴백으로 교체된다
+  let Renderer = NS.Renderer;
   const { pathLength, pointOnPath, collide, lineOfSight } = LEVEL;
 
   const G = {
@@ -27,6 +29,7 @@
     lastPrompt: '', squadCount: 1, autoOn: false, hasFuse: false, needsFuse: false,
     fuseFound: false, botActT: 0,
     battery: 100, jsLock: 0, beats: null, beatIdx: 0, glimpse: null, blackoutT: 0, silence: 0,
+    searchT: 0, searchObj: null, searchCool: 0, tagsT: 0, tagEls: [],
     netRole: 'offline', sessionHasFuse: false
   };
   NS.G = G;
@@ -76,6 +79,23 @@
   }
 
   /* ---------------------------------------------------------------- 부팅 */
+  /* ---------------------------------------------------------------- 렌더러 폴백 */
+  function useFallbackRenderer(reason) {
+    const R2 = NS.Renderer2D;
+    if (!R2) return false;
+    try {
+      R2.init(el('view'));
+      Renderer = R2;
+      G.rendererName = 'canvas2d';
+      el('loading').classList.add('lowfx');
+      console.warn('[night-shift] WebGL 사용 불가 → Canvas 2D 폴백 (' + reason + ')');
+      return true;
+    } catch (e2) {
+      console.warn('[night-shift] Canvas 2D 폴백 초기화 실패', e2);
+      return false;
+    }
+  }
+
   function boot() {
     Audio.init();
     if (NS.MonsterArt) NS.MonsterArt.load();
@@ -85,18 +105,29 @@
       pause: onPause,
       mute: onMute
     });
+    let glOk = false;
     try {
       Renderer.init(el('view'));
-      if (Renderer.is2d) {
-        el('loading').classList.add('lowfx');
-        console.info('[boot] WebGL 없이 Canvas 2D 모드로 실행');
-      }
+      glOk = !!(Renderer && Renderer.gl);
+      if (!glOk) throw new Error('WebGL context unavailable');
+      G.rendererName = 'webgl';
+      try {
+        const cv = el('view');
+        if (cv) cv.addEventListener('webglcontextlost', (ev) => {
+          if (ev && ev.preventDefault) ev.preventDefault();
+          if (G.rendererName === 'canvas2d') return;
+          if (useFallbackRenderer('context lost')) { resize(); if (G.stage) Renderer.setStage(G.stage); }
+        }, false);
+      } catch (e) { /* noop */ }
     } catch (e) {
+      glOk = false;
       const why = (e && e.message) ? e.message : String(e);
-      el('loading').innerHTML = '<div class="ld-text">화면을 그리지 못했어.<br><span style="font-size:11px;opacity:.6">' +
-        why.replace(/[<>&]/g, '') + '</span></div>';
-      console.error('[boot] ' + why, e);
-      return;
+      if (!useFallbackRenderer(why)) {
+        el('loading').innerHTML = '<div class="ld-text">화면을 그리지 못했어.<br><span style="font-size:11px;opacity:.6">' +
+          why.replace(/[<>&]/g, '') + '</span></div>';
+        console.error('[boot] ' + why, e);
+        return;
+      }
     }
     loadStage(1, true);
     resize();
@@ -185,20 +216,17 @@
   function sendRadioText(text) {
     if (!text) return;
     if (NS.MP && NS.MP.started) {
-      // 무전은 방 전체에 뿌리고, 명령은 방장이 AI에게 전달한다
+      // 무전은 방 전체에 뿌리고, 명령·대화는 방장이 AI에게 전달한다
       const nm = (NS.NET && NS.NET.myName) || '나';
       pushRadio(nm + ': ' + text);
       if (NS.NET) NS.NET.send({ t: 'chat', from: nm, x: text });
-      if (G.netRole === 'host') {
-        const cmd = NS.Squad.parse(text);
-        if (cmd) NS.Squad.command(cmd);
-      }
+      if (G.netRole === 'host') NS.Squad.handle(text);
+      else if (G.squadCount === 0) pushRadio('…무전기 너머로 웅성거림만 들린다.');
       return;
     }
     pushRadio('나: ' + text);
-    const cmd = NS.Squad.parse(text);
-    if (cmd) NS.Squad.command(cmd);
-    else NS.Squad.say('…무슨 말인지 못 들었어. 다시 말해 줘.', true);
+    if (G.squadCount > 0) NS.Squad.handle(text);
+    else pushRadio('…무전에 응답하는 사람이 없다.');
   }
 
   function readSquadCount() {
@@ -310,10 +338,54 @@
   function onInteract() {
     if (G.mode !== 'play') return;
     if (G.hidden) { exitLocker(); return; }
-    // 사물함이 더 가까우면 우선
+    if (G.searchObj) return;
     const lk = nearestLocker();
+    const sp = nearestSearchable();
+    if (sp && sp.d < 1.6 && (!lk || sp.d <= lk.d)) { startSearch(sp.o); return; }
     if (lk && lk.d < 1.9) { enterLocker(lk.l); return; }
     if (G.doorNear) { openDoor(); }
+  }
+
+  function nearestSearchable() {
+    if (!G.stage || !G.stage.searchables) return null;
+    let best = null, bd = 1e9;
+    for (const s of G.stage.searchables) {
+      if (s.searched) continue;
+      const d = Math.hypot(s.x - G.player.x, s.z - G.player.z);
+      if (d < bd) { bd = d; best = s; }
+    }
+    return best ? { o: best, d: bd } : null;
+  }
+
+  function startSearch(o) {
+    if (!o || o.searched) return;
+    G.searchObj = o; G.searchT = 0;
+    Audio.play('knock', { vol: 0.28, rate: 1.35 });
+    showSub('사물함 문을 당긴다…', 1100);
+  }
+
+  function updateSearch(dt) {
+    if (!G.searchObj) return;
+    const o = G.searchObj;
+    if (Math.hypot(o.x - G.player.x, o.z - G.player.z) > 1.8) { G.searchObj = null; return; }
+    G.searchT += dt;
+    if (G.searchT < 0.8) return;
+    G.searchObj = null; G.searchT = 0;
+    o.searched = true;
+    if (NS.Squad && NS.Squad.markSearched) NS.Squad.markSearched(o);
+    if (o.loot === 'battery') {
+      G.battery = Math.min(100, G.battery + 34);
+      Audio.play('locked', { vol: 0.3, rate: 1.7 });
+      showSub('손전등 배터리 발견 — +34%', 2600);
+      pushRadio('배터리 하나 챙겼다.');
+    } else if (o.loot === 'note') {
+      Audio.play('knock', { vol: 0.18, rate: 0.8 });
+      showSub('쪽지: ' + (o.note || '…읽을 수 없는 글씨다.'), 5200);
+      pushRadio('쪽지 — ' + (o.note || ''));
+      G.glitch = Math.max(G.glitch, 0.12);
+    } else {
+      showSub('먼지는 잔뜩인데… 쓸 만한 게 없다.', 2400);
+    }
   }
 
   function nearestLocker() {
@@ -363,7 +435,10 @@
     }
     d.open = true;
     if (G.squadCount > 0) NS.Squad.event('door');
+    // 문고리를 돌리는 덜컹임 → 경첩이 끼익 도는 소리
+    Audio.play('locked', { vol: 0.34, rate: 1.15 });
     Audio.play('door', { vol: 0.9 });
+    setTimeout(() => Audio.play('door', { vol: 0.4, rate: 1.24 }), 260);
     G.shake = Math.max(G.shake, 0.22);
     if (d.final) {
       // 마지막 문: 탈출
@@ -499,6 +574,8 @@
     // 손전등 배터리 · 연출 비트
     updateBattery(dt);
     updateDirector(dt);
+    updateSearch(dt);
+    updateAiTags();
 
     // 문/상호작용
     updateDoor(dt);
@@ -575,7 +652,10 @@
       text = '사물함에서 나오기';
     } else {
       const lk = nearestLocker();
-      if (lk && lk.d < 1.9) text = '사물함에 숨기';
+      const sp = nearestSearchable();
+      if (G.searchObj) text = '뒤지는 중…';
+      else if (sp && sp.d < 1.6 && (!lk || sp.d <= lk.d)) text = '캐비닛 뒤지기';
+      else if (lk && lk.d < 1.9) text = '사물함에 숨기';
       else if (G.doorNear) text = G.stage.door.open ? '문으로 들어가기' : (G.needsFuse && !G.hasFuse ? '퓨즈가 필요하다' : (G.stage.door.final ? '비상구 열기' : G.stage.door.number + '번 문 열기'));
     }
     const p = el('prompt');
@@ -1097,6 +1177,56 @@
     G.subTimer = ms / 1000;
   }
 
+  /* ---------------------------------------------------------------- 동료 이름표 */
+  function updateAiTags() {
+    const box = el('tags-ai');
+    if (!box || !G.stage) return;
+    if (G.mode !== 'play') { box.style.display = 'none'; return; }
+    box.style.display = '';
+    const list = [];
+    const P = G.player;
+    if (NS.Squad && NS.Squad.members.length && G.squadCount > 0) {
+      for (const m of NS.Squad.members) {
+        const d = Math.hypot(m.x - P.x, m.z - P.z);
+        if (d > 15) continue;
+        if (m.hidden && d > 3.2) continue;
+        if (!m.hidden && d > 4 && !LEVEL.lineOfSight(G.stage, P.x, P.z, m.x, m.z)) continue;
+        list.push({ m, d });
+      }
+      list.sort((a, b) => a.d - b.d);
+      if (list.length > 8) list.length = 8;
+    }
+    const kids = box.children;
+    for (let i = 0; i < list.length; i++) {
+      let e = kids[i];
+      if (!e) { e = document.createElement('div'); e.className = 'tag ai'; box.appendChild(e); }
+      const m = list[i].m;
+      const clip = projectPoint(m.x, m.hidden ? 1.0 : 1.92, m.z);
+      if (!clip) { e.style.display = 'none'; continue; }
+      e.style.display = '';
+      const role = { scout: '◈', sweep: '⌕', flank: '·', rear: '↺', doorcheck: '▤' }[m.role] || '·';
+      e.innerHTML = '<i>' + role + '</i>' + m.name + (m.hidden ? ' <b>숨음</b>' : '') + (m.carry ? ' <b>' + (m.carry === 'fuse' ? '퓨즈' : '배터리') + '</b>' : '');
+      e.style.transform = 'translate(-50%,-50%) translate(' + clip[0].toFixed(1) + 'px,' + clip[1].toFixed(1) + 'px)';
+      e.style.opacity = String(Math.max(0.16, Math.min(0.85, 1 - list[i].d / 15)));
+    }
+    for (let i = list.length; i < kids.length; i++) kids[i].style.display = 'none';
+  }
+
+  function projectPoint(x, y, z) {
+    const proj = G._proj, view = G._view;
+    if (!proj || !view) return null;
+    const cx = view[0] * x + view[4] * y + view[8] * z + view[12];
+    const cy = view[1] * x + view[5] * y + view[9] * z + view[13];
+    const cz = view[2] * x + view[6] * y + view[10] * z + view[14];
+    const cw = view[3] * x + view[7] * y + view[11] * z + view[15];
+    const px = proj[0] * cx + proj[4] * cy + proj[8] * cz + proj[12] * cw;
+    const py = proj[1] * cx + proj[5] * cy + proj[9] * cz + proj[13] * cw;
+    const pw = proj[3] * cx + proj[7] * cy + proj[11] * cz + proj[15] * cw;
+    if (pw <= 0.05) return null;
+    const W = window.innerWidth, H = window.innerHeight;
+    return [(px / pw * 0.5 + 0.5) * W, (1 - (py / pw * 0.5 + 0.5)) * H, pw];
+  }
+
   /* ---------------------------------------------------------------- 렌더 */
   function renderScene(dt) {
     const S = G.stage;
@@ -1128,6 +1258,7 @@
     const fov = (baseFov + (P.speed > 3.4 ? 4 : 0) + G.shake * 8) * Math.PI / 180;
     const proj = M4.perspective(fov, aspect, 0.06, 48);
     const view = M4.lookAt([cx, cy, cz], dir, up);
+    G._proj = proj; G._view = view;
 
     /* 조명 목록 */
     const lights = (G.lights.length ? G.lights : []).slice(0, 6);
@@ -1190,9 +1321,14 @@
         if (m.hidden) continue;
         const dm = Math.hypot(m.x - P.x, m.z - P.z);
         if (dm > 26) continue;
-        const lod = dm < 9 ? 0 : (dm < 16 ? 1 : 2);
-        companions.push({ x: m.x, z: m.z, yaw: m.yaw, phase: m.phase, lod, d: dm });
-        if (dm < 9 && lod < 2) {
+        const lod = dm < 7 ? 0 : (dm < 13 ? 1 : 2);
+        companions.push({
+          x: m.x, z: m.z, yaw: m.yaw, phase: m.phase, lod, d: dm,
+          moving: Math.hypot(m.vx || 0, m.vz || 0) > 0.35,
+          crouch: m.crouch ? 1 : 0, variant: m.variant || 0,
+          flashlight: m.flashlight !== false
+        });
+        if (dm < 9 && m.flashlight !== false) {
           const hx = m.x + Math.sin(m.yaw) * 0.45, hz = m.z + Math.cos(m.yaw) * 0.45;
           glows.push({ x: hx, y: 1.28, z: hz, color: [1.0, 0.92, 0.72], a: 0.75, size: 0.26 });
           glows.push({ x: m.x + Math.sin(m.yaw) * 2.4, y: 0.10, z: m.z + Math.cos(m.yaw) * 2.4, color: [1.0, 0.86, 0.62], a: 0.05, size: 1.5 });
@@ -1203,7 +1339,7 @@
     }
     // 동료 손전등 (가까운 2명만 실제 조명)
     if (G.squadCount > 0) {
-      const near = NS.Squad.members.filter(m => !m.hidden)
+      const near = NS.Squad.members.filter(m => !m.hidden && m.flashlight !== false)
         .map(m => ({ m, d: Math.hypot(m.x - P.x, m.z - P.z) }))
         .filter(o => o.d < 8).sort((a, b) => a.d - b.d).slice(0, 2);
       for (const o of near) {
@@ -1262,7 +1398,7 @@
       flash: clamp(G.flashFx + G.white, 0, 1),
       tint: [1, 1, 1],
       exposure: G.mode === 'title' ? 2.6 : 1.25,
-      flashPower: (G.mode === 'title' ? 2.7 : (NS.G.flashPower || 2.25))
+      flashPower: (G.mode === 'title' ? 2.7 : (NS.G.flashPower || 1.95))
     };
     if (NOGLOW) state.glows = [];
     Renderer.render(state);
@@ -1448,6 +1584,14 @@
       squad() { return NS.Squad.members; },
       squadInfo() { return { count: NS.Squad.count, mode: NS.Squad.mode, fuse: NS.Squad.fuse, taken: NS.Squad.fuseTaken }; },
       auto(v) { G.autoOn = v; el('btn-auto').classList.toggle('on', v); },
+      force2d() {
+        if (useFallbackRenderer('debug')) {
+          resize();
+          if (G.stage) Renderer.setStage(G.stage);
+          return G.rendererName;
+        }
+        return G.rendererName;
+      },
       scare(kind) { jumpScare(kind || 'jumpscare', 900); },
       glimpse() { runBeat('pass'); return G.glimpse; },
       beats() { return { beats: G.beats, idx: G.beatIdx }; }

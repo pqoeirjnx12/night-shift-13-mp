@@ -600,3 +600,27 @@ input, textarea, select,
   100% { opacity: .18; }
 }
 .t-inner { position: relative; z-index: 1; }
+
+/* ───────── 동료 이름표 · 상태 아이콘 ───────── */
+#tags-ai {
+  position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden;
+}
+.tag {
+  position: absolute; left: 0; top: 0;
+  font-size: 9.5px; letter-spacing: .04em; color: #d2ccb9;
+  background: rgba(6,8,8,.46); border: 1px solid rgba(200,194,178,.14);
+  border-radius: 999px; padding: 2px 7px; white-space: nowrap;
+  text-shadow: 0 1px 6px #000; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+  transition: opacity .18s linear; will-change: transform;
+}
+.tag.ai i { font-style: normal; color: #9fb08c; margin-right: 4px; font-size: 8px; }
+.tag.ai b { font-weight: 500; color: #d8b96a; margin-left: 4px; font-size: 8px; letter-spacing: .02em; }
+
+/* 무전 빠른 명령 — 세부 지시까지 12개 */
+#radio .rd-quick { grid-template-columns: 1fr 1fr 1fr; }
+#radio .rd-quick .qc { font-size: 9.6px; letter-spacing: .01em; padding: 7px 4px; }
+#radio-log { max-height: 150px; }
+@media (max-height: 480px) and (orientation: landscape) {
+  #radio .rd-quick .qc { font-size: 8.6px; padding: 5px 3px; }
+  #radio-log { max-height: 92px; }
+}

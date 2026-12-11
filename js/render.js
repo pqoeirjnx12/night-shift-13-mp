@@ -33,10 +33,7 @@ void main() {
   gl_Position = uProj * uView * wp;
 }`;
 
-  const WORLD_FS = `
-#ifdef HAS_DERIV
-#extension GL_OES_standard_derivatives : enable
-#endif
+  const WORLD_FS_BODY = `
 precision highp float;
 varying vec3 vP;
 varying vec3 vN;
@@ -135,7 +132,7 @@ void main() {
     float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
     float grout = smoothstep(0.0, 0.03, edge);
     float checker = mod(id.x + id.y, 2.0);
-    alb = mix(vec3(0.088, 0.089, 0.082), vec3(0.118, 0.113, 0.100), checker);
+    alb = mix(vec3(0.066, 0.067, 0.061), vec3(0.086, 0.082, 0.072), checker);
     alb *= 0.78 + 0.4 * hash21(id * 1.7);
     alb = mix(vec3(0.035, 0.035, 0.033), alb, grout);
     float stain = fbm(uv * 0.7 + 4.0);
@@ -145,7 +142,7 @@ void main() {
     rough = mix(0.9, 0.12, pud);
     specAmt = pud;
   } else if (mi == 1) {                            /* 콘크리트 벽 */
-    alb = vec3(0.170, 0.176, 0.160) * uTint;
+    alb = vec3(0.118, 0.122, 0.110) * uTint;
     float n = fbm(vec2(uv.x * 0.55, uv.y * 0.8));
     alb *= 0.62 + 0.62 * n;
     alb *= 0.8 + 0.4 * fbm(vec2(uv.x * 3.0, uv.y * 0.25) + 7.0);
@@ -162,7 +159,7 @@ void main() {
     vec2 f = fract(g);
     float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
     float grout = smoothstep(0.0, 0.05, edge);
-    alb = vec3(0.165, 0.190, 0.172) * uTint;
+    alb = vec3(0.104, 0.120, 0.108) * uTint;
     alb *= 0.82 + 0.22 * hash21(id * 2.3);
     alb = mix(vec3(0.05, 0.055, 0.05), alb, grout);
     float grime = fbm(uv * 1.6 + 3.0);
@@ -176,7 +173,7 @@ void main() {
     vec2 f = fract(g);
     float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
     float seam = smoothstep(0.0, 0.04, edge);
-    alb = vec3(0.115, 0.115, 0.108) * uTint;
+    alb = vec3(0.082, 0.082, 0.076) * uTint;
     alb *= 0.85 + 0.2 * hash21(id * 3.7);
     alb = mix(vec3(0.10, 0.10, 0.095), alb, seam);
     float stain = fbm(uv * 0.6 + 9.0);
@@ -185,21 +182,21 @@ void main() {
     alb = mix(alb, vec3(0.20, 0.17, 0.11), water * 0.7);
     rough = 1.0;
   } else if (mi == 4) {                            /* 도장 금속 */
-    alb = vec3(0.155, 0.165, 0.158) * uTint;
+    alb = vec3(0.058, 0.062, 0.060) * uTint;
     alb *= 0.75 + 0.45 * fbm(vec2(uv.x * 8.0, uv.y * 45.0));
     float chip = smoothstep(0.66, 0.78, fbm(uv * 5.0 + 12.0));
     alb = mix(alb, vec3(0.30, 0.15, 0.07), chip * 0.8);
     rough = 0.45 + 0.35 * chip;
     specAmt = 0.5;
   } else if (mi == 5) {                            /* 나무 */
-    alb = vec3(0.115, 0.065, 0.036) * uTint;
+    alb = vec3(0.072, 0.041, 0.023) * uTint;
     float grain = fbm(vec2(uv.x * 3.0, uv.y * 40.0));
     alb *= 0.7 + 0.6 * grain;
     alb *= 0.8 + 0.4 * fbm(uv * 1.3);
     rough = 0.65;
     specAmt = 0.15;
   } else if (mi == 6) {                            /* 사물함 철판 */
-    alb = vec3(0.105, 0.125, 0.118) * uTint;
+    alb = vec3(0.031, 0.039, 0.037) * uTint;
     alb *= 0.92 + 0.08 * fbm(vec2(uv.x * 12.0, uv.y * 3.0));
     alb *= 0.7 + 0.6 * fbm(uv * 2.2 + 5.0);
     float rust = smoothstep(0.62, 0.8, fbm(uv * 7.0 + 17.0));
@@ -220,7 +217,7 @@ void main() {
     emitAmt = 1.0;
     emitCol = vec3(0.16, 1.0, 0.42);
   } else if (mi == 10) {                           /* 종이 / 안내판 */
-    alb = vec3(0.30, 0.29, 0.255) * uTint;
+    alb = vec3(0.185, 0.178, 0.158) * uTint;
     alb *= 0.75 + 0.3 * fbm(uv * 4.0);
     float lines = step(0.55, fract(uv.y * 26.0)) * step(0.12, fract(uv.x * 1.1));
     alb = mix(alb, vec3(0.20, 0.19, 0.17), lines * 0.55);
@@ -273,19 +270,82 @@ void main() {
     alb *= 0.9 + 0.2 * fbm(vec2(uv.x * 20.0, uv.y * 20.0));
     rough = 0.95;
   } else if (mi == 21) {                           /* 동료 피부 */
-    alb = vec3(0.105, 0.082, 0.066) * uTint;
+    alb = vec3(0.115, 0.092, 0.074) * uTint;
     alb *= 0.85 + 0.25 * fbm(uv * 12.0);
     rough = 0.8;
   } else if (mi == 22) {                           /* 손전등 렌즈 */
     alb = vec3(1.0);
     emitAmt = 3.0;
     emitCol = vec3(1.0, 0.94, 0.78);
-  } else if (mi == 23) {                           /* 친구 재킷 (푸른빛) */
-    alb = vec3(0.070, 0.098, 0.115) * uTint;
-    alb *= 0.82 + 0.3 * fbm(uv * 9.0);
-    alb *= 0.9 + 0.2 * fbm(vec2(uv.x * 20.0, uv.y * 20.0));
+  } else if (mi == 23) {                           /* 친구 재킷 (남색) */
+    alb = vec3(0.062, 0.080, 0.098) * uTint;
+    alb *= 0.82 + 0.26 * fbm(uv * 8.0);
+    alb *= 0.92 + 0.18 * fbm(vec2(uv.x * 24.0, uv.y * 18.0));
     rough = 0.9;
+    specAmt = 0.22;
+  } else if (mi == 24) {                           /* 벗겨진 벽지 */
+    alb = vec3(0.198, 0.180, 0.146) * uTint;
+    float stripe = 0.5 + 0.5 * sin(uv.x * 42.0);
+    alb *= 0.86 + 0.14 * stripe;
+    float damask = fbm(vec2(uv.x * 9.0, uv.y * 7.0) + 21.0);
+    alb = mix(alb, alb * vec3(0.76, 0.72, 0.60), smoothstep(0.52, 0.78, damask) * 0.6);
+    float peel = fbm(uv * 3.4 + 6.0);
+    alb *= 0.58 + 0.5 * peel;
+    alb = mix(alb, vec3(0.055, 0.052, 0.044), smoothstep(0.6, 0.95, fbm(uv * 5.0 + 13.0)) * 0.65);
+    rough = 0.97;
+  } else if (mi == 25) {                           /* 낙서 */
+    alb = vec3(0.115, 0.113, 0.104) * uTint;
+    float stroke = fbm(vec2(uv.x * 7.0, uv.y * 22.0) + 4.0);
+    float paint = smoothstep(0.46, 0.6, stroke);
+    vec3 pc = mix(vec3(0.145, 0.045, 0.038), vec3(0.085, 0.092, 0.105), smoothstep(0.4, 0.7, fbm(uv * 2.0)));
+    alb = mix(alb, pc, paint * 0.9);
+    alb *= 0.7 + 0.5 * fbm(uv * 16.0);
+    rough = 0.92;
+  } else if (mi == 26) {                           /* 게시판 코르크 */
+    alb = vec3(0.205, 0.145, 0.082) * uTint;
+    alb *= 0.7 + 0.55 * fbm(uv * 26.0);
+    alb *= 0.85 + 0.25 * fbm(uv * 6.0 + 9.0);
+    rough = 0.98;
+  } else if (mi == 27) {                           /* 물얼룩 */
+    alb = vec3(0.088, 0.080, 0.062) * uTint;
+    float b = fbm(uv * 4.5 + 17.0);
+    alb *= 0.55 + 0.9 * b;
+    float rim = smoothstep(0.0, 0.12, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+    alb = mix(alb * 1.5, alb, rim);
+    rough = 0.55;
     specAmt = 0.2;
+  } else if (mi == 28) {                           /* 금 간 타일 */
+    alb = vec3(0.030, 0.031, 0.029);
+    alb *= 0.8 + 0.4 * fbm(uv * 30.0);
+    rough = 0.4;
+    specAmt = 0.3;
+  } else if (mi == 29) {                           /* 회벽 패치 */
+    alb = vec3(0.215, 0.210, 0.196) * uTint;
+    alb *= 0.66 + 0.5 * fbm(uv * 8.0 + 2.0);
+    rough = 0.97;
+  } else if (mi == 30) {                           /* 동료 점퍼 (어두운 천) */
+    alb = vec3(0.112, 0.118, 0.112) * uTint;
+    alb *= 0.85 + 0.3 * fbm(vec2(uv.x * 26.0, uv.y * 18.0));
+    alb *= 0.9 + 0.2 * fbm(uv * 6.0);
+    // 천 주름
+    alb *= 0.82 + 0.36 * fbm(vec2(uv.x * 3.0, uv.y * 16.0) + 5.0);
+    rough = 0.97;
+  } else if (mi == 31) {                           /* 동료 바지 (데님) */
+    alb = vec3(0.072, 0.076, 0.086) * uTint;
+    alb *= 0.8 + 0.4 * fbm(vec2(uv.x * 30.0, uv.y * 30.0));
+    rough = 0.95;
+  } else if (mi == 32) {                           /* 머리카락 */
+    alb = vec3(0.024, 0.024, 0.026) * uTint;
+    alb *= 0.7 + 0.6 * fbm(vec2(uv.x * 40.0, uv.y * 10.0));
+    rough = 0.72;
+    specAmt = 0.18;
+  } else if (mi == 33) {                           /* 소화기 도장 */
+    alb = vec3(0.185, 0.038, 0.030) * uTint;
+    alb *= 0.8 + 0.4 * fbm(uv * 20.0);
+    float chip2 = smoothstep(0.68, 0.8, fbm(uv * 8.0 + 7.0));
+    alb = mix(alb, vec3(0.09, 0.09, 0.085), chip2 * 0.7);
+    rough = 0.55;
+    specAmt = 0.4;
   } else if (mi >= 100) {                          /* 문 번호 표찰 */
     int num = mi - 100;
     float tens = floor(float(num) / 10.0);
@@ -293,8 +353,12 @@ void main() {
     alb = vec3(0.24, 0.23, 0.195);
     alb *= 0.8 + 0.25 * fbm(uv * 18.0);
     float m = 0.0;
-    if (tens > 0.5) m = digitMask(vec2((uv.x - 0.10) / 0.34, uv.y), int(tens + 0.5));
-    m = max(m, digitMask(vec2((uv.x - 0.55) / 0.34, uv.y), int(ones + 0.5)));
+    if (tens > 0.5) {
+      m = digitMask(vec2((uv.x - 0.08) / 0.34, uv.y), int(tens + 0.5));
+      m = max(m, digitMask(vec2((uv.x - 0.56) / 0.34, uv.y), int(ones + 0.5)));
+    } else {
+      m = digitMask(vec2((uv.x - 0.33) / 0.34, uv.y), int(ones + 0.5));
+    }
     alb = mix(alb, vec3(0.82, 0.80, 0.72), m);
     emitAmt = m * 0.18;
     emitCol = vec3(0.9, 0.87, 0.78);
@@ -523,7 +587,7 @@ void main() {
   float l = dot(col, vec3(0.299, 0.587, 0.114));
   col = mix(vec3(l) * vec3(0.80, 0.94, 1.0), col, 0.88);
   col = pow(max(col, 0.0), vec3(0.95, 0.99, 1.06)) * uTint;
-  col = (col - 0.5) * 1.08 + 0.5;
+  col = (col - 0.5) * 1.16 + 0.475;
 
   float v = smoothstep(1.02, 0.20, length(c) * uVig);
   col *= v;
@@ -552,34 +616,17 @@ void main() {
     attrCache: {},
 
     init(canvas) {
-      // iOS WKWebView 등: webgl → experimental-webgl → webgl2 순서로 시도
-      const opts = {
+      const gl = canvas.getContext('webgl', {
         alpha: false, antialias: true, depth: true, stencil: false,
         powerPreference: 'high-performance', preserveDrawingBuffer: false
-      };
-      let gl = null, ctxName = '';
-      for (const name of ['webgl', 'experimental-webgl', 'webgl2']) {
-        try { gl = canvas.getContext(name, opts); } catch (e) { gl = null; }
-        if (gl) { ctxName = name; break; }
-      }
-      if (!gl) {
-        if (NS.Renderer2D) {
-          // WebGL 을 아예 못 쓰는 환경(인앱 브라우저 등) → Canvas 2D 폴백으로 같은 화면을 그린다
-          NS.Renderer2D.attach(this, canvas);
-          this.gl = null;
-          return this;
-        }
-        throw new Error('WebGL context unavailable (webgl/experimental-webgl/webgl2 all failed)');
-      }
-      this.gl = gl; this.canvas = canvas; this.ctxName = ctxName;
+      }) || canvas.getContext('webgl') || canvas.getContext('experimental-webgl') || canvas.getContext('webgl2');
+      if (!gl) throw new Error('WebGL context unavailable');
+      this.gl = gl; this.canvas = canvas;
       const hasDeriv = !!gl.getExtension('OES_standard_derivatives');
-      this.hasDeriv = hasDeriv;
-      this.isGL2 = (typeof WebGL2RenderingContext !== 'undefined') && (gl instanceof WebGL2RenderingContext);
-      try { gl.getExtension('OES_element_index_uint'); } catch (e) {}
+      gl.getExtension('OES_element_index_uint');
 
-      // 확장이 없으면 dFdx/dFdy(법선 범프)만 빼고 같은 셰이더를 쓴다
-      const fsPrefix = hasDeriv ? '#define HAS_DERIV 1\n' : '';
-      this.world = GL.program(gl, WORLD_VS, fsPrefix + WORLD_FS, 'world');
+      const worldFs = (hasDeriv ? '#extension GL_OES_standard_derivatives : enable\n#define HAS_DERIV 1\n' : '') + WORLD_FS_BODY;
+      this.world = GL.program(gl, WORLD_VS, worldFs, 'world');
       this.glow = GL.program(gl, GLOW_VS, GLOW_FS, 'glow');
       this.dust = GL.program(gl, DUST_VS, DUST_FS, 'dust');
       this.post = GL.program(gl, POST_VS, POST_FS, 'post');
@@ -672,7 +719,7 @@ void main() {
       box(b, W / 2, H * 0.72, T / 2 + 0.012, W - 0.28, H * 0.32, 0.03, 0, M.WOOD, 1);
       box(b, W / 2, H * 0.30, T / 2 + 0.012, W - 0.28, H * 0.30, 0.03, 0, M.WOOD, 1);
       // 번호 표찰
-      box(b, W / 2, 1.62, T / 2 + 0.022, 0.42, 0.24, 0.012, 0, 100 + door.number, 1);
+      NS.MESH.plate(b, W / 2, 1.62, T / 2 + 0.03, 0.42, 0.24, 0, door.number);
       // 손잡이
       box(b, W - 0.17, 1.02, T / 2 + 0.05, 0.035, 0.035, 0.11, 0, M.BRASS, 1);
       box(b, W - 0.17, 0.92, T / 2 + 0.05, 0.035, 0.2, 0.035, 0, M.BRASS, 1);
@@ -918,44 +965,116 @@ void main() {
       }
     },
 
+    /* AI 동료 / 친구 — 학생복·후드·야간 점퍼 차림의 사람 모델.
+       네모 박스+달걀 머리를 버리고 팔·다리 관절, 옷깃·주름, 머리카락/모자/후드,
+       눈·마스크, 손전등 빛까지 그린다. 거리에 따라 부위 수를 줄인다. */
     drawCompanion(prog, c) {
       const gl = this.gl;
-      const sc = 0.94, yaw = c.yaw, t = c.phase || 0;
-      const sw = Math.sin(t * 3.2) * 0.5;
+      const yaw = c.yaw || 0;
+      const ph = c.phase || 0;
       const lod = c.lod || 0;
-      gl.uniform1f(prog.u('uMatForce'), c.friend ? 23 : 20);
-      // 몸통
-      this.drawPart(prog, c.x, 1.22 * sc, c.z, yaw, 0.36 * sc, 0.72 * sc, 0.23 * sc, 0.03);
-      this.drawMesh(this.unit.box, prog);
-      if (lod < 2) {
-        // 다리
-        for (const sgn of [-1, 1]) {
-          const ox = Math.cos(yaw) * sgn * 0.12, oz = -Math.sin(yaw) * sgn * 0.12;
-          this.drawPart(prog, c.x + ox, 0.42 * sc, c.z + oz, yaw, 0.14 * sc, 0.84 * sc, 0.14 * sc, sw * sgn * 0.55);
-          this.drawMesh(this.unit.box, prog);
-        }
-      }
-      if (lod < 1) {
-        // 어깨
-        this.drawPart(prog, c.x, 1.52 * sc, c.z, yaw, 0.44 * sc, 0.13 * sc, 0.24 * sc, 0.03);
+      const sc = 0.94;
+      const crouch = c.crouch ? 1 : 0;
+      const lift = crouch ? -0.38 : 0;
+      const lean = (crouch ? 0.42 : 0.02) + (c.lean || 0);
+      const moving = !!c.moving;
+      const amp = moving ? 0.72 : 0.2;
+      const sw = Math.sin(ph * 3.1) * amp;
+      const sw2 = Math.sin(ph * 3.1 + Math.PI) * amp;
+      const bob = Math.sin(ph * 6.2) * (moving ? 0.018 : 0.006);
+      const fx = Math.sin(yaw), fz = Math.cos(yaw);       // 정면
+      const rx = Math.cos(yaw), rz = -Math.sin(yaw);      // 오른쪽
+      const jm = c.friend ? 23 : 30;
+      const PM = 31, HR = 32, SK = 21;
+      const at = (f, r, y) => [c.x + fx * f * sc + rx * r * sc, (y * sc) + lift + bob, c.z + fz * f * sc + rz * r * sc];
+      const part = (mat, f, r, y, sx, sy, sz, pitch) => {
+        const p = at(f, r, y);
+        gl.uniform1f(prog.u('uMatForce'), mat);
+        this.drawPart(prog, p[0], p[1], p[2], yaw, sx * sc, sy * sc, sz * sc, pitch || 0);
         this.drawMesh(this.unit.box, prog);
-        // 팔
-        for (const sgn of [-1, 1]) {
-          const ox = Math.cos(yaw) * sgn * 0.3, oz = -Math.sin(yaw) * sgn * 0.3;
-          this.drawPart(prog, c.x + ox, 1.15 * sc, c.z + oz, yaw, 0.11 * sc, 0.6 * sc, 0.11 * sc, -sw * sgn * 0.5);
+      };
+      const sph = (mat, f, r, y, sx, sy, sz, pitch) => {
+        const p = at(f, r, y);
+        gl.uniform1f(prog.u('uMatForce'), mat);
+        this.drawPart(prog, p[0], p[1], p[2], yaw, sx * sc, sy * sc, sz * sc, pitch == null ? lean * 0.5 : pitch);
+        this.drawMesh(this.unit.sphere, prog);
+      };
+
+      /* 다리 — 허벅지·정강이·신발 */
+      if (lod < 2) {
+        for (const s of [-1, 1]) {
+          const w = s < 0 ? sw : sw2;
+          part(PM, 0.005, s * 0.088, 0.70, 0.125, 0.36, 0.135, w * 0.45);
+          part(PM, 0.005, s * 0.098, 0.34, 0.115, 0.34, 0.125, -w * 0.28);
+          part(11, 0.035, s * 0.10, 0.055, 0.125, 0.09, 0.235, 0);
+        }
+      } else {
+        part(PM, 0, 0, 0.44, 0.24, 0.82, 0.17, 0);
+      }
+
+      /* 몸통 — 허리에서 어깨로 좁아지는 점퍼 */
+      part(jm, 0, 0, 1.02, 0.30, 0.30, 0.185, lean * 0.3);
+      part(jm, 0.005, 0, 1.27, 0.345, 0.28, 0.205, lean * 0.4);
+      if (lod < 2) {
+        part(jm, 0.01, 0, 1.415, 0.375, 0.11, 0.225, lean * 0.3);
+        // 옷깃
+        part(jm, 0.10, 0.062, 1.40, 0.10, 0.16, 0.028, lean * 0.3 - 0.3);
+        part(jm, 0.10, -0.062, 1.40, 0.10, 0.16, 0.028, lean * 0.3 + 0.3);
+        // 지퍼 · 밑단
+        part(11, 0.10, 0, 1.16, 0.014, 0.44, 0.018, lean * 0.3);
+        part(11, 0.005, 0, 0.885, 0.305, 0.05, 0.19, 0);
+      }
+      if (lod === 0 && c.variant === 3) part(5, -0.16, 0, 1.22, 0.20, 0.34, 0.16, 0.05);
+
+      /* 팔 — 어깨에서 붙어 내려오는 관절 */
+      if (lod < 2) {
+        for (const s of [-1, 1]) {
+          const w = (s < 0 ? sw2 : sw) * 0.75;
+          part(jm, 0.005, s * 0.195, 1.315, 0.10, 0.27, 0.115, w * 0.55);
+          if (lod === 0) {
+            part(jm, 0.02, s * 0.215, 1.06, 0.09, 0.25, 0.10, -w * 0.4);
+            part(SK, 0.03, s * 0.222, 0.90, 0.075, 0.10, 0.085, 0);
+          }
+        }
+      }
+
+      /* 목 · 머리 · 머리카락/모자 · 마스크 · 눈 */
+      part(SK, 0.005, 0, 1.475, 0.09, 0.09, 0.09, 0);
+      if (lod < 2) {
+        sph(SK, 0.008, 0, 1.615, 0.215, 0.255, 0.215, lean * 0.4);
+        if (c.variant === 1) {
+          // 후드 — 머리 뒤에 늘어진 천
+          sph(jm, -0.035, 0, 1.625, 0.265, 0.275, 0.25, lean * 0.4);
+          part(jm, -0.10, 0, 1.30, 0.24, 0.28, 0.16, 0.16);
+        } else if (c.variant === 2) {
+          // 야구모자
+          sph(HR, -0.005, 0, 1.665, 0.225, 0.185, 0.225, lean * 0.4);
+          part(HR, 0.135, 0, 1.635, 0.16, 0.028, 0.20, 0.05);
+        } else {
+          // 머리카락 — 정수리를 덮는 얇은 층
+          sph(HR, -0.012, 0, 1.665, 0.222, 0.19, 0.222, lean * 0.4);
+          if (c.variant === 3) part(HR, 0.085, 0, 1.685, 0.10, 0.075, 0.18, 0.28);
+        }
+        // 마스크 (아래 얼굴)
+        if (c.variant % 2 === 0) part(17, 0.105, 0, 1.585, 0.125, 0.10, 0.115, 0.15);
+        // 눈 — 작은 발광점
+        gl.uniform1f(prog.u('uMatForce'), 22);
+        for (const s of [-1, 1]) {
+          const p = at(0.108, s * 0.045, 1.638);
+          this.drawPart(prog, p[0], p[1], p[2], yaw, 0.022, 0.013, 0.01, 0);
           this.drawMesh(this.unit.box, prog);
         }
       }
-      // 머리
-      gl.uniform1f(prog.u('uMatForce'), 21);
-      this.drawPart(prog, c.x + Math.sin(yaw) * 0.04, 1.705 * sc, c.z + Math.cos(yaw) * 0.04, yaw, 0.165 * sc, 0.195 * sc, 0.165 * sc, 0);
-      this.drawMesh(this.unit.sphere, prog);
-      // 손전등 렌즈
-      if (lod < 2) {
+
+      /* 손전등 — 오른손에 들고 렌즈가 발광 */
+      if (lod < 2 && c.flashlight !== false) {
+        const p = at(0.09, 0.225, 0.90);
+        gl.uniform1f(prog.u('uMatForce'), 4);
+        this.drawPart(prog, p[0], p[1], p[2], yaw, 0.05, 0.05, 0.17, 0.15);
+        this.drawMesh(this.unit.box, prog);
+        const q = at(0.18, 0.225, 0.905);
         gl.uniform1f(prog.u('uMatForce'), 22);
-        const fx = c.x + Math.sin(yaw) * 0.40 + Math.cos(yaw) * 0.30;
-        const fz = c.z + Math.cos(yaw) * 0.40 - Math.sin(yaw) * 0.30;
-        this.drawPart(prog, fx, 1.06 * sc, fz, yaw, 0.05, 0.05, 0.07, 0);
+        this.drawPart(prog, q[0], q[1], q[2], yaw, 0.06, 0.06, 0.025, 0.15);
         this.drawMesh(this.unit.box, prog);
       }
       gl.uniform1f(prog.u('uMatForce'), -1);
