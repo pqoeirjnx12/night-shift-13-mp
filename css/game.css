@@ -410,8 +410,22 @@ html.locked, html.locked * { cursor: none !important; }
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   opacity: 0; visibility: hidden; transition: opacity .5s ease, visibility .5s;
 }
-.panel.show { opacity: 1; visibility: visible; }
-.p-box { text-align: center; padding: 26px; max-width: 380px; }
+.panel.show { opacity: 1; visibility: visible; overflow-y: auto; overscroll-behavior: contain; }
+/* 짧은 화면(가로 모드)에서도 버튼이 잘리지 않게 */
+.p-box {
+  text-align: center; padding: 26px; max-width: 380px;
+  max-height: calc(100% - 12px);
+  margin: auto;
+  overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.p-box::-webkit-scrollbar { display: none; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .p-box { padding: 12px 18px; max-width: 440px; }
+  .panel h2 { font-size: 19px; margin: 0 0 8px; }
+  .p-kicker { margin-bottom: 6px; }
+  .p-btn { padding: 9px 16px; margin-top: 6px; font-size: 11px; }
+}
 .p-kicker { font-family: var(--cond); font-size: 10px; letter-spacing: .5em; color: #7b776b; margin-bottom: 16px; }
 .p-kicker.red { color: #a3453a; }
 .p-kicker.green { color: #7c9c72; }
