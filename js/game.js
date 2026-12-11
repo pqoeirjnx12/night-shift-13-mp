@@ -340,6 +340,9 @@
     if (bs) bs.hidden = netted;
     const tl = el('btn-title-lobby');
     if (tl) tl.hidden = !netted;
+    // 방 접속 정보는 방에 있을 때만 (혼자 하기에서 '방 ABC1 · 1명 접속' 이 남지 않게)
+    const nl = el('net-line');
+    if (nl) nl.style.display = netted ? '' : 'none';
   }
 
   /* 방에서 나와 로비로 — 페이지를 새로 고치지 않고 바로 돌아간다 */
@@ -360,6 +363,7 @@
     el('title').classList.remove('show');
     G.mode = 'title';
     G.titleT = 0;
+    if (el('net-line')) el('net-line').style.display = 'none';
     if (NS.LB) { NS.LB.show(); NS.LB.leaveRoom(); }
   }
 
