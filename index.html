@@ -52,6 +52,12 @@
       <button id="btn-auto" class="icon wide" aria-label="AI 자동">AI 자동</button>
       <button id="btn-radio" class="icon" aria-label="무전">📻</button>
       <button id="btn-mute" class="icon" aria-label="소리">🔊</button>
+      <button id="btn-full" class="icon" aria-label="전체화면" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+          <g class="out"><path d="M9 4H4v5"/><path d="M15 4h5v5"/><path d="M15 20h5v-5"/><path d="M9 20H4v-5"/></g>
+          <g class="in"><path d="M4 9h5V4"/><path d="M20 9h-5V4"/><path d="M20 15h-5v5"/><path d="M4 15h5v5"/></g>
+        </svg>
+      </button>
       <button id="btn-pause" class="icon" aria-label="일시정지">❚❚</button>
     </div>
     <div id="crosshair"></div>
@@ -61,6 +67,8 @@
     <div id="sta"><i id="sta-fill"></i></div>
     <div id="stagecard"></div>
   </div>
+
+  <div id="toast" aria-live="polite"></div>
 
   <!-- ───────── 조작 ───────── -->
   <div id="lookzone"></div>
@@ -112,7 +120,7 @@
 
   <div id="tutorial">
     <div class="tut"><b>이동</b><span>왼쪽 조이스틱 · WASD</span></div>
-    <div class="tut"><b>시점</b><span>오른쪽 화면 드래그</span></div>
+    <div class="tut"><b>시점</b><span>오른쪽 화면 드래그 · PC는 클릭</span></div>
     <div class="tut"><b>손전등</b><span>F · 🔦 버튼</span></div>
     <div class="tut"><b>상호작용</b><span>E · ✋ 버튼</span></div>
   </div>
@@ -146,10 +154,10 @@
       </div>
       <div class="t-help">
         <span><b>이동</b> 조이스틱 / WASD</span>
-        <span><b>시점</b> 드래그</span>
+        <span><b>시점</b> 드래그 · 클릭</span>
         <span><b>손전등</b> F</span>
         <span><b>사용</b> E</span>
-        <span><b>무전</b> 📻</span>
+        <span><b>무전</b> R · 📻</span>
       </div>
       <div class="t-warn">이어폰 권장 · 깜빡임과 큰 소리가 있습니다</div>
     </div>

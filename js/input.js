@@ -1,9 +1,12 @@
 /* =========================================================================
    야간 당직 : 13번 문  —  input.js
    PointerEvent 기반 멀티터치 (왼손 조이스틱 / 오른손 시점) + 키보드
+   PC: 화면 클릭 → 포인터 락(마우스 이동만으로 시점) · 락이 없으면 클릭+드래그
    ========================================================================= */
 (function (NS) {
   'use strict';
+
+  const clampNum = (v, a, b) => (v < a ? a : (v > b ? b : v));
 
   const Input = {
     move: { x: 0, y: 0 },
@@ -14,85 +17,194 @@
     touchMode: false,
     stick: null,
     look: null,
+    locked: false,
     handlers: {},
+    /* 터치 드래그 / 마우스 드래그 / 포인터 락 마우스 */
+    sens: { touch: 0.0042, drag: 0.0030, mouse: 0.0026 },
 
     init(cb) {
       this.handlers = cb || {};
-      const zone = document.getElementById('lookzone');
-      const stickBase = document.getElementById('stick');
       const stage = document.getElementById('stage');
-      const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-      this.touchMode = coarse;
+      const moveZone = document.getElementById('movezone');
+      const stickEl = document.getElementById('stick');
+      const knobEl = document.getElementById('stick-knob');
 
-      /* ---------- 조이스틱 ---------- */
-      const stickRadius = () => {
-        const r = stickBase.getBoundingClientRect();
-        return Math.min(r.width, r.height) * 0.5 - 8;
+      const mq = (window.matchMedia) ? window.matchMedia('(pointer: coarse)') : null;
+      const syncPointer = () => { this.touchMode = !!(mq && mq.matches); };
+      syncPointer();
+      if (mq) {
+        if (mq.addEventListener) mq.addEventListener('change', syncPointer);
+        else if (mq.addListener) mq.addListener(syncPointer);
+      }
+
+      /* ---------- 조이스틱 (터치 전용 · 손가락 위치로 따라오는 동적 스틱) ---------- */
+      const placeStick = (px, py) => {
+        if (!stickEl) return;
+        const sr = stage.getBoundingClientRect();
+        const half = (stickEl.offsetWidth || 96) / 2;
+        const cx = clampNum(px, sr.left + half, Math.max(sr.left + half, sr.right - half));
+        const cy = clampNum(py, sr.top + half, Math.max(sr.top + half, sr.bottom - half));
+        const mz = moveZone ? moveZone.getBoundingClientRect() : sr;
+        stickEl.style.left = (cx - mz.left - half) + 'px';
+        stickEl.style.top = (cy - mz.top - half) + 'px';
+        stickEl.style.bottom = 'auto';
       };
-      const setKnob = (dx, dy) => {
-        const k = document.getElementById('stick-knob');
-        if (k) k.style.transform = `translate(${dx}px, ${dy}px)`;
+      const resetStickVisual = () => {
+        if (!stickEl) return;
+        stickEl.style.left = '';
+        stickEl.style.top = '';
+        stickEl.style.bottom = '';
+        stickEl.classList.remove('on');
       };
-      const startStick = (e) => {
-        if (!this.enabled) return;
-        if (this.stick) return;
-        const r = stickBase.getBoundingClientRect();
-        this.stick = { id: e.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
-        try { stickBase.setPointerCapture(e.pointerId); } catch (err) {}
-        document.getElementById('stick').classList.add('on');
+      const setKnob = (dx, dy) => { if (knobEl) knobEl.style.transform = `translate(${dx}px, ${dy}px)`; };
+
+      this.startStick = (e) => {
+        if (!this.enabled || this.stick) return false;
+        placeStick(e.clientX, e.clientY);
+        const r = stickEl.getBoundingClientRect();
+        this.stick = {
+          id: e.pointerId,
+          cx: r.left + r.width / 2,
+          cy: r.top + r.height / 2,
+          max: Math.min(r.width, r.height) * 0.5 - 6,
+          moved: 0
+        };
+        stickEl.classList.add('on');
         this.updateStick(e.clientX, e.clientY);
-        e.preventDefault();
+        return true;
       };
-      const moveStick = (e) => {
-        if (!this.stick || e.pointerId !== this.stick.id) return;
-        this.updateStick(e.clientX, e.clientY);
-        e.preventDefault();
-      };
-      const endStick = (e) => {
-        if (!this.stick || e.pointerId !== this.stick.id) return;
+
+      this.endStick = (e) => {
+        if (!this.stick) return;
+        if (e && e.pointerId != null && e.pointerId !== this.stick.id) return;
         this.stick = null;
         this.move.x = 0; this.move.y = 0; this.sprint = false;
         setKnob(0, 0);
-        document.getElementById('stick').classList.remove('on');
-        e.preventDefault();
+        resetStickVisual();
       };
-      const stickZone = document.getElementById('movezone');
-      stickZone.addEventListener('pointerdown', startStick, { passive: false });
-      stickBase.addEventListener('pointermove', moveStick, { passive: false });
-      stickBase.addEventListener('pointerup', endStick, { passive: false });
-      stickBase.addEventListener('pointercancel', endStick, { passive: false });
-      window.addEventListener('pointerup', (e) => { if (this.stick && e.pointerId === this.stick.id) endStick(e); }, { passive: false });
-      window.addEventListener('pointercancel', (e) => { if (this.stick && e.pointerId === this.stick.id) endStick(e); }, { passive: false });
 
-      /* ---------- 시점 ---------- */
-      const startLook = (e) => {
-        if (!this.enabled) return;
-        if (this.look) return;
-        this.look = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 };
-        try { zone.setPointerCapture(e.pointerId); } catch (err) {}
-        e.preventDefault();
+      const inMoveZone = (x, y) => {
+        if (!moveZone) return false;
+        if (!moveZone.getClientRects().length) return false; // display:none (PC 넓은 화면)
+        const r = moveZone.getBoundingClientRect();
+        return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
       };
-      const moveLook = (e) => {
-        if (!this.look || e.pointerId !== this.look.id) return;
-        const dx = e.clientX - this.look.x, dy = e.clientY - this.look.y;
-        this.look.x = e.clientX; this.look.y = e.clientY;
-        this.look.moved += Math.abs(dx) + Math.abs(dy);
-        const sens = this.touchMode ? 0.0042 : 0.0032;
+
+      /* ---------- 시점 (터치/펜 드래그, 마우스 드래그 폴백) ---------- */
+      this.startLook = (e) => {
+        if (!this.enabled || this.look) return;
+        this.look = {
+          id: e.pointerId,
+          x: e.clientX, y: e.clientY,
+          moved: 0,
+          touch: e.pointerType !== 'mouse'
+        };
+      };
+      this.endLook = (e) => {
+        if (!this.look) return;
+        if (e && e.pointerId != null && e.pointerId !== this.look.id) return;
+        this.look = null;
+      };
+
+      /* ---------- 포인터 락 (PC) ---------- */
+      this.requestLock = () => {
+        if (this.touchMode) return;
+        if (document.pointerLockElement) return;
+        const target = stage;
+        const fn = target && (target.requestPointerLock || target.webkitRequestPointerLock);
+        if (!fn) return;
+        try {
+          const p = fn.call(target);
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (err) { /* 락 실패 → 드래그 폴백 */ }
+      };
+
+      this.exitLock = () => {
+        this.locked = false;
+        document.documentElement.classList.remove('locked');
+        try {
+          if (document.pointerLockElement || document.webkitPointerLockElement) document.exitPointerLock();
+        } catch (err) {}
+      };
+
+      document.addEventListener('pointerlockchange', () => {
+        this.locked = !!document.pointerLockElement;
+        document.documentElement.classList.toggle('locked', this.locked);
+        // 락이 잡히면 그 전에 시작된 드래그 상태는 버린다(중복 입력 방지)
+        if (this.locked) { this.look = null; this.lockSkip = true; }
+      });
+      document.addEventListener('pointerlockerror', () => {
+        this.locked = false;
+        document.documentElement.classList.remove('locked');
+      });
+
+      /* 락 중에는 마우스 이동량만으로 시점 (pointermove 와 중복되지 않게 여기서만) */
+      document.addEventListener('mousemove', (e) => {
+        if (!this.locked || !this.enabled) return;
+        // 락이 막 잡힌 직후의 커서 재배치 이동량은 버린다(시점이 확 돌지 않게)
+        if (this.lockSkip) { this.lockSkip = false; return; }
+        const mx = clampNum(e.movementX || 0, -200, 200);
+        const my = clampNum(e.movementY || 0, -200, 200);
+        if (!mx && !my) return;
+        this.lookDX += mx * this.sens.mouse;
+        this.lookDY += my * this.sens.mouse;
+      });
+
+      /* ---------- 입력 시작 (한 곳에서만 판정) ---------- */
+      const onDown = (e) => {
+        if (!this.enabled) return;
+        if (e.button != null && e.button > 0) return; // 좌클릭/터치만
+        const t = e.target;
+        if (t && t.closest && t.closest('#hud-tr, #buttons, #radio, #pause, #dead, #win, #title, #lobby, #loading, #locker-view')) return;
+
+        if (e.pointerType === 'mouse') {
+          if (!this.locked) this.requestLock();
+          if (!this.locked) this.startLook(e); // 락 미지원·해제 상태 → 클릭+드래그 폴백
+          if (e.cancelable) e.preventDefault();
+          return;
+        }
+        // 터치 / 펜: 왼쪽 아래 이동 존이면 조이스틱, 그 밖은 시점
+        if (!this.stick && inMoveZone(e.clientX, e.clientY) && this.startStick(e)) {
+          if (e.cancelable) e.preventDefault();
+          return;
+        }
+        this.startLook(e);
+        if (e.cancelable) e.preventDefault();
+      };
+
+      const onMove = (e) => {
+        if (this.stick && e.pointerId === this.stick.id) {
+          this.updateStick(e.clientX, e.clientY);
+          if (e.cancelable) e.preventDefault();
+          return;
+        }
+        const L = this.look;
+        if (!L || e.pointerId !== L.id) return;
+        if (this.locked) return; // 락 중 시점은 mousemove 담당
+        const dx = e.clientX - L.x, dy = e.clientY - L.y;
+        L.x = e.clientX; L.y = e.clientY;
+        L.moved += Math.abs(dx) + Math.abs(dy);
+        const sens = L.touch ? this.sens.touch : this.sens.drag;
         this.lookDX += dx * sens;
         this.lookDY += dy * sens;
-        e.preventDefault();
+        if (e.cancelable) e.preventDefault();
       };
-      const endLook = (e) => {
-        if (!this.look || e.pointerId !== this.look.id) return;
+
+      const onUp = (e) => {
+        this.endStick(e);
+        this.endLook(e);
+      };
+
+      if (stage) stage.addEventListener('pointerdown', onDown, { passive: false });
+      window.addEventListener('pointermove', onMove, { passive: false });
+      window.addEventListener('pointerup', onUp, { passive: false });
+      window.addEventListener('pointercancel', onUp, { passive: false });
+      window.addEventListener('blur', () => {
+        this.keys = {};
+        this.move.x = 0; this.move.y = 0; this.sprint = false;
+        if (this.stick) { setKnob(0, 0); resetStickVisual(); this.stick = null; }
         this.look = null;
-        e.preventDefault();
-      };
-      zone.addEventListener('pointerdown', startLook, { passive: false });
-      zone.addEventListener('pointermove', moveLook, { passive: false });
-      zone.addEventListener('pointerup', endLook, { passive: false });
-      zone.addEventListener('pointercancel', endLook, { passive: false });
-      window.addEventListener('pointermove', (e) => { if (this.look && e.pointerId === this.look.id) moveLook(e); }, { passive: false });
-      window.addEventListener('pointerup', (e) => { if (this.look && e.pointerId === this.look.id) endLook(e); }, { passive: false });
+      });
 
       /* ---------- 버튼 ---------- */
       for (const id of ['btn-act', 'btn-flash', 'btn-pause', 'btn-mute']) {
@@ -112,13 +224,13 @@
       window.addEventListener('keydown', (e) => {
         this.keys[e.code] = true;
         if (e.code === 'KeyF' && this.handlers.flash) this.handlers.flash();
+        if (e.code === 'KeyR' && this.handlers.radio) { this.handlers.radio(); e.preventDefault(); }
         if ((e.code === 'KeyE' || e.code === 'Space') && this.handlers.interact) { this.handlers.interact(); e.preventDefault(); }
         if (e.code === 'Escape' && this.handlers.pause) this.handlers.pause();
         if (e.code === 'KeyM' && this.handlers.mute) this.handlers.mute();
         if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       });
       window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
-      window.addEventListener('blur', () => { this.keys = {}; this.move.x = 0; this.move.y = 0; this.sprint = false; });
 
       // 모바일에서 스크롤/줌/선택 차단
       document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -127,22 +239,22 @@
     },
 
     updateStick(px, py) {
-      const base = document.getElementById('stick');
-      const r = base.getBoundingClientRect();
-      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-      const max = Math.min(r.width, r.height) * 0.5 - 6;
-      let dx = px - cx, dy = py - cy;
+      const s = this.stick;
+      if (!s) return;
+      const max = s.max || 1;
+      let dx = px - s.cx, dy = py - s.cy;
       const d = Math.hypot(dx, dy);
       if (d > max) { dx *= max / d; dy *= max / d; }
       const nx = dx / max, ny = dy / max;
-      const dead = 0.16;
+      const dead = 0.14;
       const mag = Math.hypot(nx, ny);
-      if (mag < dead) { this.move.x = 0; this.move.y = 0; this.sprint = false; }
-      else {
+      if (mag < dead) {
+        this.move.x = 0; this.move.y = 0; this.sprint = false;
+      } else {
         const k = (mag - dead) / (1 - dead) / mag;
         this.move.x = nx * k;
         this.move.y = -ny * k;
-        this.sprint = mag > 0.88;
+        this.sprint = mag > 0.9;
       }
       const knob = document.getElementById('stick-knob');
       if (knob) knob.style.transform = `translate(${dx}px, ${dy}px)`;
@@ -175,8 +287,15 @@
       if (!v) {
         this.move.x = 0; this.move.y = 0; this.sprint = false;
         this.lookDX = 0; this.lookDY = 0;
-        if (this.stick) { this.stick = null; const k = document.getElementById('stick-knob'); if (k) k.style.transform = 'translate(0,0)'; document.getElementById('stick').classList.remove('on'); }
+        if (this.stick) {
+          this.stick = null;
+          const k = document.getElementById('stick-knob');
+          if (k) k.style.transform = 'translate(0px, 0px)';
+          const st = document.getElementById('stick');
+          if (st) { st.classList.remove('on'); st.style.left = ''; st.style.top = ''; st.style.bottom = ''; }
+        }
         this.look = null;
+        this.exitLock();
       }
     },
 

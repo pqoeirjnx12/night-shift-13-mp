@@ -22,7 +22,10 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
-  margin: 0; padding: 0; width: 100%; height: 100%;
+  margin: 0; padding: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh; /* 주소창/툴바가 바뀌어도 가로 회전 시 빈 여백 없이 꽉 차게 */
   background: var(--ink); color: var(--bone);
   font-family: var(--sans);
   overflow: hidden;
@@ -36,9 +39,29 @@ button { font-family: inherit; color: inherit; background: none; border: 0; padd
 
 #stage {
   position: fixed; inset: 0;
+  width: 100%; height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: #040506;
 }
+
+/* ───────── 안내 토스트 ───────── */
+#toast {
+  position: absolute; left: 50%; bottom: calc(90px + var(--pad-b));
+  transform: translate(-50%, 10px);
+  max-width: min(88vw, 460px);
+  padding: 10px 16px;
+  font-size: 12px; line-height: 1.5; letter-spacing: .02em;
+  color: #e6dfcd; text-align: center;
+  background: rgba(10,12,12,.88);
+  border: 1px solid rgba(210,204,188,.24);
+  border-radius: 12px;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .25s ease, transform .25s ease, visibility .25s;
+  z-index: 40;
+}
+#toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
 #view {
   position: absolute; inset: 0;
   width: 100%; height: 100%;
@@ -126,6 +149,12 @@ button { font-family: inherit; color: inherit; background: none; border: 0; padd
 }
 .icon:active { background: rgba(60,64,58,.5); }
 #btn-flash.off { color: #4d4a44; border-color: rgba(120,116,105,.18); }
+#btn-full { padding: 0; }
+#btn-full svg { display: block; }
+#btn-full .in { display: none; }
+#btn-full.on { border-color: rgba(210,204,188,.5); color: #f0e9d6; }
+#btn-full.on .out { display: none; }
+#btn-full.on .in { display: inline; }
 
 #crosshair {
   position: absolute; left: 50%; top: 50%; width: 3px; height: 3px;
@@ -208,7 +237,11 @@ button { font-family: inherit; color: inherit; background: none; border: 0; padd
 #lookzone {
   position: absolute; inset: 0; z-index: 2;
   touch-action: none;
+  cursor: crosshair;
 }
+@media (pointer: coarse) { #lookzone { cursor: none; } }
+/* 포인터 락(PC) 중에는 커서를 감춘다 */
+html.locked, html.locked * { cursor: none !important; }
 #stage:not(.playing) #movezone, #stage:not(.playing) #buttons, #stage:not(.playing) #tutorial { opacity: 0; pointer-events: none; }
 #movezone {
   position: absolute; left: 0; bottom: 0;
@@ -219,6 +252,7 @@ button { font-family: inherit; color: inherit; background: none; border: 0; padd
   position: absolute;
   left: calc(16px + var(--pad-l));
   bottom: calc(20px + var(--pad-b));
+  will-change: left, top;
   width: var(--js); height: var(--js);
   border-radius: 50%;
   touch-action: none;
@@ -401,15 +435,25 @@ button { font-family: inherit; color: inherit; background: none; border: 0; padd
 .p-stats b { font-family: var(--cond); font-size: 22px; font-weight: 400; color: #c9c2b0; letter-spacing: .06em; }
 .p-stats i { font-style: normal; }
 
+/* ───────── 좁은 화면: HUD 를 한 줄에 유지 ───────── */
+@media (max-width: 430px) {
+  #hud-tr { gap: 5px; }
+  .icon { width: 30px; height: 30px; font-size: 11px; }
+  .icon.wide { padding: 0 7px; font-size: 8px; }
+  #btn-full svg { width: 12px; height: 12px; }
+}
+
 /* ───────── 가로 모드 ───────── */
-@media (max-height: 480px) and (orientation: landscape) {
-  :root { --js: clamp(78px, 25vmin, 112px); --btn: clamp(40px, 12vmin, 54px); }
+@media (orientation: landscape) and (max-height: 560px) {
+  :root { --js: clamp(72px, 23vmin, 108px); --btn: clamp(38px, 11vmin, 52px); }
+  #toast { bottom: calc(64px + var(--pad-b)); font-size: 11.5px; padding: 8px 14px; }
+  #movezone { width: 42%; height: 74%; }
   #hud-tl { top: calc(10px + var(--pad-t)); left: calc(14px + var(--pad-l)); }
   #door-count { font-size: 24px; }
   #obj-text { font-size: 9px; }
   #pips { margin-top: 6px; }
   .door-rule { margin: 5px 0 4px; width: 48px; }
-  #hud-tr { top: calc(8px + var(--pad-t)); right: calc(12px + var(--pad-r)); }
+  #hud-tr { top: calc(8px + var(--pad-t)); right: calc(12px + var(--pad-r)); gap: 6px; }
   .icon { width: 32px; height: 32px; font-size: 12px; }
   #stick { left: calc(14px + var(--pad-l)); bottom: calc(14px + var(--pad-b)); }
   #buttons { right: calc(14px + var(--pad-r)); bottom: calc(16px + var(--pad-b)); }

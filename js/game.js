@@ -103,7 +103,8 @@
       interact: onInteract,
       flash: onFlash,
       pause: onPause,
-      mute: onMute
+      mute: onMute,
+      radio: toggleRadio
     });
     let glOk = false;
     try {
@@ -321,11 +322,61 @@
     if (G.chase) Audio.loopTo('siren', 0.55);
   }
 
+  function toggleRadio() {
+    if (!el('radio')) return;
+    const open = el('radio').classList.toggle('show');
+    el('btn-radio').classList.toggle('on', open);
+    // PC 포인터 락 중이면 창을 조작할 수 있도록 풀어 준다
+    if (open && G.mode === 'play') Input.exitLock();
+    if (open) { const inp = el('radio-input'); if (inp && !Input.touchMode) { try { inp.focus(); } catch (err) {} } }
+  }
+
   function onMute() {
     Audio.setMuted(!Audio.muted);
     document.body.classList.toggle('muted', Audio.muted);
     el('btn-mute').innerHTML = Audio.muted ? '🔇' : '🔊';
     if (!Audio.muted && G.mode === 'title') Audio.loopTo('ambient', 0.5);
+  }
+
+  /* ---------------------------------------------------------------- 전체화면 */
+  function fsElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+  function showToast(t, ms) {
+    const box = el('toast');
+    if (!box) return;
+    box.textContent = t;
+    box.classList.add('show');
+    clearTimeout(G.toastTimer);
+    G.toastTimer = setTimeout(() => box.classList.remove('show'), ms || 3200);
+  }
+  function fsTip() {
+    const ua = navigator.userAgent || '';
+    const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+    showToast(ios
+      ? '아이폰은 사파리 공유 → ‘홈 화면에 추가’로 열면 주소창 없는 완전 전체화면으로 할 수 있어'
+      : '이 화면에서는 전체화면을 막았어 — 브라우저에서 열면 전체화면 버튼이 동작해', 4600);
+  }
+  function syncFullBtn() {
+    const b = el('btn-full');
+    if (!b) return;
+    const on = !!fsElement();
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  function toggleFull() {
+    const root = document.documentElement;
+    try {
+      if (fsElement()) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) { const p = exit.call(document); if (p && p.catch) p.catch(() => {}); }
+        return;
+      }
+      const req = root.requestFullscreen || root.webkitRequestFullscreen;
+      if (!req) { fsTip(); return; }
+      const p = req.call(root, { navigationUI: 'hide' });
+      if (p && typeof p.catch === 'function') p.catch(() => fsTip());
+    } catch (err) { fsTip(); }
   }
 
   function onFlash() {
@@ -499,10 +550,11 @@
     // 시점
     const look = Input.consumeLook();
     if (G.hidden) {
-      G.player.yaw = clamp(G.player.yaw + look.x, G.hideYaw - 0.55, G.hideYaw + 0.55);
+      G.player.yaw = clamp(G.player.yaw - look.x, G.hideYaw - 0.55, G.hideYaw + 0.55);
       G.player.pitch = clamp(G.player.pitch - look.y, -0.55, 0.45);
     } else {
-      G.player.yaw = angNorm(G.player.yaw + look.x);
+      // 오른쪽으로 드래그/마우스 이동하면 오른쪽으로 돈다 (yaw 는 +z→+x 방향이라 부호 반전)
+      G.player.yaw = angNorm(G.player.yaw - look.x);
       G.player.pitch = clamp(G.player.pitch - look.y, -1.35, 1.35);
     }
 
@@ -528,7 +580,8 @@
     let speed = wantSprint && G.stamina > 1 ? 4.55 : 2.55;
     if (G.hidden) speed = 0;
     const fwdX = Math.sin(P.yaw), fwdZ = Math.cos(P.yaw);
-    const rgtX = Math.cos(P.yaw), rgtZ = -Math.sin(P.yaw);
+    // 화면 기준 오른쪽 (3D 카메라 기저벡터와 일치: yaw 0 일 때 -x)
+    const rgtX = -Math.cos(P.yaw), rgtZ = Math.sin(P.yaw);
     let tx = (fwdX * my + rgtX * mx) * speed;
     let tz = (fwdZ * my + rgtZ * mx) * speed;
     const accel = G.hidden ? 20 : 9;
@@ -1617,11 +1670,20 @@
     el('btn-mute2').addEventListener('click', (e) => { e.preventDefault(); onMute(); });
     el('pause').addEventListener('click', (e) => { if (e.target === el('pause')) resume(); });
 
+    // 전체화면
+    const fullBtn = el('btn-full');
+    if (fullBtn) {
+      fullBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); toggleFull(); });
+    }
+    document.addEventListener('fullscreenchange', syncFullBtn);
+    document.addEventListener('webkitfullscreenchange', syncFullBtn);
+    document.addEventListener('fullscreenerror', fsTip);
+    document.addEventListener('webkitfullscreenerror', fsTip);
+
     // 무전
     el('btn-radio').addEventListener('pointerdown', (e) => {
       e.stopPropagation(); e.preventDefault();
-      el('radio').classList.toggle('show');
-      el('btn-radio').classList.toggle('on', el('radio').classList.contains('show'));
+      toggleRadio();
     });
     el('radio-close').addEventListener('pointerdown', (e) => {
       e.stopPropagation(); e.preventDefault();
