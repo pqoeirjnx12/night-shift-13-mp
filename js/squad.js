@@ -45,6 +45,8 @@
     reset(count, stage, player) {
       this.count = Math.max(0, Math.min(29, count | 0));
       this.members = [];
+      // 자동 플레이 봇도 층마다 초기화 (이전 층의 정체 판정이 남지 않게)
+      this.bot = { target: null, mode: 'advance', stuck: 0, decision: 0, lastProg: null, stuckT: 0, dodgeT: 0, dodgeDir: 1 };
       this.mode = 'free';
       this.fuseTaken = false; this.fuseHolder = null; this.seeker = null;
       this.log = []; this.sayCooldown = 0; this.voiceLine = null;
@@ -851,18 +853,31 @@
       B.decision -= dt;
       const pprog = this.progressOf(P.x, P.z, S);
 
+      /* 진행도가 늘지 않으면(벽·기둥·소품에 걸림) 짐짐 옆으로 돌아서 빠져나온다 */
+      if (B.lastProg == null) B.lastProg = pprog;
+      if (pprog > B.lastProg + 0.3) { B.lastProg = pprog; B.stuckT = 0; }
+      else B.stuckT = (B.stuckT || 0) + dt;
+      if (B.stuckT > 0.45 && (B.dodgeT || 0) <= 0) {
+        B.dodgeT = 0.8; B.dodgeDir = -(B.dodgeDir || 1); B.stuckT = 0;
+      }
+      const dodge = (B.dodgeT || 0) > 0;
+      if (dodge) B.dodgeT -= dt;
+      // 추격 중에는 옆으로 돌지 않고 계속 밀고 나간다 (벽을 타고 흐르는 편이 빠르다)
+      const dodgeYaw = (y) => (dodge && !G.chase) ? angNorm(y + B.dodgeDir * 1.25) : y;
+
       if (G.evt === 'rush' && G.evtPhase === 'warn' && !G.hidden) {
         const lk = this.nearestLocker({ x: P.x, z: P.z });
         if (lk) {
           const d = Math.hypot(P.x - lk.l.fx, P.z - lk.l.fz);
           if (d < 1.7) { out.interact = true; out.mx = 0; out.my = 0; }
-          else { out.yaw = Math.atan2(lk.l.fx - P.x, lk.l.fz - P.z); out.my = 1; out.sprint = true; }
+          else { out.yaw = dodgeYaw(Math.atan2(lk.l.fx - P.x, lk.l.fz - P.z)); out.my = 1; out.sprint = !dodge; }
           return out;
         }
       }
       if (G.hidden) {
-        if (G.evt === 'rush' && G.evtPhase === 'pass') return out;
-        if (!G.evt) { out.interact = true; return out; }
+        // 러시 경고 중에만 숨은 자리를 지키고, 그 밖에는 나와서 계속 간다
+        if (G.evt === 'rush' && G.evtPhase !== 'pass') return out;
+        out.interact = true;
         return out;
       }
       if (G.evt === 'whisper' && G.evtPhase === 'warn') {
@@ -872,7 +887,7 @@
       }
       if (G.anomaly && G.anomaly.active && G.anomaly.gaze > 0.15) {
         out.pitch = -0.95;
-        out.yaw = this.yawTo(P, S.door.x, S.door.z, pprog, S);
+        out.yaw = dodgeYaw(this.yawTo(P, S.door.x, S.door.z, pprog, S));
         out.my = 1;
         return out;
       }
@@ -884,12 +899,13 @@
 
       const dDoor = Math.hypot(P.x - S.door.x, P.z - S.door.z);
       if (dDoor < 2.2 && S.door.open) { out.my = 1; return out; }
-      if (dDoor < 2.4 && !S.door.open) { out.interact = true; out.my = 0; return out; }
+      if (dDoor < 1.3 && !S.door.open) { out.interact = true; out.my = 0; return out; }
 
       out.yaw = this.yawTo(P, target.x, target.z, pprog, S);
       out.my = 1;
       const far = Math.hypot(target.x - P.x, target.z - P.z);
-      out.sprint = G.chase || far > 7;
+      out.sprint = G.chase || far > 7;   // 추격 중에는 피할 때도 달린다
+      out.yaw = dodgeYaw(out.yaw);      // 막혔을 때 옆으로 돌기
       return out;
     },
 
@@ -897,8 +913,13 @@
       const total = S.totalLength;
       const dDoor = Math.hypot(P.x - S.door.x, P.z - S.door.z);
       if (dDoor < 4) return Math.atan2(S.door.x - P.x, S.door.z - P.z);
-      const look = Math.min(total, pprog + 3.2);
-      const p = pointOnPath(S.path, look);
+      // 코너에서는 3.2m 앞이 벽 너머를 가리키므로, 시야가 트이는 곳까지만 본다
+      let look = Math.min(total, pprog + 3.2);
+      let p = pointOnPath(S.path, look);
+      if (!LEVEL.lineOfSight(S, P.x, P.z, p.x, p.z)) {
+        look = Math.min(total, pprog + 1.3);
+        p = pointOnPath(S.path, look);
+      }
       let ax = p.x - P.x, az = p.z - P.z;
       if (Math.hypot(ax, az) < 0.4) { ax = tx - P.x; az = tz - P.z; }
       return Math.atan2(ax, az);

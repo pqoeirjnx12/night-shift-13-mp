@@ -493,6 +493,8 @@
   function onInteract() {
     if (G.mode !== 'play') return;
     if (G.hidden) { exitLocker(); return; }
+    // 문턱에 서 있으면 사물함/캐비닛보다 문이 먼저
+    if (G.doorClose && !G.stage.door.open) { openDoor(); return; }
     if (G.searchObj) return;
     const lk = nearestLocker();
     const sp = nearestSearchable();
@@ -767,12 +769,14 @@
       d.angle = Math.min(1.72, d.angle + dt * 2.6);
     }
     if (!d.open) {
-      // 문 근처인지
+      // 문 근처인지 (doorClose: 바로 문턱 — 사물함보다 문이 우선)
       const dist = Math.hypot(G.player.x - d.x, G.player.z - d.z);
       G.doorNear = dist < 2.6;
+      G.doorClose = dist < 1.45;
     } else {
       const dist = Math.hypot(G.player.x - d.x, G.player.z - d.z);
       G.doorNear = dist < 1.9;
+      G.doorClose = false;
       if (dist < 1.45 && !d.final && G.mode === 'play' && !G.hidden) {
         startTransition();
       }
@@ -825,8 +829,8 @@
       const lk = nearestLocker();
       const sp = nearestSearchable();
       if (G.searchObj) text = '뒤지는 중…';
-      else if (sp && sp.d < 1.6 && (!lk || sp.d <= lk.d)) text = '캐비닛 뒤지기';
-      else if (lk && lk.d < 1.9) text = '사물함에 숨기';
+      else if (!G.doorClose && sp && sp.d < 1.6 && (!lk || sp.d <= lk.d)) text = '캐비닛 뒤지기';
+      else if (!G.doorClose && lk && lk.d < 1.9) text = '사물함에 숨기';
       else if (G.doorNear) text = G.stage.door.open ? '문으로 들어가기' : ((G.needsFuse && !G.hasFuse && !G.sessionHasFuse) ? '퓨즈가 필요하다' : (G.stage.door.final ? '비상구 열기' : G.stage.door.number + '번 문 열기'));
     }
     const p = el('prompt');
