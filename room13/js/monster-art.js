@@ -76,8 +76,8 @@
     // 몸체 뒤 어둠 — 장면을 가려 실루엣이 서게 한다
     if (o.halo !== false) {
       const g = ctx.createRadialGradient(sx, footY - height * 0.55, 0, sx, footY - height * 0.55, w * 0.78);
-      g.addColorStop(0, 'rgba(0,0,0,' + (0.62 * a).toFixed(3) + ')');
-      g.addColorStop(0.55, 'rgba(0,0,0,' + (0.34 * a).toFixed(3) + ')');
+      g.addColorStop(0, 'rgba(0,0,0,' + (0.78 * a).toFixed(3) + ')');
+      g.addColorStop(0.55, 'rgba(0,0,0,' + (0.46 * a).toFixed(3) + ')');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
@@ -118,6 +118,7 @@
       const near = Math.max(0, Math.min(1, 1 - (dist - 1.2) / 16));
       a *= 0.18 + 0.82 * near;
       if (c.forceAlpha != null) a = c.forceAlpha;
+      if (key === 'pursuer') a *= 0.72;      // 실루엣이 더 어둡게
       if (state.flashOn < 0.4) a *= 0.55;
       // 시야 밖으로 나가면 이음
       const jit = c.glitchy ? (Math.random() - 0.5) * h * 0.02 : 0;
@@ -127,6 +128,25 @@
         stretch: 1 + (Math.random() - 0.5) * 0.02,
         ghost: c.glitchy ? (Math.random() - 0.5) * h * 0.06 : 0
       });
+      // 붉은 눈 — 어둠 속에서 또렷하게
+      if (key !== 'wraith' && a > 0.06) {
+        const eyeY = foot.y - h * 0.805;
+        const rad = Math.max(0.9, h * 0.0056);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let s2 = -1; s2 <= 1; s2 += 2) {
+          const ex = foot.x + s2 * h * 0.018;
+          const g = ctx.createRadialGradient(ex, eyeY, 0, ex, eyeY, rad * 2.6);
+          g.addColorStop(0, 'rgba(255,86,64,' + (0.95 * a).toFixed(3) + ')');
+          g.addColorStop(0.30, 'rgba(228,28,18,' + (0.55 * a).toFixed(3) + ')');
+          g.addColorStop(1, 'rgba(140,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(ex, eyeY, rad * 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
     }
   }
 

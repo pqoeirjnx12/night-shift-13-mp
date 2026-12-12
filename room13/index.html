@@ -88,6 +88,7 @@
     </div>
   </div>
   <div id="buttons">
+    <button id="btn-run" class="ctl run" aria-label="달리기"><b>달리기</b><i class="ring"></i></button>
     <button id="btn-flash" class="ctl" aria-label="손전등">🔦</button>
     <button id="btn-act" class="ctl act" aria-label="상호작용">✋</button>
   </div>
@@ -132,6 +133,7 @@
 
   <div id="tutorial">
     <div class="tut"><b>이동</b><span>조이스틱 · WASD</span></div>
+    <div class="tut"><b>달리기</b><span>달리기 버튼 · Shift</span></div>
     <div class="tut"><b>시점</b><span>오른쪽 드래그 · PC 클릭</span></div>
     <div class="tut"><b>손전등</b><span>F · 🔦</span></div>
     <div class="tut"><b>사용</b><span>E · ✋</span></div>
@@ -164,6 +166,13 @@
         <div class="t-opt-row small">
           <button id="opt-auto" class="toggle">AI 자동 플레이</button>
           <span class="t-opt-hint">인원이 많을수록 당직자가 거칠어진다</span>
+        </div>
+        <div class="t-opt-row">
+          <span class="t-opt-lab">난이도</span>
+          <div id="opt-diff" class="diffs">
+            <button class="dbtn on" data-d="normal">보통</button>
+            <button class="dbtn" data-d="nightmare">악몽</button>
+          </div>
         </div>
       </div>
       <div class="t-help">
@@ -283,6 +292,15 @@
             <button class="cnt" data-n="29">29</button>
           </div>
           <div class="lb-opt-sub"><b id="lb-count-n">4명</b><span id="lb-squad-hint">AI 동료 4명</span></div>
+        </div>
+
+        <div id="lb-diff-row" class="lb-opt">
+          <span class="lb-opt-lab">난이도</span>
+          <div id="lb-diff" class="lb-cnt">
+            <button class="dbtn on" data-d="normal">보통</button>
+            <button class="dbtn" data-d="nightmare">악몽</button>
+          </div>
+          <div class="lb-opt-sub"><b id="lb-diff-n">보통</b><span>방장이 고른 난이도로 시작</span></div>
         </div>
 
         <div id="lb-err" class="lb-err"></div>

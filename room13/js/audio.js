@@ -25,6 +25,7 @@
   };
   const LOOPS = { ambient: 0.55, bgm: 0.0, heartbeat: 0.0, siren: 0.0, breath: 0.0 };
   const POOL = { step: 4, door: 2, flicker: 2, rush: 1, psst_left: 1, psst_right: 1, scare: 1, locked: 2, heartbeat: 1, siren: 1, ambient: 1, bgm: 1, breath: 1, scream: 1, knock: 1, impact: 2 };
+  const clampRate = (r) => (r < 0.6 ? 0.6 : (r > 2 ? 2 : r));
 
   const A = {
     els: {}, loops: {}, pools: {}, unlocked: false, muted: false, master: 0.9,
@@ -130,6 +131,13 @@
       } catch (e) {}
     },
 
+    /* 루프 재생 속도 — 심장박동이 빨라지는 데 쓴다 */
+    loopRate(name, rate) {
+      const L = this.loops[name];
+      if (!L) return;
+      L.rate = rate == null ? 1 : clampRate(rate);
+    },
+
     /* 루프 볼륨을 부드럽게 */
     loopTo(name, vol) {
       const L = this.loops[name];
@@ -173,6 +181,13 @@
         if (Math.abs((L._v == null ? -1 : L._v) - vol) > 0.0015) {
           L._v = vol;
           try { L.el.volume = vol; } catch (e) {}
+        }
+        // 재생 속도 (심장박동 가속)
+        const tr = L.rate == null ? 1 : L.rate;
+        if (L._r == null) L._r = 1;
+        if (Math.abs(L._r - tr) > 0.01) {
+          L._r += (tr - L._r) * Math.min(1, dt * 2.6);
+          try { L.el.playbackRate = clampRate(L._r); } catch (e) {}
         }
       }
     },

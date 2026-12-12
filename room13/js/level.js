@@ -44,11 +44,12 @@
     [41, 4]                     // 13호실 철문
   ];
 
+  /* 초기 「13호실」 톤 — 깔끔한 폐교 타일 + 차가운 암청색 안개 + 선명한 형광등 */
   const THEME = {
-    tint: [0.96, 1.0, 0.95],
-    fogCol: [0.026, 0.032, 0.030],
-    amb: [0.046 * 1.45, 0.054 * 1.45, 0.050 * 1.45],
-    fog: 0.058, wet: 0.22
+    tint: [0.93, 0.99, 1.09],          // 푸르스름한 형광등 화이트
+    fogCol: [0.050, 0.070, 0.108],     // 짙은 남색(Deep Navy) 안개
+    amb: [0.192, 0.212, 0.250],        // 손전등을 꺼도 윤곽이 보이는 차가운 상향광
+    fog: 0.032, wet: 0.10
   };
 
   const NOTES = [
@@ -141,6 +142,44 @@
       }
     }
 
+    /* ---------------- 깨진 창문 (복도 → 교실) ---------------- */
+    const windows = [];
+    const winGrid = new Uint8Array(GW * GH);
+    const winRows = [[4, 13], [17, 26], [30, 39]];
+    const pushWindow = (x, y) => {
+      if (!walk(x, y) || !solidAt(x, y + 1)) return;      // 문 자리엔 창이 없다
+      const zc = wz(y + 1), xc = cx(x, y);
+      const x0 = xc - 0.52, x1 = xc + 0.52, y0 = 1.12, y1 = 2.50;
+      const zo = zc - 0.022;
+      const n = [0, 0, -1];
+      b.quadV([x0, y0, zo], [x1, y0, zo], [x1, y1, zo], [x0, y1, zo], n,
+        [x0, y0], [x1, y0], [x1, y1], [x0, y1], M.WINDOW, 1, 1, 1, 1);
+      // 창틀 (금속)
+      const fz = zc - 0.03;
+      b.quadV([x0 - 0.04, y0 - 0.05, fz], [x1 + 0.04, y0 - 0.05, fz], [x1 + 0.04, y0 + 0.05, fz], [x0 - 0.04, y0 + 0.05, fz], n,
+        [0, 0], [1, 0], [1, 0.1], [0, 0.1], M.METAL, 0.8);
+      b.quadV([x0 - 0.04, y1 - 0.05, fz], [x1 + 0.04, y1 - 0.05, fz], [x1 + 0.04, y1 + 0.05, fz], [x0 - 0.04, y1 + 0.05, fz], n,
+        [0, 0], [1, 0], [1, 0.1], [0, 0.1], M.METAL, 0.8);
+      for (const xm of [x0 - 0.04, xc - 0.03, x1 + 0.04]) {
+        b.quadV([xm, y0, fz], [xm + 0.06, y0, fz], [xm + 0.06, y1, fz], [xm, y1, fz], n,
+          [0, 0], [0.1, 0], [0.1, 1], [0, 1], M.METAL, 0.85);
+      }
+      b.quadV([x0, (y0 + y1) * 0.5 - 0.03, fz], [x1, (y0 + y1) * 0.5 - 0.03, fz], [x1, (y0 + y1) * 0.5 + 0.03, fz], [x0, (y0 + y1) * 0.5 + 0.03, fz], n,
+        [0, 0], [1, 0], [1, 0.1], [0, 0.1], M.METAL, 0.85);
+      winGrid[y * GW + x] = 1;
+      winGrid[(y + 1) * GW + x] = 1;   // 2D 레이캐스터는 벽 셀에서 창을 찾는다
+      windows.push({ x: xc, z: zc, x0: x0, x1: x1, y0: y0, y1: y1 });
+    };
+    for (const wr of winRows) for (let x = wr[0]; x <= wr[1]; x++) pushWindow(x, 13);
+    // 창가의 차가운 달빛 — 암청색 거리 안개의 근원
+    for (let i = 0; i < windows.length; i += 3) {
+      const w = windows[i];
+      lights.push({
+        x: w.x, y: 2.05, z: w.z - 0.45, color: [0.44, 0.64, 1.0], radius: 5.2,
+        power: 0.62, flicker: 0.04, phase: rnd() * 6.28, spd: 0.6, kind: 'win'
+      });
+    }
+
     /* 13호실 철문 포털 */
     const door = {
       x: cx(41, 4), z: wz(4), dirX: 0, dirZ: -1, width: 3.0,
@@ -188,6 +227,11 @@
         power: 2.2, flicker: zz > 16 ? 0.5 : 0.95, phase: rnd() * 8, spd: 1.1, kind: 'ceil',
         fixture: { yaw: 0, len: 1.2 } });
     }
+    // 13호실 철문 위의 깜 박이는 등 — 문의 윤곽은 어둠 속에서도 남는다
+    ceilingLight(b, door.x, wz(4) + 0.55, 1.15, 0, true);
+    lights.push({ x: door.x, y: 2.72, z: wz(4) + 0.55, color: [0.90, 0.95, 1.0], radius: 4.6,
+      power: 1.25, flicker: 0.72, phase: 1.7, spd: 1.9, kind: 'ceil',
+      fixture: { yaw: 0, len: 1.15 } });
     // 13호실 앞 붉은 비상등 + 유도등
     exitSign(b, door.x - 0.02, 2.62, wz(4) + 0.5, 0, 0.52);
     lights.push({ x: door.x, y: 2.62, z: wz(4) + 0.5, color: [0.25, 1.0, 0.45], radius: 2.6, power: 0.5, flicker: 0.08, phase: 0, spd: 1, kind: 'sign' });
@@ -213,6 +257,9 @@
       ceilingLight(b, c.x, c.z, 1.3, 0, true);
       lights.push({ x: c.x, y: 2.72, z: c.z, color: [0.95, 0.98, 0.9], radius: 7.4, power: c.p, flicker: c.f, phase: rnd() * 6, spd: 1.3, kind: 'ceil', fixture: { yaw: 0, len: 1.3 } });
     }
+    // 형광등 화사함은 유지하되 하얗게 타지 않게 전체 파워를 낮추고,
+    // 빛 웅덩이가 또렷하게 보이도록 반경을 좁힌다
+    for (const l of lights) if (l.kind === 'ceil') { l.power *= 0.56; l.radius *= 0.60; }
 
     /* ---------------- 사물함 (은신) ---------------- */
     const placeLocker = (x, z, yaw) => {
@@ -411,6 +458,7 @@
       fuseSpots, officeFuseSpots, keySpots, batterySpots,
       patrol, officePatrol,
       tint: THEME.tint, fogCol: THEME.fogCol, amb: THEME.amb, fog: THEME.fog,
+      windows: windows, winGrid: winGrid,
       walk, solidAt
     };
   }
@@ -542,36 +590,31 @@
         [c[0] + ox, y1, c[1] + oz], [a[0] + ox, y1, a[1] + oz], n,
         [u0, y0], [u1, y0], [u1, y1], [u0, y1], m, 0.9, 0.9, 1, 1);
     };
-    if (h1 > 0.56) {
-      const t0 = 0.12 + h2 * 0.36;
-      const base = 1.28 + h1 * 0.3;
-      const top = 2.56 - h2 * 0.34;
-      quadT(t0, Math.min(1, t0 + 0.34), base - 0.05, top + 0.04, M.PLASTER, h1 * 2);
-      const strips = 2 + ((h1 * 10) | 0) % 3;
+    /* 깨끗한 벽 — 벗겨짐·물얼룩은 아주 드물게만, 낙서·금은 소수 */
+    if (h1 > 0.90) {
+      const t0 = 0.24 + h2 * 0.3;
+      const base = 1.30 + h1 * 0.16;
+      const top = 2.5 - h2 * 0.16;
+      quadT(t0, Math.min(1, t0 + 0.2), base - 0.05, top + 0.04, M.PLASTER, h1 * 2);
+      const strips = 2 + ((h1 * 10) | 0) % 2;
       for (let k = 0; k < strips; k++) {
-        const a0 = t0 + (k / strips) * 0.34;
-        const w = 0.34 / strips - 0.01;
-        const jag = 0.06 + hash2(h2 * 9.1 + k * 3.3, h1 * 5.7) * 0.3;
-        quadT(a0, Math.min(1, a0 + w), base + jag * 0.35, top - jag, M.WALLPAPER, h1 * 3 + k);
+        const a0 = t0 + (k / strips) * 0.2;
+        const w = 0.2 / strips - 0.01;
+        quadT(a0, Math.min(1, a0 + w), base + 0.04, top - 0.05, M.WALLPAPER, h1 * 3 + k);
       }
-      quadT(Math.min(1, t0 + 0.3), Math.min(1, t0 + 0.38), base - 0.1, base + 0.22, M.WALLPAPER, h2 * 4);
     }
-    if (h2 > 0.5) {
+    if (h2 > 0.88) {
       const t0 = 0.3 + h1 * 0.42;
-      quadT(t0, Math.min(1, t0 + 0.3), 2.05 + h2 * 0.28, 2.92, M.STAIN, h2 * 2);
-      quadT(Math.min(1, t0 + 0.06), Math.min(1, t0 + 0.16), 1.7 + h1 * 0.2, 2.4, M.STAIN, h1 * 2);
+      quadT(t0, Math.min(1, t0 + 0.26), 2.1 + h2 * 0.2, 2.88, M.STAIN, h2 * 2);
     }
-    if (h1 > 0.5 && h2 > 0.3) {
-      const n2 = 2 + ((h2 * 10) | 0) % 2;
-      for (let k = 0; k < n2; k++) {
-        const a0 = 0.18 + h2 * 0.42 + k * 0.045;
-        const yy = 1.16 + h1 * 0.18 + k * 0.07;
-        quadT(a0, Math.min(1, a0 + 0.22 + h1 * 0.12), yy, yy + 0.035, M.GRAFFITI, k * 2 + h1);
-      }
+    if (h1 > 0.86 && h2 > 0.62) {
+      const a0 = 0.2 + h2 * 0.36;
+      const yy = 1.2 + h1 * 0.14;
+      quadT(a0, Math.min(1, a0 + 0.16), yy, yy + 0.03, M.GRAFFITI, h1);
     }
-    if (h2 > 0.74) {
+    if (h2 > 0.93) {
       const t0 = 0.5 + h1 * 0.3;
-      quadT(t0, Math.min(1, t0 + 0.035), 0.2, 1.0 + h1 * 0.1, M.CRACK, 0);
+      quadT(t0, Math.min(1, t0 + 0.03), 0.3, 1.6 + h1 * 0.4, M.CRACK, 0);
     }
   }
 

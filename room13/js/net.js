@@ -159,7 +159,7 @@
           // 이미 게임이 시작된 방이면 새로 들어온 친구도 바로 합류시킨다
           try {
             if (NS.MP && NS.MP.role === 'host' && NS.MP.started && NS.Game && NS.Game.G.mode === 'play') {
-              conn.send({ t: 'start', ai: NS.Game.G.squadCount | 0 });
+              conn.send({ t: 'start', ai: NS.Game.G.squadCount | 0, diff: NS.Game.G.diff });
             }
           } catch (e) {}
           this._roster();

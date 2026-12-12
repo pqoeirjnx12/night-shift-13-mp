@@ -125,88 +125,87 @@ void main() {
   int mi = int(vMat + 0.5);
   if (uMatForce > 0.5) mi = int(uMatForce + 0.5);
 
-  if (mi == 0) {                                   /* 바닥 타일 */
+  if (mi == 0) {                                   /* 바닥 타일 (리놀륨) */
     vec2 g = uv / 0.6;
     vec2 id = floor(g);
     vec2 f = fract(g);
     float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
-    float grout = smoothstep(0.0, 0.03, edge);
+    float grout = smoothstep(0.0, 0.016, edge);
     float checker = mod(id.x + id.y, 2.0);
-    alb = mix(vec3(0.066, 0.067, 0.061), vec3(0.086, 0.082, 0.072), checker);
-    alb *= 0.78 + 0.4 * hash21(id * 1.7);
-    alb = mix(vec3(0.035, 0.035, 0.033), alb, grout);
-    float stain = fbm(uv * 0.7 + 4.0);
-    alb *= 0.62 + 0.75 * stain;
-    float pud = smoothstep(0.52, 0.78, fbm(uv * 0.33 + 11.0)) * uWet;
-    alb = mix(alb, alb * 0.35 + vec3(0.02, 0.026, 0.028), pud);
-    rough = mix(0.9, 0.12, pud);
-    specAmt = pud;
+    vec3 base = mix(vec3(0.096, 0.106, 0.120), vec3(0.120, 0.130, 0.144), checker);
+    base *= 0.97 + 0.07 * hash21(id * 1.7);
+    alb = mix(vec3(0.052, 0.058, 0.070), base, grout);
+    alb *= 0.96 + 0.08 * fbm(uv * 0.5 + 4.0);
+    float pud = smoothstep(0.66, 0.88, fbm(uv * 0.33 + 11.0)) * uWet;
+    alb = mix(alb, alb * 0.55 + vec3(0.03, 0.045, 0.065), pud);
+    rough = mix(0.34, 0.08, pud);
+    specAmt = mix(0.30, 0.9, pud);
   } else if (mi == 1) {                            /* 콘크리트 벽 */
-    alb = vec3(0.118, 0.122, 0.110) * uTint;
-    float n = fbm(vec2(uv.x * 0.55, uv.y * 0.8));
-    alb *= 0.62 + 0.62 * n;
-    alb *= 0.8 + 0.4 * fbm(vec2(uv.x * 3.0, uv.y * 0.25) + 7.0);
-    float peel = smoothstep(0.56, 0.72, fbm(uv * 0.9 + 2.0));
-    alb = mix(alb, vec3(0.40, 0.395, 0.36), peel * 0.5);
-    float dirt = smoothstep(1.9, 0.9, uv.y);
-    alb *= mix(1.0, 0.55, dirt);
-    float mold = smoothstep(0.6, 0.85, fbm(vec2(uv.x * 0.5, uv.y * 2.1) + 20.0));
-    alb = mix(alb, vec3(0.06, 0.075, 0.06), mold * 0.55);
-    rough = 0.95;
-  } else if (mi == 2) {                            /* 하단 타일 */
+    alb = vec3(0.200, 0.211, 0.224) * uTint;
+    float n = fbm(vec2(uv.x * 0.5, uv.y * 0.7));
+    alb *= 0.94 + 0.12 * n;
+    // 이음선 — 1.5m 판넬
+    float sx = fract(uv.x / 1.5), sy = fract(uv.y / 1.5);
+    float seam = min(smoothstep(0.0, 0.012, sx), smoothstep(0.0, 0.012, 1.0 - sx));
+    seam = min(seam, smoothstep(0.0, 0.012, sy));
+    alb *= mix(0.80, 1.0, seam);
+    // 벽 하단의 옅은 얼룩만 (지저분하지 않게)
+    alb *= mix(0.94, 1.0, smoothstep(0.0, 1.1, uv.y));
+    // 가까이에서만 보이는 미세 입자·흙손 자국 (멀리서는 사라져 깔끔)
+    float dc = length(vP - uCam);
+    float near = 1.0 - smoothstep(4.0, 11.0, dc);
+    alb *= 1.0 + (vnoise(uv * 26.0) - 0.5) * 0.11 * near;
+    alb *= 1.0 + (vnoise(uv * vec2(3.0, 24.0)) - 0.5) * 0.05 * near;
+    rough = 0.92;
+  } else if (mi == 2) {                            /* 하단 청록 타일 */
     vec2 g = vec2(uv.x / 0.3, uv.y / 0.15);
     vec2 id = floor(g);
     vec2 f = fract(g);
     float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
     float grout = smoothstep(0.0, 0.05, edge);
-    alb = vec3(0.104, 0.120, 0.108) * uTint;
-    alb *= 0.82 + 0.22 * hash21(id * 2.3);
-    alb = mix(vec3(0.05, 0.055, 0.05), alb, grout);
-    float grime = fbm(uv * 1.6 + 3.0);
-    alb *= 0.55 + 0.6 * grime;
-    alb *= mix(0.55, 1.0, smoothstep(0.0, 1.1, uv.y));
-    rough = 0.55 + 0.3 * grime;
-    specAmt = 0.35;
+    alb = vec3(0.103, 0.180, 0.172) * uTint;
+    alb *= 0.94 + 0.10 * hash21(id * 2.3);
+    alb = mix(vec3(0.052, 0.072, 0.076), alb, grout);
+    alb *= mix(0.82, 1.0, smoothstep(0.0, 0.4, uv.y));
+    rough = 0.20 + 0.16 * (1.0 - grout);
+    specAmt = 0.62;
   } else if (mi == 3) {                            /* 천장 패널 */
     vec2 g = uv / 0.6;
     vec2 id = floor(g);
     vec2 f = fract(g);
     float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
-    float seam = smoothstep(0.0, 0.04, edge);
-    alb = vec3(0.082, 0.082, 0.076) * uTint;
-    alb *= 0.85 + 0.2 * hash21(id * 3.7);
-    alb = mix(vec3(0.10, 0.10, 0.095), alb, seam);
-    float stain = fbm(uv * 0.6 + 9.0);
-    alb *= 0.65 + 0.55 * stain;
-    float water = smoothstep(0.62, 0.8, fbm(uv * 0.28 + 30.0));
-    alb = mix(alb, vec3(0.20, 0.17, 0.11), water * 0.7);
-    rough = 1.0;
+    float seam = smoothstep(0.0, 0.035, edge);
+    alb = vec3(0.162, 0.169, 0.177) * uTint;
+    alb *= 0.96 + 0.05 * hash21(id * 3.7);
+    alb = mix(vec3(0.092, 0.098, 0.106), alb, seam);
+    rough = 0.9;
   } else if (mi == 4) {                            /* 도장 금속 */
-    alb = vec3(0.058, 0.062, 0.060) * uTint;
-    alb *= 0.75 + 0.45 * fbm(vec2(uv.x * 8.0, uv.y * 45.0));
-    float chip = smoothstep(0.66, 0.78, fbm(uv * 5.0 + 12.0));
-    alb = mix(alb, vec3(0.30, 0.15, 0.07), chip * 0.8);
-    rough = 0.45 + 0.35 * chip;
-    specAmt = 0.5;
+    alb = vec3(0.150, 0.166, 0.176) * uTint;
+    alb *= 0.96 + 0.07 * fbm(vec2(uv.x * 6.0, uv.y * 30.0));
+    float chip = smoothstep(0.82, 0.92, fbm(uv * 5.0 + 12.0));
+    alb = mix(alb, vec3(0.17, 0.18, 0.185), chip * 0.55);
+    rough = 0.34 + 0.3 * chip;
+    specAmt = 0.45;
   } else if (mi == 5) {                            /* 나무 */
-    alb = vec3(0.072, 0.041, 0.023) * uTint;
+    alb = vec3(0.138, 0.085, 0.050) * uTint;
     float grain = fbm(vec2(uv.x * 3.0, uv.y * 40.0));
-    alb *= 0.7 + 0.6 * grain;
-    alb *= 0.8 + 0.4 * fbm(uv * 1.3);
-    rough = 0.65;
-    specAmt = 0.15;
+    alb *= 0.90 + 0.20 * grain;
+    alb *= 0.96 + 0.08 * fbm(uv * 1.3);
+    rough = 0.55;
+    specAmt = 0.14;
   } else if (mi == 6) {                            /* 사물함 철판 */
-    alb = vec3(0.031, 0.039, 0.037) * uTint;
-    alb *= 0.92 + 0.08 * fbm(vec2(uv.x * 12.0, uv.y * 3.0));
-    alb *= 0.7 + 0.6 * fbm(uv * 2.2 + 5.0);
-    float rust = smoothstep(0.62, 0.8, fbm(uv * 7.0 + 17.0));
-    alb = mix(alb, vec3(0.24, 0.11, 0.05), rust * 0.7);
-    rough = 0.5;
-    specAmt = 0.4;
+    alb = vec3(0.112, 0.128, 0.138) * uTint;
+    alb *= 0.97 + 0.05 * fbm(vec2(uv.x * 10.0, uv.y * 2.5) + 5.0);
+    alb *= 0.985 + 0.03 * sin(uv.y * 240.0);
+    // 가느다란 긁힌 자국만
+    float sc = smoothstep(0.008, 0.0, abs(fract(uv.x * 1.6 + 0.3) - 0.5) - 0.48);
+    alb = mix(alb, alb * 1.25, sc * 0.5);
+    rough = 0.34;
+    specAmt = 0.5;
   } else if (mi == 7) {                            /* 형광등 */
-    alb = vec3(0.95);
-    emitAmt = 2.6;
-    emitCol = vec3(1.0, 0.97, 0.88);
+    alb = vec3(0.98);
+    emitAmt = 3.4;
+    emitCol = vec3(0.93, 0.98, 1.0);
     rough = 0.3;
   } else if (mi == 8) {                            /* 적색 비상등 */
     alb = vec3(0.6, 0.05, 0.03);
@@ -230,10 +229,10 @@ void main() {
     rough = 0.75;
     specAmt = 0.35;
   } else if (mi == 12) {                           /* 물바닥 */
-    alb = vec3(0.045, 0.06, 0.062);
+    alb = vec3(0.082, 0.104, 0.122);
     float w = fbm(uv * 1.2 + vec2(uTime * 0.06, uTime * 0.04));
-    alb *= 0.7 + 0.6 * w;
-    rough = 0.06;
+    alb *= 0.78 + 0.5 * w;
+    rough = 0.05;
     specAmt = 1.0;
   } else if (mi == 13) {                           /* 놋쇠 */
     alb = vec3(0.30, 0.23, 0.10);
@@ -249,10 +248,11 @@ void main() {
     alb *= 0.6 + 0.7 * fbm(uv * 3.0);
     rough = 0.15;
     specAmt = 0.8;
-  } else if (mi == 16) {                           /* 녹슨 배관 */
-    alb = vec3(0.20, 0.115, 0.065);
-    alb *= 0.6 + 0.8 * fbm(uv * 12.0);
-    rough = 0.75;
+  } else if (mi == 16) {                           /* 배관 (도장 강관) */
+    alb = vec3(0.108, 0.122, 0.134) * uTint;
+    alb *= 0.92 + 0.16 * fbm(uv * 12.0);
+    rough = 0.52;
+    specAmt = 0.3;
   } else if (mi == 17) {                           /* 패브릭 */
     alb = vec3(0.115, 0.135, 0.125) * uTint;
     alb *= 0.8 + 0.3 * fbm(uv * 14.0);
@@ -283,46 +283,40 @@ void main() {
     alb *= 0.92 + 0.18 * fbm(vec2(uv.x * 24.0, uv.y * 18.0));
     rough = 0.9;
     specAmt = 0.22;
-  } else if (mi == 24) {                           /* 벗겨진 벽지 */
-    alb = vec3(0.198, 0.180, 0.146) * uTint;
-    float stripe = 0.5 + 0.5 * sin(uv.x * 42.0);
-    alb *= 0.86 + 0.14 * stripe;
-    float damask = fbm(vec2(uv.x * 9.0, uv.y * 7.0) + 21.0);
-    alb = mix(alb, alb * vec3(0.76, 0.72, 0.60), smoothstep(0.52, 0.78, damask) * 0.6);
-    float peel = fbm(uv * 3.4 + 6.0);
-    alb *= 0.58 + 0.5 * peel;
-    alb = mix(alb, vec3(0.055, 0.052, 0.044), smoothstep(0.6, 0.95, fbm(uv * 5.0 + 13.0)) * 0.65);
-    rough = 0.97;
+  } else if (mi == 24) {                           /* 패인트 마감 벽 */
+    alb = vec3(0.218, 0.222, 0.220) * uTint;
+    alb *= 0.95 + 0.06 * fbm(uv * 7.0 + 21.0);
+    alb *= 1.0 - 0.07 * step(0.86, fract(uv.x * 14.0));
+    rough = 0.9;
   } else if (mi == 25) {                           /* 낙서 */
-    alb = vec3(0.115, 0.113, 0.104) * uTint;
+    alb = vec3(0.118, 0.120, 0.126) * uTint;
     float stroke = fbm(vec2(uv.x * 7.0, uv.y * 22.0) + 4.0);
-    float paint = smoothstep(0.46, 0.6, stroke);
-    vec3 pc = mix(vec3(0.145, 0.045, 0.038), vec3(0.085, 0.092, 0.105), smoothstep(0.4, 0.7, fbm(uv * 2.0)));
-    alb = mix(alb, pc, paint * 0.9);
-    alb *= 0.7 + 0.5 * fbm(uv * 16.0);
-    rough = 0.92;
+    float paint = smoothstep(0.58, 0.66, stroke);
+    vec3 pc = mix(vec3(0.16, 0.045, 0.042), vec3(0.075, 0.085, 0.10), smoothstep(0.4, 0.7, fbm(uv * 2.0)));
+    alb = mix(alb, pc, paint * 0.85);
+    rough = 0.9;
   } else if (mi == 26) {                           /* 게시판 코르크 */
-    alb = vec3(0.205, 0.145, 0.082) * uTint;
-    alb *= 0.7 + 0.55 * fbm(uv * 26.0);
-    alb *= 0.85 + 0.25 * fbm(uv * 6.0 + 9.0);
-    rough = 0.98;
-  } else if (mi == 27) {                           /* 물얼룩 */
-    alb = vec3(0.088, 0.080, 0.062) * uTint;
+    alb = vec3(0.245, 0.186, 0.116) * uTint;
+    alb *= 0.86 + 0.24 * fbm(uv * 26.0);
+    alb *= 0.94 + 0.10 * fbm(uv * 6.0 + 9.0);
+    rough = 0.96;
+  } else if (mi == 27) {                           /* 옅은 물얼룩 */
+    alb = vec3(0.128, 0.138, 0.152) * uTint;
     float b = fbm(uv * 4.5 + 17.0);
-    alb *= 0.55 + 0.9 * b;
+    alb *= 0.86 + 0.28 * b;
     float rim = smoothstep(0.0, 0.12, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
-    alb = mix(alb * 1.5, alb, rim);
+    alb = mix(alb * 1.12, alb, rim);
     rough = 0.55;
-    specAmt = 0.2;
+    specAmt = 0.14;
   } else if (mi == 28) {                           /* 금 간 타일 */
-    alb = vec3(0.030, 0.031, 0.029);
-    alb *= 0.8 + 0.4 * fbm(uv * 30.0);
+    alb = vec3(0.062, 0.066, 0.074);
+    alb *= 0.9 + 0.2 * fbm(uv * 30.0);
     rough = 0.4;
     specAmt = 0.3;
   } else if (mi == 29) {                           /* 회벽 패치 */
-    alb = vec3(0.215, 0.210, 0.196) * uTint;
-    alb *= 0.66 + 0.5 * fbm(uv * 8.0 + 2.0);
-    rough = 0.97;
+    alb = vec3(0.252, 0.256, 0.252) * uTint;
+    alb *= 0.94 + 0.10 * fbm(uv * 8.0 + 2.0);
+    rough = 0.94;
   } else if (mi == 30) {                           /* 동료 점퍼 (어두운 천) */
     alb = vec3(0.112, 0.118, 0.112) * uTint;
     alb *= 0.85 + 0.3 * fbm(vec2(uv.x * 26.0, uv.y * 18.0));
@@ -346,6 +340,18 @@ void main() {
     alb = mix(alb, vec3(0.09, 0.09, 0.085), chip2 * 0.7);
     rough = 0.55;
     specAmt = 0.4;
+  } else if (mi == 34) {                           /* 깨진 창문 — 달빛 */
+    alb = vec3(0.012, 0.020, 0.034);
+    // 유리 금 간 자리
+    float d1 = abs(fract(uv.x * 0.9) - 0.5 + (uv.y - 1.8) * 0.35);
+    float d2 = abs(fract(uv.y * 1.3 + uv.x * 0.4) - 0.5);
+    float crack = (1.0 - smoothstep(0.008, 0.028, d1)) + (1.0 - smoothstep(0.006, 0.02, d2));
+    crack = clamp(crack, 0.0, 1.0) * step(0.55, hash21(floor(uv * 2.0)));
+    alb += vec3(0.035, 0.055, 0.085) * crack;
+    emitAmt = 0.20 + 0.10 * crack;
+    emitCol = vec3(0.26, 0.40, 0.70);
+    rough = 0.16;
+    specAmt = 0.30;
   } else if (mi >= 100) {                          /* 문 번호 표찰 */
     int num = mi - 100;
     float tens = floor(float(num) / 10.0);
@@ -397,9 +403,9 @@ void main() {
   vec3 V = normalize(uCam - vP);
 
   /* --- 조명 --- */
-  vec3 col = alb * uAmb * (0.42 + 0.58 * vAO) * mix(0.65, 1.0, N.y * 0.5 + 0.5);
-  // 바닥/천장 반사광
-  col += alb * uAmb * 0.35 * mix(vec3(0.5, 0.7, 0.7), vec3(0.6, 0.55, 0.45), N.y * 0.5 + 0.5) * vAO;
+  vec3 col = alb * uAmb * (0.44 + 0.56 * vAO) * mix(0.68, 1.0, N.y * 0.5 + 0.5);
+  // 바닥/천장 반사광 — 차가운 남색
+  col += alb * uAmb * 0.38 * mix(vec3(0.42, 0.60, 0.88), vec3(0.52, 0.56, 0.62), N.y * 0.5 + 0.5) * vAO;
 
   for (int i = 0; i < ${NL}; i++) {
     vec3 Ld = uLPos[i] - vP;
@@ -420,10 +426,10 @@ void main() {
   float fatt = 1.0 / (1.0 + 0.010 * fd * fd);
   float ndlF = max(dot(N, -toF), 0.0);
   col += alb * uFlashCol * cone * fatt * uFlashOn * (ndlF * 0.9 + 0.1) * uFlashDist * uFlashPower;
-  // 카메라 주변 미약한 반사광
-  col += alb * vec3(0.030, 0.032, 0.034) * (1.0 / (1.0 + 0.25 * fd * fd)) * vAO;
+  // 카메라 주변 미약한 반사광 (손전등을 꺼도 윤곽이 남는다)
+  col += alb * vec3(0.052, 0.070, 0.104) * (1.0 / (1.0 + 0.28 * fd * fd)) * vAO;
   // 손전등 근처 산란광
-  col += alb * uFlashCol * uFlashOn * 0.05 * fatt * vAO;
+  col += alb * uFlashCol * uFlashOn * 0.06 * fatt * vAO;
 
   // 스페큘러
   if (specAmt > 0.001) {
@@ -585,11 +591,11 @@ void main() {
   col.b = texture2D(uTex, uv - vec2(ab, 0.0)).b;
 
   float l = dot(col, vec3(0.299, 0.587, 0.114));
-  col = mix(vec3(l) * vec3(0.80, 0.94, 1.0), col, 0.88);
-  col = pow(max(col, 0.0), vec3(0.95, 0.99, 1.06)) * uTint;
-  col = (col - 0.5) * 1.16 + 0.475;
+  col = mix(vec3(l) * vec3(0.74, 0.90, 1.10), col, 0.86);
+  col = pow(max(col, 0.0), vec3(0.93, 0.98, 1.10)) * uTint;
+  col = (col - 0.5) * 1.12 + 0.472;
 
-  float v = smoothstep(1.02, 0.20, length(c) * uVig);
+  float v = smoothstep(1.05, 0.22, length(c) * uVig);
   col *= v;
 
   float edge = smoothstep(0.30, 0.86, length(c));
@@ -598,7 +604,7 @@ void main() {
 
   float g = hash(uv * uRes + t * 61.0) - 0.5;
   col += g * uGrain;
-  col *= 1.0 - 0.028 * sin(vUv.y * uRes.y * 1.5);
+  col *= 1.0 - 0.013 * sin(vUv.y * uRes.y * 1.5);
   col = mix(col, vec3(1.0, 0.96, 0.9), uFlash);
   col *= (1.0 - uFade);
   gl_FragColor = vec4(max(col, 0.0), 1.0);

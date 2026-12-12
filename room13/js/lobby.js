@@ -38,6 +38,18 @@
         });
       }
       el('lb-name').addEventListener('input', () => this.saveName());
+      // 난이도
+      for (const b of document.querySelectorAll('#lb-diff .dbtn')) {
+        b.addEventListener('click', () => {
+          if (NS.Game && NS.Game.setDiff) NS.Game.setDiff(b.dataset.d);
+          else {
+            for (const o of document.querySelectorAll('#lb-diff .dbtn')) o.classList.remove('on');
+            b.classList.add('on');
+          }
+          const n = el('lb-diff-n');
+          if (n) n.textContent = b.dataset.d === 'nightmare' ? '악몽' : '보통';
+        });
+      }
       el('lb-code').addEventListener('input', () => {
         el('lb-code').value = NS.NET.normCode(el('lb-code').value);
       });
@@ -107,6 +119,8 @@
       document.body.classList.toggle('lb-solo', m === 'solo');
       el('lb-room-row').style.display = m === 'solo' ? 'none' : '';
       el('lb-squad-row').style.display = m === 'join' ? 'none' : '';   // 방장도 AI 인원을 정한다
+      const dRow = el('lb-diff-row');
+      if (dRow) dRow.style.display = m === 'join' ? 'none' : '';
       el('lb-go').textContent = m === 'host' ? '방 만들기' : (m === 'join' ? '방 들어가기' : '혼자 시작하기');
       el('lb-tip').textContent = m === 'host'
         ? '방 코드와 비밀번호를 정하면 그 조합으로만 들어올 수 있는 방이 열려.'
@@ -243,7 +257,7 @@
       const players = NS.NET.playerList().length;
       const ai = Math.min(this.squad, Math.max(0, 30 - players));
       const seed = (NS.Game && NS.Game.G && NS.Game.G.seed) || 1;
-      NS.NET.broadcast({ t: 'start', ai: ai, seed: seed });
+      NS.NET.broadcast({ t: 'start', ai: ai, seed: seed, diff: NS.Game.G.diff });
       NS.MP.begin('host', ai, seed);
       this.hide();
       NS.Game.startGame(ai);

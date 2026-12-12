@@ -212,7 +212,7 @@
       window.addEventListener('pointercancel', onUp, { passive: false });
       window.addEventListener('blur', () => {
         this.keys = {};
-        this.move.x = 0; this.move.y = 0; this.sprint = false;
+        this.move.x = 0; this.move.y = 0; this.sprint = false; this.runBtn = false;
         if (this.stick) { setKnob(0, 0); resetStickVisual(); this.stick = null; }
         this.look = null;
       });
@@ -229,6 +229,22 @@
           if (id === 'btn-pause' && this.handlers.pause) this.handlers.pause();
           if (id === 'btn-mute' && this.handlers.mute) this.handlers.mute();
         }, { passive: false });
+      }
+
+      /* ---------- 달리기 버튼 (모바일 · 누르고 있는 동안 질주) ---------- */
+      const runEl = document.getElementById('btn-run');
+      if (runEl) {
+        const runOn = (e) => {
+          e.stopPropagation(); e.preventDefault();
+          this.runBtn = true;
+          runEl.classList.add('press');
+        };
+        const runOff = () => { this.runBtn = false; runEl.classList.remove('press'); };
+        runEl.addEventListener('pointerdown', runOn, { passive: false });
+        runEl.addEventListener('pointerup', runOff);
+        runEl.addEventListener('pointercancel', runOff);
+        runEl.addEventListener('pointerleave', runOff);
+        window.addEventListener('pointerup', runOff);
       }
 
       /* ---------- 키보드 ---------- */
@@ -315,7 +331,7 @@
     setEnabled(v) {
       this.enabled = v;
       if (!v) {
-        this.move.x = 0; this.move.y = 0; this.sprint = false;
+        this.move.x = 0; this.move.y = 0; this.sprint = false; this.runBtn = false;
         this.lookDX = 0; this.lookDY = 0;
         if (this.stick) {
           this.stick = null;
@@ -330,7 +346,7 @@
     },
 
     reset() {
-      this.move.x = 0; this.move.y = 0; this.sprint = false;
+      this.move.x = 0; this.move.y = 0; this.sprint = false; this.runBtn = false;
       this.lookDX = 0; this.lookDY = 0;
       this.keys = {};
     }

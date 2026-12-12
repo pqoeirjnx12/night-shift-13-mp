@@ -44,7 +44,7 @@
         case 'start':
           if (role === 'guest') {
             this.begin('guest', msg.ai | 0, msg.seed);
-            NS.Game.netStart(msg.ai | 0, msg.seed);
+            NS.Game.netStart(msg.ai | 0, msg.seed, msg.diff);
           }
           break;
         case 'w':

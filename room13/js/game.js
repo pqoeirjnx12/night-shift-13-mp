@@ -15,6 +15,7 @@
     player: { x: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, walk: 0, bob: 0, speed: 0 },
     cam: { pos: [0, 1.62, 0], dir: [0, 0, 1], yaw: 0, pitch: 0 },
     hp: 3, stamina: 100, battery: 100, flash: true, flashLevel: 1,
+    diff: 'normal',
     hidden: false, hideLocker: null, hideYaw: 0, hidePitch: 0, saved: null,
     fuses: [], key: null, batteries: [], hasKey: false,
     gateOpen: false, doorOpen: false, fuseDone: 0,
@@ -105,9 +106,11 @@
       setTimeout(() => el('loading').classList.add('gone'), 200);
       Audio.loopTo('ambient', 0.36);
       Audio.loopTo('bgm', 0.22);
+      setDiff(readDiff());
     } else {
       const lb = el('lobby');
       if (lb) lb.style.display = 'none';
+      setDiff(readDiff());
       setTimeout(() => { el('loading').classList.add('gone'); showTitle(); }, 240);
     }
     G.lastT = performance.now();
@@ -238,6 +241,25 @@
     return b ? parseInt(b.dataset.n, 10) : 1;
   }
 
+  /* 난이도 — 타이틀/로비에서 고른 값(보통 · 악몽) */
+  function readDiff() {
+    const b = document.querySelector('#opt-diff .dbtn.on') || document.querySelector('#lb-diff .dbtn.on');
+    let d = b ? b.dataset.d : null;
+    if (d !== 'nightmare' && d !== 'normal') {
+      try { d = window.localStorage && window.localStorage.getItem('r13.diff'); } catch (e) { d = null; }
+    }
+    return d === 'nightmare' ? 'nightmare' : 'normal';
+  }
+  function setDiff(d) {
+    const v = d === 'nightmare' ? 'nightmare' : 'normal';
+    G.diff = v;
+    for (const s of ['#opt-diff', '#lb-diff']) {
+      for (const b of document.querySelectorAll(s + ' .dbtn')) b.classList.toggle('on', b.dataset.d === v);
+    }
+    try { if (window.localStorage) window.localStorage.setItem('r13.diff', v); } catch (e) {}
+    return v;
+  }
+
   function startGame(aiOverride) {
     Audio.unlock();
     Audio.loopTo('ambient', 0.30);
@@ -252,6 +274,8 @@
     G.mode = 'play'; G.menu = 'play';
     G.hp = 3; G.stamina = 100; G.battery = 100; G.flash = true; G.deaths = 0;
     G.jsLock = 0; G.fade = 1;
+    G.diff = G.netDiff || readDiff();
+    G.netDiff = null;
     G.netRole = (NS.NET && NS.NET.role === 'guest') ? 'guest'
       : ((NS.MP && NS.MP.role === 'host') || (NS.NET && NS.NET.role === 'host')) ? 'host' : 'offline';
     G.squadCount = G.netRole === 'guest' ? 0 : (aiOverride != null ? (aiOverride | 0) : readSquadCount());
@@ -337,16 +361,18 @@
     const S = G.stage;
     const N = peopleN();
     G.diffN = N;
+    const nm = G.diff === 'nightmare';
     // 그림자 당직자 (The Proctor)
     const start = S.patrol[Math.floor(S.patrol.length * 0.75) % S.patrol.length];
     G.proctor = {
       x: start.x, z: start.z, yaw: Math.PI, state: 'patrol',
       path: null, target: null, pathT: 0, pauseT: 1.2 + Math.random() * 2,
       alert: 0, loseT: 0, lastX: start.x, lastZ: start.z, stuck: 0,
-      baseSpeed: 1.72 + 0.045 * N,
-      chaseSpeed: Math.min(4.35, 3.15 + 0.05 * N),
-      sight: 1 + 0.022 * N,
-      stun: 0, zone: start.zone, phase: Math.random() * 6.28, scale: 1.2
+      baseSpeed: (1.72 + 0.045 * N) * (nm ? 1.18 : 1),
+      chaseSpeed: Math.min(nm ? 5.3 : 4.95, (3.55 + 0.055 * N) * (nm ? 1.12 : 1)),
+      sight: (1 + 0.022 * N) * (nm ? 1.14 : 1),
+      stun: 0, zone: start.zone, phase: Math.random() * 6.28, scale: 1.2,
+      farT: 0, reposCool: 0
     };
     // 추가 배회 개체
     const extra = N <= 4 ? 0 : N <= 12 ? 1 : N <= 22 ? 2 : 3;
@@ -355,11 +381,44 @@
       const p = S.patrol[(i * 4 + 2) % S.patrol.length];
       G.prowlers.push({
         x: p.x, z: p.z, yaw: 0, state: 'patrol', alert: 0, chaseT: 0,
-        speed: 1.35 + 0.03 * N, sight: 0.8 + 0.02 * N,
+        speed: (1.35 + 0.03 * N) * (nm ? 1.12 : 1), sight: (0.8 + 0.02 * N) * (nm ? 1.1 : 1),
         path: null, target: null, pathT: 0, pauseT: 1 + i, phase: Math.random() * 6,
         lastX: p.x, lastZ: p.z, stun: 0, respawnT: 0
       });
     }
+  }
+
+  /* 인원/난이도와 상관없이 "너무 오래 안 보이면" 근처 사각지대로 스며든다 */
+  const FAR_REPOS = 22;   // 초
+  function proctorRelocate(force) {
+    const S = G.stage, P = G.player, pr = G.proctor;
+    if (!S || !pr) return false;
+    const spots = S.patrol.concat(S.officePatrol || []);
+    let best = null, bestScore = -1e9;
+    for (const p of spots) {
+      const d = Math.hypot(p.x - P.x, p.z - P.z);
+      if (d < (force ? 6.5 : 8) || d > 17) continue;
+      if (lineOfSight(S, P.x, P.z, p.x, p.z)) continue;      // 지금 못 보는 자리
+      const score = Math.random() * 2.2 + (d > 10 ? 1.2 : 0) + (p.zone && p.zone !== pr.zone ? 0.6 : 0);
+      if (score > bestScore) { bestScore = score; best = p; }
+    }
+    if (!best) {
+      // 사각지대가 없으면 가장 먼 순찰점으로
+      for (const p of spots) {
+        const d = Math.hypot(p.x - P.x, p.z - P.z);
+        if (!best || d > Math.hypot(best.x - P.x, best.z - P.z)) best = p;
+      }
+    }
+    if (!best) return false;
+    const pd = Math.hypot(best.x - P.x, best.z - P.z);
+    if (pd < 5.5) return false;
+    pr.x = best.x; pr.z = best.z; pr.lastX = pr.x; pr.lastZ = pr.z;
+    pr.path = null; pr.pathT = 0; pr.state = 'patrol'; pr.alert = 0;
+    pr.pauseT = 0.4 + Math.random() * 0.8; pr.farT = 0; pr.reposCool = 6;
+    pr.yaw = Math.atan2(P.x - pr.x, P.z - pr.z) + Math.PI;
+    Audio.play(Math.random() < 0.5 ? 'psst_left' : 'psst_right', { vol: 0.34, rate: 0.78 });
+    G.glitch = Math.max(G.glitch, 0.18);
+    return true;
   }
 
   /* ================================================================ 조작 */
@@ -548,12 +607,39 @@
     el('locker-view').classList.add('show');
     Audio.play('locked', { vol: 0.4, rate: 0.85 });
     G.shake = Math.max(G.shake, 0.12);
+    // 바로 앞에서 지켜보는 당직자 — 숨는 걸 봄 → 2초 뒤 강제로 열린다
+    const pr = G.proctor;
+    let watched = false;
+    if (pr && pr.stun <= 0 && pr.state !== 'patrol') {
+      const dd = Math.hypot(pr.x - l.fx, pr.z - l.fz);
+      const ang = Math.abs(angNorm(Math.atan2(l.fx - pr.x, l.fz - pr.z) - pr.yaw));
+      if (dd < 4.6 && ang < 1.0 && lineOfSight(G.stage, pr.x, pr.z, l.fx, l.fz)) watched = true;
+    }
+    G.hideWatched = watched ? 2.0 : 0;
+    if (watched) showSub('…봤다. 숨을 죽여.', 1400);
   }
   function exitLocker() {
     G.hidden = false;
+    G.hideWatched = 0;
     el('locker-view').classList.remove('show');
     if (G.saved) { G.player.x = G.saved.x; G.player.z = G.saved.z; }
     Audio.play('locked', { vol: 0.3, rate: 1.1 });
+  }
+
+  /* 들킨 채 숨었을 때 — 2초 뒤 사물함 문이 강제로 열린다 */
+  function lockerBusted() {
+    G.hideWatched = 0;
+    G.hidden = false;
+    el('locker-view').classList.remove('show');
+    Audio.play('door', { vol: 0.9, rate: 0.7 });
+    Audio.play('scare', { vol: 0.7 });
+    G.shake = Math.max(G.shake, 1.3);
+    G.glitch = Math.max(G.glitch, 0.9);
+    showSub('사물함 문이 열렸다…!', 1500);
+    const pr = G.proctor;
+    if (pr && pr.stun <= 0) { pr.alert = 1.5; pr.state = 'chase'; pr.loseT = 0; pr.path = null; }
+    damage(1, '사물함 문이 열렸다');
+    jumpScare('jumpscare', 900);
   }
 
   /* ================================================================ 프레임 */
@@ -605,6 +691,11 @@
 
     // 시점
     const look = Input.consumeLook();
+    // 사물함 발각 타이머 — 문이 열릴 때까지 2초
+    if (G.hidden && G.hideWatched > 0) {
+      G.hideWatched -= dt;
+      if (G.hideWatched <= 0) { lockerBusted(); return; }
+    } else if (!G.hidden) G.hideWatched = 0;
     if (G.hidden) {
       P.yaw = clamp(P.yaw - look.x, G.hideYaw - 0.4, G.hideYaw + 0.4);
       P.pitch = clamp(P.pitch - look.y, -0.5, 0.4);
@@ -617,7 +708,7 @@
     const bot = G.autoOn ? botThink(dt) : null;
     const kb = Input.keyboardVector();
     let mx = Input.move.x + kb.x, my = Input.move.y + kb.y;
-    let sprint = (Input.sprint || Input.sprintKey()) && !G.hidden;
+    let sprint = (Input.sprint || Input.runBtn || Input.sprintKey()) && !G.hidden;
     if (G.hidden) { mx = 0; my = 0; }
     if (bot) {
       if (bot.yaw != null) P.yaw += angNorm(bot.yaw - P.yaw) * Math.min(1, dt * 5.5);
@@ -627,7 +718,10 @@
     }
     const mm = Math.hypot(mx, my);
     if (mm > 1) { mx /= mm; my /= mm; }
-    let speed = (sprint && G.stamina > 1) ? 4.5 : 2.6;
+    // 초기 버전의 경쾌한 템포 — 걷기 3.4m/s · 달리기 5.6m/s
+    const canSprint = G.stamina > 1 && !G.hidden;
+    let speed = (sprint && canSprint) ? 5.6 : 3.4;
+    if (G.diff === 'nightmare') speed *= 1.02;
     if (G.hidden) speed = 0;
     const fwdX = Math.sin(P.yaw), fwdZ = Math.cos(P.yaw);
     const rgtX = -Math.cos(P.yaw), rgtZ = Math.sin(P.yaw);
@@ -641,11 +735,17 @@
       if (moved < 0.4) { P.vx *= 0.5; P.vz *= 0.5; }
     } else { P.speed = 0; P.vx *= 0.82; P.vz *= 0.82; }
 
-    const sprinting = sprint && moving && Math.hypot(P.vx, P.vz) > 2.8;
-    if (sprinting) G.stamina = Math.max(0, G.stamina - dt * 19);
-    else G.stamina = Math.min(100, G.stamina + dt * 14);
-    el('sta').classList.toggle('show', G.stamina < 99);
+    const sprinting = sprint && canSprint && moving && Math.hypot(P.vx, P.vz) > 4.0;
+    if (sprinting) G.stamina = Math.max(0, G.stamina - dt * (G.diff === 'nightmare' ? 23 : 20));
+    else G.stamina = Math.min(100, G.stamina + dt * (G.hidden ? 9 : (G.diff === 'nightmare' ? 12.5 : 15)));
+    el('sta').classList.toggle('show', G.stamina < 99.5);
     el('sta-fill').style.width = G.stamina + '%';
+    const runBtn = el('btn-run');
+    if (runBtn) {
+      runBtn.classList.toggle('on', !!(sprint && canSprint && moving));
+      runBtn.classList.toggle('tired', G.stamina < 18);
+      if (runBtn.style) runBtn.style.setProperty('--sta', (G.stamina / 100).toFixed(3));
+    }
 
     const dist = P.speed * dt;
     P.walk += dist;
@@ -732,11 +832,24 @@
     }
     const d = Math.hypot(pr.x - P.x, pr.z - P.z);
     const see = proctorSeesPoint(pr.x, pr.z, pr.sight);
+    const nm = G.diff === 'nightmare';
     // 발소리 (뛰는 소리)
-    const hear = (!G.hidden && P.speed > 3.6 && d < 10) ? 0.55 : 0;
+    const hear = (!G.hidden && P.speed > 4.4 && d < (nm ? 14 : 11)) ? 0.6 : 0;
     const target = Math.max(see, hear);
-    if (target > 0.02) pr.alert = clamp(pr.alert + target * dt * 1.5, 0, 1.4);
+    if (target > 0.02) pr.alert = clamp(pr.alert + target * dt * (nm ? 1.85 : 1.55), 0, 1.4);
     else pr.alert = Math.max(0, pr.alert - dt * 0.42);
+
+    /* 22초 넘게 플레이어와 멀어져 있으면 근처 사각지대로 은밀히 재배치 */
+    if (pr.reposCool > 0) pr.reposCool -= dt;
+    if (pr.state !== 'chase' && d > 22) {
+      pr.farT += dt;
+      if (pr.farT >= FAR_REPOS && pr.reposCool <= 0) { proctorRelocate(false); pr.farT = 0; }
+    } else if (d <= 22) {
+      pr.farT = Math.max(0, pr.farT - dt * 2.2);
+    }
+
+    /* 사물함 은신 — 당직자가 바로 앞에서 지켜보고 있으면 2초 뒤 문이 열린다 */
+    if (G.hidden && pr.state === 'chase' && d < 3.4 && (G.hideWatched || 0) <= 0) G.hideWatched = 2.0;
 
     if (pr.state !== 'chase' && pr.alert >= 1) {
       pr.state = 'chase';
@@ -905,20 +1018,47 @@
 
   function updateDanger(dt) {
     const pr = G.proctor;
-    let base = 0;
+    const P = G.player;
+    let base = 0, d = 99;
     if (pr) {
-      const d = Math.hypot(pr.x - G.player.x, pr.z - G.player.z);
-      base = clamp(1 - d / 12, 0, 1);
-      if (pr.state === 'chase') base = Math.max(base, 0.7);
+      d = Math.hypot(pr.x - P.x, pr.z - P.z);
+      base = clamp(1 - d / 13, 0, 1);
+      if (pr.state === 'chase') base = Math.max(base, 0.72);
     }
     G.danger = Math.max(G.danger * (1 - Math.min(1, dt * 1.6)), base);
-    if (G.danger > 0.55) {
-      G.shake = Math.max(G.shake, (G.danger - 0.55) * 0.12);
-      if (G.danger > 0.9 && Math.random() < dt * 0.5) G.glitch = Math.max(G.glitch, 0.25);
+
+    /* 근접 공포 — 심장박동 가속 · 붉은 비네트 · 화면 흔들림 · 형광등 깜빡임 */
+    if (pr && pr.stun <= 0) {
+      const near = clamp(1 - d / 13, 0, 1);
+      if (near > 0.02) {
+        G.heartT = near;
+        Audio.loopTo('heartbeat', clamp(0.16 + near * 0.9, 0, 1));
+        Audio.loopRate('heartbeat', 0.82 + near * 1.0 + (pr.state === 'chase' ? 0.16 : 0));
+      } else if (G.heartT > 0 || G.danger < 0.16) {
+        G.heartT = 0;
+        if (d > 15 && pr.state !== 'chase') { Audio.loopTo('heartbeat', 0); Audio.loopRate('heartbeat', 1); }
+      }
+      // 가까울수록 전선이 불안하게 깜인다
+      if (G.danger > 0.4 || d < 9) {
+        const k = clamp(1 - d / 9, 0, 1);
+        for (const l of G.lights) {
+          if (l.kind !== 'ceil') continue;
+          if (Math.hypot(l.x - P.x, l.z - P.z) > 11) continue;
+          const dips = Math.random() < dt * (1.2 + k * 7.5);
+          if (dips) l.flick = Math.min(l.flick, 0.18 + Math.random() * 0.42);
+          else l.flick = Math.min(l.flick, 1.02 - k * 0.16);
+        }
+      }
+    }
+
+    if (G.danger > 0.5) {
+      G.shake = Math.max(G.shake, (G.danger - 0.45) * 0.85);
+      if (G.danger > 0.86 && Math.random() < dt * 0.8) G.glitch = Math.max(G.glitch, 0.3);
+      if (G.danger > 0.94 && Math.random() < dt * 0.5) G.damageFx = Math.max(G.damageFx, 0.45);
     }
     const dg = el('danger');
-    if (dg) dg.style.opacity = (clamp(G.danger, 0, 1) * 0.52 + (G.hp <= 1 ? 0.1 : 0)).toFixed(2);
-    if (G.danger < 0.2 && pr && pr.state !== 'chase') Audio.loopTo('heartbeat', 0);
+    if (dg) dg.style.opacity = (clamp(G.danger, 0, 1) * 0.72 + (G.hp <= 1 ? 0.12 : 0)).toFixed(2);
+    if (G.danger < 0.18 && pr && pr.state !== 'chase') { Audio.loopTo('heartbeat', 0); Audio.loopRate('heartbeat', 1); }
   }
 
   function updateSquad(dt) {
@@ -1301,7 +1441,7 @@
         headTilt: pr.state === 'chase' ? -0.16 : 0.06,
         alpha: pr.stun > 0 ? 0.5 : 1
       });
-      glows.push({ x: pr.x + Math.sin(pr.yaw) * 0.2, y: 2.42, z: pr.z + Math.cos(pr.yaw) * 0.2, color: [1, 0.1, 0.05], a: 0.62, size: 0.22 });
+      glows.push({ x: pr.x + Math.sin(pr.yaw) * 0.1, y: 2.28, z: pr.z + Math.cos(pr.yaw) * 0.1, color: [1, 0.10, 0.05], a: 0.26, size: 0.10 });
     }
     for (const w of G.prowlers) {
       creatures.push({ kind: 'anomaly', x: w.x, z: w.z, yaw: w.yaw, scale: 0.98, lean: 0.05, arms: 0, time: w.phase, speed: 0.4, headTilt: 0.1, alpha: 0.85 });
@@ -1346,21 +1486,21 @@
         .concat(G.key && !G.key.taken ? [{ x: G.key.x, z: G.key.z, kind: 'key' }] : [])
         .concat(G.batteries.filter(b => !b.taken).map(b => ({ x: b.x, z: b.z, kind: 'battery' }))),
       flashOn: G.hidden ? 0 : G.flashLevel,
-      flashColor: [1.0, 0.94, 0.82],
-      flashInner: 0.78, flashOuter: 0.945,
-      flashDist: 1.0,
+      flashColor: [0.97, 0.98, 1.0],
+      flashInner: 0.855, flashOuter: 0.968,
+      flashDist: 1.05,
       fogMul: G.hidden ? 1.35 : 1,
       emitMul: 1,
       anomaly: 0,
-      vignette: G.hidden ? 1.7 : 1.0,
-      grain: 0.032,
+      vignette: G.hidden ? 1.6 : 0.95,
+      grain: 0.020,
       damage: clamp(G.damageFx, 0, 1),
       glitch: clamp(G.glitch, 0, 1.6),
       fade: clamp(G.fade, 0, 1),
       flash: clamp(G.flashFx + G.white, 0, 1),
       tint: [1, 1, 1],
-      exposure: G.mode === 'title' ? 2.4 : 1.5,
-      flashPower: G.mode === 'title' ? 2.4 : 2.4
+      exposure: G.mode === 'title' ? 2.05 : 1.35,
+      flashPower: G.mode === 'title' ? 1.9 : 1.75
     };
     try {
       Renderer.render(state);
@@ -1518,6 +1658,14 @@
       el('btn-auto').classList.toggle('on', G.autoOn);
       showToast(G.autoOn ? 'AI 자동 플레이 켬' : 'AI 자동 플레이 끔', 1600);
     });
+    for (const b of document.querySelectorAll('#opt-diff .dbtn')) {
+      b.addEventListener('click', () => {
+        setDiff(b.dataset.d);
+        showToast(b.dataset.d === 'nightmare' ? '악몽 — 당직자가 더 빨리, 더 멀리서 본다' : '보통 — 기본 난이도', 2000);
+      });
+    }
+    const runBtn2 = el('btn-run');
+    if (runBtn2) runBtn2.addEventListener('contextmenu', (e) => e.preventDefault());
     el('btn-start').addEventListener('click', () => startGame());
     el('btn-title-lobby').addEventListener('click', () => { showToast('로비로 돌아간다', 1200); toLobby(); });
     el('btn-auto').addEventListener('click', () => {
@@ -1618,12 +1766,13 @@
   NS.Game = {
     G,
     startGame,
+    setDiff,
     netHostLeft: () => { showToast('방장과 연결이 끊겼어', 3200); G.netRole = 'offline'; if (G.mode === 'play') showSub('…무전이 끊겼다.', 3000); },
     netChat: (name, text) => { pushRadio((name || '친구') + ': ' + text); if (NS.Squad && NS.Squad.count && G.netRole === 'host') NS.Squad.handle(text, null); },
     netAiLine: (line) => { pushRadio(line); showSub(line, 3000); },
     netToast: (t) => showToast(t, 2600),
     netWin: () => { if (G.mode === 'play') win(); },
-    netStart: (ai, seed) => { if (seed) G.seed = seed; startGame(ai); },
+    netStart: (ai, seed, diff) => { if (seed) G.seed = seed; G.netDiff = diff || null; startGame(ai); },
     netGate: () => openGate(false),
     hostTryDoor: () => { if (G.netRole === 'host' || G.netRole === 'offline') tryDoor13(); },
     netDoor: () => { if (G.stage) { G.stage.door.open = true; G.stage.door.col.off = true; } win(); },

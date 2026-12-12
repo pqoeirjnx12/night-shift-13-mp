@@ -76,17 +76,17 @@
   function artLocker() {
     const W = 64, H = 160, c = mk(W, H), g = c.getContext('2d');
     const gr = g.createLinearGradient(0, 0, 0, H);
-    gr.addColorStop(0, '#2f3a35');
-    gr.addColorStop(0.45, '#26302c');
-    gr.addColorStop(1, '#151c1a');
+    gr.addColorStop(0, '#46525f');
+    gr.addColorStop(0.45, '#3a4551');
+    gr.addColorStop(1, '#232b35');
     g.fillStyle = gr;
     g.fillRect(0, 0, W, H);
-    g.fillStyle = 'rgba(0,0,0,0.24)';
+    g.fillStyle = 'rgba(0,0,0,0.18)';
     g.fillRect(5, 6, W - 10, H - 12);
-    g.strokeStyle = 'rgba(150,170,160,0.16)';
+    g.strokeStyle = 'rgba(190,208,225,0.20)';
     g.lineWidth = 1;
     g.strokeRect(5.5, 6.5, W - 11, H - 13);
-    g.strokeStyle = 'rgba(120,140,132,0.22)';
+    g.strokeStyle = 'rgba(160,180,200,0.26)';
     g.lineWidth = 2;
     g.strokeRect(1, 1, W - 2, H - 2);
     // 환기 슬랫 4줄
@@ -94,25 +94,25 @@
       const y = 20 + i * 7;
       g.fillStyle = 'rgba(0,0,0,0.8)';
       g.fillRect(11, y, W - 22, 2);
-      g.fillStyle = 'rgba(200,215,205,0.12)';
+      g.fillStyle = 'rgba(205,222,240,0.16)';
       g.fillRect(11, y + 2, W - 22, 1);
     }
     // 번호판
-    g.fillStyle = '#6b5a33';
+    g.fillStyle = '#7d8794';
     g.fillRect(W / 2 - 7, 48, 14, 8);
     g.fillStyle = 'rgba(0,0,0,0.5)';
     g.fillRect(W / 2 - 7, 50, 14, 1);
     // 손잡이
-    g.fillStyle = '#7a6636';
+    g.fillStyle = '#8b939c';
     g.fillRect(W - 15, 76, 4, 26);
     g.fillStyle = 'rgba(0,0,0,0.5)';
     g.fillRect(W - 15, 76, 1, 26);
-    // 상단 통풍구 / 하단 녹
+    // 상단 통풍구 / 하단 긁힘
     g.fillStyle = 'rgba(0,0,0,0.6)';
     g.fillRect(7, 3, W - 14, 3);
-    g.fillStyle = 'rgba(70,38,16,0.5)';
+    g.fillStyle = 'rgba(10,16,24,0.35)';
     g.fillRect(4, H - 26, W - 8, 22);
-    g.fillStyle = 'rgba(70,38,16,0.35)';
+    g.fillStyle = 'rgba(210,225,245,0.06)';
     g.fillRect(9, H - 40, 6, 18);
     return c;
   }
@@ -702,8 +702,8 @@
       const fc = S.fogCol || [0.03, 0.03, 0.03];
       const fogR = fc[0], fogG = fc[1], fogB = fc[2];
       const L = this._L;
-      const aF = [0.072 * tint[0], 0.073 * tint[1], 0.066 * tint[2]];
-      const aC = [0.092 * tint[0], 0.093 * tint[1], 0.086 * tint[2]];
+      const aF = [0.128 * tint[0], 0.140 * tint[1], 0.158 * tint[2]];
+      const aC = [0.196 * tint[0], 0.204 * tint[1], 0.214 * tint[2]];
       const hz = clamp(horizon, -H, H * 2);
       const hz0 = clamp(hz, 0, H);
       const band = H > 620 ? 3 : 2;
@@ -944,10 +944,10 @@
       const L = this._L;
       const fogCss = this._fogCss;
 
-      // 벽 재질 알베도
-      const aWallR = 0.170 * tint[0], aWallG = 0.176 * tint[1], aWallB = 0.160 * tint[2];
-      const aTileR = 0.165 * tint[0], aTileG = 0.190 * tint[1], aTileB = 0.172 * tint[2];
-      const aBaseR = 0.145 * tint[0], aBaseG = 0.150 * tint[1], aBaseB = 0.145 * tint[2];
+      // 벽 재질 알베도 (깨끗한 폐교 타일 · 콘크리트)
+      const aWallR = 0.300 * tint[0], aWallG = 0.312 * tint[1], aWallB = 0.322 * tint[2];
+      const aTileR = 0.118 * tint[0], aTileG = 0.222 * tint[1], aTileB = 0.212 * tint[2];
+      const aBaseR = 0.096 * tint[0], aBaseG = 0.104 * tint[1], aBaseB = 0.118 * tint[2];
 
       const qp = NS.qualityParams ? NS.qualityParams() : { ray: 1 };
       const step = Math.max(1, Math.min(4, Math.round(qp.ray || 1)));
@@ -1073,54 +1073,29 @@
         ctx.fillStyle = rgb(tone(cr * expo), tone(cg * expo), tone(cb * expo));
         ctx.fillRect(x, yA, sw , Math.max(0.6, yBot - yA));
 
-        /* ---- 벽면 디테일 : 벽지 벗겨짐 · 물얼룩 · 낙서 · 금 ---- */
+        /* ---- 벽면 디테일 : 깨끗한 판넬 이음선 · 드물 금 · 창문 ---- */
         const wn = hash1(panel * 1.31 + mapX * 3.77 + mapZ * 9.13 + side * 2.7);
         const wn2 = hash1(panel * 2.71 + mapX * 7.91 + mapZ * 4.33 + side * 5.1);
         const yAt = (h) => horizon - f * (h - eye) / d;
-        if (wn > 0.62) {
-          // 벗겨진 벽지 — 삐죽한 경계
-          const y0 = yAt(1.35 + wn2 * 0.25), y1 = yAt(2.62 - (wn - 0.62) * 0.8);
-          const stripe = Math.sin((u + side * 0.3) * 26.0) > 0 ? 1.06 : 0.92;
-          let pr = 0.255 * tint[0] * stripe, pg = 0.232 * tint[1] * stripe, pb = 0.186 * tint[2] * stripe;
-          pr = pr * lr * 1.15 + (fogR - pr * lr) * fogF;
-          pg = pg * lg * 1.15 + (fogG - pg * lg) * fogF;
-          pb = pb * lb * 1.15 + (fogB - pb * lb) * fogF;
-          ctx.fillStyle = rgb(tone(pr * expo), tone(pg * expo), tone(pb * expo));
-          ctx.fillRect(x, y0, sw , Math.max(0.6, y1 - y0));
-          if ((u * 6) % 1 < 0.18) {
-            ctx.fillStyle = 'rgba(0,0,0,0.18)';
-            ctx.fillRect(x, y0, sw , Math.max(0.6, y1 - y0));
-          }
+        // 판넬 세로 이음선 (1.5m) — 아주 옅게
+        if ((u / 1.5 - Math.floor(u / 1.5)) < 0.008) {
+          ctx.fillStyle = 'rgba(0,0,0,' + (0.16 * (1 - fogF)).toFixed(2) + ')';
+          ctx.fillRect(x, yTop, sw, Math.max(0.6, yB - yTop));
         }
-        if (wn2 > 0.52) {
-          // 물얼룩 — 천장에서 번진 자국
-          const y0 = yAt(2.2 + wn * 0.4), y1 = yAt(2.96);
-          let sr = 0.088 * tint[0] * lr, sg = 0.080 * tint[1] * lg, sb = 0.062 * tint[2] * lb;
-          sr += (fogR - sr) * fogF; sg += (fogG - sg) * fogF; sb += (fogB - sb) * fogF;
-          ctx.fillStyle = rgb(tone(sr * expo), tone(sg * expo), tone(sb * expo));
-          ctx.fillRect(x, y0, sw , Math.max(0.6, y1 - y0));
-        }
-        if (wn > 0.46 && wn2 > 0.34) {
-          // 낙서 — 벽에 그은 듯한 어두운 획 (몇 열에만)
-          const band = Math.floor(u / 0.55);
-          const hb = hash1(band * 3.1 + mapX * 1.7 + mapZ * 2.3);
-          if (hb > 0.55) {
-            const y0 = yAt(1.14 + hb * 0.3), hh = Math.max(0.7, f * 0.09 / d);
-            const tone2 = hb > 0.84 ? [0.24, 0.17, 0.16] : (hb > 0.7 ? [0.17, 0.19, 0.22] : [0.12, 0.115, 0.11]);
-            ctx.fillStyle = 'rgba(' + ((tone2[0] * lr * 210 * (1 - fogF)) | 0) + ',' + ((tone2[1] * lg * 210 * (1 - fogF)) | 0) + ',' + ((tone2[2] * lb * 210 * (1 - fogF)) | 0) + ',' + (0.5 * (1 - fogF)).toFixed(2) + ')';
-            ctx.fillRect(x, y0, sw , hh);
-          }
-        }
-        if (wn2 > 0.74 && (u * 6.25) % 1 < 0.05) {
-          // 금 간 벽 — 폭 1~2px 의 가는 선
+        if (wn2 > 0.94) {
+          // 금 간 벽 — 가는 선 하나
           const y0 = yAt(3.0), y1 = yAt(1.2 + wn * 0.6);
-          ctx.fillStyle = 'rgba(0,0,0,' + (0.45 * (1 - fogF)).toFixed(2) + ')';
-          ctx.fillRect(x, y0, sw , Math.max(0.6, y1 - y0));
+          ctx.fillStyle = 'rgba(0,0,0,' + (0.40 * (1 - fogF)).toFixed(2) + ')';
+          ctx.fillRect(x, y0, sw, Math.max(0.6, y1 - y0));
         }
         // 타일 세로 줄눈 (하단 타일)
         if ((u * 3.333) % 1 < 0.04) {
-          ctx.fillStyle = 'rgba(0,0,0,0.32)';
-          ctx.fillRect(x, yB, sw , Math.max(0.6, yA - yB));
+          ctx.fillStyle = 'rgba(0,0,0,0.30)';
+          ctx.fillRect(x, yB, sw, Math.max(0.6, yA - yB));
+        }
+        // 깨진 창문 — 복도에서 교실 쪽 벽면을 볼 때
+        if (side === 1 && stepZ > 0 && S.winGrid && S.winGrid[mapZ * GW + mapX] === 1) {
+          this.drawWindowCol(ctx, x, sw, d, fogF, lr, lg, lb, expo, u);
         }
 
         // 이음선 (타일 상단 / 걸레받이 상단)
@@ -1137,6 +1112,40 @@
           ctx.fillRect(x, horizon + f * (eye - 0.89) / d, sw , 1);
         }
       }
+    },
+
+    /* -------------------------------------------------- 깨진 창문 한 열 */
+    drawWindowCol(ctx, x, sw, d, fogF, lr, lg, lb, expo, u) {
+      const S = this.stage;
+      const fc = S.fogCol || [0.05, 0.07, 0.11];
+      const y0 = this.syOf(2.50, d), y1 = this.syOf(1.12, d);
+      const h = y1 - y0;
+      if (h < 1.2) return;
+      // 차가운 달빛 유리 — 어두워도 푸르게 빛난다
+      let gr = 0.055 + 0.062 * Math.min(lr, 1.3), gg = 0.088 + 0.092 * Math.min(lg, 1.3), gb = 0.152 + 0.165 * Math.min(lb, 1.3);
+      gr += (fc[0] - gr) * fogF * 0.85; gg += (fc[1] - gg) * fogF * 0.85; gb += (fc[2] - gb) * fogF * 0.85;
+      ctx.fillStyle = rgb(tone(gr * expo), tone(gg * expo), tone(gb * expo));
+      ctx.fillRect(x, y0, sw, h);
+      // 유리 상단 하이라이트 — 창틀에 걸린 달빛
+      let hr = gr * 1.35 + 0.02, hg = gg * 1.35 + 0.03, hb = gb * 1.35 + 0.04;
+      ctx.fillStyle = rgb(tone(hr * expo), tone(hg * expo), tone(hb * expo));
+      ctx.fillRect(x, y0 + h * 0.05, sw, Math.max(0.8, h * 0.10));
+      // 금 간 자국 — 흔히 6열 중 1열만
+      const fm = (u * 1.7) % 1;
+      if (fm < 0.10) {
+        ctx.fillStyle = 'rgba(190,220,255,' + (0.28 * (1 - fogF)).toFixed(2) + ')';
+        ctx.fillRect(x, y0 + h * 0.18, sw, Math.max(0.7, h * 0.32));
+      }
+      // 창틀 / 창대
+      const fh = Math.max(1.2, h * 0.05);
+      let fr = 0.085 * lr, fg = 0.095 * lg, fb = 0.105 * lb;
+      ctx.fillStyle = rgb(tone(fr * expo), tone(fg * expo), tone(fb * expo));
+      ctx.fillRect(x, y0 - fh, sw, fh + 0.7);
+      ctx.fillRect(x, y1 - 0.7, sw, fh + 0.7);
+      // 세로 창틀
+      if ((u * 1.44) % 1 < 0.05) ctx.fillRect(x, y0, Math.max(1, sw), h);
+      // 가로 창틀
+      ctx.fillRect(x, y0 + h * 0.5 - 0.7, sw, Math.max(1, fh * 0.75));
     },
 
     /* -------------------------------------------------- 스프라이트 */
@@ -1254,9 +1263,9 @@
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = clamp(fl * 0.95 * near, 0.04, 1);
       const g = ctx.createLinearGradient(0, sy - h * 0.62, 0, sy + h * 0.62);
-      g.addColorStop(0, 'rgba(255,250,235,0.85)');
-      g.addColorStop(0.5, 'rgba(255,246,222,1)');
-      g.addColorStop(1, 'rgba(255,240,210,0.8)');
+      g.addColorStop(0, 'rgba(238,246,255,0.85)');
+      g.addColorStop(0.5, 'rgba(246,251,255,1)');
+      g.addColorStop(1, 'rgba(226,238,255,0.8)');
       ctx.fillStyle = g;
       ctx.fillRect(sx - w / 2, sy - h * 0.6, w, Math.max(1.2, h * 1.2));
       const gx = ctx.createLinearGradient(sx - w / 2, 0, sx + w / 2, 0);
@@ -1633,7 +1642,32 @@
       ctx.save();
       if (!this.clipCols(it.sx - half, it.sx + half, d, top - 2, footY + 2)) { ctx.restore(); return; }
       // 일러스트 스프라이트가 있으면 도형 대신 사진 실루엣 (game.js #sp 레이어가 그린다)
-      if (NS.MonsterArt && NS.MonsterArt.ready()) { ctx.restore(); return; }
+      if (NS.MonsterArt && NS.MonsterArt.ready()) {
+        const key = kind === 'chase' ? 'pursuer' : (kind === 'rush' ? 'rusher' : 'wraith');
+        const h = Math.max(4, footY - top);
+        NS.MonsterArt.draw(ctx, key, it.sx, footY, h, { alpha: clamp(a * 0.62, 0, 1) });
+        // 붉은 눈 — 어둠 속에서 또렷하게
+        if (kind !== 'anomaly' && a > 0.05) {
+          const eyeY = footY - h * 0.805;
+          const rad = Math.max(1.0, h * 0.0056);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          for (let s2 = -1; s2 <= 1; s2 += 2) {
+            const ex = it.sx + s2 * h * 0.018;
+            const g = ctx.createRadialGradient(ex, eyeY, 0, ex, eyeY, rad * 2.8);
+            g.addColorStop(0, 'rgba(255,86,64,' + (0.95 * a).toFixed(3) + ')');
+            g.addColorStop(0.30, 'rgba(228,28,18,' + (0.55 * a).toFixed(3) + ')');
+            g.addColorStop(1, 'rgba(140,0,0,0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(ex, eyeY, rad * 2.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        ctx.restore();
+        return;
+      }
       ctx.save();
       ctx.translate(it.sx, footY);
       ctx.scale(m * sc, m * sc);
@@ -1900,10 +1934,10 @@
       if (fo > 0.02) {
         const cx0 = W * 0.5, cy0 = H * 0.56;
         const g = sctx.createRadialGradient(cx0, cy0, Math.min(W, H) * 0.04, cx0, cy0, Math.max(W, H) * 0.66);
-        g.addColorStop(0, 'rgba(255,244,218,' + (0.11 * fo).toFixed(3) + ')');
-        g.addColorStop(0.35, 'rgba(255,236,198,' + (0.055 * fo).toFixed(3) + ')');
-        g.addColorStop(0.7, 'rgba(255,226,180,' + (0.018 * fo).toFixed(3) + ')');
-        g.addColorStop(1, 'rgba(255,220,170,0)');
+        g.addColorStop(0, 'rgba(246,250,255,' + (0.10 * fo).toFixed(3) + ')');
+        g.addColorStop(0.35, 'rgba(232,242,255,' + (0.05 * fo).toFixed(3) + ')');
+        g.addColorStop(0.7, 'rgba(214,232,255,' + (0.016 * fo).toFixed(3) + ')');
+        g.addColorStop(1, 'rgba(200,220,255,0)');
         sctx.save();
         sctx.globalCompositeOperation = 'lighter';
         sctx.fillStyle = g;
