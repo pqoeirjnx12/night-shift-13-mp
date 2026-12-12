@@ -869,6 +869,7 @@ input, textarea, select,
 .t-flow {
   margin-top: 12px; font-size: 10px; line-height: 1.7; letter-spacing: .04em;
   color: #7f7a6c; max-width: 320px; text-align: center;
+  word-break: keep-all;
 }
 .t-flow b { color: #cfc0a0; font-weight: 600; }
 
