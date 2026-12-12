@@ -702,8 +702,8 @@
       const fc = S.fogCol || [0.03, 0.03, 0.03];
       const fogR = fc[0], fogG = fc[1], fogB = fc[2];
       const L = this._L;
-      const aF = [0.128 * tint[0], 0.140 * tint[1], 0.158 * tint[2]];
-      const aC = [0.196 * tint[0], 0.204 * tint[1], 0.214 * tint[2]];
+      const aF = [0.118 * tint[0], 0.129 * tint[1], 0.146 * tint[2]];
+      const aC = [0.176 * tint[0], 0.183 * tint[1], 0.192 * tint[2]];
       const hz = clamp(horizon, -H, H * 2);
       const hz0 = clamp(hz, 0, H);
       const band = H > 620 ? 3 : 2;
@@ -945,9 +945,9 @@
       const fogCss = this._fogCss;
 
       // 벽 재질 알베도 (깨끗한 폐교 타일 · 콘크리트)
-      const aWallR = 0.300 * tint[0], aWallG = 0.312 * tint[1], aWallB = 0.322 * tint[2];
-      const aTileR = 0.118 * tint[0], aTileG = 0.222 * tint[1], aTileB = 0.212 * tint[2];
-      const aBaseR = 0.096 * tint[0], aBaseG = 0.104 * tint[1], aBaseB = 0.118 * tint[2];
+      const aWallR = 0.256 * tint[0], aWallG = 0.267 * tint[1], aWallB = 0.277 * tint[2];
+      const aTileR = 0.104 * tint[0], aTileG = 0.198 * tint[1], aTileB = 0.190 * tint[2];
+      const aBaseR = 0.086 * tint[0], aBaseG = 0.093 * tint[1], aBaseB = 0.106 * tint[2];
 
       const qp = NS.qualityParams ? NS.qualityParams() : { ray: 1 };
       const step = Math.max(1, Math.min(4, Math.round(qp.ray || 1)));
