@@ -206,7 +206,7 @@
     G.elapsed = 0; G.startMs = performance.now();
     G.hintTimer = 0; G.subTimer = 0; G.promptTxt = '';
     G.danger = 0; G.sightT = 0; G.blackoutT = 0;
-    revealNow();
+    revealNow(true);
     updateHUD(true);
   }
 
@@ -260,7 +260,7 @@
     loadLevel(seed);
     if (G.netRole === 'guest' && NS.MP && NS.MP.seed) loadLevel(NS.MP.seed);
     G.map = new Uint8Array(G.stage.GW * G.stage.GH);
-    revealNow();
+    revealNow(true);
     setupDanger();
     if (NS.Squad && G.netRole !== 'guest') {
       NS.Squad.onSay = (line) => { pushRadio(line); showSub(line, 3200); if (G.netRole === 'host' && NS.NET) NS.NET.broadcast({ t: 'ai', x: line }); };
@@ -979,19 +979,33 @@
   }
 
   /* ---------------------------------------------------------------- 미니맵 */
-  function revealNow() {
-    const S = G.stage, P = G.player;
-    const R = 4.8;
-    const gx0 = Math.floor((P.x - R) / S.CS), gx1 = Math.floor((P.x + R) / S.CS);
-    const gz0 = Math.floor((P.z - R) / S.CS), gz1 = Math.floor((P.z + R) / S.CS);
+  function revealAt(x, z, R) {
+    const S = G.stage;
+    if (!S || !G.map) return;
+    const gx0 = Math.floor((x - R) / S.CS), gx1 = Math.floor((x + R) / S.CS);
+    const gz0 = Math.floor((z - R) / S.CS), gz1 = Math.floor((z + R) / S.CS);
     for (let gy = gz0; gy <= gz1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
       if (gx < 0 || gy < 0 || gx >= S.GW || gy >= S.GH) continue;
       if (S.g[gy * S.GW + gx] !== 1) continue;
       const cx = gx * S.CS + S.CS / 2, cz = gy * S.CS + S.CS / 2;
-      if (Math.hypot(cx - P.x, cz - P.z) > R) continue;
-      if (!lineOfSight(S, P.x, P.z, cx, cz)) continue;
+      if (Math.hypot(cx - x, cz - z) > R) continue;
+      if (!lineOfSight(S, x, z, cx, cz)) continue;
       const i = gy * S.GW + gx;
       if (!G.map[i]) { G.map[i] = 1; G.mapDirty = true; }
+    }
+  }
+
+  // 나 + 동료가 지나간 구역이 함께 밝혀진다
+  function revealNow(big) {
+    const P = G.player;
+    revealAt(P.x, P.z, big ? 12 : 4.8);
+    if (!big && NS.Squad && G.squadCount && G.netRole !== 'guest' && NS.Squad.members.length) {
+      const list = NS.Squad.members;
+      for (let i = 0; i < list.length && i < 14; i++) {
+        const m = list[i];
+        if (m.hidden) continue;
+        revealAt(m.x, m.z, 3.8);
+      }
     }
   }
 
