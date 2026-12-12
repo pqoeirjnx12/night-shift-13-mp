@@ -454,39 +454,44 @@
         }
 
         // 아이템 줍기
-        this.tryPickup(m, G);
+        this.tryPickup(m, G, dt);
       }
     },
 
-    tryPickup(m, G) {
+    tryPickup(m, G, dt) {
       const P = G.player || { x: 0, z: 0 };
       const pd = (x, z) => Math.hypot(P.x - x, P.z - z);
+      // 초반 40초는 동료가 '찾아서 알려 주기'만 한다 (플레이어가 먼저 둘러볼 시간)
+      const grace = (G.elapsed || 0) < 40;
       // 퓨즈 — 플레이어가 가까이 있으면 양보하고 위치만 알린다
       for (const f of (G.fuses || [])) {
         if (f.taken) continue;
         if (f.office && !G.gateOpen) continue;
-        if (Math.hypot(f.x - m.x, f.z - m.z) < 0.75) {
-          if (pd(f.x, f.z) < 9) {
+        if (Math.hypot(f.x - m.x, f.z - m.z) < 0.9) {
+          if (pd(f.x, f.z) < 9 || grace) {
             if (!f.reported) {
               f.reported = true;
-              this.say(this.zoneName(f.x, f.z) + '에 퓨즈 있어! 네가 가까워 — 네가 챙겨.', true, m);
+              this.say(this.zoneName(f.x, f.z) + '에 퓨즈 있어! 아직 안 가져갔어 — 네가 가까우면 챙겨.', true, m);
             }
             continue;
           }
+          m.fuseT = (m.fuseT || 0) + dt;
+          if (m.fuseT < 1.6) continue;
+          m.fuseT = 0;
           if (this.onFuse) this.onFuse(f, m);
-          this.say(this.zoneName(f.x, f.z) + '에서 퓨즈 챙겼다! (' + ((G.fuseDone || 0) + 1) + '/5)', true, m);
-        }
+          this.say(this.zoneName(f.x, f.z) + '에서 퓨즈 챙겼다! (' + (G.fuseDone || 0) + '/5)', true, m);
+        } else if (m.fuseT) m.fuseT = 0;
       }
       // 열쇠
       const k = G.key;
-      if (k && !k.taken && Math.hypot(k.x - m.x, k.z - m.z) < 0.8) {
-        if (pd(k.x, k.z) < 11) {
+      if (k && !k.taken && Math.hypot(k.x - m.x, k.z - m.z) < 0.9) {
+        if (pd(k.x, k.z) < 11 || grace) {
           if (!k.reported) { k.reported = true; this.say('매점에 교무실 열쇠 있다! 네가 챙겨.', true, m); }
         } else {
-          if (this.onKey) this.onKey(k, m);
-          this.say('교무실 열쇠 찾았어. 이제 교무실 열 수 있어!', true, m);
+          m.keyT = (m.keyT || 0) + dt;
+          if (m.keyT >= 1.6) { m.keyT = 0; if (this.onKey) this.onKey(k, m); this.say('교무실 열쇠 찾았어. 이제 교무실 열 수 있어!', true, m); }
         }
-      }
+      } else if (m.keyT) m.keyT = 0;
       // 배터리
       for (const b of (G.batteries || [])) {
         if (b.taken) continue;
