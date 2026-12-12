@@ -170,7 +170,10 @@ button { font-family: inherit; color: inherit; background: none; border: 0; padd
   font-size: clamp(13px, 2.8vmin, 17px);
   letter-spacing: .12em; color: rgba(222,214,198,.82);
   text-shadow: 0 2px 14px #000, 0 0 30px rgba(0,0,0,.9);
-  opacity: 0; transition: opacity .5s ease; white-space: nowrap;
+  opacity: 0; transition: opacity .5s ease;
+  max-width: 88vw; width: max-content;
+  text-align: center; line-height: 1.55;
+  word-break: keep-all; white-space: normal;
 }
 #sub.show { opacity: 1; }
 

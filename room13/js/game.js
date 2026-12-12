@@ -1500,7 +1500,7 @@
       flash: clamp(G.flashFx + G.white, 0, 1),
       tint: [1, 1, 1],
       exposure: G.mode === 'title' ? 2.05 : 1.35,
-      flashPower: G.mode === 'title' ? 1.9 : 1.75
+      flashPower: G.mode === 'title' ? 1.75 : 1.62
     };
     try {
       Renderer.render(state);
