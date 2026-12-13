@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#05090a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>심야 관제실 : 404</title>
+<link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="view"></canvas>
+  <div id="fx">
+    <div class="fx-scan"></div>
+    <div class="fx-vignette"></div>
+    <div id="fx-danger"></div>
+    <div id="fx-blood"></div>
+    <div id="fx-flash"></div>
+    <div id="fx-uv"><div class="uv-grain"></div></div>
+    <div id="fx-locker"><div class="slit"></div><div class="slit b"></div></div>
+  </div>
+
+  <!-- ================= HUD ================= -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="hud-clock"><span class="mono" id="hud-time">22:00:00</span><span class="rec">● REC</span></div>
+        <div class="hud-obj" id="room-wrap">
+          <div class="chip hidden" id="room-chip" title="눌러서 초대 링크 복사"><i>방</i><b>----</b></div>
+        </div>
+        <div class="hud-obj">
+          <div class="chip" id="obj-gens"><i>발전기</i><b>0/3</b></div>
+          <div class="chip" id="obj-clues"><i>단서</i><b>0/3</b></div>
+          <div class="chip" id="obj-seal"><i>봉인</i><b>—</b></div>
+        </div>
+      </div>
+      <div class="hud-center">
+        <div class="power">
+          <div class="power-label"><span>관제실 전력</span><b id="power-val" class="mono">100%</b></div>
+          <div class="power-bar"><div id="power-fill"></div></div>
+          <div class="door-lamps">
+            <span id="lamp-l" class="lamp">L</span><span id="lamp-r" class="lamp">R</span>
+            <span id="blackout-tag" class="tag hidden">정전</span>
+          </div>
+        </div>
+      </div>
+      <div class="hud-right">
+        <button id="btn-quality" class="mini" title="화질">자동</button>
+        <button id="btn-sound" class="mini" title="소리">🔊</button>
+        <button id="btn-full" class="mini" title="전체화면">⛶</button>
+      </div>
+    </div>
+
+    <div id="radio-panel"></div>
+    <div id="scanner" class="hidden">
+      <div class="scan-head"><b id="scan-name">EMF</b><span id="scan-val">0.0</span></div>
+      <div class="scan-leds" id="scan-leds"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="scan-note" id="scan-note"></div>
+    </div>
+    <div id="prompt" class="hidden"><kbd>E</kbd><span id="prompt-text"></span></div>
+
+    <div class="gauges">
+      <div class="gauge"><span>배터리</span><div class="gbar"><div id="bat-fill"></div></div></div>
+      <div class="gauge"><span>체력</span><div class="gbar stam"><div id="stam-fill"></div></div></div>
+      <div class="equip-row">
+        <div class="eq" data-eq="0"><b>1</b>EMF</div>
+        <div class="eq" data-eq="1"><b>2</b>UV</div>
+        <div class="eq" data-eq="2"><b>3</b>무전</div>
+      </div>
+    </div>
+
+    <div class="move-pad" id="move-pad">
+      <div class="joy" id="joy"><div class="joy-knob" id="joy-knob"></div></div>
+    </div>
+    <div class="touch-actions">
+      <button class="act" id="btn-light">🔦<span>손전등</span></button>
+      <button class="act" id="btn-uv">📡<span>장비</span></button>
+      <button class="act big" id="btn-use">E<span>사용</span></button>
+      <button class="act" id="btn-run">🏃<span>달리기</span></button>
+      <button class="act" id="btn-tablet">📺<span>CCTV</span></button>
+    </div>
+    <div class="door-actions">
+      <button class="door-btn" id="btn-door-l">◀ 문</button>
+      <button class="door-btn" id="btn-door-r">문 ▶</button>
+    </div>
+    <div id="msg"></div>
+    <div id="hint">화면을 드래그해 시점 · Tab 태블릿 · E 상호작용</div>
+  </div>
+
+  <!-- ================= 태블릿 ================= -->
+  <div id="tablet" class="hidden">
+    <div class="tablet-head">
+      <div><span class="dot"></span> 보안 태블릿 <b>SEC-404</b></div>
+      <div class="tablet-head-r"><span id="tab-signal">SIGNAL 92%</span><button id="tab-close">닫기 ✕</button></div>
+    </div>
+    <div class="tablet-body">
+      <div class="cam-grid" id="cam-grid"></div>
+      <div class="tab-side">
+        <div class="side-block">
+          <h4>이상현상 신고</h4>
+          <p id="tab-selected">구역을 선택하세요</p>
+          <button id="btn-report" class="danger">이상현상 신고</button>
+          <div class="mini-note" id="report-feedback"></div>
+        </div>
+        <div class="side-block">
+          <h4>귀신 분석 <span id="tok-count">0/3</span></h4>
+          <ul id="tok-list"><li class="empty">단서를 모으면 표시된다</li></ul>
+          <div class="ghost-btns" id="ghost-btns"></div>
+          <p class="mini-note" id="ghost-note">3개 단서를 모아 유형을 판별하고 영안실 제단에 부적을 꽂아라.</p>
+        </div>
+        <div class="side-block">
+          <h4>동료 무전</h4>
+          <div id="ally-list"></div>
+          <div class="radio-cmd">
+            <input id="radio-input" type="text" placeholder="동료에게 한마디 (예: 수리해)" maxlength="40">
+            <button id="radio-send">송신</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 스킬체크 ================= -->
+  <div id="skill" class="hidden">
+    <div class="skill-wrap">
+      <canvas id="skill-canvas" width="280" height="280"></canvas>
+      <div class="skill-label">발전기 수리 — <b>SPACE</b> / 화면 탭</div>
+      <div class="skill-hits"><span id="skill-hits">0</span>/3</div>
+      <button id="skill-cancel" class="mini">취소</button>
+    </div>
+  </div>
+
+  <!-- ================= 점프스케어 ================= -->
+  <div id="jumpscare" class="hidden">
+    <div class="js-black"></div>
+    <img id="js-img" src="assets/monsters/jumpscare.webp" alt="">
+    <div class="js-glitch"></div>
+  </div>
+
+  <!-- ================= 로비 ================= -->
+  <div id="lobby">
+    <div class="lobby-bg"></div>
+    <div class="lobby-inner">
+      <div class="brand">
+        <div class="brand-top">한솔의료원 지하 3층 · 보안 관제 기록 <b>404</b></div>
+        <h1 class="title">심야 관제실<span class="glitch" data-text="404">404</span></h1>
+        <p class="sub">CCTV 감시 · 현장 조사 · 발전기 추격 — 공포의 모든 것이 한 판에</p>
+      </div>
+
+      <div class="mode-tabs">
+        <button class="mtab active" data-mode="solo">혼자 하기</button>
+        <button class="mtab" data-mode="host">방 만들기</button>
+        <button class="mtab" data-mode="join">방 들어가기</button>
+      </div>
+
+      <div class="mode-panel">
+        <div class="opt-row" id="row-ai">
+          <label>AI 동료</label>
+          <div class="seg" id="seg-ai">
+            <button data-n="0">0</button><button data-n="3" class="on">3</button><button data-n="8">8</button><button data-n="15">15</button><button data-n="27">27</button>
+          </div>
+        </div>
+        <div class="opt-row" id="row-diff">
+          <label>난이도</label>
+          <div class="seg" id="seg-diff">
+            <button data-d="normal" class="on">보통</button><button data-d="nightmare">악몽</button>
+          </div>
+        </div>
+        <div class="opt-row hidden" id="row-room">
+          <label>방 코드</label>
+          <div class="room-row">
+            <input id="room-code" type="text" placeholder="예: 4041" maxlength="6" autocomplete="off">
+            <button id="btn-room-go" class="go">입장</button>
+          </div>
+          <div class="mini-note" id="room-note"></div>
+        </div>
+      </div>
+
+      <button id="btn-start" class="start">야간 근무 시작 <span>▶</span></button>
+      <div class="lobby-foot">
+        <button id="btn-help">조작 안내</button>
+        <span class="sep">·</span>
+        <span id="lobby-status">WebGL 확인 중…</span>
+      </div>
+
+      <div class="help hidden" id="help">
+        <div class="help-grid">
+          <div><b>PC</b> WASD 이동 · Shift 달리기 · 마우스 시점(클릭) · E 상호작용 · Tab CCTV · 1/2/3 장비 · Q/R 좌우 방화문 · F 손전등</div>
+          <div><b>모바일</b> 왼쪽 조이스틱 이동 · 화면 드래그 시점 · E 버튼 상호작용 · 📺 태블릿 · 🔦 손전등 · 달리기 버튼</div>
+          <div><b>목표</b> 코어 퓨즈로 발전기 3대를 수리해 정문 셔터를 열고 탈출. CCTV 이상현상은 태블릿으로 신고. 단서 3개로 귀신을 판별해 제단에 봉인하면 괴물이 약해진다.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 결과 ================= -->
+  <div id="result" class="hidden">
+    <div class="result-card">
+      <div class="result-tag" id="res-tag">MISSION FAILED</div>
+      <h2 id="res-title">사망</h2>
+      <div class="result-stats">
+        <div><span>생존 시간</span><b id="res-time" class="mono">0:00</b></div>
+        <div><span>발전기</span><b id="res-gens" class="mono">0/3</b></div>
+        <div><span>단서</span><b id="res-clues" class="mono">0/3</b></div>
+        <div><span>신고</span><b id="res-reports" class="mono">0</b></div>
+        <div><span>점수</span><b id="res-score" class="mono">0</b></div>
+        <div><span>동료</span><b id="res-allies" class="mono">0</b></div>
+      </div>
+      <p id="res-desc" class="result-desc"></p>
+      <div class="result-btns">
+        <button id="btn-retry" class="start">다시 근무</button>
+        <button id="btn-lobby" class="ghost-btn">로비로</button>
+      </div>
+      <div class="result-share" id="res-share"></div>
+    </div>
+  </div>
+
+  <div id="boot">
+    <div class="boot-line">HAN-SOL MEDICAL CENTER / B3 SECURITY</div>
+    <div class="boot-bar"><i></i></div>
+    <div class="boot-line dim">SYSTEM 404 — 관제 시스템을 불러오는 중</div>
+  </div>
+</div>
+
+<script src="js/vendor/peerjs.min.js"></script>
+<script src="js/util.js"></script>
+<script src="js/art.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/world.js"></script>
+<script src="js/gl3d.js"></script>
+<script src="js/rc2d.js"></script>
+<script src="js/game.js"></script>
+<script src="js/net.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
