@@ -145,7 +145,7 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-r
 .ally-row .role{font-family:var(--mono);font-size:8.5px;color:#6d8880;border:1px solid #22332f;border-radius:3px;padding:0 4px}
 .ally-row .dead{color:#8a3b30}
 .radio-cmd{display:flex;gap:4px}
-.radio-cmd input{flex:1;min-width:0;background:#07100f;border:1px solid #22332f;border-radius:5px;color:#dff2ea;font-size:12px;padding:6px 7px;font-family:var(--sans)}
+.radio-cmd input{flex:1;min-width:0;background:#07100f;border:1px solid #22332f;border-radius:5px;color:#dff2ea;font-size:16px;padding:6px 7px;font-family:var(--sans)}
 .radio-cmd input:focus{outline:none;border-color:#3f7f6c}
 .radio-cmd button{background:#1c3a33;border:1px solid #356b5a;color:#bff0de;border-radius:5px;padding:6px 8px;font-size:11px}
 
@@ -202,6 +202,11 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-r
 .help b{color:var(--mint);margin-right:4px;font-size:10px;letter-spacing:.06em}
 
 /* ---------- 결과 ---------- */
+#invite-box{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:55;width:min(420px,90vw);background:rgba(6,14,14,.97);border:1px solid #2f6b56;border-radius:12px;padding:14px;display:none;box-shadow:var(--shadow)}
+#invite-box.on{display:block}
+#invite-box .inv-title{font-size:10px;color:#8fe6c6;letter-spacing:.08em;margin-bottom:7px;font-family:var(--mono)}
+#invite-box .inv-link{font-size:12px;color:#e6f7f0;word-break:break-all;line-height:1.5;user-select:text;-webkit-user-select:text;background:#07100f;border:1px solid #22332f;border-radius:6px;padding:8px;margin-bottom:9px}
+#invite-box button{width:100%}
 #result{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(2,5,5,.86);backdrop-filter:blur(6px);padding:18px}
 .result-card{width:min(430px,100%);background:linear-gradient(180deg,rgba(12,22,22,.98),rgba(6,12,12,.98));border:1px solid #2a4a44;border-radius:14px;padding:20px 18px 16px;box-shadow:var(--shadow);text-align:center}
 .result-tag{font-family:var(--mono);font-size:10px;letter-spacing:.24em;color:var(--red)}

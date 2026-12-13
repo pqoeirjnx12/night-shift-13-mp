@@ -631,9 +631,8 @@
       rc.classList.remove('hidden');
       rc.querySelector('b').textContent = c.room;
       rc.onclick = () => {
-        const link = NX.Net ? NX.Net.inviteLink() : location.href;
-        try { navigator.clipboard.writeText(link); Game.say('초대 링크 복사됨: ' + link, 4); } catch (e) { Game.say(link, 5); }
-        Game.radio('관제', '초대 링크를 복사했다. 친구에게 보내면 같은 방으로 들어온다.', 'sys');
+        const link = NX.Net && NX.Net.inviteLink ? NX.Net.inviteLink() : location.href;
+        UI.showInvite(link);
       };
     } else {
       $('#room-chip').classList.add('hidden');
@@ -662,6 +661,19 @@
     NX.G.over = true; NX.G.running = false;
     if (document.exitPointerLock) document.exitPointerLock();
   }
+  UI.showInvite = function (link) {
+    let box = $('#invite-box');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'invite-box';
+      box.innerHTML = '<div class="inv-title">초대 링크 — 길게 눌러 복사</div><div class="inv-link"></div><button class="mini" id="inv-close">닫기</button>';
+      document.getElementById('app').appendChild(box);
+      box.querySelector('#inv-close').onclick = () => box.classList.remove('on');
+    }
+    box.querySelector('.inv-link').textContent = link;
+    box.classList.add('on');
+  };
+
   UI.toLobby = toLobby;
 
   /* ---------------- 입력 ---------------- */
