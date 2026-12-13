@@ -22,9 +22,9 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-r
 #fx-danger{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at center,rgba(120,0,0,0) 45%,rgba(120,10,6,.5) 100%);transition:opacity .25s;mix-blend-mode:multiply}
 #fx-blood{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(96,6,4,.6) 100%);transition:opacity .2s}
 #fx-flash{position:absolute;inset:0;background:#dff5ea;opacity:0;mix-blend-mode:screen}
-#fx-uv{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity.25s;background:radial-gradient(ellipse at center,rgba(90,40,160,.05) 0%,rgba(70,20,140,.35) 75%,rgba(30,0,60,.6) 100%);mix-blend-mode:screen}
+#fx-uv{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity.25s;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 52%,rgba(96,48,180,.26) 88%,rgba(50,10,100,.5) 100%);mix-blend-mode:normal}
 #fx-uv .uv-grain{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(150,90,255,.05) 0 1px,rgba(0,0,0,0) 1px 3px)}
-#fx-uv.on{opacity:1}
+#fx-uv.on{opacity:.95}
 #fx-locker{position:absolute;inset:0;opacity:0;transition:opacity .2s;background:#020403}
 #fx-locker .slit{position:absolute;left:8%;right:8%;top:34%;height:3px;background:rgba(160,210,190,.28);box-shadow:0 0 18px rgba(140,200,180,.25)}
 #fx-locker .slit.b{top:44%;height:5px;background:rgba(160,210,190,.4)}

@@ -33,7 +33,8 @@ vec3 lightAt(vec3 p){
   float cone = smoothstep(0.42, 0.93, dot(dir, uFlashDir));
   float dd = max(d, 0.6);
   float fall = 1.0 / (1.0 + 0.18 * dd * dd);
-  base += vec3(1.0, 0.95, 0.82) * uFlash * cone * fall * 2.5;
+  float near = 0.30 + 0.70 * smoothstep(0.3, 1.9, d);
+  base += vec3(1.0, 0.95, 0.82) * uFlash * cone * fall * near * 2.5;
   vec3 dl;
   dl = uL0 - p; base += uC0 * pow(max(0.0, 1.0 - length(dl) / uR0), 2.0);
   dl = uL1 - p; base += uC1 * pow(max(0.0, 1.0 - length(dl) / uR1), 2.0);

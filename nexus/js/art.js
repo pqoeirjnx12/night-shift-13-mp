@@ -63,10 +63,10 @@
   /* ---------- 벽/바닥 텍스처 ---------- */
   const painters = {
     tile(ctx, s) {
-      ctx.fillStyle = '#7c8a80'; ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = '#59655e'; ctx.fillRect(0, 0, s, s);
       const n = 4, t = s / n;
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-        const v = 178 + Math.floor(rnd(x * 31 + y * 7 + 5)() * 26);
+        const v = 118 + Math.floor(rnd(x * 31 + y * 7 + 5)() * 24);
         ctx.fillStyle = `rgb(${v - 12},${v},${v - 18})`;
         ctx.fillRect(x * t + 1.5, y * t + 1.5, t - 3, t - 3);
         ctx.fillStyle = 'rgba(255,255,255,0.06)';
@@ -81,10 +81,10 @@
       noiseOver(ctx, s, s, 18, 1, 5);
     },
     tile2(ctx, s) {
-      ctx.fillStyle = '#5d6a63'; ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = '#46524c'; ctx.fillRect(0, 0, s, s);
       const n = 4, t = s / n;
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-        ctx.fillStyle = (x + y) % 2 ? '#93a096' : '#87958b';
+        ctx.fillStyle = (x + y) % 2 ? '#6f7c73' : '#65726a';
         ctx.fillRect(x * t + 1, y * t + 1, t - 2, t - 2);
       }
       stain(ctx, s * 0.5, s * 0.5, s * 0.34, '#2f3d33', 31);
