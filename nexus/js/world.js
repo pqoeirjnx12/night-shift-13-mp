@@ -145,6 +145,7 @@
     prop('mannequin', 3.4, 22.2, 1.0);
     locker(2.6, 17.6);
     // 관제실
+    prop('console', 22.0, 18.6, 1.0);
     prop('fusebox', 25.8, 18.4, 0.9);
     prop('chair', 22.0, 22.4, 1.0); prop('chair', 20.4, 22.6, 1.0);
     prop('crashcart', 18.6, 18.4, 0.9);

@@ -8,7 +8,7 @@
 
   const PROP_SIZE = {
     locker: [1.0, 1.95], gurney: [1.65, 0.95], wheelchair: [0.9, 1.1], mannequin: [0.72, 1.7],
-    generator: [1.7, 1.3], altar: [1.7, 1.35], fusebox: [0.8, 1.1], chair: [0.72, 0.95],
+    generator: [1.7, 1.3], console: [2.6, 1.5], altar: [1.7, 1.35], fusebox: [0.8, 1.1], chair: [0.72, 0.95],
     bodybag: [1.5, 0.62], crashcart: [0.85, 1.15], barricade: [1.5, 0.62], plant: [0.72, 1.0],
     ivstand: [0.6, 1.55], camera: [0.8, 0.6], fuse: [0.36, 0.5], barrel: [0.7, 0.9],
   };
@@ -1151,6 +1151,8 @@
       if (g.done) scene.lights.push({ x: g.x, y: 1.4, z: g.z, r: 0.5, g: 0.95, b: 0.6, rad: 7, i: 0.55 });
       else if (g.fuse) scene.lights.push({ x: g.x, y: 1.2, z: g.z, r: 0.9, g: 0.7, b: 0.2, rad: 5, i: 0.35 });
     }
+    // 관제 콘솔 불빛
+    scene.lights.push({ x: 22, y: 1.2, z: 18.6, r: 0.4, g: 0.95, b: 0.7, rad: 5, i: 0.55 });
     // 제단 촛불
     scene.lights.push({ x: Wd.altar.x, y: 1.3, z: Wd.altar.z, r: 1.0, g: 0.55, b: 0.2, rad: 6, i: G.sealed ? 0.9 : 0.5 });
     if (G.blackout) scene.lights.push({ x: p.x, y: 2.6, z: p.z, r: 0.9, g: 0.15, b: 0.1, rad: 8, i: 0.7 });

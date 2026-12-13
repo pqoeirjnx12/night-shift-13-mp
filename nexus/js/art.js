@@ -472,6 +472,34 @@
       x.fillStyle = '#c0392b'; x.beginPath(); x.arc(24, 26, 2, 0, 7); x.fill();
       return c;
     },
+    console() {
+      const c = cv(260, 150), x = c.getContext('2d');
+      // 책상
+      x.fillStyle = '#3a4744'; x.fillRect(6, 96, 248, 16);
+      x.fillStyle = '#2b3734'; x.fillRect(10, 112, 240, 30);
+      x.strokeStyle = '#1a2422'; x.lineWidth = 3; x.strokeRect(6, 96, 248, 46);
+      // 모니터 3대
+      for (let i = 0; i < 3; i++) {
+        const mx = 26 + i * 74, my = 20 + (i === 1 ? -6 : 0), mw = 62, mh = 62;
+        x.fillStyle = '#222d2b'; x.fillRect(mx - 4, my - 4, mw + 8, mh + 8);
+        x.fillStyle = '#0b1412'; x.fillRect(mx, my, mw, mh);
+        // 화면 잡음
+        for (let k = 0; k < 70; k++) {
+          x.fillStyle = 'rgba(120,230,190,' + (0.04 + Math.random() * 0.1) + ')';
+          x.fillRect(mx + Math.random() * mw, my + Math.random() * mh, 2, 1);
+        }
+        x.fillStyle = 'rgba(140,240,205,0.35)';
+        x.fillRect(mx + 6, my + 8, mw - 12, 1.5);
+        x.fillRect(mx + 6, my + 14, mw - 22, 1);
+        x.fillStyle = '#2b3734'; x.fillRect(mx + mw / 2 - 5, my + mh, 10, 8);
+        x.fillStyle = '#4a5a56'; x.fillRect(mx + mw / 2 - 14, my + mh + 8, 28, 4);
+      }
+      // 책상 위 서류/무전기
+      x.fillStyle = '#c9c2a8'; x.fillRect(190, 88, 30, 10); x.fillRect(226, 84, 24, 14);
+      x.fillStyle = '#2a3331'; x.fillRect(120, 84, 34, 14);
+      x.fillStyle = '#7fffe0'; x.fillRect(146, 88, 3, 3);
+      return c;
+    },
     lamp() {
       const c = cv(128, 80), x = c.getContext('2d');
       const g = x.createRadialGradient(64, 40, 2, 64, 40, 62);
