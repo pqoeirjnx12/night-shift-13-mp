@@ -35,6 +35,7 @@
       const planeLen = Math.tan(halfFov);
       const horizon = H * 0.5 + (cam.pitch || 0) * H * 1.15;
       const proj = (H * 0.5) / Math.tan(halfFov);
+      const camH = cam.y || 1.62;
 
       ctx.save();
       // 천장
@@ -43,6 +44,21 @@
       cg.addColorStop(0.55, `rgba(${sc.fog[0] * 255 | 0},${sc.fog[1] * 255 | 0},${sc.fog[2] * 255 | 0},1)`);
       cg.addColorStop(1, `rgba(${Math.min(255, sc.fog[0] * 255 + 12) | 0},${Math.min(255, sc.fog[1] * 255 + 16) | 0},${Math.min(255, sc.fog[2] * 255 + 14) | 0},1)`);
       ctx.fillStyle = cg; ctx.fillRect(0, 0, W, Math.max(0, horizon));
+      // 천장 원근 타일
+      ctx.strokeStyle = 'rgba(120,150,142,0.07)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 9; i++) {
+        const z = i * 1.3;
+        const y = horizon - (proj * (3.0 - (cam.y || 1.62))) / z;
+        if (y < 0 || y > horizon) continue;
+        ctx.globalAlpha = U.clamp(0.85 - z / 12, 0.08, 0.6);
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      }
+      ctx.globalAlpha = 0.25;
+      for (let i = -6; i <= 6; i++) {
+        ctx.beginPath(); ctx.moveTo(W / 2 + i * W * 0.014, horizon); ctx.lineTo(W / 2 + i * W * 0.14, 0); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
       // 바닥
       const fg = ctx.createLinearGradient(0, Math.max(0, horizon), 0, H);
       fg.addColorStop(0, `rgba(${Math.min(255, sc.fog[0] * 255 + 10) | 0},${Math.min(255, sc.fog[1] * 255 + 13) | 0},${Math.min(255, sc.fog[2] * 255 + 11) | 0},1)`);
@@ -53,7 +69,6 @@
       // 바닥 원근 타일
       ctx.strokeStyle = 'rgba(130,160,150,0.055)';
       ctx.lineWidth = 1;
-      const camH = cam.y || 1.62;
       for (let i = 1; i < 14; i++) {
         const z = i * 1.1;
         const y = horizon + (proj * camH) / z;

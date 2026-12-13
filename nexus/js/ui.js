@@ -331,9 +331,15 @@
   }
 
   function drawOneCam(cam, force) {
-    const G = NX.G;
     const st = Game.camState(cam.zone.id);
-    NX.Art.drawCamFeed(cam.ctx, cam.canvas.width, cam.canvas.height, st);
+    const r = cam.el.getBoundingClientRect();
+    const w = Math.max(160, Math.min(560, Math.round(r.width)));
+    const h = Math.max(90, Math.min(400, Math.round(r.height)));
+    if (Math.abs(cam.canvas.width - w) > 2 || Math.abs(cam.canvas.height - h) > 2) {
+      cam.canvas.width = w;
+      cam.canvas.height = h;
+    }
+    NX.Art.drawCamFeed(cam.ctx, w, h, st);
   }
 
   function updateTabletSide() {

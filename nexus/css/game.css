@@ -9,7 +9,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);overflow:hidden;overscroll-behavior:none}
 body{position:fixed;inset:0;user-select:none;-webkit-user-select:none}
-#app{position:absolute;inset:0;overflow:hidden;background:var(--bg)}
+#app{position:absolute;inset:0;height:100vh;height:100dvh;overflow:hidden;background:var(--bg)}
 canvas#view{position:absolute;inset:0;width:100%;height:100%;display:block;background:#020404}
 .hidden{display:none !important}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
@@ -116,9 +116,9 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-r
 .tablet-head-r{display:flex;gap:10px;align-items:center;font-size:9px;color:var(--ink-dim)}
 #tab-close{background:none;border:1px solid var(--line);color:var(--ink);border-radius:5px;font-size:11px;padding:4px 9px}
 .tablet-body{flex:1;display:flex;gap:12px;min-height:0;padding-top:10px;flex-direction:row}
-.cam-grid{flex:1.55;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:8px;min-height:0}
-.cam{position:relative;border:1px solid #1d3230;border-radius:6px;overflow:hidden;background:#040909;min-height:0;cursor:pointer;transition:border-color .15s,box-shadow .15s}
-.cam canvas{width:100%;height:100%;display:block;object-fit:cover}
+.cam-grid{flex:1.55;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:8px;min-height:0;overflow:hidden}
+.cam{position:relative;border:1px solid #1d3230;border-radius:6px;overflow:hidden;background:#040909;min-width:0;min-height:0;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.cam canvas{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover}
 .cam .cam-name{position:absolute;left:5px;bottom:4px;font-family:한monospace;font-size:9px;color:#a8d8c8;text-shadow:0 1px 4px #000;letter-spacing:.04em}
 .cam .cam-flag{position:absolute;right:5px;top:5px;font-size:9px;background:rgba(150,20,12,.85);color:#ffe6e0;padding:1px 5px;border-radius:3px;display:none;animation:blink 1s infinite}
 .cam.alert .cam-flag{display:block}
