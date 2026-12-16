@@ -15,7 +15,7 @@
   let shakeAmt = 0, shakeT = 0;
   let talismanFP = null;
   let fxTex = null, shadowTex = null;
-  let causticPlanes = [], lightningLight = null, boltLight = 0;
+  let causticPlanes = [], lightningLight = null, boltLight = 0, windowMats = [];
   let ghosts = [], sealPops = [], ripples = [];
   let rainOutside = null;
 
@@ -35,7 +35,7 @@
       renderer.setPixelRatio(1);
       renderer.outputEncoding = THREE.sRGBEncoding;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 0.7;
+      renderer.toneMappingExposure = 0.66;
       renderer.setClearColor(0x05070d, 1);
     } catch (e) {}
     camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.05, 90);
@@ -101,7 +101,7 @@
     curDef = def;
     lights = []; billboards = []; anims = []; propObjs = {}; doorObjs = {}; itemObjs = {}; actorObjs = {};
     fxLive = []; waterMat = null; skyStars = null; skyMoon = null; warnRing = null; warnMat = null;
-    causticPlanes = []; ghosts = []; sealPops = []; ripples = []; lightningLight = null; boltLight = 0; rainOutside = null;
+    causticPlanes = []; ghosts = []; sealPops = []; ripples = []; lightningLight = null; boltLight = 0; rainOutside = null; windowMats = [];
     // 카메라에 붙은 지난 챕터 오브젝트(손·핫스팟·콘) 정리
     if (camera) {
       for (let i = camera.children.length - 1; i >= 0; i--) {
@@ -120,10 +120,10 @@
     scene.add(new THREE.AmbientLight(def.pal.ambColor, def.pal.ambient * 0.86));
     scene.add(new THREE.HemisphereLight(def.pal.hemiSky, def.pal.hemiGround, def.pal.hemiI * 0.88));
     (def.lights || []).forEach(function (l) {
-      const pl = new THREE.PointLight(l.color, l.i * 1.3, l.d * C, 1.6);
+      const pl = new THREE.PointLight(l.color, l.i * 1.15, l.d * C, 1.6);
       pl.position.set(l.x * C, l.y, l.z * C);
       scene.add(pl);
-      lights.push({ light: pl, base: l.i * 1.3, flick: l.flick || 0, seed: Math.random() * 10 });
+      lights.push({ light: pl, base: l.i * 1.15, flick: l.flick || 0, seed: Math.random() * 10 });
     });
 
     const map = def.map, H = map.length, W = map[0].length;
@@ -309,6 +309,9 @@
       if (g.userData && g.userData.tintEmissive) { /* noop */ }
       scene.add(g);
       if (p.id) propObjs[p.id] = g;
+      if (p.type === 'window') {
+        g.traverse(function (o) { if (o.isMesh && o.material && o.material.map) windowMats.push(o.material); });
+      }
       if (g.userData && g.userData.anim) anims.push(g.userData.anim);
       g.traverse(function (o) {
         if (o.userData && o.userData.billboard) billboards.push(o);
@@ -550,6 +553,10 @@
   GL.lightning = function (power) {
     boltLight = Math.min(2.2, (boltLight || 0) + (power || 1));
     if (rainOutside) { rainOutside.visible = true; rainOutside.material.opacity = 0.85; }
+    // 창밖이 번쩍 — 유리와 빗줄기가 하얗게 타오른다
+    for (let i = 0; i < windowMats.length; i++) {
+      windowMats[i].color.setRGB(1 + 2.2 * boltLight, 1 + 2.4 * boltLight, 1 + 2.8 * boltLight);
+    }
   };
 
   function updateFx(dt) {
@@ -721,13 +728,13 @@
       const on2 = playing ? G.flashOn !== false : false;
       const fk = G.fx && G.fx.flashFlicker != null ? G.fx.flashFlicker : 1;
       GL._hot.visible = on2;
-      GL._hot.material.opacity = 0.05 * fk;
+      GL._hot.material.opacity = 0.035 * fk;
     }
     // 손전등
     if (flash) {
       const on = playing ? G.flashOn !== false : false;
       const flick = G.fx && G.fx.flashFlicker ? G.fx.flashFlicker : 1;
-      flash.intensity = on ? 0.68 * flick : 0;
+      flash.intensity = on ? 0.56 * flick : 0;
     }
     // 1인칭 부적
     if (talismanFP) {
@@ -778,7 +785,12 @@
         lightningLight.intensity = boltLight * 1.9;
         if (boltLight < 0.01) { boltLight = 0; lightningLight.intensity = 0; }
       }
-      if (renderer) renderer.toneMappingExposure = 0.7 + boltLight * 0.28;
+      if (renderer) renderer.toneMappingExposure = 0.66 + boltLight * 0.3;
+      if (boltLight <= 0.02) {
+        for (let i = 0; i < windowMats.length; i++) windowMats[i].color.setRGB(1, 1, 1);
+      } else {
+        for (let i = 0; i < windowMats.length; i++) windowMats[i].color.setRGB(1 + 2.2 * boltLight, 1 + 2.4 * boltLight, 1 + 2.8 * boltLight);
+      }
       if (rainOutside && rainOutside.material) {
         rainOutside.material.opacity = Math.max(0.18, (rainOutside.material.opacity || 0.4) - dt * 0.9);
         rainOutside.visible = true;
