@@ -2282,9 +2282,9 @@
         const rr = fr.r * (0.15 + 0.62 * ((i * 37) % 10) / 10);
         const fx2 = fr.x + Math.cos(a) * rr, fz2 = fr.z + Math.sin(a) * rr;
         const hh = 0.5 + 0.5 * Math.sin(t * (7 + i % 4) + i * 2.1);
-        const hgt = 0.28 + hh * (0.75 + (i % 3) * 0.25);
-        pushGlow(fx2, hgt, fz2, 0.5 + hh * 0.35, 0.95 + hh * 0.9, [1, 0.5 + hh * 0.18, 0.12], 0.62 * kk);
-        if (i % 3 === 0) pushGlow(fx2, hgt + 0.55, fz2, 0.34, 0.7, [1, 0.78, 0.35], 0.4 * kk);
+        const hgt = 0.22 + hh * (0.65 + (i % 3) * 0.3);
+        pushGlow(fx2, hgt, fz2, 0.3 + hh * 0.12, 0.62 + hh * 0.55, [1, 0.48 + hh * 0.2, 0.12], 0.5 * kk);
+        if (i % 3 === 0) pushGlow(fx2, hgt + 0.62, fz2, 0.2, 0.5, [1, 0.76, 0.34], 0.34 * kk);
       }
       // 검은 연기 기둥
       for (let i = 0; i < 3; i++) {
