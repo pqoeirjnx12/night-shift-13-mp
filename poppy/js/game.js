@@ -64,7 +64,7 @@
       monster: {
         x: Wd.statue.x, z: Wd.statue.z + 1.2, a: Math.PI, y: 0, state: 'dormant', goal: null, pathT: 0,
         target: null, lastSeen: null, huntT: 0, loseT: 0, roarT: 0, growlT: 0, wakeT: 0,
-        catchT: 0, fallT: 0, anim: 0, wpT: 0, calmT: 0,
+        catchT: 0, fallT: 0, anim: 0, wpT: 0, calmT: 0, fedT: 0,
       },
       allies: [],
       allySeq: 0,
@@ -752,6 +752,7 @@
       }
       return;
     }
+    if (m.fedT > 0) m.fedT -= dt;
     if (m.state === 'catch') {
       m.catchT -= dt;
       m.a += Math.sin(G.t * 3) * 0.006;
@@ -783,6 +784,7 @@
       const sight = diff ? 10.5 : 8.8;
       let best = null, bestScore = -1e9;
       for (const c of cands) {
+        if (c.kind === 'ally' && m.fedT > 0) continue;   // 방금 한 명을 잡아먹었다 — 한동안 동료는 노리지 않는다
         const d = U.dist2(m.x, m.z, c.x, c.z);
         if (d > sight) continue;
         if (!Wd.los(m.x, m.z, c.x, c.z)) continue;
@@ -793,6 +795,7 @@
       // 바로 옆에 있으면 무조건 반응
       if (!best) {
         for (const c of cands) {
+          if (c.kind === 'ally' && m.fedT > 0) continue;
           const d = U.dist2(m.x, m.z, c.x, c.z);
           if (d < 3.2 && Wd.los(m.x, m.z, c.x, c.z)) { best = c; break; }
         }
@@ -874,11 +877,18 @@
       const w = U.choice(witnesses);
       radio(w.name, U.choice([`안 돼—! ${ally.name}이(가)!!`, `${ally.name}!! 놓아줘!!`, '이쪽이야! 이쪽으로 와!!']), 'warn');
     }
+    // 한 명이 잡히면 나머지 동료는 흩어져 도망친다 (연쇄로 몰살당하지 않게)
+    for (const a of witnesses) {
+      if (U.dist2(a.x, a.z, ally.x, ally.z) > 16) continue;
+      a.task = 'flee'; a.fleeT = U.rand(4.0, 6.0); a.fleeStamina = 1; a.goal = null; a.pathT = 0; a.reactT = 0;
+    }
     const s = survivorInfo();
     say(`블루가 ${ally.name}을(를) 붙잡았다! 생존자 ${s.alive}/${s.total}`, 3.6);
     const m = G.monster;
     m.state = 'catch';
-    m.catchT = 2.6;
+    m.catchT = 2.8;
+    m.calmT = 3.2;
+    m.fedT = 14;
     m.target = null;
     m.a = U.angTo(m.x, m.z, ally.x, ally.z);
     Game.setObjective();
