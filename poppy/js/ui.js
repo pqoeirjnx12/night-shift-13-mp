@@ -456,13 +456,15 @@
       if (ot && ot.textContent !== G.obj.text) ot.textContent = G.obj.text;
     }
     // 칩
-    const done = (G.circuits.A.done ? 1 : 0) + (G.circuits.B.done ? 1 : 0);
-    setChip('#chip-circuits', done + '/2', done >= 2);
-    const bstate = G.battery.state;
-    const btxt = bstate === 'world' ? '찾기' : bstate === 'carried' ? '운반' : bstate === 'ally' ? '동료 운반' : '장착';
-    setChip('#chip-battery', btxt, G.socketDone);
-    const etxt = G.exitOpen ? 'OPEN' : G.leverPulled ? '여는 중' : G.ventChaseDone ? '레버' : G.ventChase ? '추격' : G.scannerDone ? '환기구' : (G.make && G.make.leverPulled ? '검수' : G.make && G.make.done ? '레버' : G.socketDone ? '조립' : '잠김');
-    setChip('#chip-escape', etxt, G.exitOpen);
+    const sv = Game.survivorInfo ? Game.survivorInfo() : { alive: 1, total: 1 };
+    setChip('#chip-survivors', sv.alive + '/' + sv.total, sv.lost > 0);
+    setChip('#chip-power', (G.powerCount || 0) + '/3', !!G.powered);
+    const etxt = G.caseOpened ? 'CLEAR' : G.abyssOpen ? '양귀비' : G.ventChase ? (G.crateDropped ? '추락' : '추격') : G.scannerDone ? '환기구' : G.redHand ? (G.make.leverPulled ? '검수' : G.make.done ? '레버' : '조립') : G.powered ? '빨간손' : G.keyTaken ? '전원' : G.securityOpen ? '열쇠' : G.blueHand ? '코드' : '입구';
+    setChip('#chip-escape', etxt, !!G.caseOpened);
+    // 그랩팩 버튼 잠금 표시
+    const hl = $('#btn-hand-l'), hr = $('#btn-hand-r');
+    if (hl) hl.classList.toggle('locked', !G.blueHand);
+    if (hr) hr.classList.toggle('locked', !G.redHand);
     // 스태미나
     const sf = $('#stam-fill');
     if (sf) {
@@ -481,7 +483,7 @@
       } else pel.classList.add('hidden');
     }
     const useBtn = $('#btn-use');
-    if (useBtn) useBtn.classList.toggle('ready', !!(pr && (pr.act === 'battery' || pr.act === 'socket' || pr.act === 'hand')));
+    if (useBtn) useBtn.classList.toggle('ready', !!(pr && (pr.act === 'blue' || pr.act === 'red' || pr.act === 'case' || pr.act === 'hand')));
     const lb = $('#btn-light');
     if (lb) lb.classList.toggle('off', !p.light);
     // 위험/환기구 오버레이
@@ -599,52 +601,50 @@
       ctx.restore();
     }
 
-    // [v3] 회로 완성 → 두 전원 기둥 사이를 흐르는 전류 아크 (3D·2D 공통)
-    if (p && G.circuits && !UI.paused && !UI.resultOpen && !G.over) {
-      for (const pair of ['A', 'B']) {
-        const c = G.circuits[pair];
-        if (!c || !c.done) continue;
-        const pp = Wd.poles.filter((q) => q.pair === pair);
-        if (pp.length !== 2) continue;
-        const mx = (pp[0].x + pp[1].x) / 2, mz = (pp[0].z + pp[1].z) / 2;
-        const dm = U.dist2(p.x, p.z, mx, mz);
-        if (dm > 17) continue;
-        const a0 = proj(pp[0].x, 1.6, pp[0].z), a1 = proj(pp[1].x, 1.6, pp[1].z);
-        if (a0.depth < 0.35 && a1.depth < 0.35) continue;
-        if (a0.depth < 0.1 || a1.depth < 0.1) continue;
-        const alpha = U.clamp(1.15 - dm / 15, 0.2, 0.95);
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.lineCap = 'round';
-        const seed = Math.floor(G.t * 26);
-        for (let k = 0; k < 3; k++) {
-          ctx.strokeStyle = k === 0 ? '#eaf6ff' : (k === 1 ? '#7fc0ff' : '#b8e0ff');
-          ctx.lineWidth = k === 0 ? 2.6 : 1.6;
-          ctx.globalAlpha = alpha * (k === 0 ? 0.95 : 0.65) * (0.65 + 0.35 * Math.sin(G.t * 30 + k));
-          ctx.beginPath();
-          ctx.moveTo(a0.x, a0.y);
-          const segs = 7;
-          for (let i = 1; i < segs; i++) {
-            const f = i / segs;
-            const jx = (hash(seed * 0.31 + i * 7.7 + k * 3.3 + pair.charCodeAt(0)) - 0.5) * 34;
-            const jy = (hash(seed * 0.53 + i * 5.1 + k * 9.9) - 0.5) * 30 - Math.sin(f * Math.PI) * 6;
-            ctx.lineTo(U.lerp(a0.x, a1.x, f) + jx, U.lerp(a0.y, a1.y, f) + jy);
+    // [v4] 전원 기둥 전선에 전류가 흐를 때 — 기둥 사이 아크 (3D·2D 공통)
+    if (p && G.pillars && !UI.paused && !UI.resultOpen && !G.over) {
+      const lit = Wd.pillars.filter((q) => G.pillars[q.id]);
+      const seed = Math.floor(G.t * 26);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for (let i = 0; i < lit.length; i++) {
+        const A0 = lit[i], A1 = lit[(i + 1) % lit.length];
+        const a0 = proj(A0.x, 1.55, A0.z);
+        if (a0.depth < 0.2) continue;
+        if (lit.length > 1 && A1 !== A0) {
+          const a1 = proj(A1.x, 1.55, A1.z);
+          const dm = U.dist2(p.x, p.z, (A0.x + A1.x) / 2, (A0.z + A1.z) / 2);
+          if (a1.depth > 0.2 && dm < 18) {
+            const alpha = U.clamp(1.1 - dm / 16, 0.15, 0.9);
+            for (let k = 0; k < 3; k++) {
+              ctx.strokeStyle = k === 0 ? '#eaf6ff' : (k === 1 ? '#7fc0ff' : '#b8e0ff');
+              ctx.lineWidth = k === 0 ? 2.4 : 1.5;
+              ctx.globalAlpha = alpha * (k === 0 ? 0.9 : 0.6) * (0.65 + 0.35 * Math.sin(G.t * 30 + k));
+              ctx.beginPath();
+              ctx.moveTo(a0.x, a0.y);
+              const segs = 7;
+              for (let j = 1; j < segs; j++) {
+                const f = j / segs;
+                const jx = (hash(seed * 0.31 + j * 7.7 + k * 3.3 + i) - 0.5) * 30;
+                const jy = (hash(seed * 0.53 + j * 5.1 + k * 9.9) - 0.5) * 26 - Math.sin(f * Math.PI) * 6;
+                ctx.lineTo(U.lerp(a0.x, a1.x, f) + jx, U.lerp(a0.y, a1.y, f) + jy);
+              }
+              ctx.lineTo(a1.x, a1.y);
+              ctx.stroke();
+            }
           }
-          ctx.lineTo(a1.x, a1.y);
-          ctx.stroke();
         }
         // 기둥 끝 스파크 글로우
-        ctx.globalAlpha = alpha * 0.8;
-        for (const a of [a0, a1]) {
-          const gr = ctx.createRadialGradient(a.x, a.y, 1, a.x, a.y, 26 + Math.sin(G.t * 22) * 5);
-          gr.addColorStop(0, 'rgba(190,225,255,0.9)'); gr.addColorStop(1, 'rgba(80,150,255,0)');
-          ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(a.x, a.y, 27, 0, 7); ctx.fill();
-        }
-        ctx.restore();
+        ctx.globalAlpha = 0.8;
+        const gr = ctx.createRadialGradient(a0.x, a0.y, 1, a0.x, a0.y, 24 + Math.sin(G.t * 22) * 5);
+        gr.addColorStop(0, 'rgba(190,225,255,0.9)'); gr.addColorStop(1, 'rgba(80,150,255,0)');
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(a0.x, a0.y, 25, 0, 7); ctx.fill();
       }
+      ctx.restore();
       // 전원 기둥을 잡고 있는 동안 손끝 아크
       for (const hand of G.hands) {
-        if (hand.state !== 'hold' || !hand.target || hand.target.kind !== 'pole') continue;
+        if (hand.state !== 'hold' || !hand.target || hand.target.kind !== 'pillar') continue;
         const a = proj(hand.target.x, hand.target.y, hand.target.z);
         if (a.depth < 0.2) continue;
         drawSpark(ctx, a.x, a.y, hand.side === 0, G.t * 1.7 + hand.side * 1.3);
@@ -1087,18 +1087,18 @@
     const res = $('#result');
     res.classList.remove('hidden', 'win', 'lose');
     res.classList.add(win ? 'win' : 'lose');
-    $('#res-tag').textContent = win ? 'ESCAPED · 탈출 성공' : 'CAUGHT · MISSION FAILED';
-    $('#res-title').textContent = win ? '공장 밖으로 탈출했다!' : '블루에게 붙잡혔다';
+    $('#res-tag').textContent = win ? 'CHAPTER 1 CLEAR · 클리어' : 'CAUGHT · MISSION FAILED';
+    $('#res-title').textContent = win ? '양귀비 꽃 복도 — 챕터 1 클리어' : '블루에게 붙잡혔다';
     const reason = info.reason || (G.jumpscareReason || 'caught');
     $('#res-desc').textContent = win
-      ? '간신히 탈출 셔터 밖으로 빠져나왔다. 등 뒤에서 철문이 쾅 닫히고, 공장 안에서 낮은 웃음소리가 들렸다…'
+      ? '유리 케이스 속 인형이 천천히 눈을 떴다. 복도 가득 양귀비 꽃이 피어나고, 등 뒤에서 유리 깨지는 소리가 들렸다…'
       : reason === 'vent'
         ? '환기구 통로에서 블루의 길쭉한 팔에 붙잡혔다. 좁은 통로에 붉은 입술과 이빨이 가득 찼다…'
-        : '로비와 복도를 헤매다 블루의 품에 잡혔다. “놀 시간이야!” — 마지막으로 들린 목소리였다.';
+        : '공장을 헤매다 블루의 품에 잡혔다. “놀 시간이야!” — 마지막으로 들린 목소리였다.';
     const st = G.stats || {};
     $('#res-time').textContent = U.clock(G.t || info.t || 0);
-    $('#res-circuits').textContent = ((G.circuits && G.circuits.A.done ? 1 : 0) + (G.circuits && G.circuits.B.done ? 1 : 0)) + '/2';
-    $('#res-battery').textContent = G.socketDone ? '1/1' : '0/1';
+    const rp = $('#res-power'); if (rp) rp.textContent = (G.powerCount || 0) + '/3';
+    const rc = $('#res-caught'); if (rc) rc.textContent = String(st.caught || 0);
     $('#res-chases').textContent = String(st.chases || (G.ventChaseDone ? 1 : 0));
     const share = $('#res-share');
     if (share) {

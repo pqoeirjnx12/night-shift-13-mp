@@ -25,9 +25,9 @@
       <div class="hud-left">
         <div class="hud-row">
           <div class="chip room-chip hidden" id="room-chip" title="눌러서 초대 링크"><i>방</i><b>----</b></div>
-          <div class="chip" id="chip-circuits"><i>회로</i><b>0/2</b></div>
-          <div class="chip" id="chip-battery"><i>배터리</i><b>0/1</b></div>
-          <div class="chip" id="chip-escape"><i>탈출</i><b>—</b></div>
+          <div class="chip" id="chip-survivors"><i>생존</i><b>4/4</b></div>
+          <div class="chip" id="chip-power"><i>전원</i><b>0/3</b></div>
+          <div class="chip" id="chip-escape"><i>진행</i><b>입구</b></div>
         </div>
         <div id="radio-panel"></div>
       </div>
@@ -142,8 +142,8 @@
       <p id="res-desc" class="res-desc"></p>
       <div class="result-stats">
         <div><span>생존 시간</span><b id="res-time" class="mono">0:00</b></div>
-        <div><span>연결 회로</span><b id="res-circuits" class="mono">0/2</b></div>
-        <div><span>배터리</span><b id="res-battery" class="mono">0/1</b></div>
+        <div><span>전원 복구</span><b id="res-power" class="mono">0/3</b></div>
+        <div><span>AI 동료 피해</span><b id="res-caught" class="mono">0</b></div>
         <div><span>추격전</span><b id="res-chases" class="mono">0</b></div>
       </div>
       <div class="result-btns">
@@ -166,7 +166,7 @@
           <span class="logo-big">블루 핸드</span>
           <span class="logo-en">PLAYTIME : BLUE HAND</span>
         </h1>
-        <p class="sub">양손 그랩팩으로 회로를 잇고, <b>Make-a-Friend</b> 조립 라인을 돌리고, <b>블루</b>에게서 도망쳐라.<br><span class="sub-3d">입체 3D 장난감 공장 · 사라지는 동상 · 엿보는 붉은 눈 · 전류 아크 · 추격 클라이맥스</span></p>
+        <p class="sub">원작 챕터 1 「A Tight Squeeze」 재현 — <b>보안실 색상 코드</b> → <b>동상 손의 열쇠</b> → <b>전원실 전선</b> → <b>사라진 동상</b> → <b>빨간 손</b> → <b>Make-a-Friend</b> → <b>환기구 추격 · 상자 추락</b> → <b>양귀비 꽃 엔딩</b>.<br><span class="sub-3d">AI 동료도 플레이어와 똑같이 쫓긴다 · 동료가 잡히면 비명과 함께 쓰러진다 · 입체 3D · 30인 협동 · 2D 폴백</span></p>
       </div>
 
       <div class="lobby-card">
@@ -208,11 +208,11 @@
         <div class="help hidden" id="help">
           <div><b>PC</b> WASD 이동 · Shift 달리기 · 클릭으로 마우스 고정(또는 드래그) · 좌클릭/Q 파란 왼손 · 우클릭/E 빨간 오른손 · F 사용 · R 손전등 · P 일시정지</div>
           <div><b>모바일</b> 왼쪽 조이스틱 이동 · 화면 드래그 시점 · L 파란손 / R 빨간손 · F 사용 · 🏃 달리기 · ⛶ 전체화면</div>
-          <div><b>공략</b> ① 창고에서 배터리 셀 줍기 → ② 전원실·창고의 전선 기둥에 파란손(L)→파란기둥, 빨간손(R)→빨간기둥을 잇고 회로 2개 완성 (동상이 사라진다!) → ③ 조립실 소켓에 배터리 장착 → ④ Make-a-Friend: 코드 모니터의 색 순서대로 부품 단자(빨강=R, 노랑=L/R, 파랑=L)를 이어 조립기 레버(R)를 당기면 완성된 장난감이 컨베이어에서 굴러 나와 검수 스캐너를 열고 환기구가 열린다 → ⑤ 환기구 추격전에서 달려 도망 → ⑥ 끝에서 돌아서 빨간손(R)으로 매달린 철제 상자를 당겨 블루를 막아라 → ⑦ 탈출구의 높은 레버를 빨간손으로 당겨 셔터 열고 탈출!</div>
-          <div><b>블루</b> 전원을 건드리거나, 가까이서 계속 쳐다보거나, 뛰는 소리를 들으면 추격해 온다. 시야에서 벗어나면 잠시 길을 잃는다. 어두운 복도 모퉁이에서 붉은 눈과 긴 팔만 슬쩍 엿보다가, 쳐다보면 사라진다.</div>
+          <div><b>공략(챕터 1)</b> ① 보관실에서 <b>파란 그랩팩(왼손)</b> 장착 → ② 보안실에서 <b>기차 칸 색 순서</b>를 확인하고 색상 패널에 그 순서대로 파란 손을 쏘아 문을 연다 → ③ 로비 거대 동상이 내민 손의 <b>전원실 열쇠</b>를 파란 손으로 낚아챈다 → ④ 전원실 기둥 3개의 전선을 파란 손으로 감으면 <b>정전과 함께 동상이 사라진다</b> → ⑤ 열린 2층 작업실 통로에서 <b>빨간 그랩팩(오른손)</b> 장착 → ⑥ Make-a-Friend 조립실에서 코드 순서대로 부품을 잇고 레버를 당겨 장난감을 스캐너에 통과시켜 환기구를 연다 → ⑦ 환기구 추격전, 다리 끝에서 뒤돌아 <b>빨간 손으로 매달린 상자</b>를 당기면 다리가 무너지며 블루가 심연으로 추락 → ⑧ 양귀비 꽃 복도 끝 <b>유리 케이스 속 인형</b>을 열면 클리어.</div>
+          <div><b>블루</b> 전원이 복구되고 동상이 사라진 뒤부터 움직인다. <b>플레이어와 AI 동료를 똑같이</b> 거리·시야로 판단하고, 가까이 있거나 뛰는 소리를 낸 쪽을 먼저 쫓는다. 동료가 잡히면 비명과 함께 그 자리에 쓰러지고 생존자가 줄어든다. 시야에서 벗어나면 잠시 길을 잃는다.</div>
         </div>
       </div>
-      <div class="lobby-ver">THREE.JS 3D · SHADOWS · GRABPACK L/R · MAKE-A-FRIEND · 30-PLAYER CO-OP · 2D FALLBACK</div>
+      <div class="lobby-ver">THREE.JS 3D · CHAPTER 1 REMAKE · GRABPACK L→R · MAKE-A-FRIEND · HUGGY FALLS · 30-PLAYER CO-OP · 2D FALLBACK</div>
     </div>
   </div>
 

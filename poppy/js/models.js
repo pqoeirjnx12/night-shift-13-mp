@@ -156,7 +156,7 @@
     if (MAT.fur) return MAT;
     MAT.fur = new THREE.MeshLambertMaterial({ color: 0x5f9cff, map: furTex() });
     MAT.furDark = new THREE.MeshLambertMaterial({ color: 0x2a4d9e, map: furTex() });
-    MAT.furStatue = new THREE.MeshLambertMaterial({ color: 0x584b2c, emissive: 0x0d0903 });
+    MAT.furStatue = new THREE.MeshLambertMaterial({ color: 0x20365c, emissive: 0x03050b });
     MAT.mouth = lam(0x2a0508);
     MAT.gum = lam(0x8d1420, { emissive: 0x1a0204 });
     MAT.tooth = new THREE.MeshPhongMaterial({ color: 0xf6f1e0, shininess: 70, specular: 0x888877 });
@@ -812,11 +812,11 @@
     switch (type) {
       case 'statue': {
         // 거대 3D 블루 동상 (금속 청동 톤)
-        const ped = mesh(new THREE.BoxGeometry(2.1, 0.5, 1.35), lam(0x565044), 0, 0.25, 0);
+        const ped = mesh(new THREE.BoxGeometry(2.1, 0.5, 1.35), lam(0x3c3628), 0, 0.25, 0);
         g.add(ped);
-        g.add(mesh(new THREE.BoxGeometry(1.9, 0.09, 1.18), lam(0x776c58), 0, 0.53, 0));
-        g.add(mesh(new THREE.BoxGeometry(2.25, 0.1, 1.48), lam(0x3a352b), 0, 0.05, 0));
-        g.add(mesh(new THREE.BoxGeometry(2.16, 0.06, 1.4), lam(0x8a7d64), 0, 0.46, 0));
+        g.add(mesh(new THREE.BoxGeometry(1.9, 0.09, 1.18), lam(0x554c3a), 0, 0.53, 0));
+        g.add(mesh(new THREE.BoxGeometry(2.25, 0.1, 1.48), lam(0x28241c), 0, 0.05, 0));
+        g.add(mesh(new THREE.BoxGeometry(2.16, 0.06, 1.4), lam(0x635948), 0, 0.46, 0));
         // 명판
         const plate = mesh(new THREE.BoxGeometry(1.0, 0.26, 0.03), lam(0x2b2820), 0, 0.26, 0.69);
         g.add(plate);
@@ -835,20 +835,36 @@
           if (!c.isMesh) return;
           const m = c.material;
           if (m === mt.fur) c.material = mt.furStatue;
-          else if (m === mt.furDark) c.material = lam(0x443a1f);
-          else if (m === mt.gum) c.material = lam(0x5a211b);
-          else if (m === mt.tooth) c.material = lam(0x9a9074);
-          else if (m === mt.eyeWhite) c.material = lam(0xb5ab88);
-          else if (m === mt.iris) c.material = basic(0xc9bf92);
-          else if (m === mt.pupil) c.material = basic(0x1e1a12);
+          else if (m === mt.furDark) c.material = lam(0x1b2c50);
+          else if (m === mt.gum) c.material = lam(0x5c1a26);
+          else if (m === mt.tooth) c.material = lam(0xaab4c2);
+          else if (m === mt.eyeWhite) c.material = lam(0xc2ccd8);
+          else if (m === mt.iris) c.material = basic(0x9fb6d8);
+          else if (m === mt.pupil) c.material = basic(0x0a0f1a);
           else if (m.isSprite) c.material.opacity = 0;
         });
         if (mono.userData.blob) mono.userData.blob.visible = false;
         mono.userData.jaw.rotation.x = 0.32;
         g.add(mono);
+        // [v4] 앞으로 뻗은 팔 — 손에 전원실 열쇠가 매달린다
+        const armGrp = new THREE.Group();
+        g.add(armGrp);
+        const armMat = lam(0x26406f);
+        const arm = mesh(new THREE.CapsuleGeometry(0.115, 1.36, 4, 8), armMat, 0, 2.11, -0.94);
+        arm.rotation.x = 1.24;
+        armGrp.add(arm);
+        const hand = mesh(new THREE.SphereGeometry(0.165, 12, 10), armMat, 0, 1.89, -1.58);
+        hand.scale.set(1, 0.8, 1.25);
+        armGrp.add(hand);
+        for (let i = 0; i < 4; i++) {
+          const fg = mesh(new THREE.CapsuleGeometry(0.03, 0.15, 3, 6), armMat, -0.1 + i * 0.066, 1.74, -1.62);
+          fg.rotation.x = 0.24;
+          armGrp.add(fg);
+        }
+        api.obj.userData.armGrp = armGrp;
         api.obj.userData.monster = mono;
         // 받침 조명
-        api.light = new THREE.PointLight(0xffcf7a, 0.55, 5.5, 2);
+        api.light = new THREE.PointLight(0x7fb0ff, 0.22, 5.4, 2);
         api.light.position.set(0, 1.6, 0.7);
         g.add(api.light);
         break;
@@ -1439,6 +1455,406 @@
           g.rotation.z = Math.sin(t * 14) * 0.06;
           halo.material.opacity = 0.55 + Math.sin(t * 6) * 0.2;
         };
+        break;
+      }
+      /* ================= [v4] 챕터 1 원작 소품 ================= */
+      case 'desk': {
+        // 리셉션 카운터
+        g.add(mesh(new THREE.BoxGeometry(3.2, 0.86, 0.82), mt.woodDark, 0, 0.46, 0));
+        g.add(mesh(new THREE.BoxGeometry(3.34, 0.1, 0.98), lam(0x8d6a3f), 0, 0.94, 0));
+        g.add(mesh(new THREE.BoxGeometry(3.36, 0.05, 1.02), lam(0x5c4126), 0, 0.88, 0));
+        for (let i = -1; i <= 1; i++) g.add(mesh(new THREE.BoxGeometry(0.86, 0.42, 0.05), mt.wood, i * 1.02, 0.5, 0.44));
+        g.add(mesh(new THREE.BoxGeometry(0.78, 0.18, 0.04), lam(0xc9a94a), 0.9, 0.78, 0.46));
+        const plL = new THREE.PointLight(0xffd9a0, 0.32, 3.0, 2);
+        plL.position.set(0, 1.3, 0.2); g.add(plL);
+        break;
+      }
+      case 'logowall': {
+        const c = cv(512, 192), x = c.getContext('2d');
+        x.fillStyle = '#111a22'; x.fillRect(0, 0, 512, 192);
+        x.strokeStyle = '#c8a12a'; x.lineWidth = 7; x.strokeRect(7, 7, 498, 178);
+        x.fillStyle = '#f0dfa8'; x.font = 'bold 62px Pretendard, sans-serif'; x.textAlign = 'center';
+        x.fillText('PLAYTIME', 256, 84);
+        x.fillStyle = '#8fb3c4'; x.font = '26px Pretendard, sans-serif';
+        x.fillText('TOY  FACTORY  ·  EST. 1994', 256, 128);
+        x.fillStyle = '#c8a12a'; x.fillRect(120, 146, 272, 4);
+        const t = tex(c);
+        const mural = mesh(new THREE.PlaneGeometry(4.4, 1.65), new THREE.MeshBasicMaterial({ map: t }));
+        mural.position.set(0, 1.5, -0.02); g.add(mural);
+        const l = new THREE.PointLight(0xffcf8a, 0.42, 5.0, 2); l.position.set(0, 1.6, 0.9); g.add(l);
+        break;
+      }
+      case 'vhs': {
+        // 카운터 위 TV + 비디오테이프
+        g.add(mesh(new THREE.BoxGeometry(0.62, 0.44, 0.4), mt.metalDark, 0, 0.22, 0));
+        const screen = mesh(new THREE.PlaneGeometry(0.5, 0.32), basic(0x2a6a8a), 0, 0.24, 0.205);
+        g.add(screen);
+        const tape = mesh(new THREE.BoxGeometry(0.22, 0.05, 0.13), lam(0x1a1c1f), 0.34, 0.03, 0.2);
+        g.add(tape);
+        const l = new THREE.PointLight(0x62c8ff, 0.28, 2.2, 2); l.position.set(0, 0.3, 0.4); g.add(l);
+        api.update = (dt, t) => { screen.material.color.setRGB(0.12 + Math.abs(Math.sin(t * 9)) * 0.2, 0.3 + Math.abs(Math.sin(t * 7)) * 0.3, 0.4); };
+        break;
+      }
+      case 'banner': {
+        const c = cv(384, 128), x = c.getContext('2d');
+        x.fillStyle = '#8f2230'; x.fillRect(0, 0, 384, 128);
+        x.fillStyle = '#f4dfa8'; x.font = 'bold 44px Pretendard, sans-serif'; x.textAlign = 'center';
+        x.fillText('MAKE A FRIEND', 192, 62);
+        x.font = '20px Pretendard, sans-serif'; x.fillStyle = '#e8b8b8';
+        x.fillText('TODAY IS THE DAY', 192, 98);
+        const t = tex(c);
+        const cloth = mesh(new THREE.PlaneGeometry(3.4, 1.15), new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }), 0, 0, 0);
+        g.add(cloth);
+        g.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 3.6, 6), mt.metal, 0, 0.6, 0));
+        api.update = (dt, t2) => { cloth.rotation.z = Math.sin(t2 * 0.9) * 0.02; };
+        break;
+      }
+      case 'handstand': {
+        // 그랩팩 진열대 (마네킹 팔)
+        g.add(mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.08, 14), mt.metalDark, 0, 0.04, 0));
+        g.add(mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.94, 10), mt.metal, 0, 0.51, 0));
+        g.add(mesh(new THREE.BoxGeometry(0.5, 0.06, 0.34), mt.metal, 0, 1.0, 0));
+        g.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 10), lam(0x9d9382), 0.16, 1.2, 0));
+        break;
+      }
+      case 'handpickup': {
+        const blue = o.hand !== 'red';
+        const glove = blue ? mt.blue : mt.red;
+        const glow = blue ? mt.blueLight : mt.redLight;
+        const hand = new THREE.Group();
+        g.add(hand);
+        hand.add(mesh(new THREE.SphereGeometry(0.13, 12, 10), glove, 0, 0.12, 0));
+        hand.scale.set(1, 1.15, 1);
+        for (let i = 0; i < 4; i++) {
+          const f = mesh(new THREE.CapsuleGeometry(0.026, 0.1, 3, 6), glove, -0.09 + i * 0.06, 0.24, 0.03);
+          f.rotation.x = -0.2 - i * 0.05;
+          hand.add(f);
+        }
+        const thumb = mesh(new THREE.CapsuleGeometry(0.028, 0.08, 3, 6), glove, 0.14, 0.16, 0.03);
+        thumb.rotation.z = -0.9; hand.add(thumb);
+        const cuff = mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.1, 12), mt.metalDark, 0, -0.02, 0);
+        hand.add(cuff);
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(blue ? 'rgba(110,175,255,0.9)' : 'rgba(255,110,130,0.9)'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+        halo.scale.set(1.1, 1.1, 1); halo.position.set(0, 0.16, 0); hand.add(halo);
+        const l = new THREE.PointLight(blue ? 0x3a7bff : 0xff3a4a, 0.7, 3.4, 2);
+        l.position.set(0, 0.2, 0.1); hand.add(l);
+        api.update = (dt, t, st) => {
+          const taken = st && st.taken;
+          hand.visible = !taken;
+          if (taken) { l.intensity = 0; return; }
+          hand.position.y = Math.sin(t * 1.6) * 0.02;
+          halo.material.opacity = 0.45 + Math.sin(t * 3.2) * 0.18;
+          l.intensity = 0.55 + Math.sin(t * 3.4) * 0.16;
+        };
+        break;
+      }
+      case 'grabposter': {
+        const c = cv(256, 320), x = c.getContext('2d');
+        x.fillStyle = '#e8e2d2'; x.fillRect(0, 0, 256, 320);
+        x.fillStyle = '#1e3f7a'; x.fillRect(0, 0, 256, 54);
+        x.fillStyle = '#f4ecc8'; x.font = 'bold 30px Pretendard, sans-serif'; x.textAlign = 'center';
+        x.fillText('GRAB PACK', 128, 38);
+        x.fillStyle = '#2a2a2a'; x.font = 'bold 20px Pretendard, sans-serif';
+        x.fillText('왼손(파랑) = 당기기', 128, 104);
+        x.fillText('오른손(빨강) = 무거운 것', 128, 140);
+        x.strokeStyle = '#1e3f7a'; x.lineWidth = 3;
+        x.beginPath(); x.arc(128, 220, 46, 0, 7); x.stroke();
+        x.fillStyle = '#3b8bff'; x.beginPath(); x.arc(110, 210, 16, 0, 7); x.fill();
+        x.fillStyle = '#e0424e'; x.beginPath(); x.arc(150, 236, 16, 0, 7); x.fill();
+        x.fillStyle = '#2a2a2a'; x.font = '16px Pretendard, sans-serif';
+        x.fillText('전원을 끄지 마시오', 128, 298);
+        const t = tex(c);
+        g.add(mesh(new THREE.PlaneGeometry(1.3, 1.62), new THREE.MeshLambertMaterial({ map: t }), 0, 0, 0));
+        break;
+      }
+      case 'codepanel': {
+        g.add(mesh(new THREE.BoxGeometry(1.5, 1.0, 0.1), mt.metalDark, 0, 0, 0));
+        g.add(mesh(new THREE.BoxGeometry(1.44, 0.12, 0.06), mt.hazard, 0, 0.5, 0.05));
+        const scr = mesh(new THREE.PlaneGeometry(0.9, 0.3), basic(0x1b4a6a), 0, 0.26, 0.06);
+        g.add(scr);
+        for (let i = 0; i < 3; i++) g.add(mesh(new THREE.BoxGeometry(0.16, 0.1, 0.05), mt.metal, -0.3 + i * 0.3, -0.26, 0.06));
+        const l = new THREE.PointLight(0x5fb0ff, 0.4, 3.2, 2); l.position.set(0, 0.2, 0.4); g.add(l);
+        api.update = (dt, t, st) => {
+          const idx = st ? st.idx || 0 : 0;
+          const open = st && st.open;
+          scr.material.color.setRGB(open ? 0.2 : 0.08, open ? 0.55 : 0.18 + idx * 0.08, open ? 0.35 : 0.3 + Math.abs(Math.sin(t * 4)) * 0.2);
+          l.color.setHex(open ? 0x4aff9a : 0x5fb0ff);
+        };
+        break;
+      }
+      case 'codebtn': {
+        const col = o.btn === 'R' ? 0xe0424e : o.btn === 'Y' ? 0xe8c945 : 0x3b7fe8;
+        const base = new THREE.MeshPhongMaterial({ color: col, emissive: new THREE.Color(col).multiplyScalar(0.16), shininess: 70 });
+        g.add(mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.06, 14), base, 0, 0, 0));
+        g.add(mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.02, 14), mt.metalDark, 0, -0.04, 0));
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('rgba(255,255,255,0.8)'), color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+        halo.scale.set(0.5, 0.5, 1); g.add(halo);
+        api.update = (dt, t, st) => {
+          const on = st && st.done;
+          halo.material.opacity = on ? 0.85 : 0.22 + Math.abs(Math.sin(t * 2.4)) * 0.12;
+          base.emissive.setHex(on ? col : 0x1a1a1a);
+        };
+        break;
+      }
+      case 'traindisplay': {
+        // 장난감 기차 3량 — 칸 색이 보안실 코드 (색은 상태에서 매 프레임 반영)
+        const hex = { R: 0xe0424e, Y: 0xe8c945, B: 0x3b7fe8 };
+        g.add(mesh(new THREE.BoxGeometry(1.1, 0.06, 0.4), mt.wood, 0, 0, 0));
+        const carMats = [];
+        for (let i = 0; i < 3; i++) {
+          const body = new THREE.MeshPhongMaterial({ color: 0x888888, emissive: 0x111111, shininess: 60 });
+          carMats.push(body);
+          const car = new THREE.Group();
+          car.position.set(-0.34 + i * 0.34, 0.11, 0);
+          car.add(mesh(new THREE.BoxGeometry(0.28, 0.16, 0.22), body, 0, 0, 0));
+          car.add(mesh(new THREE.BoxGeometry(0.3, 0.03, 0.24), mt.metalDark, 0, 0.09, 0));
+          for (const s of [-1, 1]) for (const d of [-1, 1]) {
+            const wheel = mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 8), mt.rubber, d * 0.09, -0.07, s * 0.1);
+            wheel.rotation.z = Math.PI / 2; car.add(wheel);
+          }
+          g.add(car);
+        }
+        const l = new THREE.PointLight(0xffe0a0, 0.4, 2.6, 2); l.position.set(0, 0.4, 0.3); g.add(l);
+        api.update = (dt, t, st) => {
+          const seq = (st && st.seq) || ['R', 'Y', 'B'];
+          for (let i = 0; i < carMats.length; i++) {
+            const c = hex[seq[i]] || 0x888888;
+            carMats[i].color.setHex(c);
+            carMats[i].emissive.setRGB(((c >> 16) & 255) / 255 * 0.16, ((c >> 8) & 255) / 255 * 0.16, (c & 255) / 255 * 0.16);
+          }
+          l.intensity = 0.32 + Math.abs(Math.sin(t * 1.7)) * 0.14;
+        };
+        break;
+      }
+      case 'secconsole': {
+        g.add(mesh(new THREE.BoxGeometry(1.7, 0.35, 0.7), mt.metalDark, 0, 0.82, 0));
+        for (let i = 0; i < 3; i++) {
+          const scr = mesh(new THREE.PlaneGeometry(0.44, 0.3), basic(0x1d4a52), -0.5 + i * 0.5, 1.1, -0.05);
+          scr.rotation.x = -0.16; g.add(scr);
+        }
+        const l = new THREE.PointLight(0x62e0d0, 0.4, 3.4, 2); l.position.set(0, 1.2, 0.4); g.add(l);
+        api.update = (dt, t) => { l.intensity = 0.32 + Math.abs(Math.sin(t * 2.2)) * 0.16; };
+        break;
+      }
+      case 'powerpillar': {
+        // 전원 기둥 — 감아야 하는 전선
+        g.add(mesh(new THREE.CylinderGeometry(0.14, 0.17, 2.2, 12), mt.metalDark, 0, 1.1, 0));
+        g.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 14), mt.metal, 0, 2.2, 0));
+        g.add(mesh(new THREE.BoxGeometry(0.34, 0.3, 0.26), mt.metal, 0, 1.55, 0.14));
+        const term = mesh(new THREE.SphereGeometry(0.08, 10, 8), mt.blue, 0, 1.55, 0.3);
+        g.add(term);
+        const coil = new THREE.Group();
+        g.add(coil);
+        for (let i = 0; i < 7; i++) {
+          const t2 = mesh(new THREE.TorusGeometry(0.19, 0.024, 5, 14), mt.rubber, 0, 0.5 + i * 0.16, 0);
+          t2.rotation.x = Math.PI / 2; coil.add(t2);
+        }
+        const ring = mesh(new THREE.TorusGeometry(0.13, 0.012, 6, 16), mt.blueLight, 0, 1.55, 0.3); g.add(ring);
+        const l = new THREE.PointLight(0x3a7bff, 0.2, 5.0, 2); l.position.set(0, 1.55, 0.4); g.add(l);
+        api.update = (dt, t, st) => {
+          const on = st && st.done;
+          l.intensity += ((on ? 1.25 : 0.2) - l.intensity) * Math.min(1, dt * 5);
+          ring.scale.setScalar(on ? 1.1 + Math.sin(t * 7) * 0.14 : 0.9);
+          coil.rotation.y += dt * (on ? 0.6 : 0);
+          term.material = on ? mt.blueLight : mt.blue;
+        };
+        break;
+      }
+      case 'generator': {
+        g.add(mesh(new THREE.BoxGeometry(1.7, 1.2, 1.0), mt.metalDark, 0, 0.6, 0));
+        g.add(mesh(new THREE.BoxGeometry(1.74, 0.14, 1.04), mt.metal, 0, 1.2, 0));
+        for (let i = 0; i < 6; i++) g.add(mesh(new THREE.BoxGeometry(1.2, 0.05, 0.03), mt.metal, 0, 0.24 + i * 0.12, 0.51));
+        g.add(mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.6, 10), mt.rust, -0.6, 1.6, -0.2));
+        const lamp = mesh(new THREE.SphereGeometry(0.05, 8, 8), mt.redEmerg, 0.7, 1.0, 0.52);
+        g.add(lamp);
+        break;
+      }
+      case 'breaker': {
+        g.add(mesh(new THREE.BoxGeometry(0.7, 0.9, 0.14), mt.metalDark, 0, 0, 0));
+        for (let i = 0; i < 4; i++) g.add(mesh(new THREE.BoxGeometry(0.2, 0.09, 0.05), mt.metal, -0.18 + (i % 2) * 0.36, 0.24 - Math.floor(i / 2) * 0.24, 0.1));
+        const lamp = mesh(new THREE.SphereGeometry(0.05, 8, 8), mt.redEmerg, 0.26, 0.4, 0.1);
+        g.add(lamp);
+        break;
+      }
+      case 'cablecoil': {
+        for (let i = 0; i < 4; i++) {
+          const c = mesh(new THREE.TorusGeometry(0.28 - i * 0.02, 0.035, 6, 16), mt.rubber, 0, 0.05 + i * 0.06, 0);
+          c.rotation.x = Math.PI / 2; g.add(c);
+        }
+        break;
+      }
+      case 'stairs': {
+        for (let i = 0; i < 6; i++) g.add(mesh(new THREE.BoxGeometry(1.5, 0.16, 0.34), mt.metalDark, 0, 0.08 + i * 0.16, -i * 0.34));
+        for (const s of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.06, 1.0, 0.06), mt.metal, s * 0.72, 1.0, -0.6));
+        break;
+      }
+      case 'railing': {
+        g.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, 3.0, 8), mt.metal, 0, 1.02, 0));
+        for (let i = -1; i <= 1; i++) g.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.02, 8), mt.metal, i * 1.2, 0.51, 0));
+        g.add(mesh(new THREE.CylinderGeometry(0.026, 0.026, 3.0, 8), mt.metal, 0, 0.55, 0));
+        break;
+      }
+      case 'workbench': {
+        g.add(mesh(new THREE.BoxGeometry(1.8, 0.1, 0.8), mt.wood, 0, 0.86, 0));
+        for (const sx of [-0.78, 0.78]) for (const sz of [-0.3, 0.3]) g.add(mesh(new THREE.BoxGeometry(0.1, 0.86, 0.1), mt.metalDark, sx, 0.43, sz));
+        g.add(mesh(new THREE.BoxGeometry(0.5, 0.06, 0.2), mt.metal, -0.4, 0.94, 0));
+        g.add(mesh(new THREE.BoxGeometry(0.24, 0.2, 0.14), mt.red, 0.42, 1.0, 0.05));
+        break;
+      }
+      case 'locker': {
+        g.add(mesh(new THREE.BoxGeometry(0.66, 1.9, 0.9), mt.metalDark, 0, 0.95, 0));
+        g.add(mesh(new THREE.BoxGeometry(0.03, 1.7, 0.86), mt.metal, 0, 0.95, 0.02));
+        for (const s of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.04, 0.16, 0.04), mt.metal, s * 0.06, 1.1, 0.46));
+        break;
+      }
+      case 'tablesmall': {
+        g.add(mesh(new THREE.BoxGeometry(1.3, 0.08, 0.9), mt.wood, 0, 0.82, 0));
+        for (const sx of [-0.54, 0.54]) for (const sz of [-0.34, 0.34]) g.add(mesh(new THREE.BoxGeometry(0.08, 0.82, 0.08), mt.woodDark, sx, 0.41, sz));
+        break;
+      }
+      case 'sectable': {
+        g.add(mesh(new THREE.BoxGeometry(1.8, 0.1, 0.8), mt.metalDark, 0, 0.74, 0));
+        g.add(mesh(new THREE.BoxGeometry(1.7, 0.7, 0.7), mt.metal, 0, 0.37, 0));
+        break;
+      }
+      case 'bench': {
+        g.add(mesh(new THREE.BoxGeometry(1.4, 0.1, 0.62), mt.wood, 0, 0.44, 0));
+        g.add(mesh(new THREE.BoxGeometry(1.4, 0.5, 0.08), mt.wood, 0, 0.72, -0.26));
+        for (const sx of [-0.58, 0.58]) g.add(mesh(new THREE.BoxGeometry(0.09, 0.44, 0.5), mt.metal, sx, 0.22, 0));
+        break;
+      }
+      case 'statuekey': {
+        // 동상이 내민 손에 매달린 전원실 열쇠
+        const chain = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.55, 6), mt.metal, 0, 0.28, 0);
+        g.add(chain);
+        const key = new THREE.Group();
+        g.add(key);
+        key.add(mesh(new THREE.TorusGeometry(0.075, 0.022, 6, 14), lam(0xd8b23c), 0, -0.06, 0));
+        key.add(mesh(new THREE.BoxGeometry(0.035, 0.24, 0.03), lam(0xd8b23c), 0, -0.22, 0));
+        key.add(mesh(new THREE.BoxGeometry(0.1, 0.035, 0.03), lam(0xd8b23c), 0.04, -0.32, 0));
+        key.add(mesh(new THREE.BoxGeometry(0.07, 0.03, 0.03), lam(0xd8b23c), 0.03, -0.26, 0));
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('rgba(255,220,120,0.9)'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+        halo.scale.set(1.0, 1.0, 1); halo.position.set(0, -0.16, 0); g.add(halo);
+        const l = new THREE.PointLight(0xffd070, 0.55, 3.0, 2); l.position.set(0, -0.1, 0.2); g.add(l);
+        api.update = (dt, t) => {
+          key.rotation.z = Math.sin(t * 1.3) * 0.18;
+          key.rotation.y = Math.sin(t * 0.7) * 0.4;
+          halo.material.opacity = 0.45 + Math.abs(Math.sin(t * 2.2)) * 0.28;
+          l.intensity = 0.42 + Math.abs(Math.sin(t * 2.2)) * 0.2;
+        };
+        break;
+      }
+      case 'bridge': {
+        // 환기구 다리 (불안정한 철제 발판)
+        for (let i = 0; i < 6; i++) {
+          g.add(mesh(new THREE.BoxGeometry(0.44, 0.06, 1.5), mt.metalDark, i * 0.5, 0.03, 0));
+          if (i % 2 === 0) g.add(mesh(new THREE.BoxGeometry(0.04, 0.03, 1.5), mt.rust, i * 0.5 + 0.22, 0.07, 0));
+        }
+        for (const s of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(3.0, 0.04, 0.05), mt.metal, 1.25, 0.05, s * 0.72));
+        api.update = (dt, t, st) => {}
+        break;
+      }
+      case 'abyss': {
+        const pit = mesh(new THREE.PlaneGeometry(3.0, 3.0), new THREE.MeshBasicMaterial({ color: 0x03040a }), 0, 0.006, 0);
+        pit.rotation.x = -Math.PI / 2; g.add(pit);
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('rgba(120,80,255,0.6)'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+        glow.scale.set(2.6, 2.6, 1); glow.position.set(0, 0.2, 0); g.add(glow);
+        api.update = (dt, t) => { glow.material.opacity = 0.18 + Math.abs(Math.sin(t * 1.1)) * 0.12; };
+        break;
+      }
+      case 'ventpipe': {
+        g.add(mesh(new THREE.CylinderGeometry(0.28, 0.28, 3.4, 12), mt.metal, 0, 0, 0));
+        g.add(mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.12, 12), mt.metalDark, 0, 0, 0));
+        break;
+      }
+      case 'poppymural': {
+        const c = cv(256, 256), x = c.getContext('2d');
+        const bg = x.createLinearGradient(0, 0, 0, 256);
+        bg.addColorStop(0, '#241016'); bg.addColorStop(1, '#3a1520');
+        x.fillStyle = bg; x.fillRect(0, 0, 256, 256);
+        const r = rnd(91);
+        for (let i = 0; i < 46; i++) {
+          const px = 12 + r() * 232, py = 40 + r() * 200, s = 12 + r() * 26;
+          x.save(); x.translate(px, py);
+          x.strokeStyle = 'rgba(70,110,60,0.85)'; x.lineWidth = 2.4;
+          x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(4, s * 0.7, -2, s * 1.7); x.stroke();
+          for (let k = 0; k < 4; k++) {
+            const a = k * Math.PI / 2 + r() * 0.4;
+            x.fillStyle = r() > 0.35 ? 'rgba(214,38,48,0.95)' : 'rgba(166,20,34,0.95)';
+            x.beginPath();
+            x.ellipse(Math.cos(a) * s * 0.34, Math.sin(a) * s * 0.34 - 2, s * 0.36, s * 0.26, a, 0, 7);
+            x.fill();
+          }
+          x.fillStyle = '#1a1012'; x.beginPath(); x.arc(0, -2, s * 0.13, 0, 7); x.fill();
+          x.restore();
+        }
+        const t = tex(c);
+        g.add(mesh(new THREE.PlaneGeometry(3.0, 2.6), new THREE.MeshLambertMaterial({ map: t }), 0, 0, 0));
+        break;
+      }
+      case 'poppybox': {
+        g.add(mesh(new THREE.BoxGeometry(0.7, 0.36, 0.5), mt.woodDark, 0, 0.18, 0));
+        for (let i = 0; i < 7; i++) {
+          const s = 0.1 + (i % 3) * 0.03;
+          const stem = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 5), lam(0x3f6a34), -0.24 + i * 0.08, 0.5, 0.06 * ((i % 3) - 1));
+          g.add(stem);
+          const head = mesh(new THREE.SphereGeometry(s, 8, 6), new THREE.MeshLambertMaterial({ color: 0xd42a36, emissive: 0x300508 }), -0.24 + i * 0.08, 0.68, 0.06 * ((i % 3) - 1));
+          head.scale.set(1, 0.6, 1); g.add(head);
+        }
+        const l = new THREE.PointLight(0xff5a6a, 0.3, 2.6, 2); l.position.set(0, 0.8, 0.2); g.add(l);
+        break;
+      }
+      case 'poppypetals': {
+        const mat = new THREE.MeshLambertMaterial({ color: 0xc82a36, side: THREE.DoubleSide });
+        const r2 = rnd(53);
+        for (let i = 0; i < 14; i++) {
+          const p = mesh(new THREE.CircleGeometry(0.07 + r2() * 0.05, 8), mat, (r2() - 0.5) * 2.4, 0.008, (r2() - 0.5) * 2.0);
+          p.rotation.x = -Math.PI / 2; p.rotation.z = r2() * 6.28; g.add(p);
+        }
+        break;
+      }
+      case 'glasscase': {
+        g.add(mesh(new THREE.BoxGeometry(1.0, 0.9, 0.8), mt.metalDark, 0, 0.45, 0));
+        g.add(mesh(new THREE.BoxGeometry(1.05, 0.06, 0.85), mt.metal, 0, 0.92, 0));
+        const glass = mesh(new THREE.BoxGeometry(0.94, 1.1, 0.74), mt.glass, 0, 1.5, 0);
+        g.add(glass);
+        for (const sx of [-0.47, 0.47]) for (const sz of [-0.37, 0.37]) g.add(mesh(new THREE.BoxGeometry(0.05, 1.1, 0.05), mt.metal, sx, 1.5, sz));
+        g.add(mesh(new THREE.BoxGeometry(0.98, 0.05, 0.78), mt.metal, 0, 2.05, 0));
+        const l = new THREE.PointLight(0xff8a9c, 0.5, 4.0, 2); l.position.set(0, 1.7, 0.4); g.add(l);
+        api.update = (dt, t) => { l.intensity = 0.42 + Math.abs(Math.sin(t * 1.4)) * 0.18; };
+        break;
+      }
+      case 'casedoll': {
+        // 유리 케이스 속 인형 (양귀비 꽃 무늬 원피스)
+        const skin = lam(0xe8cfc0);
+        const dress = new THREE.MeshPhongMaterial({ color: 0xb02a3a, shininess: 40 });
+        const body = new THREE.Group();
+        g.add(body);
+        body.add(mesh(new THREE.CylinderGeometry(0.09, 0.15, 0.4, 12), dress, 0, 0.42, 0));
+        body.add(mesh(new THREE.SphereGeometry(0.11, 14, 12), skin, 0, 0.72, 0));
+        body.add(mesh(new THREE.SphereGeometry(0.115, 14, 10), lam(0x2a1a1a), 0, 0.78, -0.01));
+        for (const s of [-1, 1]) {
+          body.add(mesh(new THREE.CapsuleGeometry(0.026, 0.26, 3, 6), skin, s * 0.12, 0.42, 0));
+          const eye = mesh(new THREE.SphereGeometry(0.022, 8, 6), basic(0x1a1010), s * 0.042, 0.71, 0.098);
+          body.add(eye);
+        }
+        g.add(mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.2, 12), dress, 0, 0.12, 0));
+        const eyesGlow = [];
+        for (const s of [-1, 1]) {
+          const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('rgba(255,60,40,0.9)'), color: 0xff2a18, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
+          gl.scale.set(0.28, 0.2, 1); gl.position.set(s * 0.042, 0.71, 0.11); body.add(gl);
+          eyesGlow.push(gl);
+        }
+        api.update = (dt, t, st) => {
+          const open = st && st.open;
+          body.rotation.y = Math.sin(t * 0.5) * 0.06;
+          for (const gl of eyesGlow) gl.material.opacity += ((open ? 0.9 : 0) - gl.material.opacity) * Math.min(1, dt * 3);
+        };
+        break;
+      }
+      case 'casedesk': {
+        g.add(mesh(new THREE.BoxGeometry(1.4, 0.1, 1.1), lam(0x2a2226), 0, 0.05, 0));
+        g.add(mesh(new THREE.BoxGeometry(1.3, 0.08, 1.0), lam(0x3a2c30), 0, 0.13, 0));
         break;
       }
       default: {

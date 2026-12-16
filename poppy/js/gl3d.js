@@ -501,30 +501,27 @@
       const stateOf = (pr) => {
         const G = PT.G || {};
         switch (pr.type) {
-          case 'powerpole': {
-            const pole = Wd.poles.find((q) => q.id === pr.poleId);
-            if (!pole) return { latched: false };
-            const c = G.circuits && G.circuits[pole.pair];
-            const latched = !!(c && (c.done || c[pole.side === 0 ? 'blue' : 'red']));
-            return { latched };
-          }
-          case 'socket': return { done: !!G.socketDone };
+          case 'handpickup': return { taken: pr.hand === 'red' ? !!G.redHand : !!G.blueHand };
+          case 'codepanel': return { idx: G.codeIdx || 0, open: !!G.securityOpen };
+          case 'codebtn': return { done: !!(G.securityOpen || (G.codeSeq || []).slice(0, G.codeIdx || 0).indexOf(pr.btn) >= 0) };
+          case 'traindisplay': return { seq: G.codeSeq };
+          case 'powerpillar': return { done: !!(G.pillars && G.pillars[pr.pillarId]) };
+          case 'statuekey': return { taken: !!(G.keyTaken || G.statueGone) };
+          case 'casedoll': return { open: !!G.caseOpened };
+          case 'bridge': return { broken: !!G.bridgeBroken };
           case 'scanner': return { done: !!G.scannerDone };
-          case 'lever': return { done: !!G.leverPulled };
-          case 'exitshutter': return { open: !!G.exitOpen };
           case 'ventgate': return { open: !!G.ventGateOpen };
-          case 'ventdoor': return { closed: !!G.ventDoorClosed };
           case 'part': {
             const mk = G.make || {};
-            const lit = !!G.powered && !!G.socketDone && !!(mk.done || (mk.seq || []).slice(0, mk.idx || 0).includes(pr.partId));
+            const lit = !!G.powered && !!(mk.done || (mk.seq || []).slice(0, mk.idx || 0).includes(pr.partId));
             return { lit };
           }
           case 'codemonitor': return G.make ? { seq: G.make.seq, idx: G.make.idx, done: !!G.make.done } : null;
           case 'makelever': return G.make ? { ready: !!G.make.done, done: !!G.make.leverPulled } : null;
           case 'press': return G.make ? { slam: !!G.make.leverPulled, slamT: G.make.leverT } : null;
           case 'conveyor': {
-            const isAsm = Math.abs(pr.x - 27.5) < 0.25 && Math.abs(pr.z - 17.6) < 0.25;
-            const run = isAsm ? (G.socketDone ? (G.make && G.make.leverPulled ? 2.4 : 0.75) : 0.05) : 0.7;
+            const isAsm = Math.abs(pr.x - 26.3) < 0.4 && Math.abs(pr.z - 12.4) < 0.6;
+            const run = isAsm ? (G.make && G.make.leverPulled ? 2.4 : 0.5) : 0.7;
             return { run };
           }
           case 'dropcrate': return { drop: G.crateDropped ? (G.crateFall || 0) : -1, hang: !!G.ventChase && !G.crateDropped };
@@ -535,11 +532,6 @@
         const pr = Wd.props[i];
         if (pr.type === 'beacon') continue;
         let opt = { s: pr.s || 1, seed: i * 37 + 11 };
-        if (pr.type === 'powerpole') {
-          const pole = Wd.poles.find((q) => q.id === pr.poleId);
-          if (!pole) continue;
-          opt.side = pole.side;
-        }
         let api;
         try {
           api = PT.Models.prop(pr.type, opt);
@@ -550,8 +542,10 @@
         if (!api) continue;
         const obj = api.obj;
         obj.position.set(pr.x, pr.y0 || 0, pr.z);
-        // 벽 부착형은 열린 쪽을 바라보게
-        if (pr.type === 'poster' || pr.type === 'handprint') {
+        // 벽 부착형·고정 방향은 열린 쪽을 바라보게
+        if (pr.rot != null) {
+          obj.rotation.y = pr.rot;
+        } else if (pr.type === 'poster' || pr.type === 'handprint') {
           let best = 0, bestD = -1;
           for (const [dx, dz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
             let d = 0;
@@ -564,13 +558,6 @@
           obj.rotation.y = best;
         } else if (pr.type === 'statue') {
           obj.rotation.y = Math.PI;
-        } else if (pr.type === 'lever') {
-          obj.rotation.y = -Math.PI / 2;
-        } else if (pr.type === 'exitshutter' || pr.type === 'ventdoor' || pr.type === 'ventgate') {
-          // 벽을 따라 정렬
-          if (Math.abs(pr.x - 43.55) < 0.4) obj.rotation.y = Math.PI / 2;
-          else if (Math.abs(pr.x - 34.5) < 0.5) obj.rotation.y = Math.PI / 2;
-          else if (pr.type === 'ventgate') obj.rotation.y = 0;
         }
         obj.userData.propIndex = i;
         this.setShadow(obj, true, true);
@@ -777,8 +764,8 @@
         const on = fl > 0.05 && !G.over;
         this.volCone.visible = on; if (this.volCore) this.volCore.visible = on;
         const op = U.clamp(fl / 0.9, 0, 1) * (sc.flicker || 1);
-        this.volCone.material.opacity = (0.36 + Math.sin(t * 23) * 0.03) * op;
-        if (this.volCore) this.volCore.material.opacity = (0.44 + Math.sin(t * 31) * 0.04) * op;
+        this.volCone.material.opacity = (0.13 + Math.sin(t * 23) * 0.02) * op;
+        if (this.volCore) this.volCore.material.opacity = (0.16 + Math.sin(t * 31) * 0.02) * op;
       }
 
       // 안개 · 색조
@@ -816,12 +803,9 @@
         const st = P.stateFn(P.pr);
         const type = P.pr.type;
         if (type === 'ventgate') P.api.obj.visible = !(st && st.open);
-        if (type === 'ventdoor') P.api.obj.visible = !!(st && st.closed);
-        if (type === 'exitshutter' && P.api.update) P.api.update(dt, t, { open: st && st.open });
-        else if (P.api.update) P.api.update(dt, t, st);
-        if (type === 'poster' || type === 'handprint') {
-          // 손전등 쪽을 약간 밝게: 별도 처리 없음
-        }
+        if (type === 'statuekey') P.api.obj.visible = !(st && st.taken);
+        if (type === 'bridge' && P.api.obj) P.api.obj.visible = true;
+        if (P.api.update) P.api.update(dt, t, st);
       }
       for (const b of this.beacons) {
         const d = b.userData;
@@ -829,24 +813,13 @@
         if (d.light) d.light.intensity = 0.32 + Math.abs(Math.sin(t * 1.6 + b.position.x)) * 0.4;
       }
 
-      // 배터리 셀 (바닥에 있을 때)
-      if (!this.batteryObj) {
-        const api = PT.Models.prop('battery', {});
-        this.batteryObj = api;
-        this.batteryObj.obj.position.set(Wd.batteryPos.x, 0.72, Wd.batteryPos.z);
-        this.scene.add(this.batteryObj.obj);
-      }
-      const batVisible = G.battery && G.battery.state === 'world';
-      this.batteryObj.obj.visible = !!batVisible;
-      if (batVisible && this.batteryObj.update) this.batteryObj.update(dt, t);
-
       // 동료
       this.syncWorkers(G, dt, t);
       // 동상 (전원 복구 후 사라짐)
       this.syncStatue(t, G);
       // 괴물
       this.syncMonster(G, dt, t);
-      // [v3] 엿보는 블루 · 완성 장난감
+      // 엿보는 블루 · 완성 장난감 · 인형
       this.syncPeek(G, t);
       this.syncToy(G, dt, t);
       // 입자
@@ -870,13 +843,14 @@
         if (!mono) continue;
         // [고증] 전원 복구 후 동상(블루)은 사라지고 받침대만 남는다
         mono.visible = !G.statueGone;
+        if (P.api.obj.userData.armGrp) P.api.obj.userData.armGrp.visible = !G.statueGone;
         const d = mono.userData;
         if (d.eyes) {
           for (const e of d.eyes) {
             e.glow.material.opacity = 0.18 + Math.abs(Math.sin(t * 0.7)) * 0.1;
           }
         }
-        if (P.api.light) P.api.light.intensity = G.statueGone ? 0 : 0.4 + Math.abs(Math.sin(t * 0.9)) * 0.18;
+        if (P.api.light) P.api.light.intensity = G.statueGone ? 0 : 0.22 + Math.abs(Math.sin(t * 0.9)) * 0.12;
       }
     }
 
@@ -940,7 +914,7 @@
 
     syncWorkers(G, dt, t) {
       const seen = new Set();
-      const addWorker = (id, x, z, a, colorIdx, moving, speed, carry) => {
+      const addWorker = (id, x, z, a, colorIdx, moving, speed, carry, down) => {
         seen.add(id);
         let w = this.allies.get(id);
         if (!w) {
@@ -949,8 +923,14 @@
           w = { g, colorIdx };
           this.allies.set(id, w);
         }
-        w.g.position.set(x, 0, z);
-        w.g.rotation.y = -a;
+        w.g.position.set(x, down ? 0.12 : 0, z);
+        if (down) {
+          // 쓰러진 동료 — 옆으로 누운 자세
+          w.g.rotation.set(0, -a, Math.PI * 0.5);
+          if (w.g.userData.carryMesh) { w.g.remove(w.g.userData.carryMesh); w.g.userData.carryMesh = null; }
+          return;
+        }
+        w.g.rotation.set(0, -a, 0);
         PT.Models.animWorker(w.g, { dt, t, moving, speed, carry });
         if (carry && !w.g.userData.carryMesh) {
           const api = PT.Models.prop('battery', {});
@@ -965,9 +945,9 @@
       };
       if (G.allies) {
         for (const a of G.allies) {
-          if (!a.alive) continue;
+          if (!a.alive) { addWorker('ally:' + a.id, a.downX != null ? a.downX : a.x, a.downZ != null ? a.downZ : a.z, a.downA || 0, a.colorIdx || 0, false, 0, false, true); continue; }
           const moving = !!(a.goal && a.moveT > 0 && a.stepX != null);
-          addWorker('ally:' + a.id, a.x, a.z, a.a || 0, a.colorIdx || 0, moving, 1.6, !!a.carry);
+          addWorker('ally:' + a.id, a.x, a.z, a.a || 0, a.colorIdx || 0, moving, 1.6, !!a.carry, false);
         }
       }
       const selfId = G.isGuest ? (PT.Net && PT.Net.clientId) : 'host';
@@ -991,18 +971,17 @@
         this.setShadow(this.monster, true, false);
         this.scene.add(this.monster);
       }
-      if (!m || m.state === 'dormant') {
+      if (!m || m.state === 'dormant' || m.state === 'gone') {
         this.monster.visible = false;
         return;
       }
       this.monster.visible = true;
-      this.monster.position.set(m.x, 0, m.z);
+      this.monster.position.set(m.x, m.y || 0, m.z);
       this.monster.rotation.y = -(m.a || 0);
-      const moving = m.state === 'hunt' || m.state === 'vent' ? 1 : 0.55;
-      // [v3] 플레이어를 바라보며 고개 갤기
+      const moving = (m.state === 'hunt' || m.state === 'vent' || m.state === 'catch') ? 1 : 0.55;
       const p = G.player;
       let lookYaw = 0, lookPitch = 0;
-      if (p) {
+      if (p && m.state !== 'fall') {
         const dx = p.x - m.x, dz = p.z - m.z;
         let rel = U.angTo(m.x, m.z, p.x, p.z) - (m.a || 0);
         while (rel > Math.PI) rel -= Math.PI * 2;
@@ -1011,8 +990,10 @@
         const dist = Math.hypot(dx, dz);
         lookPitch = -U.clamp(Math.atan2(2.1 - 1.65, Math.max(0.7, dist)), -0.45, 0.45);
       }
-      const tilt = m.state === 'hunt' ? 0.15 + Math.sin(t * 1.1) * 0.06 : (m.state === 'roam' ? Math.sin(t * 0.5) * 0.05 : 0);
-      PT.Models.animMonster(this.monster, { dt, t, state: m.state, moving, lookYaw, lookPitch, tilt });
+      let tilt = m.state === 'hunt' ? 0.15 + Math.sin(t * 1.1) * 0.06 : (m.state === 'roam' ? Math.sin(t * 0.5) * 0.05 : 0);
+      if (m.state === 'catch') tilt = 0.3 + Math.sin(t * 9) * 0.08;
+      if (m.state === 'fall') tilt = 0.9 + Math.sin(t * 12) * 0.25;
+      PT.Models.animMonster(this.monster, { dt, t, state: m.state === 'fall' ? 'hunt' : m.state, moving, lookYaw, lookPitch, tilt });
     }
 
     updateParticles(G, dt, t, sc) {
@@ -1089,6 +1070,13 @@
         const hd = this.hands[i];
         const hs = hands[i];
         const grp = hd.group;
+        const unlocked = i === 0 ? !!G.blueHand : !!G.redHand;
+        grp.visible = unlocked;
+        if (!unlocked) {
+          if (hd.wireMesh) hd.wireMesh.visible = false;
+          if (hd.tip) hd.tip.visible = false;
+          continue;
+        }
         const blue = hd.side === 0;
         const s = blue ? -1 : 1;
         const pl = G.player || {};

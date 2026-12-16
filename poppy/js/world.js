@@ -1,4 +1,4 @@
-/* 플레이타임 : 블루 핸드 — 장난감 공장 지도 · 구역 · 내비게이션 */
+/* 플레이타임 : 블루 핸드 — 챕터 1 「A Tight Squeeze」 원작 재현 지도 · 구역 · 내비게이션 */
 (function () {
   const PT = (window.PT = window.PT || {});
   const U = PT.U;
@@ -7,7 +7,7 @@
   const W = 46, H = 38;
   Wd.W = W; Wd.H = H;
   Wd.grid = new Uint8Array(W * H);
-  Wd.material = new Array(W * H).fill('lobby');
+  Wd.material = new Array(W * H).fill('reception');
 
   const idx = (x, z) => z * W + x;
   const inb = (x, z) => x >= 0 && z >= 0 && x < W && z < H;
@@ -22,49 +22,44 @@
     rect(x0, z0, x1, z1, 0);
     if (m) mat(x0, z0, x1, z1, m);
   }
-  // 벽도 재질을 지정해 방 벽면이 해당 구역 재질로 보이게 함
-  function wallMat(x0, z0, x1, z1, m) {
-    mat(x0, z0, x1, z1, m);
-  }
 
   Wd.build = function () {
     Wd.grid.fill(1);
-    Wd.material.fill('lobby');
+    Wd.material.fill('reception');
 
-    // ---- 방과 복도 ----
-    carve(16, 22, 30, 35, 'lobby');      // 중앙 로비
-    carve(2, 20, 12, 33, 'power');       // 전원실
-    carve(13, 27, 15, 28, 'power');      // 로비-전원실 복도
-    carve(33, 20, 43, 35, 'warehouse');  // 컨베이어 창고
-    carve(31, 27, 32, 28, 'warehouse');  // 로비-창고 복도
-    carve(16, 9, 30, 19, 'assembly');    // 장난감 조립실
-    carve(22, 20, 23, 21, 'assembly');   // 로비-조립실 복도
+    /* ================= 챕터 1 동선 (남 → 북) ================= */
+    // ① 입구 리셉션 (시작)
+    carve(17, 30, 29, 36, 'reception');
+    carve(30, 33, 31, 34, 'reception');   // 리셉션 ↔ 그랩팩 보관실
+    // ② 그랩팩 보관실 (파란 왼손)
+    carve(32, 31, 38, 36, 'grabroom');
+    carve(34, 29, 35, 30, 'security');    // 보관실 ↔ 보안실 (색상 코드 문)
+    // ③ 보안실 (기차 색상 코드)
+    carve(32, 23, 38, 28, 'security');
+    carve(30, 24, 31, 25, 'lobby');      // 보안실 ↔ 로비
+    // ④ 중앙 로비 (거대 동상 · 열쇠)
+    carve(16, 18, 29, 27, 'lobby');
+    carve(22, 28, 23, 29, 'lobby');      // 로비 ↔ 리셉션
+    carve(14, 22, 15, 23, 'power');      // 로비 ↔ 전원실 (열쇠로 여는 문)
+    // ⑤ 전원실 (기둥 전선 감기 → 정전)
+    carve(4, 19, 13, 27, 'power');
+    // ⑥ 2층 작업실 (빨간 오른손) — 동상 실종 후 통로 개방
+    carve(30, 17, 31, 18, 'workshop');
+    carve(32, 14, 41, 20, 'workshop');
+    // ⑦ Make-a-Friend 조립실
+    carve(22, 17, 23, 17, 'assembly');   // 로비 ↔ 조립실
+    carve(16, 8, 29, 16, 'assembly');
+    // ⑧ 환기구 미로 (좁은 붉은 통로 · 막다른 다리)
+    carve(20, 4, 21, 7, 'vent');         // 입구 세로 통로
+    carve(20, 4, 26, 5, 'vent');         // 동쪽
+    carve(25, 1, 26, 4, 'vent');         // 북쪽
+    carve(25, 1, 31, 2, 'vent');         // 동쪽 다리 (막다른 끝)
+    // ⑨ 양귀비 꽃 복도 (원작 엔딩)
+    carve(33, 1, 42, 5, 'poppy');
 
-    // 환기구 통로 (좁은 2칸 폭 미로)
-    carve(20, 2, 21, 8, 'vent');         // V1: 입구 세로 통로
-    carve(20, 2, 25, 3, 'vent');         // V2: 동쪽
-    carve(24, 4, 25, 7, 'vent');         // V3: 남쪽
-    carve(26, 6, 32, 7, 'vent');         // V4: 동쪽 → 탈출구
-    // 환기구 입구 주변 벽 재질 (아래 자동 배정에서 세부 조정)
-    wallMat(19, 1, 26, 8, 'vent');
-    wallMat(19, 9, 19, 9, 'vent');
-    wallMat(22, 8, 22, 8, 'assembly');
-
-    // 탈출 셔터 구역
-    carve(33, 4, 42, 16, 'exit');
-    carve(43, 10, 45, 11, 'exit');       // 셔터 밖 출구 통로
-
-    // 탈출구 주변 벽 재질
-    wallMat(32, 3, 43, 3, 'exit');
-    wallMat(32, 17, 43, 17, 'exit');
-    wallMat(43, 4, 43, 9, 'exit');
-    wallMat(43, 12, 43, 16, 'exit');
-    wallMat(45, 9, 45, 9, 'exit');
-    wallMat(45, 12, 45, 12, 'exit');
-
-    // 벽면 재질 자동 배정: 가장 가까운 바닥 구역의 재질을 벽에 입힌다 (동률이면 환기구→탈출구→전원실→창고→조립실→로비 우선)
+    // 벽면 재질 자동 배정 (가장 가까운 바닥 구역의 재질)
     {
-      const prio = { vent: 6, exit: 5, power: 4, warehouse: 3, assembly: 2, lobby: 1 };
+      const prio = { vent: 9, poppy: 8, workshop: 6, assembly: 5, power: 4, security: 3, grabroom: 2, lobby: 1, reception: 0 };
       const floorMat = Wd.material.slice();
       for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
         if (Wd.grid[idx(x, z)] !== 1) continue;
@@ -74,7 +69,7 @@
             if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
             const nx = x + dx, nz = z + dz;
             if (!inb(nx, nz) || Wd.grid[idx(nx, nz)] !== 0) continue;
-            const m = floorMat[idx(nx, nz)] || 'lobby';
+            const m = floorMat[idx(nx, nz)] || 'reception';
             const score = Math.hypot(dx, dz) - (prio[m] || 0) * 0.02;
             if (score < bs) { bs = score; best = m; }
           }
@@ -83,24 +78,31 @@
       }
     }
 
-    // ---- 구역 ----
+    /* ================= 구역 ================= */
     Wd.zones = [
-      { id: 'lobby', name: '중앙 로비', rect: [16, 22, 30, 35], tint: [1.0, 0.9, 0.74], ambient: 0.40, floorTone: '#1c2c32' },
-      { id: 'power', name: '전원실', rect: [2, 20, 12, 33], tint: [1.0, 0.82, 0.6], ambient: 0.32, floorTone: '#2c241c' },
-      { id: 'warehouse', name: '컨베이어 창고', rect: [33, 20, 43, 35], tint: [0.78, 0.94, 1.0], ambient: 0.36, floorTone: '#1a2c33' },
-      { id: 'assembly', name: '장난감 조립실', rect: [16, 9, 30, 19], tint: [0.86, 1.0, 0.92], ambient: 0.38, floorTone: '#1b3032' },
-      { id: 'vent', name: '환기구 통로', rect: [20, 2, 32, 8], tint: [0.85, 0.86, 1.0], ambient: 0.26, floorTone: '#14191c' },
-      { id: 'exit', name: '탈출 셔터', rect: [33, 4, 42, 16], tint: [0.9, 1.0, 0.88], ambient: 0.36, floorTone: '#20282a' },
+      { id: 'reception', name: '입구 리셉션', rect: [17, 30, 29, 36], tint: [1.0, 0.9, 0.74], ambient: 0.44, floorTone: '#26343a' },
+      { id: 'grabroom', name: '그랩팩 보관실', rect: [32, 31, 38, 36], tint: [0.9, 0.96, 1.0], ambient: 0.38, floorTone: '#1e2d34' },
+      { id: 'security', name: '보안실', rect: [32, 23, 38, 28], tint: [0.8, 0.93, 1.0], ambient: 0.34, floorTone: '#1b2730' },
+      { id: 'lobby', name: '중앙 로비', rect: [16, 18, 29, 27], tint: [1.0, 0.9, 0.74], ambient: 0.42, floorTone: '#1c2c32' },
+      { id: 'power', name: '전원실', rect: [4, 19, 13, 27], tint: [1.0, 0.82, 0.6], ambient: 0.31, floorTone: '#2c241c' },
+      { id: 'workshop', name: '2층 작업실', rect: [32, 14, 41, 20], tint: [0.94, 1.0, 0.9], ambient: 0.36, floorTone: '#202e2b' },
+      { id: 'assembly', name: 'Make-a-Friend 조립실', rect: [16, 8, 29, 16], tint: [0.86, 1.0, 0.92], ambient: 0.38, floorTone: '#1b3032' },
+      { id: 'vent', name: '환기구 통로', rect: [20, 1, 32, 7], tint: [1.0, 0.78, 0.78], ambient: 0.26, floorTone: '#1a1414' },
+      { id: 'poppy', name: '양귀비 꽃 복도', rect: [33, 1, 42, 5], tint: [1.0, 0.86, 0.92], ambient: 0.44, floorTone: '#2a2026' },
     ];
     Wd.corridorZone = { id: 'corridor', name: '공장 복도', tint: [0.8, 0.92, 0.95], ambient: 0.30, floorTone: '#1c2c32' };
-    Wd.ventZone = Wd.zones[4];
+    Wd.ventZone = Wd.zones[7];
+    Wd.poppyZone = Wd.zones[8];
 
-    // ---- 동적 차단문 ----
-    Wd.barrierState = { ventGate: true, ventDoor: false, exitShutter: true };
+    /* ================= 동적 차단문 ================= */
+    Wd.barrierState = { securityDoor: true, powerDoor: true, workshopGate: true, assemblyDoor: true, ventGate: true, abyssGate: true };
     const BARRIER_CELLS = {
-      ventGate: [[20, 8], [21, 8]],
-      ventDoor: [[34, 6], [34, 7]],
-      exitShutter: [[43, 10], [43, 11]],
+      securityDoor: [[34, 29], [35, 29]],   // 보관실 → 보안실
+      powerDoor: [[15, 22], [15, 23]],      // 로비 → 전원실
+      workshopGate: [[31, 17], [31, 18]],   // 로비 → 2층 작업실
+      assemblyDoor: [[22, 17], [23, 17]],   // 로비 → 조립실
+      ventGate: [[20, 7], [21, 7]],         // 조립실 → 환기구
+      abyssGate: [[32, 1], [32, 2]],        // 무너진 다리 → 양귀비 복도
     };
     Wd.dyn = new Set();
     Wd.rebuildDyn = function () {
@@ -116,65 +118,80 @@
       Wd.clearFields();
     };
     Wd.applyState = function (st) {
+      if (!st) return;
+      Wd.barrierState.securityDoor = !st.securityOpen;
+      Wd.barrierState.powerDoor = !st.powerDoorOpen;
+      Wd.barrierState.workshopGate = !st.workshopOpen;
+      Wd.barrierState.assemblyDoor = !st.assemblyOpen;
       Wd.barrierState.ventGate = !st.ventGateOpen;
-      Wd.barrierState.ventDoor = !!st.ventDoorClosed;
-      Wd.barrierState.exitShutter = !st.exitOpen;
+      Wd.barrierState.abyssGate = !st.abyssOpen;
       Wd.rebuildDyn();
       Wd.clearFields();
     };
     Wd.rebuildDyn();
 
-    // ---- 주요 지점 ----
-    Wd.spawn = { x: 23.0, z: 32.4, a: 0 };
-    Wd.statue = { x: 23.0, z: 27.0 };
-    Wd.batteryPos = { x: 38.0, z: 30.05 };
-    Wd.socketPos = { x: 27.6, z: 11.2 };
-    Wd.ventGatePos = { x: 20.5, z: 8.5 };
-    Wd.ventEntryPos = { x: 20.5, z: 9.9 };
-    Wd.scannerPos = { x: 22.6, z: 9.25 };
-    Wd.leverPos = { x: 39.0, z: 4.85 };
-    Wd.shutterPos = { x: 43.5, z: 10.5 };
-    Wd.ventDoorPos = { x: 34.5, z: 6.5 };
-    Wd.winPos = { x: 44.5, z: 10.5 };
-
-    // 전선 기둥 (회로 A: 전원실, 회로 B: 창고)
-    Wd.poles = [
-      { id: 'A_blue', pair: 'A', side: 0, x: 4.8, z: 24.0, y: 1.38, name: '파란 기둥 A', range: 7.5, room: '전원실' },
-      { id: 'A_red', pair: 'A', side: 1, x: 9.2, z: 24.0, y: 1.38, name: '빨간 기둥 A', range: 7.5, room: '전원실' },
-      { id: 'B_blue', pair: 'B', side: 0, x: 35.2, z: 23.4, y: 1.38, name: '파란 기둥 B', range: 7.5, room: '컨베이어 창고' },
-      { id: 'B_red', pair: 'B', side: 1, x: 41.0, z: 23.4, y: 1.38, name: '빨간 기둥 B', range: 7.5, room: '컨베이어 창고' },
+    /* ================= 주요 지점 ================= */
+    Wd.spawn = { x: 23.0, z: 34.7, a: 0 };          // 리셉션, 북쪽(로비)을 바라봄
+    Wd.frontDesk = { x: 23.0, z: 31.9 };
+    Wd.blueStand = { x: 35.4, z: 33.7 };
+    Wd.redStand = { x: 37.4, z: 16.6 };
+    Wd.codePanel = { x: 35.0, z: 23.55 };
+    Wd.trainPos = { x: 33.3, z: 26.0 };
+    Wd.statue = { x: 22.5, z: 22.4 };
+    Wd.keyPos = { x: 22.5, z: 23.98, y: 1.86 };     // 동상이 내민 손에 매달린 전원실 열쇠
+    Wd.powerDoorPos = { x: 15.0, z: 22.5 };
+    Wd.statueGapPos = { x: 22.5, z: 18.42 };        // 동상이 사라진 뒤 문 틈에서 팔이 빠져나가는 지점
+    Wd.pillars = [
+      { id: 'P1', x: 5.4, z: 23.6, y: 1.55, name: '전원 기둥 1' },
+      { id: 'P2', x: 8.8, z: 20.4, y: 1.55, name: '전원 기둥 2' },
+      { id: 'P3', x: 11.2, z: 25.8, y: 1.55, name: '전원 기둥 3' },
     ];
-    Wd.scanner = { id: 'scanner', kind: 'scanner', side: 1, x: 22.6, z: 9.3, y: 1.75, range: 7.0, name: '환기구 스캐너' };
-    Wd.lever = { id: 'lever', kind: 'lever', side: 1, x: 39.0, z: 4.95, y: 1.88, range: 8.5, name: '비상 레버' };
+    Wd.workshopGatePos = { x: 31.0, z: 17.5 };
+    Wd.socketPos = { x: 27.9, z: 14.6 };            // 조립실 소켓(장식) — 챕터1에서는 전원만 사용
+    Wd.scannerPos = { x: 22.6, z: 9.3 };
+    Wd.scanner = { id: 'scanner', kind: 'scanner', side: 1, x: 22.6, z: 9.32, y: 1.72, range: 7.0, name: '검수 스캐너' };
+    Wd.ventEntryPos = { x: 20.6, z: 7.9 };
+    Wd.ventGatePos = { x: 20.6, z: 7.5 };
+    Wd.dropCrate = { x: 29.6, z: 1.5, y: 2.05 };
+    Wd.bridgeFrom = { x: 28.0, z: 1.5 };
+    Wd.casePos = { x: 40.4, z: 3.0 };
 
-    // ---- Make-a-Friend (장난감 조립 라인) 부품 단자 · 레버 · 코드 모니터 ----
+    /* ---- 보안실 색상 코드 버튼 (기차 색 순서 입력) ---- */
+    Wd.codeBtns = [
+      { id: 'R', x: 34.15, z: 23.68, y: 1.32, name: '빨간 버튼' },
+      { id: 'Y', x: 35.00, z: 23.68, y: 1.32, name: '노란 버튼' },
+      { id: 'B', x: 35.85, z: 23.68, y: 1.32, name: '파란 버튼' },
+    ];
+
+    /* ---- Make-a-Friend 부품 단자 · 레버 ---- */
     // side: 0=파란 손(L), 1=빨간 손(R), 2=아무 손
     Wd.parts = [
       { id: 'R', name: '빨간 부품 단자', side: 1, x: 23.95, z: 13.88, y: 1.33, range: 7.6 },
       { id: 'Y', name: '노란 부품 단자', side: 2, x: 24.80, z: 13.88, y: 1.33, range: 7.6 },
       { id: 'B', name: '파란 부품 단자', side: 0, x: 25.65, z: 13.88, y: 1.33, range: 7.6 },
     ];
-    Wd.makeLever = { id: 'makelever', kind: 'makelever', side: 1, x: 26.38, z: 13.42, y: 1.62, range: 7.6, name: '조립기 레버' };
-    // 완성된 장난감이 조립실 컨베이어에서 굴러나와 검수 스캐너로 가는 경로
+    Wd.makeLever = { id: 'makelever', kind: 'makelever', side: 1, x: 26.30, z: 12.85, y: 1.62, range: 7.6, name: '조립기 레버' };
+    // 완성된 장난감이 프레스 → 컨베이어 → 검수 스캐너로 굴러가는 경로
     Wd.toyPath = [
-      [27.5, 17.05], [26.35, 16.2], [26.35, 11.9], [26.35, 10.45], [23.3, 10.35], [22.6, 9.85],
+      [25.10, 14.35], [26.30, 13.60], [26.30, 12.10], [26.30, 10.55], [23.10, 10.30], [22.60, 9.62],
     ];
-    Wd.toyEnd = { x: 22.6, z: 9.85 };
-    // 환기구 추격전 클라이맥스: 천장에 매달린 무거운 철제 상자
-    Wd.dropCrate = { x: 32.35, z: 6.5, y: 2.0 };
-    // 블루가 복도 모퉁이·문 너머·벽 모서리에서 엿보는 지점 (벽에 붙은 모서리 위치)
+    Wd.toyEnd = { x: 22.6, z: 9.62 };
+
+    /* ---- 블루가 엿보는 지점 (새 동선 기준 모서리) ---- */
     Wd.peekSpots = [
-      { x: 15.5, z: 27.18, label: '전원실 복도 모퉁이' },
-      { x: 31.55, z: 27.18, label: '창고 복도 모퉁이' },
-      { x: 22.22, z: 20.62, label: '조립실 문 너머' },
-      { x: 16.42, z: 34.75, label: '로비 어두운 모서리' },
-      { x: 29.75, z: 22.42, label: '로비 벽 모서리' },
-      { x: 2.55, z: 33.55, label: '전원실 모서리' },
-      { x: 30.35, z: 9.72, label: '조립실 모서리' },
-      { x: 42.3, z: 4.65, label: '탈출구 어둠 모서리' },
+      { x: 15.55, z: 22.05, label: '전원실 문 너머' },
+      { x: 30.45, z: 27.55, label: '보안실 복도 모퉁이' },
+      { x: 22.10, z: 17.55, label: '조립실 문 틈' },
+      { x: 30.45, z: 17.55, label: '작업실 통로' },
+      { x: 16.45, z: 26.55, label: '로비 서쪽 어둠' },
+      { x: 29.55, z: 18.55, label: '로비 북동 벽 모서리' },
+      { x: 23.55, z: 29.55, label: '리셉션 복도' },
+      { x: 38.45, z: 20.45, label: '작업실 그림자' },
+      { x: 28.55, z: 15.55, label: '조립실 기계 뒤' },
+      { x: 19.55, z: 7.55, label: '환기구 입구' },
     ];
 
-    // ---- 프롭 ----
+    /* ================= 프롭 ================= */
     Wd.props = [];
     const prop = (type, x, z, s, extra) => {
       const p = Object.assign({ type, x, z, s: s || 1 }, extra || {});
@@ -183,127 +200,191 @@
     };
     const solid = (type, x, z, hw, hd, s, extra) => prop(type, x, z, s, Object.assign({ solid: [hw, hd] }, extra || {}));
 
-    // 로비
-    solid('statue', 23.0, 27.0, 1.05, 0.45, 1.0);
-    prop('poster', 19.6, 22.35, 1.0, { y0: 1.15 });
-    prop('poster', 26.8, 22.35, 1.0, { y0: 1.15 });
-    solid('teddy', 17.8, 30.4, 0.55, 0.45, 1.0);
-    solid('teddy', 28.4, 31.2, 0.55, 0.45, 1.0);
-    prop('toyheap', 20.2, 33.7, 1.0);
-    prop('toyheap', 26.4, 24.6, 1.0);
-    solid('crate', 17.2, 23.2, 0.52, 0.45, 0.9);
-    solid('crate', 28.6, 34.0, 0.52, 0.45, 0.9);
-    prop('chains', 21.0, 23.8, 1.0, { y0: 0.8 });
-    prop('handprint', 16.35, 29.6, 1.0, { y0: 1.05 });
+    /* ---- ① 입구 리셉션 ---- */
+    solid('desk', 23.0, 31.9, 1.65, 0.46, 1.0);
+    prop('logowall', 23.0, 30.18, 1.0, { y0: 1.15, rot: 0 });
+    prop('vhs', 21.4, 31.85, 1.0, { y0: 1.12 });
+    prop('poster', 19.2, 30.2, 1.0, { y0: 1.2, rot: 0 });
+    prop('poster', 26.9, 30.2, 1.0, { y0: 1.2, rot: 0 });
+    solid('bench', 18.4, 33.8, 0.72, 0.32, 1.0);
+    solid('bench', 27.6, 33.8, 0.72, 0.32, 1.0);
+    solid('teddy', 17.9, 35.3, 0.5, 0.4, 1.0);
+    solid('teddy', 28.2, 35.4, 0.5, 0.4, 1.0);
+    prop('toyheap', 20.4, 35.6, 1.0);
+    solid('crate', 28.8, 31.2, 0.5, 0.44, 0.9);
+    prop('handprint', 17.35, 32.6, 1.0, { y0: 1.05, rot: Math.PI / 2 });
+    prop('chains', 21.4, 30.35, 1.0, { y0: 0.9, rot: 0 });
 
-    // 전원실
-    Wd.poles.forEach((p) => prop('powerpole', p.x, p.z, 1.0, { poleId: p.id, solid: [0.26, 0.26], y0: 0 }));
-    solid('barrel', 3.0, 21.0, 0.34, 0.34, 1.0);
-    solid('barrel', 11.0, 32.0, 0.34, 0.34, 1.0);
-    solid('crate', 3.0, 31.6, 0.52, 0.45, 1.0);
-    solid('shelf', 11.2, 21.4, 0.68, 0.42, 1.0);
-    prop('handprint', 6.6, 20.36, 1.0, { y0: 1.1 });
-    prop('chains', 7.0, 22.6, 1.0, { y0: 0.75 });
+    /* ---- ② 그랩팩 보관실 ---- */
+    solid('handstand', Wd.blueStand.x, Wd.blueStand.z, 0.32, 0.3, 1.0);
+    prop('handpickup', Wd.blueStand.x, Wd.blueStand.z, 1.0, { y0: 1.02, hand: 'blue', rot: Math.PI });
+    prop('grabposter', 36.9, 31.2, 1.0, { y0: 1.35, rot: 0 });
+    solid('shelf', 32.6, 35.4, 0.66, 0.4, 1.0);
+    solid('shelf', 37.8, 35.4, 0.66, 0.4, 1.0);
+    solid('crate', 33.0, 32.2, 0.5, 0.44, 1.0);
+    prop('toyheap', 37.4, 32.6, 1.0);
+    prop('handprint', 38.55, 34.6, 1.0, { y0: 1.05, rot: -Math.PI / 2 });
+    prop('chains', 34.6, 31.3, 1.0, { y0: 0.85 });
 
-    // 컨베이어 창고
-    solid('conveyor', 35.6, 30.2, 0.98, 0.34, 1.0);
-    solid('conveyor', 38.0, 30.2, 0.98, 0.34, 1.0);
-    solid('conveyor', 40.4, 30.2, 0.98, 0.34, 1.0);
-    solid('shelf', 33.9, 33.9, 0.68, 0.42, 1.0);
-    solid('shelf', 42.1, 33.9, 0.68, 0.42, 1.0);
-    solid('crate', 34.0, 20.8, 0.52, 0.45, 1.0);
-    solid('crate', 42.0, 20.8, 0.52, 0.45, 1.0);
-    solid('teddy', 42.0, 26.6, 0.55, 0.45, 1.0);
-    solid('pallet', 34.5, 25.6, 0.58, 0.36, 1.0);
-    prop('toyheap', 37.0, 33.0, 1.0);
-    solid('barrel', 42.1, 31.0, 0.34, 0.34, 1.0);
-    prop('chains', 38.0, 22.8, 1.0, { y0: 0.85 });
+    /* ---- ③ 보안실 ---- */
+    prop('codepanel', Wd.codePanel.x, Wd.codePanel.z, 1.0, { y0: 1.02, rot: 0 });
+    for (const b of Wd.codeBtns) prop('codebtn', b.x, b.z, 1.0, { btn: b.id, y0: 1.32, rot: 0 });
+    solid('tablesmall', Wd.trainPos.x, Wd.trainPos.z, 0.86, 0.5, 1.25);
+    prop('traindisplay', Wd.trainPos.x, Wd.trainPos.z, 1.55, { y0: 0.9 });
+    solid('sectable', 36.6, 27.5, 0.95, 0.42, 1.0);
+    prop('secconsole', 36.6, 27.5, 1.0, { y0: 0.98 });
+    solid('locker', 32.5, 24.2, 0.34, 0.5, 1.0);
+    solid('locker', 32.5, 26.2, 0.34, 0.5, 1.0);
+    prop('poster', 38.55, 26.8, 1.0, { y0: 1.2, rot: -Math.PI / 2 });
+    prop('handprint', 37.4, 23.35, 1.0, { y0: 1.05, rot: 0 });
+    prop('chains', 33.6, 28.4, 1.0, { y0: 0.8 });
 
-    // 장난감 조립실
-    solid('press', 24.8, 13.2, 1.18, 0.56, 1.0);
-    solid('socket', 27.6, 11.2, 0.44, 0.36, 1.0);
-    prop('scanner', 22.6, 9.25, 1.0, { y0: 1.15 });
-    prop('ventgate', 20.5, 8.55, 1.0, { y0: 0 });
-    // Make-a-Friend: 색상 코드 모니터 · 부품 단자 3개 · 조립기 레버
-    prop('codemonitor', 24.8, 13.62, 1.0, { y0: 2.16 });
+    /* ---- ④ 중앙 로비 ---- */
+    solid('statue', Wd.statue.x, Wd.statue.z, 1.12, 0.5, 1.0);
+    prop('statuekey', Wd.keyPos.x, Wd.keyPos.z, 1.0, { y0: Wd.keyPos.y });
+    prop('banner', 22.5, 18.25, 1.0, { y0: 1.9, rot: 0 });
+    prop('poster', 17.2, 18.2, 1.0, { y0: 1.2, rot: 0 });
+    prop('poster', 28.2, 18.2, 1.0, { y0: 1.2, rot: 0 });
+    solid('teddy', 17.6, 24.4, 0.5, 0.4, 1.0);
+    solid('teddy', 28.4, 21.6, 0.5, 0.4, 1.0);
+    prop('toyheap', 24.6, 26.4, 1.0);
+    prop('toyheap', 19.2, 21.0, 1.0);
+    solid('crate', 16.9, 19.2, 0.5, 0.44, 0.9);
+    solid('crate', 28.7, 24.9, 0.5, 0.44, 0.9);
+    prop('chains', 21.0, 18.6, 1.0, { y0: 0.85, rot: 0 });
+    prop('handprint', 16.35, 22.6, 1.0, { y0: 1.05, rot: Math.PI / 2 });
+
+    /* ---- ⑤ 전원실 ---- */
+    for (const pl of Wd.pillars) solid('powerpillar', pl.x, pl.z, 0.28, 0.28, 1.0, { pillarId: pl.id });
+    solid('generator', 4.6, 20.2, 0.9, 0.55, 1.0);
+    solid('generator', 12.4, 20.2, 0.9, 0.55, 1.0);
+    solid('barrel', 4.6, 26.6, 0.34, 0.34, 1.0);
+    solid('barrel', 12.6, 26.6, 0.34, 0.34, 1.0);
+    solid('crate', 5.2, 26.0, 0.5, 0.44, 1.0);
+    solid('shelf', 12.8, 22.8, 0.6, 0.4, 1.0);
+    prop('breaker', 13.42, 21.4, 1.0, { y0: 1.15, rot: -Math.PI / 2 });
+    prop('handprint', 6.6, 19.3, 1.0, { y0: 1.1, rot: 0 });
+    prop('chains', 8.0, 19.4, 1.0, { y0: 0.75, rot: 0 });
+    prop('cablecoil', 9.6, 26.2, 1.0, { y0: 0.08 });
+
+    /* ---- ⑥ 2층 작업실 ---- */
+    prop('stairs', 33.2, 19.3, 1.0, { y0: 0, rot: 0 });
+    solid('handstand', Wd.redStand.x, Wd.redStand.z, 0.32, 0.3, 1.0);
+    prop('handpickup', Wd.redStand.x, Wd.redStand.z, 1.0, { y0: 1.02, hand: 'red', rot: -Math.PI / 2 });
+    solid('workbench', 35.4, 18.6, 0.9, 0.4, 1.0);
+    solid('shelf', 39.9, 15.2, 0.7, 0.42, 1.0);
+    solid('shelf', 39.9, 18.4, 0.7, 0.42, 1.0);
+    solid('crate', 33.4, 14.8, 0.5, 0.44, 1.0);
+    solid('crate', 40.2, 20.0, 0.5, 0.44, 1.0);
+    solid('teddy', 36.2, 14.6, 0.5, 0.4, 1.0);
+    prop('railing', 36.4, 17.6, 1.0, { y0: 0, rot: 0 });
+    prop('poster', 41.55, 16.8, 1.0, { y0: 1.2, rot: -Math.PI / 2 });
+    prop('handprint', 32.35, 16.4, 1.0, { y0: 1.05, rot: Math.PI / 2 });
+    prop('toyheap', 38.2, 19.6, 1.0);
+
+    /* ---- ⑦ Make-a-Friend 조립실 ---- */
+    solid('press', 24.8, 13.2, 1.16, 0.55, 1.0);
+    prop('codemonitor', 24.8, 13.62, 1.0, { y0: 2.16, rot: Math.PI });
     for (const pt of Wd.parts) prop('part', pt.x, pt.z, 1.0, { partId: pt.id, y0: 1.08 });
-    prop('makelever', 26.38, 13.42, 1.0, { y0: 0, makelever: true });
-    solid('shelf', 16.8, 11.5, 0.68, 0.42, 1.0);
-    solid('shelf', 29.2, 17.8, 0.68, 0.42, 1.0);
-    solid('crate', 17.4, 17.9, 0.52, 0.45, 1.0);
-    solid('crate', 29.0, 13.8, 0.52, 0.45, 1.0);
-    solid('conveyor', 27.5, 17.6, 0.98, 0.34, 1.0);
-    solid('pallet', 17.6, 14.8, 0.58, 0.36, 1.0);
-    solid('pallet', 29.1, 15.6, 0.58, 0.36, 1.0);
-    prop('toyheap', 21.4, 11.3, 1.0);
-    prop('toyheap', 25.6, 10.1, 1.0);
-    prop('chains', 23.4, 10.4, 1.0, { y0: 0.8 });
-    prop('handprint', 28.6, 9.36, 1.0, { y0: 1.05 });
+    prop('makelever', Wd.makeLever.x, Wd.makeLever.z, 1.0, { y0: 0, makelever: true });
+    prop('scanner', 22.6, 9.32, 1.0, { y0: 1.15, rot: Math.PI });
+    prop('ventgate', 20.6, 7.5, 1.0, { y0: 0, rot: 0 });
+    solid('conveyor', 26.3, 12.4, 0.42, 0.95, 1.0);
+    solid('conveyor', 24.6, 10.3, 0.95, 0.36, 1.0);
+    solid('shelf', 16.8, 11.5, 0.66, 0.4, 1.0);
+    solid('shelf', 28.9, 15.4, 0.66, 0.4, 1.0);
+    solid('crate', 17.4, 15.9, 0.5, 0.44, 1.0);
+    solid('crate', 28.6, 9.0, 0.5, 0.44, 1.0);
+    solid('pallet', 17.8, 13.6, 0.56, 0.35, 1.0);
+    prop('toyheap', 21.2, 12.4, 1.0);
+    prop('toyheap', 25.8, 9.4, 1.0);
+    prop('chains', 23.4, 10.6, 1.0, { y0: 0.8 });
+    prop('handprint', 29.55, 13.0, 1.0, { y0: 1.05, rot: -Math.PI / 2 });
+    prop('poster', 16.26, 9.8, 1.0, { y0: 1.2, rot: Math.PI / 2 });
 
-    // 환기구 통로
-    prop('fan', 21.25, 5.4, 1.0, { y0: 1.35 });
-    prop('handprint', 25.3, 5.2, 1.0, { y0: 0.8 });
-    prop('fan', 28.8, 5.4, 1.0, { y0: 1.35 });
-    // 환기구 끝 천장에 매달린 철제 상자 (추격 클라이맥스용)
+    /* ---- ⑧ 환기구 미로 ---- */
+    prop('fan', 21.25, 5.2, 1.0, { y0: 1.35, rot: Math.PI / 2 });
+    prop('handprint', 25.3, 5.4, 1.0, { y0: 0.8 });
+    prop('fan', 28.8, 1.6, 1.0, { y0: 1.2, rot: Math.PI / 2 });
+    prop('bridge', 29.4, 1.5, 1.0, { y0: 0 });
     prop('dropcrate', Wd.dropCrate.x, Wd.dropCrate.z, 1.0, { y0: 0, crate: true });
+    prop('ventpipe', 20.6, 3.2, 1.0, { y0: 2.3, rot: 0 });
+    prop('abyss', 31.4, 1.5, 1.0, { y0: 0 });
 
-    // 탈출 셔터 구역
-    solid('lever', 39.0, 4.85, 0.3, 0.15, 1.0, { y0: 1.15 });
-    prop('exitshutter', 43.55, 10.5, 1.0, { y0: 0, shutter: true });
-    prop('ventdoor', 34.5, 6.5, 1.0, { y0: 0, ventdoor: true });
-    solid('crate', 34.0, 14.8, 0.52, 0.45, 1.0);
-    solid('crate', 41.8, 14.8, 0.52, 0.45, 1.0);
-    solid('shelf', 40.8, 12.8, 0.68, 0.42, 1.0);
-    solid('barrel', 41.7, 5.3, 0.34, 0.34, 1.0);
-    solid('teddy', 36.6, 13.8, 0.55, 0.45, 1.0);
-    prop('toyheap', 38.0, 9.0, 1.0);
-    prop('poster', 35.2, 4.35, 1.0, { y0: 1.15 });
-    prop('chains', 36.0, 12.4, 1.0, { y0: 0.85 });
+    /* ---- ⑨ 양귀비 꽃 복도 ---- */
+    prop('poppymural', 34.4, 1.12, 1.0, { y0: 0.1, rot: 0 });
+    prop('poppymural', 37.6, 1.12, 1.0, { y0: 0.1, rot: 0 });
+    prop('poppymural', 40.8, 1.12, 1.0, { y0: 0.1, rot: 0 });
+    prop('poppymural', 33.42, 3.2, 1.0, { y0: 0.1, rot: Math.PI / 2 });
+    prop('poppymural', 42.58, 3.2, 1.0, { y0: 0.1, rot: -Math.PI / 2 });
+    prop('poppybox', 35.6, 4.4, 1.0, { y0: 0 });
+    prop('poppybox', 38.4, 4.5, 1.0, { y0: 0 });
+    prop('poppypetals', 36.8, 2.2, 1.0, { y0: 0.02 });
+    prop('poppypetals', 39.6, 3.8, 1.0, { y0: 0.02 });
+    solid('glasscase', Wd.casePos.x, Wd.casePos.z, 0.56, 0.4, 1.0);
+    prop('casedoll', Wd.casePos.x, Wd.casePos.z, 1.0, { y0: 0.46, rot: Math.PI });
+    prop('casedesk', Wd.casePos.x, Wd.casePos.z - 0.02, 1.0, { y0: 0 });
 
-    // ---- 천장 조명 ----
+    /* ================= 천장 조명 ================= */
     Wd.lamps = [
+      // 리셉션
+      { x: 23.0, z: 34.4, c: [1.0, 0.86, 0.56], i: 1.10, r: 9.5, emergency: true },
+      { x: 19.6, z: 32.4, c: [0.96, 0.84, 0.6], i: 0.7, r: 7, flick: true },
+      { x: 26.6, z: 32.4, c: [0.96, 0.84, 0.6], i: 0.7, r: 7 },
+      // 그랩팩 보관실
+      { x: 35.2, z: 33.8, c: [0.6, 0.9, 1.0], i: 1.0, r: 8.0 },
+      { x: 33.2, z: 35.2, c: [0.55, 0.8, 1.0], i: 0.55, r: 6.0, flick: true },
+      // 보안실
+      { x: 35.0, z: 25.4, c: [0.62, 0.88, 1.0], i: 1.18, r: 8.4 },
+      { x: 33.4, z: 26.2, c: [0.58, 0.8, 1.0], i: 1.0, r: 6.0 },
+      { x: 37.4, z: 27.2, c: [1.0, 0.4, 0.34], i: 0.5, r: 5.0, emergency: true },
       // 로비
-      { x: 23.0, z: 32.9, c: [1.0, 0.84, 0.52], i: 1.05, r: 9.0, emergency: true },
-      { x: 18.8, z: 25.0, c: [0.34, 0.95, 0.92], i: 0.82, r: 7.5, flick: true },
-      { x: 27.2, z: 25.0, c: [0.42, 0.68, 1.0], i: 0.82, r: 7.5 },
-      { x: 23.0, z: 23.3, c: [0.98, 0.45, 0.74], i: 0.7, r: 6.5, flick: true },
+      { x: 26.2, z: 26.4, c: [1.0, 0.84, 0.52], i: 0.95, r: 10.0, emergency: true },
+      { x: 19.0, z: 26.4, c: [1.0, 0.82, 0.5], i: 0.7, r: 8.0 },
+      { x: 18.4, z: 21.0, c: [0.4, 0.95, 0.9], i: 0.78, r: 7.5, flick: true },
+      { x: 27.4, z: 21.0, c: [0.45, 0.7, 1.0], i: 0.78, r: 7.5 },
+      { x: 22.5, z: 20.2, c: [1.0, 0.52, 0.74], i: 0.72, r: 7.0, flick: true },
       // 전원실
-      { x: 6.8, z: 27.0, c: [1.0, 0.7, 0.3], i: 0.92, r: 8.0, flick: true },
-      { x: 3.8, z: 30.4, c: [1.0, 0.66, 0.28], i: 0.58, r: 6.5 },
-      { x: 10.4, z: 21.6, c: [1.0, 0.3, 0.24], i: 0.56, r: 6.0, emergency: true },
-      // 창고
-      { x: 38.0, z: 28.1, c: [0.55, 0.9, 1.0], i: 0.96, r: 9.0 },
-      { x: 35.2, z: 23.2, c: [0.42, 0.64, 1.0], i: 0.62, r: 5.5, emergency: true },
-      { x: 41.0, z: 23.2, c: [1.0, 0.34, 0.3], i: 0.62, r: 5.5, emergency: true },
-      { x: 38.0, z: 34.2, c: [0.92, 0.8, 0.55], i: 0.6, r: 7.0, flick: true },
+      { x: 6.6, z: 23.4, c: [1.0, 0.72, 0.32], i: 0.95, r: 8.5, flick: true },
+      { x: 10.6, z: 21.4, c: [1.0, 0.68, 0.3], i: 0.6, r: 6.5 },
+      { x: 9.0, z: 26.4, c: [1.0, 0.34, 0.26], i: 0.56, r: 6.0, emergency: true },
+      // 2층 작업실
+      { x: 36.6, z: 17.4, c: [0.62, 1.0, 0.86], i: 0.98, r: 9.0 },
+      { x: 34.0, z: 15.6, c: [0.55, 0.9, 1.0], i: 0.62, r: 6.0, flick: true },
+      { x: 40.2, z: 19.4, c: [1.0, 0.55, 0.66], i: 0.55, r: 6.0 },
       // 조립실
-      { x: 22.6, z: 15.8, c: [0.58, 1.0, 0.86], i: 0.92, r: 8.5 },
-      { x: 24.8, z: 11.7, c: [1.0, 0.55, 0.66], i: 0.76, r: 7.5, flick: true },
-      { x: 20.5, z: 9.8, c: [0.5, 1.0, 0.7], i: 0.62, r: 5.5, emergency: true },
-      { x: 28.2, z: 12.4, c: [0.5, 0.85, 1.0], i: 0.7, r: 6.5 },
-      // 환기구
-      { x: 20.6, z: 5.6, c: [1.0, 0.26, 0.22], i: 0.56, r: 4.5, flick: true },
-      { x: 22.8, z: 2.7, c: [0.35, 0.52, 1.0], i: 0.46, r: 4.2 },
-      { x: 24.8, z: 5.0, c: [1.0, 0.26, 0.22], i: 0.52, r: 4.2, flick: true },
-      { x: 28.8, z: 6.7, c: [0.35, 0.55, 1.0], i: 0.52, r: 4.6 },
-      { x: 31.6, z: 6.9, c: [1.0, 0.3, 0.25], i: 0.5, r: 4.2, flick: true },
-      // 탈출구
-      { x: 37.8, z: 9.5, c: [0.4, 1.0, 0.66], i: 0.88, r: 8.5, emergency: true },
-      { x: 41.2, z: 11.8, c: [1.0, 0.78, 0.5], i: 0.8, r: 7.0, flick: true },
-      { x: 36.0, z: 5.2, c: [0.62, 0.76, 0.92], i: 0.5, r: 6.0 },
-      { x: 39.2, z: 6.0, c: [1.0, 0.35, 0.3], i: 0.5, r: 4.0 },
+      { x: 22.6, z: 13.6, c: [0.58, 1.0, 0.86], i: 0.95, r: 9.0 },
+      { x: 25.4, z: 10.6, c: [1.0, 0.58, 0.66], i: 0.78, r: 7.5, flick: true },
+      { x: 19.6, z: 9.6, c: [0.5, 1.0, 0.7], i: 0.62, r: 5.5, emergency: true },
+      { x: 28.2, z: 15.4, c: [0.5, 0.85, 1.0], i: 0.7, r: 6.5 },
+      // 환기구 (붉은 비상등)
+      { x: 20.6, z: 6.6, c: [1.0, 0.24, 0.2], i: 0.56, r: 4.4, flick: true },
+      { x: 23.4, z: 4.6, c: [1.0, 0.24, 0.2], i: 0.5, r: 4.4 },
+      { x: 25.6, z: 2.6, c: [1.0, 0.26, 0.22], i: 0.54, r: 4.4, flick: true },
+      { x: 28.6, z: 1.5, c: [1.0, 0.3, 0.24], i: 0.56, r: 4.6, flick: true },
+      { x: 30.8, z: 1.5, c: [1.0, 0.34, 0.26], i: 0.5, r: 4.0 },
+      // 양귀비 복도
+      { x: 35.0, z: 2.6, c: [1.0, 0.62, 0.72], i: 0.9, r: 8.5 },
+      { x: 38.2, z: 2.6, c: [1.0, 0.66, 0.74], i: 0.85, r: 8.0 },
+      { x: 41.0, z: 2.8, c: [1.0, 0.74, 0.78], i: 1.0, r: 8.5, emergency: true },
       // 복도
-      { x: 14.5, z: 27.2, c: [0.55, 0.85, 0.82], i: 0.58, r: 5.5, flick: true },
-      { x: 31.5, z: 27.2, c: [0.55, 0.85, 0.82], i: 0.58, r: 5.5 },
-      { x: 22.8, z: 20.4, c: [0.66, 0.85, 0.92], i: 0.62, r: 5.5, flick: true },
+      { x: 22.6, z: 28.6, c: [0.6, 0.88, 0.92], i: 0.62, r: 5.5, flick: true },
+      { x: 30.6, z: 24.6, c: [0.55, 0.85, 0.82], i: 0.55, r: 5.0 },
+      { x: 30.6, z: 17.6, c: [0.55, 0.85, 0.82], i: 0.55, r: 5.0, flick: true },
+      { x: 22.6, z: 17.4, c: [0.66, 0.85, 0.92], i: 0.58, r: 5.5 },
+      { x: 14.6, z: 22.6, c: [1.0, 0.7, 0.4], i: 0.52, r: 5.0, emergency: true },
+      { x: 34.6, z: 29.6, c: [0.55, 0.85, 1.0], i: 0.55, r: 5.0, flick: true },
     ];
 
-    // 괴물 순찰 지점 (조립실 기계 앞 포함)
+    /* ================= 괴물 순찰 지점 ================= */
     Wd.patrolSpots = [
-      [17.6, 24.6], [28.4, 24.6], [23.0, 33.2], [14.5, 27.5], [6.2, 27.4], [10.4, 29.2],
-      [31.5, 27.5], [37.8, 27.6], [39.6, 32.4], [22.6, 20.5], [22.4, 16.2], [18.7, 13.2], [27.6, 15.0],
+      [22.6, 26.4], [18.6, 24.0], [27.4, 24.4], [22.6, 20.0], [23.6, 28.6],
+      [20.4, 32.2], [26.0, 32.4], [35.4, 32.6], [34.8, 25.0], [36.8, 27.0],
+      [6.6, 23.0], [10.6, 25.0], [8.0, 20.0], [35.8, 17.2], [38.8, 18.6],
+      [22.4, 14.0], [19.0, 11.0], [26.8, 11.0], [22.6, 9.8], [20.6, 6.0],
     ];
-    // AI/괴물 BFS용 장애물 셀 집합 (프롭이 차지한 칸)
+
+    /* ================= AI/괴물 BFS용 장애물 칸 ================= */
     Wd.aiBlocked = new Set();
     for (const p of Wd.props) {
       if (!p.solid) continue;
@@ -316,11 +397,11 @@
     }
 
     Wd.allySpawns = [
-      [22.0, 31.4], [24.0, 31.4], [21.4, 32.8], [24.6, 32.8], [22.0, 33.6], [24.0, 33.6],
-      [21.0, 30.8], [25.2, 30.8], [23.0, 30.8], [23.0, 34.0], [20.6, 31.8], [25.4, 31.8],
-      [21.4, 34.0], [24.8, 34.0], [22.4, 29.8], [24.0, 29.8], [20.8, 29.6], [25.6, 29.6],
-      [21.6, 30.0], [24.4, 30.0], [22.6, 31.0], [23.4, 31.0], [21.2, 32.2], [25.0, 32.2],
-      [22.2, 33.2], [23.8, 33.2], [20.8, 30.6], [25.4, 30.4], [23.0, 29.2],
+      [20.6, 34.6], [25.4, 34.6], [20.8, 33.0], [25.2, 33.0], [21.8, 35.4], [24.2, 35.4],
+      [19.4, 34.0], [26.6, 34.0], [22.4, 34.2], [24.6, 32.6], [20.2, 32.4], [25.8, 32.2],
+      [21.2, 31.6], [25.0, 31.4], [19.6, 35.6], [26.8, 35.4], [22.8, 33.6], [23.6, 33.0],
+      [20.4, 32.8], [25.6, 33.4], [21.6, 33.8], [24.8, 34.2], [19.8, 33.2], [26.2, 33.8],
+      [22.0, 32.0], [24.0, 32.2], [20.6, 35.0], [25.2, 35.0], [23.0, 30.8],
     ];
     return Wd;
   };
@@ -363,8 +444,8 @@
   };
   Wd.materialAt = function (x, z) {
     const xi = Math.floor(x), zi = Math.floor(z);
-    if (!inb(xi, zi)) return 'exit';
-    return Wd.material[idx(xi, zi)] || 'lobby';
+    if (!inb(xi, zi)) return 'poppy';
+    return Wd.material[idx(xi, zi)] || 'reception';
   };
   Wd.los = function (x1, z1, x2, z2, ignoreDyn) {
     const dx = x2 - x1, dz = z2 - z1;
@@ -441,7 +522,6 @@
       if (v < best && Wd.canStand(nx + 0.5, nz + 0.5, 0.16)) { best = v; bx = nx; bz = nz; }
     }
     if (bx < 0) {
-      // 장애물에 막힌 경우 인접한 통과 가능한 칸으로 우회
       for (let k = 0; k < 4; k++) {
         const dx = [1, -1, 0, 0][k], dz = [0, 0, 1, -1][k];
         const nx = cx + dx, nz = cz + dz;

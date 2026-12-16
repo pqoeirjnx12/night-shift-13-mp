@@ -42,6 +42,9 @@
     peek: [0.45, (t, d) => { const e = Math.sin(Math.PI * t / d); return (Math.random() * 2 - 1) * 0.22 * e; }],
     current: [0.5, (t, d) => { const f = 90 + 160 * (t / d); return Math.sin(2 * Math.PI * f * t) * 0.35 * Math.pow(1 - t / d, 0.7) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 24 * t)); }],
     reel: [0.16, (t, d) => { const f = 900 - 520 * (t / d); return (Math.sin(2 * Math.PI * f * t) * 0.35 + (Math.random() * 2 - 1) * 0.1) * Math.pow(1 - t / d, 1.5); }],
+    scream: [0.6, (t, d) => { const e = Math.pow(1 - t / d, 1.1); const f = 940 - 520 * (t / d); return (Math.sin(2 * Math.PI * f * t) * 0.42 + Math.sin(2 * Math.PI * f * 1.32 * t) * 0.2 + (Math.random() * 2 - 1) * 0.18) * e; }],
+    collapse: [1.5, (t, d) => { const e = Math.pow(1 - t / d, 1.4); const boom = Math.sin(2 * Math.PI * (56 - 34 * t) * t) * 0.75; const crash = (Math.random() * 2 - 1) * 0.5 * Math.exp(-t * 2.6); return (boom + crash) * e; }],
+    doll: [0.9, (t, d) => { const f = [1245, 1661, 415][Math.min(2, Math.floor((t / d) * 3))]; return Math.sin(2 * Math.PI * f * t) * 0.26 * Math.pow(1 - (t / d) * 0.6, 1); }],
   };
 
   function makeDataUrl(name) {
@@ -320,6 +323,28 @@
       case 'peek': noise(0.45, v * 0.22, 0, null, 320); tone('sine', 58, 44, 0.4, v * 0.16, 0.05); break;
       case 'current': tone('sawtooth', 90, 250, 0.5, v * 0.22); tone('square', 45, 125, 0.5, v * 0.14, 0.03); noise(0.45, v * 0.22, 0, 900); break;
       case 'reel': tone('triangle', 880 * r, 420 * r, 0.14, v * 0.22); noise(0.1, v * 0.16, 0, 1400); break;
+      case 'scream':
+        // AI 동료가 붙잡히는 비명
+        tone('sawtooth', 900 * r, 380 * r, 0.55, v * 0.22);
+        tone('sawtooth', 1180 * r, 520 * r, 0.5, v * 0.18, 0.04);
+        noise(0.55, v * 0.3, 0, 1500);
+        tone('square', 240 * r, 120 * r, 0.4, v * 0.16, 0.1);
+        break;
+      case 'collapse':
+        // 다리 붕괴 · 심연으로 추락
+        noise(1.5, v * 0.55, 0, null, 220);
+        noise(0.9, v * 0.4, 0.12, 900);
+        tone('sine', 62 * r, 26 * r, 1.4, v * 0.7);
+        tone('sawtooth', 150 * r, 40 * r, 1.1, v * 0.22, 0.08);
+        noise(0.7, v * 0.3, 0.6, null, 320);
+        break;
+      case 'doll':
+        // 유리 케이스 속 인형이 눈을 뜨는 소리
+        tone('sine', 1245, 1245, 0.5, v * 0.16);
+        tone('sine', 1661, 1661, 0.5, v * 0.12, 0.06);
+        tone('triangle', 415, 415, 0.9, v * 0.12, 0.02);
+        noise(0.4, v * 0.1, 0, 2400);
+        break;
       default: tone('sine', 440, 220, 0.1, v * 0.18); break;
     }
     return true;
