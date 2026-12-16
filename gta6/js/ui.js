@@ -288,7 +288,7 @@
   function checkRotateHint() {
     const rh = $('rotate-hint');
     const portrait = window.innerHeight > window.innerWidth;
-    const show = G.started && isTouchDevice() && portrait && !rotateDismissed && !document.fullscreenElement;
+    const show = G.started && (isTouchDevice() || document.body.classList.contains('touch-on')) && portrait && !rotateDismissed && !document.fullscreenElement;
     rh.classList.toggle('hidden', !show);
   }
 
@@ -464,29 +464,34 @@
       const wi = $('weapon-ind');
       wi.style.display = p.dead || inCar ? 'none' : 'flex';
       if (!p.dead && !inCar) {
-        $('wi-ico').textContent = w.icon;
         $('wi-name').textContent = w.name;
         $('wi-ammo').textContent = w.melee ? '∞' : (p.reloading ? '재장전…' : p.mag[p.weapon] + ' / ∞');
-        $('t-weapon-ico').textContent = w.icon;
         $('t-weapon-name').textContent = w.name;
       }
-      // 무기 버튼 표시(주먹이면 👊)
-      $('t-weapon-ico').textContent = VC6.WEAPONS[p.weapon].icon === '🔫' ? (p.weapon === 1 ? '🔫' : p.weapon === 2 ? '🔫' : '🎯') : '👊';
     }
     // 프롬프트 & 모드 전환
     const pr = Game.getPrompt();
-    const pk = pr ? pr.kind + '|' + pr.label : '';
+    const touchOn = document.body.classList.contains('touch-on');
+    // 터치 기기에서는 차량 탑승 중 중앙 '하차' 알약을 숨기고 우측 EXIT 버튼만 사용
+    const showPr = pr && !(touchOn && pr.kind === 'exit');
+    const pk = showPr ? pr.kind + '|' + pr.label : '';
     if (lastHud.prompt !== pk) {
       lastHud.prompt = pk;
       const el = $('prompt');
-      if (pr) {
+      if (showPr) {
         el.classList.remove('hidden');
         $('prompt-key').textContent = pr.key;
         $('prompt-text').textContent = pr.label;
-        $('t-ctx-ico').textContent = pr.icon;
-        $('t-ctx-label').textContent = pr.kind === 'mission' ? '수락' : pr.kind === 'enter' ? '탑승' : pr.kind === 'exit' ? '하차' : '탑승';
       } else {
         el.classList.add('hidden');
+      }
+    }
+    if (pr) {
+      const ck = pr.kind + '|' + pr.label;
+      if (lastHud.ctx !== ck) {
+        lastHud.ctx = ck;
+        $('btn-ctx').dataset.kind = pr.kind === 'mission' ? 'mission' : pr.kind === 'exit' ? 'exit' : 'enter';
+        $('t-ctx-label').textContent = pr.kind === 'mission' ? '수락' : pr.kind === 'exit' ? '하차' : '탑승';
       }
     }
     const inCar = !!p.inCar;
@@ -495,6 +500,11 @@
       document.body.classList.toggle('in-car', inCar);
       $('foot-btns').classList.toggle('hidden', inCar);
       $('car-btns').classList.toggle('hidden', !inCar);
+      if (inCar && joy.active) {
+        joy.active = false;
+        $('joy').classList.add('hidden');
+        G.input.mx = 0; G.input.mz = 0;
+      }
     }
     // 사망 오버레이
     if (lastHud.dead !== p.dead) { lastHud.dead = p.dead; $('death-overlay').classList.toggle('hidden', !p.dead); }
@@ -685,7 +695,7 @@
   function toggleSound() {
     const on = !Audio.musicOn;
     Audio.setMusic(on);
-    $('btn-sound').textContent = on ? '🔊' : '🔇';
+    $('btn-sound').classList.toggle('muted', !on);
     if (!on) Audio.setSfxVol(0); else Audio.setSfxVol(settings.sfx);
   }
 
@@ -789,7 +799,14 @@
     setMode(Net.pending ? 'join' : 'solo');
     $('lobby-room').value = Net.pending || '';
     document.addEventListener('pointerdown', () => Audio.unlock(), { once: true });
-    $('btn-sound').textContent = '🔊';
+    // 터치 입력이 한 번이라도 들어오면 터치 UI로 전환(기기 판별이 실패하는 웹뷰 대비)
+    window.addEventListener('touchstart', () => {
+      if (settings.touch !== 'off' && !document.body.classList.contains('touch-on')) {
+        document.body.classList.add('touch-on');
+        checkRotateHint();
+      }
+    }, { passive: true, capture: true });
+    $('btn-sound').classList.remove('muted');
     requestAnimationFrame(frame);
     // 테스트/디버그 훅
     VC6.debug = {

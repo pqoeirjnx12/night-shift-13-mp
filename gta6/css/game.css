@@ -76,6 +76,10 @@ input { font-family: inherit; }
   background: rgba(16, 7, 40, 0.72); border: 1px solid var(--line); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
   display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px);
 }
+.hbtn svg { width: 19px; height: 19px; stroke: #fff; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: 0.92; pointer-events: none; }
+#btn-sound .ic-off { display: none; }
+#btn-sound.muted .ic-on { display: none; }
+#btn-sound.muted .ic-off { display: block; }
 .hbtn:active { transform: scale(0.94); background: rgba(60, 20, 100, 0.8); }
 #chat-dot { position: absolute; top: 5px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--pink); box-shadow: 0 0 8px var(--pink); }
 
@@ -107,7 +111,9 @@ input { font-family: inherit; }
   font-family: var(--f-num); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45); text-shadow: 0 1px 3px #000;
 }
 .weapon-ind b { font-family: var(--f-ui); font-size: 13px; }
-.weapon-ind span { font-size: 18px; color: var(--cyan); font-weight: 700; }
+.weapon-ind #wi-ammo { font-size: 18px; color: var(--cyan); font-weight: 700; }
+.weapon-ind .wi-ico { display: inline-flex; width: 20px; height: 20px; }
+.weapon-ind .wi-ico svg { width: 20px; height: 20px; stroke: var(--cyan); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 body.touch-on .weapon-ind { bottom: auto; top: calc(132px + var(--sat)); right: calc(14px + var(--sar)); }
 
 .prompt {
@@ -142,49 +148,75 @@ body.touch-on .weapon-ind { bottom: auto; top: calc(132px + var(--sat)); right: 
 #joyzone { position: absolute; left: 0; bottom: 0; width: 50%; height: 72%; pointer-events: auto; touch-action: none; }
 .joy {
   position: absolute; width: 116px; height: 116px; border-radius: 50%; margin: -58px 0 0 -58px;
-  border: 2px solid rgba(255, 255, 255, 0.35); background: radial-gradient(circle, rgba(25, 227, 255, 0.12), rgba(16, 8, 40, 0.34));
-  box-shadow: 0 0 18px rgba(25, 227, 255, 0.2); pointer-events: none;
+  border: 1.5px solid rgba(255, 255, 255, 0.3); background: radial-gradient(circle, rgba(25, 227, 255, 0.1), rgba(10, 6, 26, 0.28));
+  box-shadow: 0 0 18px rgba(25, 227, 255, 0.18); pointer-events: none;
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
 }
 .joy-knob {
-  position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%;
+  position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #fff, #7fe9ff 45%, #1f8cff 100%);
-  box-shadow: 0 0 16px rgba(25, 227, 255, 0.8);
+  box-shadow: 0 0 16px rgba(25, 227, 255, 0.7);
 }
+/* 반투명 다크 글래스 버튼 */
 .tbtn {
-  pointer-events: auto; touch-action: none; user-select: none;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  width: 60px; height: 60px; border-radius: 50%; font-size: 22px; line-height: 1;
-  background: radial-gradient(circle at 35% 28%, rgba(90, 50, 150, 0.86), rgba(20, 8, 48, 0.86));
-  border: 1.5px solid rgba(255, 255, 255, 0.3); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), inset 0 0 12px rgba(155, 77, 255, 0.25);
-  color: #fff; text-shadow: 0 1px 2px #000;
+  pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  width: 62px; height: 62px; border-radius: 50%; line-height: 1; color: #fff;
+  background: radial-gradient(circle at 32% 24%, rgba(76, 60, 132, 0.48), rgba(10, 6, 26, 0.6));
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 16px rgba(140, 90, 230, 0.12);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  transition: transform 0.06s, background 0.12s, border-color 0.12s, box-shadow 0.12s;
 }
-.tbtn small { font-size: 9.5px; font-weight: 800; letter-spacing: 0.2px; opacity: 0.92; font-family: var(--f-ui); }
-.tbtn:active, .tbtn.on { transform: scale(0.93); background: radial-gradient(circle at 35% 28%, rgba(255, 46, 151, 0.9), rgba(90, 16, 80, 0.9)); border-color: #ffc2e0; }
-.tbtn.small { width: 52px; height: 52px; font-size: 19px; }
-.tbtn.fire { width: 82px; height: 82px; font-size: 30px; border-color: rgba(255, 46, 151, 0.8); background: radial-gradient(circle at 35% 28%, rgba(255, 70, 150, 0.92), rgba(110, 10, 70, 0.92)); box-shadow: 0 0 20px rgba(255, 46, 151, 0.45), 0 4px 14px rgba(0, 0, 0, 0.5); }
-.tbtn.ctx { width: 76px; height: 76px; font-size: 27px; border-color: rgba(255, 225, 74, 0.85); background: radial-gradient(circle at 35% 28%, rgba(255, 180, 50, 0.92), rgba(110, 45, 10, 0.92)); box-shadow: 0 0 18px rgba(255, 190, 60, 0.4), 0 4px 14px rgba(0, 0, 0, 0.5); }
-.tbtn.gas { width: 86px; height: 86px; font-size: 30px; border-color: rgba(79, 255, 193, 0.85); background: radial-gradient(circle at 35% 28%, rgba(40, 200, 140, 0.92), rgba(8, 70, 55, 0.92)); }
-.tbtn.brake { width: 70px; height: 70px; font-size: 24px; border-color: rgba(255, 90, 90, 0.85); background: radial-gradient(circle at 35% 28%, rgba(220, 60, 60, 0.9), rgba(80, 10, 20, 0.92)); }
-.tbtn.steer-btn { width: 74px; height: 66px; border-radius: 20px; font-size: 24px; border-color: rgba(25, 227, 255, 0.7); background: radial-gradient(circle at 35% 28%, rgba(30, 110, 170, 0.88), rgba(8, 20, 60, 0.9)); }
+.tbtn svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55)); }
+.tlbl { font-family: var(--f-num); font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; opacity: 0.92; pointer-events: none; white-space: nowrap; }
+.tbtn:active, .tbtn.on {
+  transform: scale(0.93);
+  background: radial-gradient(circle at 32% 24%, rgba(255, 70, 165, 0.5), rgba(64, 12, 64, 0.66));
+  border-color: rgba(255, 205, 235, 0.85);
+  box-shadow: 0 0 22px rgba(255, 46, 151, 0.32), 0 4px 12px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.tbtn.small { width: 52px; height: 52px; gap: 1px; }
+.tbtn.small svg { width: 18px; height: 18px; }
+.tbtn.small .tlbl { font-size: 8px; letter-spacing: 0.6px; }
+.tbtn.fire { width: 86px; height: 86px; border-color: rgba(255, 90, 165, 0.72); background: radial-gradient(circle at 32% 24%, rgba(255, 62, 145, 0.4), rgba(42, 8, 32, 0.64)); box-shadow: 0 0 24px rgba(255, 46, 151, 0.26), 0 6px 18px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+.tbtn.fire svg { width: 30px; height: 30px; }
+.tbtn.ctx { width: 70px; height: 70px; border-color: rgba(255, 214, 96, 0.68); background: radial-gradient(circle at 32% 24%, rgba(255, 178, 62, 0.36), rgba(46, 24, 8, 0.64)); box-shadow: 0 0 20px rgba(255, 190, 60, 0.2), 0 6px 18px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+.tbtn.ctx svg { width: 24px; height: 24px; }
+#btn-ctx .ico { display: none; }
+#btn-ctx[data-kind="enter"] .ico-enter, #btn-ctx[data-kind="mission"] .ico-mission, #btn-ctx[data-kind="exit"] .ico-exit { display: block; }
+.tbtn.gas { width: 88px; height: 88px; border-color: rgba(79, 255, 193, 0.68); color: #e6fff7; background: radial-gradient(circle at 32% 24%, rgba(42, 200, 142, 0.36), rgba(6, 38, 32, 0.66)); box-shadow: 0 0 24px rgba(79, 255, 193, 0.2), 0 6px 18px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+.tbtn.gas svg { width: 30px; height: 30px; }
+.tbtn.brake { width: 70px; height: 70px; border-color: rgba(255, 104, 116, 0.68); color: #ffe8eb; background: radial-gradient(circle at 32% 24%, rgba(222, 64, 76, 0.34), rgba(44, 8, 14, 0.66)); box-shadow: 0 0 20px rgba(255, 59, 85, 0.18), 0 6px 18px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+.tbtn.brake svg { width: 24px; height: 24px; }
+.tbtn.boost { border-color: rgba(168, 130, 255, 0.66); color: #efe8ff; }
+.tbtn.drift { border-color: rgba(25, 227, 255, 0.56); color: #dbf9ff; }
+.tbtn.steer-btn { width: 68px; height: 68px; gap: 0; border-color: rgba(25, 227, 255, 0.56); color: #dbf9ff; background: radial-gradient(circle at 32% 24%, rgba(30, 110, 170, 0.4), rgba(6, 16, 42, 0.66)); }
+.tbtn.steer-btn svg { width: 27px; height: 27px; stroke-width: 2.2; }
+.tbtn.steer-btn .tlbl { font-size: 8px; letter-spacing: 0.8px; }
 
 .foot-btns { position: absolute; right: calc(14px + var(--sar)); bottom: calc(14px + var(--sab)); width: 196px; height: 196px; pointer-events: none; }
 .foot-btns .tbtn { position: absolute; }
 #btn-fire { right: 0; bottom: 0; }
 #btn-ctx { left: 0; bottom: 0; }
-#btn-jump { right: 4px; bottom: 92px; }
-#btn-weapon { left: 0; bottom: 88px; }
+#btn-jump { right: 6px; bottom: 98px; }
+#btn-weapon { left: 2px; bottom: 86px; }
 
 .car-btns { position: absolute; inset: 0; pointer-events: none; }
 .car-btns .tbtn { position: absolute; }
-.car-btns .steer { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(16px + var(--sab)); display: flex; gap: 14px; pointer-events: none; }
+.car-btns .steer { position: absolute; left: calc(14px + var(--sal)); bottom: calc(14px + var(--sab)); display: flex; gap: 12px; pointer-events: none; }
 .car-btns .steer .tbtn { position: relative; }
-.car-btns .pedals { position: absolute; right: calc(12px + var(--sar)); bottom: calc(14px + var(--sab)); width: 196px; height: 196px; pointer-events: none; }
+.car-btns .pedals { position: absolute; right: calc(14px + var(--sar)); bottom: calc(14px + var(--sab)); width: 196px; height: 196px; pointer-events: none; }
 .car-btns .pedals .tbtn { position: absolute; }
 #btn-gas { right: 0; bottom: 0; }
-#btn-brake { left: 0; bottom: 4px; }
-#btn-drift { left: 4px; bottom: 86px; }
-#btn-boost { right: 2px; bottom: 94px; }
-#btn-exit { right: calc(216px + var(--sar)); bottom: calc(16px + var(--sab)); }
+#btn-brake { left: 0; bottom: 2px; }
+#btn-drift { left: 4px; bottom: 84px; }
+#btn-boost { right: 2px; bottom: 100px; }
+#btn-exit { right: calc(14px + var(--sar)); bottom: calc(222px + var(--sab)); }
+/* 차량 탑승 중: 좌측 하단 조향 패드 위로 미니맵을 올리고 조이스틱 영역은 숨김 */
+body.in-car #minimap-wrap { bottom: calc(96px + var(--sab)); }
+body.in-car #joyzone { display: none; }
 
 /* ============ 채팅 ============ */
 .chat-panel {
@@ -207,11 +239,15 @@ body.touch-on .weapon-ind { bottom: auto; top: calc(132px + var(--sat)); right: 
 .chat-invite button { margin-top: 4px; width: 100%; padding: 8px; border-radius: 9px; background: rgba(25, 227, 255, 0.16); border: 1px solid rgba(25, 227, 255, 0.55); color: #9ff0ff; font-weight: 800; font-size: 12.5px; }
 
 .rotate-hint {
-  position: absolute; top: calc(58px + var(--sat)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
-  padding: 6px 8px 6px 14px; border-radius: 999px; background: rgba(14, 6, 40, 0.9); border: 1px solid rgba(255, 255, 255, 0.22); font-size: 12px; font-weight: 700; z-index: 15; white-space: nowrap; pointer-events: auto;
+  position: absolute; top: calc(96px + var(--sat)); right: calc(12px + var(--sar)); left: auto; transform: none;
+  display: flex; align-items: center; gap: 5px;
+  padding: 3px 5px 3px 10px; border-radius: 999px;
+  background: rgba(14, 6, 40, 0.72); border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 11px; font-weight: 700; color: #dfe6ff; z-index: 15; white-space: nowrap; pointer-events: auto;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
 }
-.rotate-hint button { padding: 4px 10px; border-radius: 999px; background: rgba(25, 227, 255, 0.22); border: 1px solid rgba(25, 227, 255, 0.6); font-size: 11.5px; font-weight: 800; color: #b9f6ff; }
-.rotate-hint .xbtn { width: 22px; height: 22px; padding: 0; background: rgba(255, 255, 255, 0.14); border: none; color: #fff; }
+.rotate-hint button { padding: 3px 9px; border-radius: 999px; background: rgba(25, 227, 255, 0.18); border: 1px solid rgba(25, 227, 255, 0.5); font-size: 10.5px; font-weight: 800; color: #b9f6ff; }
+.rotate-hint .xbtn { width: 20px; height: 20px; padding: 0; background: rgba(255, 255, 255, 0.12); border: none; color: #fff; font-size: 11px; }
 
 .hint-bar { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(14px + var(--sab)); font-size: 11.5px; color: rgba(255, 255, 255, 0.62); text-shadow: 0 1px 3px #000; white-space: nowrap; letter-spacing: 0.1px; }
 body.touch-on .hint-bar { display: none; }
@@ -326,31 +362,43 @@ body.touch-on .prompt { padding: 8px 16px; }
 /* ============ 반응형 ============ */
 @media (max-width: 560px) {
   .hud-money { font-size: 27px; }
-  .mission-tracker { max-width: 196px; padding: 6px 9px 7px; }
+  .mission-tracker { max-width: 190px; padding: 6px 9px 7px; }
   .mt-title { font-size: 13px; }
   .mt-desc { font-size: 11px; }
   .wanted { font-size: 21px; }
   .hbtn { width: 34px; height: 34px; font-size: 15px; }
-  #minimap-wrap { width: 112px; height: 112px; border-radius: 14px; }
-  .tbtn { width: 54px; height: 54px; font-size: 20px; }
-  .tbtn.small { width: 46px; height: 46px; font-size: 17px; }
-  .tbtn.fire { width: 72px; height: 72px; font-size: 26px; }
-  .tbtn.ctx { width: 66px; height: 66px; font-size: 23px; }
-  .tbtn.gas { width: 76px; height: 76px; }
-  .tbtn.brake { width: 62px; height: 62px; }
-  .tbtn.steer-btn { width: 64px; height: 58px; }
-  .foot-btns { width: 170px; height: 170px; }
-  #btn-jump { bottom: 80px; }
-  #btn-weapon { bottom: 76px; }
-  .car-btns .pedals { width: 170px; height: 170px; }
-  #btn-drift { bottom: 76px; }
-  #btn-boost { bottom: 82px; }
-  #btn-exit { right: calc(186px + var(--sar)); }
-  .prompt { bottom: calc(88px + var(--sab)); font-size: 13px; }
-  .chat-panel { bottom: calc(132px + var(--sab)); }
+  .hbtn svg { width: 17px; height: 17px; }
+  #minimap-wrap { width: 108px; height: 108px; border-radius: 14px; }
+  .tbtn { width: 56px; height: 56px; }
+  .tbtn svg { width: 20px; height: 20px; }
+  .tbtn.small { width: 46px; height: 46px; }
+  .tbtn.small svg { width: 16px; height: 16px; }
+  .tbtn.small .tlbl { font-size: 7.5px; }
+  .tbtn.fire { width: 76px; height: 76px; }
+  .tbtn.fire svg { width: 26px; height: 26px; }
+  .tbtn.ctx { width: 64px; height: 64px; }
+  .tbtn.ctx svg { width: 22px; height: 22px; }
+  .tbtn.gas { width: 78px; height: 78px; }
+  .tbtn.gas svg { width: 26px; height: 26px; }
+  .tbtn.brake { width: 64px; height: 64px; }
+  .tbtn.brake svg { width: 22px; height: 22px; }
+  .tbtn.steer-btn { width: 66px; height: 66px; }
+  .tbtn.steer-btn svg { width: 24px; height: 24px; }
+  .foot-btns { width: 174px; height: 174px; }
+  #btn-jump { bottom: 86px; right: 4px; }
+  #btn-weapon { bottom: 78px; left: 2px; }
+  .car-btns .pedals { width: 174px; height: 174px; }
+  #btn-drift { bottom: 74px; left: 4px; }
+  #btn-boost { bottom: 88px; right: 2px; }
+  #btn-exit { right: calc(14px + var(--sar)); bottom: calc(202px + var(--sab)); }
+  body.in-car #minimap-wrap { bottom: calc(92px + var(--sab)); }
+  body.touch-on .prompt { bottom: calc(202px + var(--sab)); font-size: 13px; }
+  .chat-panel { bottom: calc(202px + var(--sab)); }
   .weapon-ind { padding: 5px 10px; }
   .weapon-ind b { font-size: 12px; }
-  .weapon-ind span { font-size: 15px; }
+  .weapon-ind #wi-ammo { font-size: 15px; }
+  .rotate-hint { top: calc(92px + var(--sat)); right: calc(12px + var(--sar)); padding: 3px 4px; }
+  .rotate-hint .rh-label { display: none; }
   .logo-sub { letter-spacing: 8px; text-indent: 8px; }
 }
 /* 가로 소형 화면 (iPhone 가로) */
@@ -363,23 +411,34 @@ body.touch-on .prompt { padding: 8px 16px; }
   .hud-tr { top: calc(6px + var(--sat)); right: calc(10px + var(--sar)); }
   .wanted { font-size: 19px; }
   .hbtn { width: 32px; height: 32px; font-size: 14px; }
+  .hbtn svg { width: 16px; height: 16px; }
   .hud-btns { margin-top: 3px; }
-  #minimap-wrap { width: 104px; height: 104px; bottom: calc(8px + var(--sab)); left: calc(8px + var(--sal)); }
+  #minimap-wrap { width: 100px; height: 100px; bottom: calc(10px + var(--sab)); left: calc(10px + var(--sal)); }
+  body.in-car #minimap-wrap { bottom: calc(80px + var(--sab)); }
   .foot-btns { width: 162px; height: 162px; bottom: calc(8px + var(--sab)); right: calc(10px + var(--sar)); }
-  .tbtn { width: 52px; height: 52px; font-size: 19px; }
-  .tbtn.small { width: 44px; height: 44px; font-size: 16px; }
-  .tbtn.fire { width: 70px; height: 70px; font-size: 25px; }
-  .tbtn.ctx { width: 64px; height: 64px; font-size: 22px; }
-  #btn-jump { bottom: 76px; }
-  #btn-weapon { bottom: 74px; }
-  .tbtn.gas { width: 72px; height: 72px; font-size: 24px; }
-  .tbtn.brake { width: 58px; height: 58px; font-size: 20px; }
-  .tbtn.steer-btn { width: 60px; height: 54px; }
+  .tbtn { width: 50px; height: 50px; }
+  .tbtn svg { width: 18px; height: 18px; }
+  .tlbl { font-size: 8.5px; letter-spacing: 0.6px; }
+  .tbtn.small { width: 44px; height: 44px; }
+  .tbtn.small svg { width: 15px; height: 15px; }
+  .tbtn.small .tlbl { font-size: 7px; letter-spacing: 0.4px; }
+  .tbtn.fire { width: 70px; height: 70px; }
+  .tbtn.fire svg { width: 24px; height: 24px; }
+  .tbtn.ctx { width: 60px; height: 60px; }
+  .tbtn.ctx svg { width: 20px; height: 20px; }
+  #btn-jump { bottom: 78px; right: 3px; }
+  #btn-weapon { bottom: 72px; left: 2px; }
+  .tbtn.gas { width: 74px; height: 74px; }
+  .tbtn.gas svg { width: 24px; height: 24px; }
+  .tbtn.brake { width: 60px; height: 60px; }
+  .tbtn.brake svg { width: 20px; height: 20px; }
+  .tbtn.steer-btn { width: 60px; height: 60px; }
+  .tbtn.steer-btn svg { width: 22px; height: 22px; }
+  .car-btns .steer { left: calc(10px + var(--sal)); bottom: calc(10px + var(--sab)); gap: 10px; }
   .car-btns .pedals { width: 162px; height: 162px; bottom: calc(8px + var(--sab)); right: calc(10px + var(--sar)); }
-  #btn-drift { bottom: 72px; }
-  #btn-boost { bottom: 78px; }
-  #btn-exit { right: calc(176px + var(--sar)); bottom: calc(10px + var(--sab)); }
-  .car-btns .steer { bottom: calc(10px + var(--sab)); }
+  #btn-drift { bottom: 68px; left: 3px; }
+  #btn-boost { bottom: 82px; right: 2px; }
+  #btn-exit { right: calc(10px + var(--sar)); bottom: calc(180px + var(--sab)); }
   .prompt { bottom: calc(70px + var(--sab)); font-size: 13px; padding: 6px 14px 6px 8px; }
   .weapon-ind { bottom: calc(8px + var(--sab)); right: calc(12px + var(--sar)); padding: 4px 9px; }
   body.touch-on .weapon-ind { top: calc(96px + var(--sat)); bottom: auto; }
@@ -409,6 +468,10 @@ body.touch-on .prompt { padding: 8px 16px; }
   .lobby-bg .sun { width: 44vh; top: 38%; }
   .pause-panel { padding: 12px 14px; }
   .set-row { margin: 5px 0; }
+}
+/* 터치/모바일에서는 PC 단축키 힌트를 절대 표시하지 않음 */
+@media (hover: none), (pointer: coarse) {
+  .hint-bar { display: none !important; }
 }
 /* 데스크톱: 터치 컨트롤 숨김 */
 body:not(.touch-on) #touch { display: none; }

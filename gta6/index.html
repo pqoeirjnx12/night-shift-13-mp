@@ -37,16 +37,26 @@
       </div>
       <div class="wanted-label" id="wanted-label"></div>
       <div class="hud-btns">
-        <button id="btn-chat" class="hbtn" title="채팅">💬<i id="chat-dot" class="hidden"></i></button>
-        <button id="btn-sound" class="hbtn" title="소리">🔊</button>
-        <button id="btn-full" class="hbtn" title="전체화면">⛶</button>
-        <button id="btn-pause" class="hbtn" title="일시정지">⏸</button>
+        <button id="btn-chat" class="hbtn" title="채팅" aria-label="채팅">
+          <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>
+          <i id="chat-dot" class="hidden"></i>
+        </button>
+        <button id="btn-sound" class="hbtn" title="소리" aria-label="소리">
+          <svg class="ic-on" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+          <svg class="ic-off" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+        </button>
+        <button id="btn-full" class="hbtn" title="전체화면" aria-label="전체화면">
+          <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        </button>
+        <button id="btn-pause" class="hbtn" title="일시정지" aria-label="일시정지">
+          <svg viewBox="0 0 24 24"><path d="M8.5 5v14M15.5 5v14"/></svg>
+        </button>
       </div>
     </div>
 
     <div id="toasts"></div>
     <div id="crosshair" class="hidden"><i></i></div>
-    <div id="weapon-ind" class="weapon-ind"><span id="wi-ico">🔫</span><b id="wi-name">권총</b><span id="wi-ammo">12 / ∞</span></div>
+    <div id="weapon-ind" class="weapon-ind"><span id="wi-ico" class="wi-ico"><svg viewBox="0 0 24 24"><path d="M3 10h11l2-2h4v4h-4l-1.5 1.5H11l-1 2H6l.5-2.5H3z"/></svg></span><b id="wi-name">권총</b><span id="wi-ammo">12 / ∞</span></div>
     <div id="prompt" class="prompt hidden"><kbd id="prompt-key">E</kbd><span id="prompt-text">차량 탑승</span></div>
 
     <div id="minimap-wrap">
@@ -61,24 +71,59 @@
       <div id="joy" class="joy hidden"><div id="joy-knob" class="joy-knob"></div></div>
 
       <div id="foot-btns" class="foot-btns">
-        <button class="tbtn small" id="btn-weapon"><span id="t-weapon-ico">🔫</span><small id="t-weapon-name">권총</small></button>
-        <button class="tbtn small" id="btn-jump">⤴<small>점프</small></button>
-        <button class="tbtn fire" id="btn-fire">🔫<small>발사</small></button>
-        <button class="tbtn ctx" id="btn-ctx"><span id="t-ctx-ico">🚗</span><small id="t-ctx-label">탑승</small></button>
+        <button class="tbtn small" id="btn-weapon" aria-label="무기 변경">
+          <svg viewBox="0 0 24 24"><path d="M3 10h11l2-2h4v4h-4l-1.5 1.5H11l-1 2H6l.5-2.5H3z"/><path d="M6.6 15.5L6 20"/></svg>
+          <span class="tlbl" id="t-weapon-name">권총</span>
+        </button>
+        <button class="tbtn small" id="btn-jump" aria-label="점프">
+          <svg viewBox="0 0 24 24"><path d="M12 19V6"/><path d="M6 12l6-6 6 6"/></svg>
+          <span class="tlbl">JUMP</span>
+        </button>
+        <button class="tbtn fire" id="btn-fire" aria-label="발사">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v3.5M12 18v3.5M2.5 12H6M18 12h3.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>
+          <span class="tlbl">FIRE</span>
+        </button>
+        <button class="tbtn ctx" id="btn-ctx" data-kind="enter" aria-label="탑승">
+          <svg class="ico ico-enter" viewBox="0 0 24 24"><path d="M4.5 15.5l1.7-5A2 2 0 0 1 8.1 9.2h7.8a2 2 0 0 1 1.9 1.3l1.7 5"/><path d="M3 15.5h18v3h-2.6v-1.8H5.6v1.8H3z"/><circle cx="7.4" cy="17.2" r="1.1"/><circle cx="16.6" cy="17.2" r="1.1"/></svg>
+          <svg class="ico ico-mission" viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16" rx="2"/><path d="M9 9.5h6M9 13h6M9 16.5h4"/><path d="M9.5 4.5V3h5v1.5"/></svg>
+          <svg class="ico ico-exit" viewBox="0 0 24 24"><path d="M13.5 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6.5"/><path d="M10 12h10"/><path d="M16 8l4 4-4 4"/></svg>
+          <span class="tlbl" id="t-ctx-label">탑승</span>
+        </button>
       </div>
 
       <div id="car-btns" class="car-btns hidden">
         <div class="steer">
-          <button class="tbtn steer-btn" id="btn-left">◀<small>좌</small></button>
-          <button class="tbtn steer-btn" id="btn-right">▶<small>우</small></button>
+          <button class="tbtn steer-btn" id="btn-left" aria-label="좌회전">
+            <svg viewBox="0 0 24 24"><path d="M15 4.5L8 12l7 7.5"/></svg>
+            <span class="tlbl">LEFT</span>
+          </button>
+          <button class="tbtn steer-btn" id="btn-right" aria-label="우회전">
+            <svg viewBox="0 0 24 24"><path d="M9 4.5L16 12l-7 7.5"/></svg>
+            <span class="tlbl">RIGHT</span>
+          </button>
         </div>
         <div class="pedals">
-          <button class="tbtn small" id="btn-boost">🔥<small>부스트</small></button>
-          <button class="tbtn small" id="btn-drift">💨<small>드리프트</small></button>
-          <button class="tbtn brake" id="btn-brake">🛑<small>브레이크</small></button>
-          <button class="tbtn gas" id="btn-gas">⛽<small>엑셀</small></button>
+          <button class="tbtn small boost" id="btn-boost" aria-label="부스트">
+            <svg viewBox="0 0 24 24"><path d="M13 2L5 13h6l-1 9 8-11h-6z"/></svg>
+            <span class="tlbl">BOOST</span>
+          </button>
+          <button class="tbtn small drift" id="btn-drift" aria-label="드리프트">
+            <svg viewBox="0 0 24 24"><path d="M4 18c4 0 4-6 8-6s4 6 8 6"/><path d="M4 10.5c4 0 4-5 8-5s4 5 8 5"/></svg>
+            <span class="tlbl">DRIFT</span>
+          </button>
+          <button class="tbtn brake" id="btn-brake" aria-label="브레이크">
+            <svg viewBox="0 0 24 24"><path d="M8 3.5h8l4.5 4.5v8L16 20.5H8L3.5 16V8z"/><path d="M8.5 12h7"/></svg>
+            <span class="tlbl">BRAKE</span>
+          </button>
+          <button class="tbtn gas" id="btn-gas" aria-label="가속">
+            <svg viewBox="0 0 24 24"><path d="M6 12l6-6 6 6"/><path d="M6 18.5l6-6 6 6"/></svg>
+            <span class="tlbl">ACCEL</span>
+          </button>
         </div>
-        <button class="tbtn ctx exit" id="btn-exit">🚪<small>하차</small></button>
+        <button class="tbtn ctx exit" id="btn-exit" aria-label="하차">
+          <svg viewBox="0 0 24 24"><path d="M13.5 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6.5"/><path d="M10 12h10"/><path d="M16 8l4 4-4 4"/></svg>
+          <span class="tlbl">EXIT</span>
+        </button>
       </div>
     </div>
 
@@ -93,7 +138,7 @@
       <div id="chat-invite" class="chat-invite"></div>
     </div>
 
-    <div id="rotate-hint" class="rotate-hint hidden">📱 가로로 돌리면 더 넓게 보여요<button id="rotate-full">전체화면</button><button id="rotate-close" class="xbtn">✕</button></div>
+    <div id="rotate-hint" class="rotate-hint hidden"><span class="rh-label">↻ 가로로 보면 더 넓어요</span><button id="rotate-full">↻ 전체화면</button><button id="rotate-close" class="xbtn">✕</button></div>
     <div id="hint-bar" class="hint-bar">WASD 이동 · E 탑승/하차 · 마우스 조준 + 클릭 발사 · 1~4 무기 · Shift 부스트 · Space 드리프트 · Enter 채팅</div>
   </div>
 
@@ -122,7 +167,7 @@
       </div>
       <div id="pause-help" class="help hidden">
         <div><b>PC</b> WASD/방향키 이동·조종 · E 탑승/하차/미션 수락 · 마우스 조준 + 클릭(또는 F) 발사 · 1~4 무기 · R 재장전 · Shift 부스트/달리기 · Space 점프/드리프트 · Enter 채팅 · Esc 일시정지</div>
-        <div><b>모바일</b> 왼쪽 화면 드래그 = 조이스틱(차량에선 조종) · 오른쪽 화면 드래그 = 시점 회전 · 발사/점프/탑승 버튼 · 차량에선 ◀▶ + 엑셀/브레이크/부스트/드리프트/하차</div>
+        <div><b>모바일</b> 왼쪽 화면 드래그 = 조이스틱 · 오른쪽 화면 드래그 = 시점 회전 · FIRE/JUMP/탑승 버튼 · 차량에선 좌측 LEFT/RIGHT 조향 + 우측 ACCEL/BRAKE/BOOST/DRIFT/EXIT</div>
         <div><b>팁</b> 노란 마커에서 미션 수락! 시민·경찰을 공격하거나 차를 빼앗으면 ★수배가 오르고 경찰이 추격합니다. 별이 오르지 않게 9초 이상 따돌리면 수배가 풀립니다.</div>
       </div>
     </div>
@@ -188,7 +233,7 @@
         </div>
         <div id="lobby-help" class="help hidden">
           <div><b>PC</b> WASD 이동 · E 탑승/하차/미션 수락 · 마우스 조준 + 클릭(또는 F) 발사 · 1~4 무기 · Shift 부스트 · Space 드리프트/점프 · Enter 채팅</div>
-          <div><b>모바일</b> 왼쪽 드래그 = 이동/조종 · 오른쪽 드래그 = 시점 · 버튼은 도보/차량 모드에 따라 자동으로 바뀝니다</div>
+          <div><b>모바일</b> 왼쪽 드래그 = 이동 · 오른쪽 드래그 = 시점 · 도보에선 FIRE/JUMP/탑승, 차량에선 좌측 LEFT/RIGHT 조향 + 우측 ACCEL/BRAKE/BOOST/DRIFT/EXIT 버튼</div>
           <div><b>목표</b> 노란 미션 마커 3곳(스포츠카 배달 · 클럽 갱단 소탕 · 현금 수송차)에서 미션 수락 → 돈 획득. 경찰을 건드리면 ★수배 추격전!</div>
         </div>
       </div>

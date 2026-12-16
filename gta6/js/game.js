@@ -703,23 +703,36 @@
   };
 
   // ---------- 무기 ----------
+  function isHostilePerson(q) {
+    if (!q.alive || q.kind === 'driver' || q.kind === 'citizen') return false;
+    if (q.kind === 'cop') return q.state === 'chase' || q.aggroT > 0 || (G.player && G.player.stars > 0);
+    if (q.kind === 'gang') return q.aggroT > 0 || q.state === 'chase';
+    return false;
+  }
+
   function findAutoTarget(p, maxRange, cone) {
-    // 조준 보조: 사람을 우선, 없을 때만 차량
+    // 조준 보조: 적대 인물 → 미션 차량 → 추격 경찰차 순. 시민·일반 차량은 자동 조준하지 않는다.
     const fx = Math.cos(p.h), fz = Math.sin(p.h);
-    const cosC = Math.cos(cone || 3.2);
-    const scan = (list, kind) => {
+    const full = cone == null || cone >= Math.PI;
+    const cosC = full ? -2 : Math.cos(cone);
+    const scan = (list, kind, filter) => {
       let best = null, bd = maxRange || 30;
       for (const q of list) {
-        if (kind === 'person' ? (!q.alive || q.kind === 'driver') : q.dead) continue;
+        if (!filter(q)) continue;
         const dx = q.x - p.x, dz = q.z - p.z;
         const d = Math.hypot(dx, dz);
         if (d > bd || d < 0.001) continue;
-        if (cone && (dx * fx + dz * fz) / d < cosC) continue;
+        if (!full && (dx * fx + dz * fz) / d < cosC) continue;
         bd = d; best = { x: q.x, z: q.z, kind, ref: q };
       }
       return best;
     };
-    return scan(G.people, 'person') || scan(G.vehicles, 'vehicle');
+    let t = scan(G.people, 'person', isHostilePerson);
+    if (t) return t;
+    t = scan(G.vehicles, 'vehicle', (v) => !v.dead && !!v.missionId && !v.controlled);
+    if (t) return t;
+    t = scan(G.vehicles, 'vehicle', (v) => !v.dead && v.type === 'police' && (v.siren || (v.ai && v.ai.kind === 'chase')) && G.player.stars > 0);
+    return t;
   }
 
   function firePlayerRay(angle, w) {
@@ -1301,13 +1314,23 @@
     if (k['KeyD'] || k['ArrowRight']) mx = 1;
     const mag = Math.hypot(mx, mz);
     if (mag > 1) { mx /= mag; mz /= mag; }
-    const cy = G.cam.yaw;
-    const fx = Math.cos(cy), fz = Math.sin(cy), rx = -Math.sin(cy), rz = Math.cos(cy);
-    const wx = fx * mz + rx * mx, wz = fz * mz + rz * mx;
+    let wx, wz;
+    if (G.renderMode === '2d') {
+      // 2D 탑다운은 화면이 항상 북쪽(+x=오른쪽, -z=위) 고정 — 조이스틱 방향 = 화면 방향
+      wx = mx; wz = -mz;
+    } else {
+      const cy = G.cam.yaw;
+      const fx = Math.cos(cy), fz = Math.sin(cy), rx = -Math.sin(cy), rz = Math.cos(cy);
+      wx = fx * mz + rx * mx; wz = fz * mz + rz * mx;
+    }
+    const moving = Math.hypot(mx, mz) > 0.12;
+    const moveAng = moving ? Math.atan2(wz, wx) : null;
     const sprint = !!k['ShiftLeft'] || !!k['ShiftRight'];
     const spd = 5.0 * (sprint ? 1.42 : 1);
     p.vx = U.damp(p.vx, wx * spd, 14, dt);
     p.vz = U.damp(p.vz, wz * spd, 14, dt);
+    // 이동/조이스틱 방향으로 캐릭터가 자연스럽게 바라본다
+    if (moveAng != null) p.h = U.angDamp(p.h, moveAng, 16, dt);
     // 점프
     if ((inp.jump || k['Space'] || k['KeyJ']) && p.y <= 0.01 && p.vy <= 0) { p.vy = 5.6; p.y = 0.02; inp.jump = false; Audio.play('jump'); }
     p.vy -= 16 * dt; p.y += p.vy * dt; if (p.y < 0) { p.y = 0; p.vy = 0; }
@@ -1317,12 +1340,12 @@
     // 걷기 애니메이션
     const sp = Math.hypot(p.vx, p.vz);
     p.walkPhase += dt * (1.5 + sp * 1.9);
-    // 시점 자동 정렬
-    if (sp > 0.8 && G.t - G.cam.lastManual > 2.2 && !(G.pointer.active && G.t - G.pointer.movedT < 1.2)) {
+    // 시점 자동 정렬 (3D만 — 2D는 화면 고정)
+    if (G.renderMode !== '2d' && sp > 0.8 && G.t - G.cam.lastManual > 2.2 && !(G.pointer.active && G.t - G.pointer.movedT < 1.2)) {
       G.cam.yaw = U.angDamp(G.cam.yaw, Math.atan2(wz, wx), 1.5, dt);
     }
     // 조준 방향
-    updateAim(dt);
+    updateAim(dt, moveAng);
     // 발사
     const wantFire = inp.fire || k['KeyF'] || (G.pointer.down && G.pointer.active);
     if (wantFire) playerFire();
@@ -1344,27 +1367,43 @@
     }
   }
 
-  function updateAim(dt) {
+  function updateAim(dt, moveAng) {
     const p = G.player;
     // 1) 마우스 조준점(있으면)
     if (G.pointer.active && G.t - G.pointer.movedT < 3 && VC6.Renderer && VC6.Renderer.unprojectGround) {
       const gp = VC6.Renderer.unprojectGround(G.pointer.x, G.pointer.y);
       if (gp) {
         const dx = gp.x - p.x, dz = gp.z - p.z;
-        if (Math.hypot(dx, dz) > 1.2) { p.aimDir = Math.atan2(dz, dx); p.h = p.aimDir; return; }
+        if (Math.hypot(dx, dz) > 1.2) { p.aimDir = Math.atan2(dz, dx); p.h = p.aimDir; G.autoTarget = null; return; }
       }
     }
-    // 2) 자동 조준(모바일) / 이동 방향
-    const tgt = findAutoTarget(p, 30, 0.85);
-    if (tgt) {
-      p.aimDir = Math.atan2(tgt.z - p.z, tgt.x - p.x);
-      if (G.input.fire || Math.abs(p.vx) + Math.abs(p.vz) < 0.5) p.h = p.aimDir;
-      else p.h = U.angDamp(p.h, p.aimDir, 8, dt);
-      G.autoTarget = tgt;
-    } else {
-      G.autoTarget = null;
-      p.aimDir = p.h;
+    const firing = G.input.fire || G.keys['KeyF'] || (G.pointer.down && G.pointer.active);
+    // 2) 발사 중: 가장 가까운 적/표적을 즉시 조준·발사. 표적이 없으면 바라보는(조이스틱) 방향으로
+    if (firing) {
+      const tgt = findAutoTarget(p, 34, Math.PI);
+      if (tgt) {
+        p.aimDir = Math.atan2(tgt.z - p.z, tgt.x - p.x);
+        p.h = p.aimDir;
+        G.autoTarget = tgt;
+      } else {
+        G.autoTarget = null;
+        if (moveAng != null) p.h = moveAng;
+        p.aimDir = p.h;
+      }
+      return;
     }
+    // 3) 서 있을 때는 시야 안의 적/표적 쪽으로 천천히 몸을 돌린다 (이동 중에는 조이스틱 방향 유지)
+    if (moveAng == null) {
+      const tgt = findAutoTarget(p, 30, 0.85);
+      if (tgt) {
+        p.aimDir = Math.atan2(tgt.z - p.z, tgt.x - p.x);
+        p.h = U.angDamp(p.h, p.aimDir, 10, dt);
+        G.autoTarget = tgt;
+        return;
+      }
+    }
+    G.autoTarget = null;
+    p.aimDir = p.h;
   }
 
   // ---------- 차량 간 충돌 ----------
