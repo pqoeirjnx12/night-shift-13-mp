@@ -139,7 +139,7 @@
   const W1 = {
     ch: 1, map: MAP1A, kind: 'indoor',
     name: '한솔고등학교 · 본관',
-    spawn: { x: 4.5, z: 3.2, a: PI },
+    spawn: { x: 5.2, z: 4.6, a: -0.35 },
     style: { wall: 'plaster', floor: 'tileFloor', ceil: 'plasterCeil', wallH: 2.0 },
     pal: { sky: 0x05070d, fog: 0x070c14, fogD: 0.033, ambient: 0.40, ambColor: 0x8b9bb4, hemiSky: 0x2a3d5c, hemiGround: 0x07090c, hemiI: 0.42, accent: 0x8fd3ff, ceilColor: 0x3a444c, lampColor: 0xbfd8ff },
     doors: {
