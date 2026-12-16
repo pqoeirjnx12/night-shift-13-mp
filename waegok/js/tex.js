@@ -399,7 +399,7 @@
   T.stele = function () {
     return cached('stele', function () {
       return mkTex(256, 384, function (x, w, h) {
-        x.fillStyle = '#6a6e66'; x.fillRect(0, 0, w, h);
+        x.fillStyle = '#4a4e48'; x.fillRect(0, 0, w, h);
         const r = rnd(99);
         for (let i = 0; i < 60; i++) { x.fillStyle = 'rgba(' + (20 + r() * 50) + ',' + (30 + r() * 50) + ',' + (26 + r() * 40) + ',0.2)'; x.beginPath(); x.ellipse(r() * w, r() * h, 8 + r() * 30, 5 + r() * 16, r() * 3, 0, 7); x.fill(); }
         x.strokeStyle = 'rgba(15,20,15,0.5)'; x.lineWidth = 3;

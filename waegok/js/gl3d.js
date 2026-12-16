@@ -104,6 +104,12 @@
 
     const map = def.map, H = map.length, W = map[0].length;
     const st = def.style || {};
+    if (def.pal.moon) {
+      const moonL = new THREE.DirectionalLight(0x9ab6d8, 0.16);
+      moonL.position.set(W * C * 0.3, 18, H * C * 0.9);
+      moonL.target.position.set(W * C / 2, 0, H * C / 2);
+      scene.add(moonL); scene.add(moonL.target);
+    }
 
     // ── 바닥 ──
     const floorTex = T.floor(st.floor || 'tileFloor', def.pal);
@@ -311,11 +317,11 @@
     const rnd = T.rnd(77);
     const N = cells.length;
     const trunkGeo = new THREE.CylinderGeometry(0.16, 0.3, 2.6, 6);
-    const trunk = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x2a241c }), N);
+    const trunk = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x241e18 }), N);
     const canGeo = new THREE.ConeGeometry(1.55, 2.8, 7);
-    const can1 = new THREE.InstancedMesh(canGeo, new THREE.MeshLambertMaterial({ color: 0x0f2a22 }), N);
-    const can2 = new THREE.InstancedMesh(canGeo, new THREE.MeshLambertMaterial({ color: 0x16362a }), N);
-    const bush = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.62, 0), new THREE.MeshLambertMaterial({ color: 0x0c221a }), N);
+    const can1 = new THREE.InstancedMesh(canGeo, new THREE.MeshLambertMaterial({ color: 0x071c15 }), N);
+    const can2 = new THREE.InstancedMesh(canGeo, new THREE.MeshLambertMaterial({ color: 0x0b241c }), N);
+    const bush = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.62, 0), new THREE.MeshLambertMaterial({ color: 0x091b14 }), N);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler();
     cells.forEach(function (cr, i) {
       const x = (cr[0] + 0.5) * C, z = (cr[1] + 0.5) * C;
@@ -328,9 +334,9 @@
     });
     [trunk, can1, can2, bush].forEach(function (im) { im.instanceMatrix.needsUpdate = true; scene.add(im); });
     // 바닥 안개 시트
-    const fogSheet = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), T.sprite(T.glow(), 0x2a6a5a, 0.12, true));
+    const fogSheet = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), T.sprite(T.glow(), 0x1a4a3e, 0.05, true));
     fogSheet.rotation.x = -Math.PI / 2; fogSheet.position.set(12.5 * C, 0.3, 10.5 * C); scene.add(fogSheet);
-    anims.push(function (t) { fogSheet.material.opacity = 0.09 + Math.sin(t * 0.5) * 0.04; });
+    anims.push(function (t) { fogSheet.material.opacity = 0.035 + Math.sin(t * 0.5) * 0.015; });
   }
 
   let ambientPts = null, ambientData = null;
@@ -546,7 +552,7 @@
     if (flash) {
       const on = playing ? G.flashOn !== false : false;
       const flick = G.fx && G.fx.flashFlicker ? G.fx.flashFlicker : 1;
-      flash.intensity = on ? 0.95 * flick : 0;
+      flash.intensity = on ? 0.8 * flick : 0;
     }
     // 1인칭 부적
     if (talismanFP) {

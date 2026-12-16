@@ -55,7 +55,9 @@ body.fallback #view2d { display: block; }
 #vfx-black { position: absolute; inset: 0; opacity: 0; background: #000; }
 
 /* ══════════ HUD ══════════ */
-#hud { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+#hud { position: absolute; inset: 0; z-index: 6; pointer-events: none; transition: opacity .45s; }
+#hud.cut { opacity: 0; }
+#hud.cut * { pointer-events: none !important; }
 #hud button, #hud #joyzone, #hud .tbtn { pointer-events: auto; }
 .hud-top {
   position: absolute; top: 0; left: 0; right: 0;

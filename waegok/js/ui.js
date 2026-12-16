@@ -287,6 +287,7 @@
   function hideCut() {
     $('#cutscene').classList.add('hidden');
     $('#cs-box').classList.remove('hidden');
+    $('#hud').classList.remove('cut');
     cut = null;
   }
   UI.showCutsceneLines = function (lines, done) {
@@ -294,6 +295,7 @@
     G.phase = 'cine';
     const box = $('#cutscene');
     box.classList.remove('hidden');
+    $('#hud').classList.add('cut');
     $('#cs-box').classList.remove('hidden');
     $('#cs-skip').classList.remove('hidden');
     cut = { lines: lines.slice(), i: 0, done: done, phase: wasPhase, t: 0, shown: 0, typing: true, cur: null };

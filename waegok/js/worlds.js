@@ -227,7 +227,7 @@
     name: '학교 뒷편 · 봉인지',
     spawn: { x: 12.5, z: 19.0, a: 0 },
     style: { wall: 'tree', floor: 'grass', ceil: null, wallH: 2.6 },
-    pal: { sky: 0x050b12, fog: 0x081410, fogD: 0.062, ambient: 0.24, ambColor: 0x78a89a, hemiSky: 0x27485a, hemiGround: 0x050806, hemiI: 0.38, accent: 0x7fffd0, ceilColor: 0x050b12, lampColor: 0xffc078, moon: 0xdfeaff },
+    pal: { sky: 0x040a10, fog: 0x08150f, fogD: 0.07, ambient: 0.15, ambColor: 0x5a8878, hemiSky: 0x1c3a48, hemiGround: 0x040706, hemiI: 0.22, accent: 0x7fffd0, ceilColor: 0x050b12, lampColor: 0xffc078, moon: 0xc8d8ee },
     doors: {},
     items: [
       { id: 'n2_1', type: 'note', noteId: 'n2_1', x: 12.5, z: 15.55, y: 0.82, label: '스승의 쪽지 읽기' },

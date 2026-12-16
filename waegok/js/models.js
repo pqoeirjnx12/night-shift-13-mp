@@ -283,7 +283,7 @@
     const g = new THREE.Group();
     T.box(1.15, 0.28, 0.62, stone(), 0, 0.14, 0, g);
     T.box(0.95, 0.2, 0.48, T.lam(0x565a54), 0, 0.36, 0, g);
-    const slab = T.box(1.0, 1.95, 0.28, T.lam(0x777b72), 0, 1.42, 0, g);
+    const slab = T.box(1.0, 1.95, 0.28, T.lam(0x5a5e56), 0, 1.42, 0, g);
     const face = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 1.5), T.texLam(T.stele()));
     face.position.set(0, 1.42, 0.145); g.add(face);
     T.cyl(0.5, 0.5, 0.27, T.lam(0x6c7068), 0, 2.38, 0, g, 14).rotation.x = PI / 2;
