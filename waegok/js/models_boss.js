@@ -96,27 +96,55 @@
     const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), T.sprite(T.glow(), 0x6a2a9a, 0.32, true));
     glow.position.set(0, 0, -0.2); rig.add(glow);
 
+    // 손톱 긁힘 자국 빛 (벽을 긁을 때 표시)
+    const scratchM = T.sprite(T.glow(), 0xff3050, 0.0, true);
+    const scratch = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.1), scratchM);
+    scratch.position.set(0, 0.2, 0.9); rig.add(scratch);
+
     g.userData.kind = 'hand';
-    g.userData.parts = { fingers: fingers, eyeG: eyeG, glow: glow, rig: rig };
+    g.userData.parts = { fingers: fingers, eyeG: eyeG, glow: glow, rig: rig, scratch: scratch, scratchM: scratchM };
     g.userData.anim = function (t, dt, grp, e) {
-      const speed = e && e.state === 'chase' ? 1.7 : 1.0;
+      const st = e && e.state;
+      const speed = st === 'chase' ? 1.75 : st === 'lunge' ? 2.6 : st === 'crawl' ? 1.25 : 1.0;
       for (let i = 0; i < fingers.length; i++) {
         const f = fingers[i];
         const k = t * 2.4 * speed + f.phase;
-        f.s1.rotation.x = -0.16 + sin(k) * 0.2 * (f.thumb ? 0.6 : 1);
-        f.s2.rotation.x = 0.3 + sin(k + 0.9) * 0.3 * (f.thumb ? 0.6 : 1);
-        f.s3.rotation.x = 0.28 + sin(k + 1.8) * 0.34 * (f.thumb ? 0.6 : 1);
+        // 긁는 모션: 손가락을 세우고 바닥을 할퀴듯 접었다 편다
+        const scratchK = st === 'crawl' ? 0.45 : 0;
+        f.s1.rotation.x = -0.16 - scratchK * 0.5 + sin(k) * 0.2 * (f.thumb ? 0.6 : 1);
+        f.s2.rotation.x = 0.3 + scratchK * 0.7 + sin(k + 0.9) * (0.3 + scratchK * 0.3) * (f.thumb ? 0.6 : 1);
+        f.s3.rotation.x = 0.28 + scratchK * 0.9 + sin(k + 1.8) * (0.34 + scratchK * 0.3) * (f.thumb ? 0.6 : 1);
         if (f.thumb) f.base.rotation.y = 0.95 + sin(k * 0.7) * 0.18;
         else f.base.rotation.y = sin(k * 0.5 + f.idx) * 0.07;
       }
-      rig.position.y = sin(t * 1.8 * speed) * 0.07;
+      rig.position.y = sin(t * 1.8 * speed) * 0.07 - (st === 'wince' ? 0.14 : 0);
       rig.rotation.z = sin(t * 1.3) * 0.045;
-      rig.rotation.x = sin(t * 1.1) * 0.03 - (e && e.state === 'chase' ? 0.1 : 0);
-      eyeG.scale.setScalar(1 + sin(t * 3.2) * 0.05);
-      glow.material.opacity = 0.26 + 0.1 * sin(t * 2.6);
-      if (e && e.state === 'stun') { rig.rotation.z = sin(t * 22) * 0.06; rig.position.x = sin(t * 17) * 0.05; }
-      else if (rig.position.x !== 0 && !(e && e.state === 'stun')) { rig.position.x *= 0.85; }
+      if (st === 'crawl') rig.rotation.x = -0.72 + sin(t * 2.2) * 0.05;   // 천장·벽에 매달려 손가락으로 기어가기
+      else rig.rotation.x = sin(t * 1.1) * 0.03 - (st === 'chase' ? 0.1 : 0) - (st === 'lunge' ? 0.34 : 0) + (st === 'wince' ? 0.25 : 0);
+      eyeG.scale.setScalar(1 + sin(t * 3.2) * 0.05 + (st === 'lunge' ? 0.18 : 0));
+      // 눈 발광: 평소 붉은빛, 빛을 맞으면 하얗게 타들어가며 움찔
+      const hurt = st === 'wince' ? 1 : 0;
+      glow.material.opacity = (st === 'lunge' ? 0.42 : 0.26) + 0.1 * sin(t * 2.6) + hurt * 0.3;
+      glow.material.color.setHex(hurt ? 0xdfe8ff : 0x6a2a9a);
+      scratchM.opacity = st === 'crawl' ? 0.2 + 0.25 * Math.abs(sin(t * 6)) : Math.max(0, scratchM.opacity - dt * 2);
+      if (st === 'stun') { rig.rotation.z = sin(t * 22) * 0.06; rig.position.x = sin(t * 17) * 0.05; }
+      else if (st === 'wince') { rig.rotation.z = sin(t * 30) * 0.09; rig.position.x = sin(t * 23) * 0.07; }
+      else if (rig.position.x !== 0) { rig.position.x *= 0.85; }
     };
+    return g;
+  };
+
+  // ══════════════════════ 잔상 실루엣 (시네온나) ══════════════════════
+  M.buildGhost = function (kind) {
+    const g = new THREE.Group();
+    const tex = T.silhouette(kind || 'cinaonna');
+    const m = T.sprite(tex, kind === 'hand' ? 0x9affd0 : 0xff3a6a, 0.5, true);
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.2), m);
+    pl.position.y = 1.1; g.add(pl);
+    const m2 = T.sprite(tex, 0x6a2aa0, 0.3, true);
+    const pl2 = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.5), m2);
+    pl2.position.y = 1.15; g.add(pl2);
+    g.userData.mats = [m, m2];
     return g;
   };
 
@@ -124,10 +152,10 @@
   M.buildCinaonna = function () {
     const g = new THREE.Group();
     const rig = new THREE.Group(); rig.position.y = 0.05; g.add(rig);
-    const skin = new THREE.MeshPhongMaterial({ color: 0x8492b4, emissive: 0x0c1020, shininess: 18, specular: 0x3e4870 });
-    const skinD = new THREE.MeshPhongMaterial({ color: 0x7c88ac, emissive: 0x121734, shininess: 20 });
-    const dressM = new THREE.MeshPhongMaterial({ color: 0x2e1848, emissive: 0x14081f, side: THREE.DoubleSide, transparent: true, opacity: 0.94, shininess: 60, specular: 0x6a4a9a });
-    const dressM2 = new THREE.MeshLambertMaterial({ color: 0x3a1c5a, emissive: 0x12061e, side: THREE.DoubleSide, transparent: true, opacity: 0.72 });
+    const skin = new THREE.MeshPhongMaterial({ color: 0x5f6c8c, emissive: 0x080c18, shininess: 16, specular: 0x2e3454 });
+    const skinD = new THREE.MeshPhongMaterial({ color: 0x4e5878, emissive: 0x0a0e22, shininess: 18 });
+    const dressM = new THREE.MeshPhongMaterial({ color: 0x1e0f30, emissive: 0x0c0414, side: THREE.DoubleSide, transparent: true, opacity: 0.95, shininess: 50, specular: 0x4a326e });
+    const dressM2 = new THREE.MeshLambertMaterial({ color: 0x2a1442, emissive: 0x0c0416, side: THREE.DoubleSide, transparent: true, opacity: 0.72 });
     const hairM = new THREE.MeshPhongMaterial({ color: 0x0e0a1c, emissive: 0x05030e, shininess: 70, specular: 0x4a3a8a });
     const eyeR = new THREE.MeshBasicMaterial({ color: 0xff1230 });
     const dark = new THREE.MeshBasicMaterial({ color: 0x0a0612 });
@@ -242,10 +270,16 @@
       const w = T.box(0.06, 0.3, 0.02, T.bas(0x1a0a2a), 0, 0, 0, rig); wisps.push(w);
     }
 
+    // 약점/시선 고정 표시 (이마의 붉은 인장)
+    const markM = T.sprite(T.sealHanja(), 0xffffff, 0.0, true);
+    const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4), markM);
+    mark.position.set(0, 0.1, 0.26); head.add(mark);
+
     g.userData.kind = 'cinaonna';
-    g.userData.parts = { rig: rig, head: head, arms: arms, strands: strands };
+    g.userData.parts = { rig: rig, head: head, arms: arms, strands: strands, markM: markM };
     g.userData.anim = function (t, dt, grp, e) {
-      const hot = e && e.state === 'chase' ? 1.6 : 1.0;
+      const st = e && e.state;
+      const hot = st === 'chase' || st === 'gaze' ? 1.6 : 1.0;
       rig.position.y = 0.05 + sin(t * 1.4 * hot) * 0.09;
       rig.rotation.z = sin(t * 0.9) * 0.03;
       head.rotation.y = sin(t * 0.8) * 0.18;
@@ -259,10 +293,14 @@
       }
       for (let i = 0; i < arms.length; i++) {
         const a = arms[i];
-        a.sh.rotation.x = -1.12 - sin(t * 1.1 + i) * 0.12 - (e && e.state === 'dash' ? 0.5 : 0);
-        a.sh.rotation.z = a.side * (-0.18 + sin(t * 1.5 + i) * 0.08);
-        for (let f = 0; f < a.fingers.length; f++) a.fingers[f].rotation.x = 0.1 + sin(t * 5 + f * 0.7 + i) * 0.25;
+        const reach = st === 'gaze' ? 0.34 : st === 'dash' ? 0.5 : 0;
+        a.sh.rotation.x = -1.12 - sin(t * 1.1 + i) * 0.12 - reach;
+        a.sh.rotation.z = a.side * (-0.18 + sin(t * 1.5 + i) * 0.08 + (st === 'gaze' ? 0.12 : 0));
+        for (let f = 0; f < a.fingers.length; f++) a.fingers[f].rotation.x = 0.1 + sin(t * 5 + f * 0.7 + i) * 0.25 + (st === 'gaze' ? 0.35 : 0);
       }
+      // 시선 고정: 눈이 커지고 이마 인장이 맥동
+      markM.opacity = st === 'gaze' ? 0.55 + 0.35 * Math.abs(sin(t * 5)) : Math.max(0, markM.opacity - dt * 1.6);
+      if (st === 'gaze') { head.rotation.z = sin(t * 9) * 0.03; rig.position.y += 0.06; }
       for (let i = 0; i < wisps.length; i++) {
         const a2 = t * 0.8 + i * 0.8;
         wisps[i].position.set(cos(a2) * (1.0 + (i % 3) * 0.15), 0.6 + ((i * 0.37 + t * 0.2) % 2.6), sin(a2) * 0.8);
@@ -270,7 +308,7 @@
       }
       aura.material.opacity = 0.22 + sin(t * 2.4) * 0.08;
       head.children.forEach(function (c) { if (c.userData.eyeGlow) c.material.opacity = 0.55 + sin(t * 7) * 0.25; });
-      if (e && e.state === 'dash') { rig.rotation.x = 0.32; } else { rig.rotation.x *= 0.86; }
+      if (st === 'dash') { rig.rotation.x = 0.32; } else { rig.rotation.x *= 0.86; }
     };
     return g;
   };
@@ -392,12 +430,21 @@
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.95, 28), new THREE.MeshBasicMaterial({ color: 0x4fd8f0, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }));
     ring.rotation.x = -PI / 2; ring.position.y = 0.06; rig.add(ring);
 
+    // 약점 인장 (정화 3곳 후 이마에 드러남)
+    const weakM = T.sprite(T.sealHanja(), 0xffffff, 0.0, true);
+    const weak = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0), weakM);
+    weak.position.set(0, 0.62, 0.2); head.add(weak);
+    const weakGlowM = T.sprite(T.glow(), 0xffd24a, 0.0, true);
+    const weakGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), weakGlowM);
+    weakGlow.position.set(0, 0.62, 0.1); head.add(weakGlow);
+
     g.userData.kind = 'otter';
-    g.userData.parts = { rig: rig, head: head, jaw: jaw, legs: legs, tail: tail, glowMats: eyeGlows };
+    g.userData.parts = { rig: rig, head: head, jaw: jaw, legs: legs, tail: tail, glowMats: eyeGlows, weakM: weakM, weakGlowM: weakGlowM };
     g.userData.jawOpen = 0;
     g.userData.anim = function (t, dt, grp, e) {
-      const furious = e && (e.state === 'active' || e.state === 'stun');
-      rig.position.y = sin(t * 1.5) * 0.1;
+      const furious = e && (e.state === 'active' || e.state === 'stun' || e.state === 'vulnerable');
+      const submerged = e && e.state === 'dive';
+      rig.position.y = sin(t * 1.5) * 0.1; 
       body.position.x = sin(t * 1.1) * 0.05;
       head.rotation.y = sin(t * 0.8) * 0.14;
       head.rotation.x = sin(t * 1.2) * 0.05 - (furious ? 0.12 : 0);
@@ -407,15 +454,25 @@
       }
       for (let i = 0; i < legs.length; i++) {
         const l = legs[i];
-        l.g.rotation.x = sin(t * 3.2 + l.ph) * 0.3 + (furious ? 0.1 : 0);
-        l.p.rotation.x = sin(t * 3.2 + l.ph + 1) * 0.3;
+        // 잠수 중에는 다리를 저어 헤엄치는 모션
+        const kick = submerged ? 1.9 : 1;
+        l.g.rotation.x = sin(t * 3.2 * kick + l.ph) * (submerged ? 0.5 : 0.3) + (furious ? 0.1 : 0);
+        l.p.rotation.x = sin(t * 3.2 * kick + l.ph + 1) * (submerged ? 0.55 : 0.3);
       }
       const target = g.userData.jawOpen || 0;
       jaw.rotation.x = jaw.rotation.x + (target - jaw.rotation.x) * Math.min(1, dt * 8);
-      aura.material.opacity = 0.28 + sin(t * 2.6) * 0.08;
+      aura.material.opacity = submerged ? 0.12 : 0.28 + sin(t * 2.6) * 0.08;
       ring.scale.setScalar(1 + sin(t * 2.2) * 0.06);
-      head.children.forEach(function (c) { if (c.userData.eyeGlow) c.material.opacity = 0.6 + sin(t * 6) * 0.25; });
-      if (e && e.state === 'dash') rig.rotation.x = -0.35; else rig.rotation.x *= 0.9;
+      ring.visible = !submerged;
+      head.children.forEach(function (c) { if (c.userData.eyeGlow) c.material.opacity = submerged ? 0.35 : 0.6 + sin(t * 6) * 0.25; });
+      // 약점 노출: 이마 인장이 타오르고 몸이 경직←→떨림
+      const vul = !!(e && e.vulnerable);
+      weakM.opacity = vul ? 0.7 + 0.3 * Math.abs(sin(t * 7)) : Math.max(0, weakM.opacity - dt * 1.5);
+      weakGlowM.opacity = vul ? 0.4 + 0.2 * sin(t * 5) : Math.max(0, weakGlowM.opacity - dt * 1.5);
+      if (vul) rig.rotation.z = sin(t * 18) * 0.02;
+      // 잠수: 몸을 낮게 가라앉히고 눈만 수면 위로
+      if (submerged) { rig.position.y = 0.34 + sin(t * 1.1) * 0.05; rig.rotation.x = 0.12; }
+      else if (e && e.state === 'dash') rig.rotation.x = -0.35; else rig.rotation.x *= 0.9;
     };
     return g;
   };

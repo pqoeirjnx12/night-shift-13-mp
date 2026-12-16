@@ -28,6 +28,13 @@
   G.warn = null;
   G.portalOpen = false;
   G.paused = false;
+  G.projectiles = [];
+  G.projN = 0;
+  G.sealFx = [];
+  G.hitstop = 0;
+  G.ink = 0;
+  G.gaze = 0;
+  G.bossTipT = 0; 
   G.cfg = { mode: 'solo', aiCount: 0, diff: 'normal' };
   G.unlocked = 1;
   G.stats = { start: 0, notes: 0, chapters: {} };
@@ -78,8 +85,47 @@
     G.rcProps = [];
     G.portalOpen = false;
     G.warn = null;
+    G.boss4 = null; G.boss6 = null; G.poolWarn = 0;
+    if (WG.UI && WG.UI.hideBossBar) WG.UI.hideBossBar();
     G.fx = { flicker: 1, flashFlicker: 1, danger: 0, blackout: 0, talismanT: 0, powerDip: 1 };
+    G.projectiles = []; G.projN = 0; G.sealFx = []; G.hitstop = 0; G.ink = 0; G.gaze = 0; G.breathT = 0;
+    G.lightT = 4 + Math.random() * 6; G.buzzT = 2 + Math.random() * 4; G.crowT = 3 + Math.random() * 6; G.ropeT = 5 + Math.random() * 5;
     G.player = { x: def.spawn.x, z: def.spawn.z, a: def.spawn.a, pitch: 0, eye: U.EYE_H };
+    G.rcProps = [];
+    (def.props || []).forEach(function (p) {
+      if (['portal', 'altar', 'station', 'breaker', 'stele', 'sealStone', 'motto', 'bulletin', 'shoeCabinet', 'shower', 'waterCooler', 'umbrellaStand', 'lamp', 'window',
+        'locker', 'desk', 'teacherDesk', 'blackboard', 'bench', 'bucket', 'chairStack', 'bookshelf', 'labTable', 'startBlock', 'wetSign', 'incense', 'lifeRing', 'bleacher'].indexOf(p.type) < 0) return;
+      let hgt = 1.2, yy = 0;
+      if (p.type === 'stele') hgt = 2.4;
+      else if (p.type === 'sealStone') hgt = 1.5;
+      else if (p.type === 'shower') hgt = 2.1;
+      else if (p.type === 'shoeCabinet') hgt = 1.9;
+      else if (p.type === 'portal') hgt = 2.0;
+      else if (p.type === 'lamp') { hgt = 0.3; yy = p.y != null ? p.y : 1.98; }
+      else if (p.type === 'window') { hgt = p.h || 1.35; yy = (p.y != null ? p.y : 1.7) - hgt / 2; }
+      else if (p.type === 'motto') { hgt = p.h || 0.42; yy = (p.y != null ? p.y : 2.3) - hgt / 2; }
+      else if (p.type === 'bulletin') { hgt = p.h || 1.0; yy = (p.y != null ? p.y : 1.6) - hgt / 2; }
+      else if (p.type === 'umbrellaStand') hgt = 1.0;
+      else if (p.type === 'waterCooler') hgt = 1.0;
+      else if (p.type === 'locker') hgt = 1.92;
+      else if (p.type === 'desk') { hgt = 0.78; yy = 0; }
+      else if (p.type === 'labTable') { hgt = 0.88; yy = 0; }
+      else if (p.type === 'teacherDesk') { hgt = 0.86; yy = 0; }
+      else if (p.type === 'blackboard') { hgt = p.h || 1.05; yy = (p.y != null ? p.y : 1.65) - hgt / 2; }
+      else if (p.type === 'bench') { hgt = 0.5; yy = 0; }
+      else if (p.type === 'bucket') { hgt = 0.4; yy = 0; }
+      else if (p.type === 'chairStack') { hgt = 1.0; yy = 0; }
+      else if (p.type === 'bookshelf') { hgt = 1.8; yy = 0; }
+      else if (p.type === 'startBlock') { hgt = 0.42; yy = 0; }
+      else if (p.type === 'wetSign') { hgt = 0.62; yy = 0; }
+      else if (p.type === 'incense') { hgt = 0.8; yy = 0; }
+      else if (p.type === 'lifeRing') { hgt = 0.5; yy = 1.0; }
+      else if (p.type === 'bleacher') { hgt = 1.2; yy = 0; }
+      G.rcProps.push({
+        x: p.x, z: p.z, y: yy, h: hgt, w: p.w, ptype: p.type, ref: p, lit: false,
+        color: p.color || p.tint || (p.type === 'portal' ? 0x8f5bff : 0x5ce8e0),
+      });
+    });
     G.stamina = 1; G.exhausted = false;
     G.hp = G.maxHp;
     G.chState = { seals: 0, altars: 0, stations: 0, power: false, keyPool: false, breaker: false, inspected: false, gotKey: false };
@@ -94,6 +140,7 @@
         eid: 'hand', type: 'hand', x: 13.5, z: 3.5, dir: 0, hp: 9999, state: 'patrol',
         speed: 1.55, path: null, pathT: 0, stun: 0, target: null, cruise: [[13.5, 3.5], [3.5, 11.5], [13.5, 19.5], [23.5, 11.5]],
         cruiseI: 0, lastSeen: 0, sight: 9.5, patrol: [[13.5, 3.5], [3.5, 11.5], [13.5, 19.5], [23.5, 11.5]],
+        y: 0, lit: 0, crawlT: 7, crawl: 0, winceT: 0, lungeT: 0, enraged: 0, scratchT: 0,
       });
     }
     if (ch === 4) {
@@ -503,11 +550,12 @@
     const b = {
       eid: 'cinaonna', type: 'cinaonna', x: spot.x, z: spot.z, hp: 10, maxHp: 10, state: 'chase',
       dashT: 3.8, teleT: 6.2, hitCd: 1.2, stun: 0, phase: 1, dir: Math.PI, grace: 1.4,
+      actT: 2.4, gazeT: 0, dashRun: 0, y: 0.05,
     };
     G.invuln = Math.max(G.invuln || 0, 1.8);
     G.enemies.push(b); G.boss4 = b;
     WG.UI.bossBar('중간보스 · 시네온나', 10, 10, '👤');
-    WG.UI.toast('시네온나가 나타났다!', 'warn');
+    WG.UI.toast('시네온나가 나타났다! 시선을 고정하면 마주 보지 마라 — 피하면 순간이동한다.', 'warn');
     WG.Audio.play('boss', 1.0);
     if (WG.GL && WG.GL.ok) { WG.GL.burst('tele', b.x, b.z, 0xb060ff, 1.6); WG.GL.shake(0.5); }
   };
@@ -516,16 +564,17 @@
     if (G.boss6) return;
     const b = G.enemies.find(function (e) { return e.eid === 'otter'; });
     b.state = 'active'; b.y = -0.4; b.hp = b.maxHp; b.atkTimer = 3.4; b.hitCd = 1.4; b.grace = 1.2;
+    b.submerged = false; b.vulnerable = 2.4; b.bubT = 0;
     G.invuln = Math.max(G.invuln || 0, 1.6);
     const pp = G.player; b.x = 15.5; b.z = pp.z < 12 ? 15.5 : 7.5;
     G.boss6 = b;
     WG.UI.bossBar('최종보스 · 수달귀', b.hp, b.maxHp, '🌊');
-    WG.UI.toast('수면이 갈라진다. 수달귀가 깨어났다!', 'warn');
+    WG.UI.toast('수면이 갈라진다. 수달귀가 깨어났다! 봉인 3곳이 풀려 이마의 약점이 드러났다.', 'warn');
     WG.Audio.play('boss', 1.0);
     if (WG.GL && WG.GL.ok) { WG.GL.burst('splash', 15.5, 11.5, 0x7fe0ff, 0.6); WG.GL.shake(1.0); }
   };
 
-  // ── 투척 부적 ───────────────────────────────────────────
+  // ── 투척 부적 (1인칭 손이 실제로 부적을 날린다) ─────────
   G.throwTalisman = function () {
     if (G.phase !== 'play') return;
     if (G.ammo <= 0) { WG.UI.toast('부적이 없다. 부적을 주워라.', 'warn'); WG.Audio.play('wrong', 0.5); return; }
@@ -551,39 +600,84 @@
       if (!losClear(p.x, p.z, e.x, e.z)) continue;
       if (d < bestT) { bestT = d; hit = e; }
     }
-    // 악귀 우선 퇴마 (가까운 것)
+    const id = 'f' + (G.projN++);
     if (hit) {
-      hit.hp -= hit.type === 'imp' ? 3 : 1;
-      hit.stun = hit.type === 'hand' ? 2.2 : 0.5;
-      if (WG.GL && WG.GL.ok) WG.GL.burst(hit.type === 'imp' ? 'imp' : 'hit', hit.x, hit.z, 0xffd870, 1.2);
-      WG.Audio.play('sealHit', 0.85);
-      if (hit.type === 'imp') { hit.dead = true; WG.Audio.play('exorcise', 0.9); WG.UI.toast('👹 악귀를 퇴마했다.', 'good'); }
-      if (hit.type === 'cinaonna') {
-        if (hit.hp <= 0) { hit.dead = true; G.onBoss4Dead(); }
-        else { WG.UI.bossBar('중간보스 · 시네온나', hit.hp, hit.maxHp, '👤'); }
-        WS_addDamageFlash();
-      }
-      if (hit.type === 'otter') {
-        if (hit.hp <= 0) { hit.dead = true; G.onBoss6Dead(); }
-        else { WG.UI.bossBar('최종보스 · 수달귀', hit.hp, hit.maxHp, '🌊'); }
-        WS_addDamageFlash();
-      }
-      if (hit.type === 'hand') {
-        WG.UI.toast('손박령이 움찔, 잠시 물러난다!', 'good');
-        G.ammo = Math.min(9, G.ammo + 1);
-      }
-      WG.UI.updateHud();
-      return;
+      const ty = hit.type === 'otter' ? 1.5 : hit.type === 'hand' ? 1.2 : hit.type === 'cinaonna' ? 1.7 : 0.95;
+      G.projectiles.push({ id: id, kind: 'hit', sx: p.x, sz: p.z, tx: hit.x, tz: hit.z, sy: p.eye - 0.2, ty: ty, x: p.x, z: p.z, y: p.eye - 0.2, t: 0, dur: 0.09 + Math.min(0.26, bestT * 0.032), target: hit });
+    } else {
+      const tx = p.x + dx * 2.6, tz = p.z + dz * 2.6;
+      G.projectiles.push({ id: id, kind: 'ground', sx: p.x, sz: p.z, tx: tx, tz: tz, sy: p.eye - 0.2, ty: 0.35, x: p.x, z: p.z, y: p.eye - 0.2, t: 0, dur: 0.2, target: null });
     }
-    // 빗나감: 바닥에 부적이 떨어짐 → 다시 주울 수 있게
-    const tx = p.x + dx * 2.6, tz = p.z + dz * 2.6;
+  };
+
+  // ── 날아가는 부적 업데이트 ────────────────────────────
+  function updateProjectiles(dt) {
+    if (!G.projectiles.length) return;
+    for (let i = G.projectiles.length - 1; i >= 0; i--) {
+      const pr = G.projectiles[i];
+      pr.t += dt;
+      const k = Math.min(1, pr.t / pr.dur);
+      pr.x = pr.sx + (pr.tx - pr.sx) * k;
+      pr.z = pr.sz + (pr.tz - pr.sz) * k;
+      pr.y = pr.sy + (pr.ty - pr.sy) * k + Math.sin(k * Math.PI) * 0.12;
+      pr.spin = (pr.spin || 0) + dt * 26;
+      if (k >= 1) {
+        G.projectiles.splice(i, 1);
+        if (pr.kind === 'hit' && pr.target && !pr.target.dead) resolveTalismanHit(pr.target);
+        else if (pr.kind === 'ground') resolveGroundTalisman(pr.tx, pr.tz);
+      }
+    }
+  }
+
+  function resolveGroundTalisman(tx, tz) {
     if (!solidAt(tx, tz)) {
       G.items.push({ id: 'recovered' + Date.now(), type: 'talisman', x: tx, z: tz, y: 0.5, name: '부적', label: '부적 줍기', collected: false, small: true });
       WG.UI.updateHud();
     } else {
       G.ammo++;
+      WG.UI.updateHud();
     }
-  };
+  }
+
+  function resolveTalismanHit(hit) {
+    const vul = hit.type === 'otter' && hit.vulnerable > 0;
+    hit.hp -= hit.type === 'imp' ? 3 : (vul ? 2 : 1);
+    hit.stun = hit.type === 'hand' ? 2.2 : (vul ? 1.2 : 0.5);
+    // 붉은 한자 인장 폭발 + 슬로우 히트스톱 + 화면 진동 + 정화음
+    const hy = hit.type === 'otter' ? 2.2 : hit.type === 'cinaonna' ? 1.9 : hit.type === 'hand' ? 1.2 : 0.9;
+    if (WG.GL && WG.GL.ok) {
+      WG.GL.sealHit(hit.x, hit.z, hy);
+      WG.GL.shake(hit.type === 'hand' ? 0.4 : 0.55);
+    }
+    G.sealFx.push({ x: hit.x, z: hit.z, y: hy, t: 0 });
+    WG.Audio.play('sealBoom', 1.0);
+    WG.Audio.play('sealHit', 0.7);
+    G.hitstop = 0.11;
+    G.ink = Math.min(1, G.ink + 0.25);
+    if (vul) { WG.Audio.play('exorcise', 0.9); WG.UI.toast('✦ 약점에 명중 — 원념이 갈라진다!', 'good'); }
+    if (hit.type === 'imp') {
+      hit.dead = true; WG.Audio.play('exorcise', 0.9);
+      WG.UI.toast('👹 악귀를 퇴마했다.', 'good');
+    }
+    if (hit.type === 'cinaonna') {
+      if (hit.hp <= 0) { hit.dead = true; G.onBoss4Dead(); }
+      else { WG.UI.bossBar('중간보스 · 시네온나', hit.hp, hit.maxHp, '👤'); }
+      WS_addDamageFlash();
+    }
+    if (hit.type === 'otter') {
+      if (hit.hp <= 0) { hit.dead = true; G.onBoss6Dead(); }
+      else {
+        WG.UI.bossBar('최종보스 · 수달귀', hit.hp, hit.maxHp, '🌊');
+        if (vul) { hit.vulnerable = 0; hit.stun = 1.35; WG.UI.toast('수달귀가 움츠러든다!', 'good'); }
+      }
+      WS_addDamageFlash();
+    }
+    if (hit.type === 'hand') {
+      WG.UI.toast('손박령이 움찔, 잠시 물러난다!', 'good');
+      G.ammo = Math.min(9, G.ammo + 1);
+    }
+    WG.UI.updateHud();
+  }
 
   function WS_addDamageFlash() {
     WG.UI.flashScreen('#ff2030', 0.32);
@@ -625,6 +719,16 @@
     if (G.hp <= 0) G.die('붙잡혔다');
   };
 
+  // ── 바닥 재질별 발소리 ──────────────────────────
+  function stepSurface(x, z) {
+    const ch = G.ch;
+    if (ch === 2) return 'stepGrass';
+    if (ch === 6) return 'stepWet';
+    if (ch === 3 || ch === 5) return 'stepTile';
+    return 'step';
+  }
+  G.stepSurface = stepSurface;
+
   // ── 매 프레임 업데이트 ──────────────────────────────────
   G.update = function (dt, input) {
     if (G.phase !== 'play') {
@@ -635,13 +739,47 @@
       return;
     }
     if (G.paused) return;
+    const realDt = dt;
+    // 히트스톱: 명중 순간 시간이 늘어지며 타격감을 만든다
+    if (G.hitstop > 0) { G.hitstop -= realDt; dt = dt * 0.2; }
     G.t += dt;
     const p = G.player;
-    if (G.invuln > 0) G.invuln -= dt;
+    if (G.invuln > 0) G.invuln -= realDt;
     // FX 감쇠
-    G.fx.danger = Math.max(0, G.fx.danger - dt * 1.7);
-    G.fx.blackout = Math.max(0, G.fx.blackout - dt * 2.2);
-    G.fx.talismanT = Math.max(0, G.fx.talismanT - dt);
+    G.fx.danger = Math.max(0, G.fx.danger - realDt * 1.7);
+    G.fx.blackout = Math.max(0, G.fx.blackout - realDt * 2.2);
+    G.fx.talismanT = Math.max(0, G.fx.talismanT - realDt);
+    if (G.warn) { G.warn.t -= realDt; if (G.warn.t <= 0) G.warn = null; }
+    G.gaze = Math.max(0, G.gaze - realDt * 1.3);
+    G.ink = Math.max(0, G.ink - realDt * 1.1);
+    if (G.sealFx.length) {
+      for (let i = G.sealFx.length - 1; i >= 0; i--) {
+        G.sealFx[i].t += realDt;
+        if (G.sealFx[i].t > 0.5) G.sealFx.splice(i, 1);
+      }
+    }
+    updateProjectiles(dt);
+    // ── 환경 앰비언스 (지직거리는 형광등 · 번개 · 까마귀 · 금줄 바람) ──
+    if (G.ch === 1 || G.ch === 3 || G.ch === 5 || G.ch === 6) {
+      G.buzzT -= realDt;
+      if (G.buzzT <= 0) { G.buzzT = 3.5 + Math.random() * 6.5; WG.Audio.play('buzz', 0.34); }
+    }
+    if (G.ch === 1 || G.ch === 5) {
+      G.lightT -= realDt;
+      if (G.lightT <= 0) {
+        G.lightT = 7 + Math.random() * 9;
+        if (WG.GL && WG.GL.ok) WG.GL.lightning(G.ch === 5 ? 1.4 : 1.1);
+        WG.UI.flashScreen('#d6e6ff', 0.34);
+        WG.Audio.play('thunder', 0.85);
+        G.fx.flashFlicker = 0.25;
+      }
+    }
+    if (G.ch === 2) {
+      G.crowT -= realDt;
+      if (G.crowT <= 0) { G.crowT = 5 + Math.random() * 9; WG.Audio.play('crow', 0.5); }
+      G.ropeT -= realDt;
+      if (G.ropeT <= 0) { G.ropeT = 6 + Math.random() * 8; WG.Audio.play('ropeWind', 0.4); }
+    }
     const feelFlicker = 0.85 + 0.15 * Math.sin(G.t * 17) * Math.sin(G.t * 5.3);
     G.fx.flicker = feelFlicker * (1 - G.fx.blackout);
     G.fx.flashFlicker = (G.ch === 5 || G.ch === 3) && Math.random() < 0.012 ? 0.15 : (1 - G.fx.blackout * 0.9);
@@ -670,13 +808,27 @@
       const dx = (mx * ca - mz * sa) * speed * dt;
       const dz = (mx * sa + mz * ca) * speed * dt;
       G.tryMove(dx, dz);
-      // 발소리
-      G.stepT = (G.stepT || 0) + dt * (sprint ? 3.4 : 2.1);
-      if (G.stepT > 1) { G.stepT = 0; WG.Audio.play('step', sprint ? 0.42 : 0.26); }
+      // 발소리 — 바닥 재질별로 다르게 (복도 타일 / 숲 / 젖은 수영장)
+      const surf = stepSurface(p.x, p.z);
+      G.stepT = (G.stepT || 0) + dt * (sprint ? 3.3 : 2.0);
+      if (G.stepT > 1) {
+        G.stepT = 0;
+        WG.Audio.play(surf, sprint ? 0.42 : 0.26, 0.92 + Math.random() * 0.18);
+        if (surf === 'stepWet' && Math.random() < 0.4) WG.Audio.play('drop', 0.16, 1.1);
+      }
+      // 호흡 (달리면 거칠게)
+      G.breathT = (G.breathT || 0) + dt * (sprint ? 1.35 : 0.55);
+      if (G.breathT > 1) { G.breathT = 0; WG.Audio.play(sprint ? 'breathFast' : 'breath', sprint ? 0.28 : 0.16); }
+    } else {
+      // 서 있을 때도 천천히 숨을 쉰다
+      G.breathT = (G.breathT || 0) + dt * 0.32;
+      if (G.breathT > 1) { G.breathT = 0; WG.Audio.play('breath', 0.13); }
     }
     G.moving = moving;
-    // 시점 (터치/마우스 드래그는 UI에서 p.a, p.pitch 갱신)
-    p.eye = U.EYE_H + (moving && sprint ? Math.sin(G.t * 11) * 0.035 : Math.sin(G.t * 1.6) * 0.008);
+    // 시점 (터치/마우스 드래그는 UI에서 p.a, p.pitch 갱신) — 호흡·걷기 바운스
+    const breath = Math.sin(G.t * 1.35) * 0.012;
+    const bob = moving ? Math.sin(G.t * (sprint ? 11 : 7.4)) * (sprint ? 0.032 : 0.018) : 0;
+    p.eye = U.EYE_H + breath + bob;
     G.flashOn = input.flash != null ? input.flash : G.flashOn;
 
     // 부적 천천히 회복
@@ -699,6 +851,8 @@
       if (d < fear) danger = Math.max(danger, 1 - d / fear);
     }
     G.fx.danger = Math.max(G.fx.danger, danger * 0.85);
+    // 피가 적을 때는 화면 가장자리에 먹물/핏빛이 스민다
+    if (!G.invuln && G.hp <= 1) G.ink = Math.max(G.ink, 0.34);
     if (danger > 0.55) {
       G.hbT = (G.hbT || 0) + dt;
       if (G.hbT > 0.62) { G.hbT = 0; WG.Audio.play('heartbeat', 0.4 + danger * 0.4); }
@@ -715,21 +869,92 @@
     // 5장: 은반지 단서는 교실에 이미 존재. 추가 없음.
   }
 
-  // ── 3장: 손박령 추격 ────────────────────────────────────
+  // ── 3장: 손박령 추격 (천장·벽을 긁으며 기어오기 · 빛에 움찔·역습) ──
   function updateCh3(dt) {
     const p = G.player;
     const e = G.enemies.find(function (x) { return x.type === 'hand'; });
     if (!e || e.dead) return;
     if (e.stun > 0) {
       e.stun -= dt;
-      e.state = 'stun';
+      if (e.winceT > 0) { e.winceT -= dt; e.state = 'wince'; }
+      else e.state = 'stun';
+      e.y = U.lerp(e.y || 0, 0, Math.min(1, dt * 5));
       if (WG.GL && WG.GL.ok) { WG.GL.shake(0.05); }
       return;
     }
+    if (e.winceT > 0) e.winceT = 0;
     const d = U.dist(p.x, p.z, e.x, e.z);
     const canSee = d < e.sight && losClear(e.x, e.z, p.x, p.z);
     if (canSee && d < e.sight) { e.lastSeen = 3.5; e.target = { x: p.x, z: p.z }; }
     else e.lastSeen -= dt;
+
+    // ── 손전등을 비추면 잠깐 멈칫, 오래 비추면 역으로 덮친다 ──
+    const facing = Math.atan2(e.x - p.x, -(e.z - p.z));
+    const aimed = Math.abs(U.angDiff(facing, p.a)) < 0.42 && canSee && d < 6.5;
+    const lit = G.flashOn && aimed;
+    e.lit = lit ? (e.lit || 0) + dt : Math.max(0, (e.lit || 0) - dt * 1.6);
+    if (lit && e.lit > 0.42 && (e.winceT || 0) <= 0 && (e.lungeT || 0) <= 0 && e.stun <= 0) {
+      if (!e.enraged && e.lit < 2.1) {
+        // 움찔: 빛을 피해 몸을 접는다
+        e.winceT = 1.15; e.stun = 1.15; e.lit = 0; e.y = 0;
+        e.state = 'wince';
+        WG.Audio.play('wince', 1.0);
+        if (WG.GL && WG.GL.ok) { WG.GL.burst('hit', e.x, e.z, 0xdfe8ff, 1.1); WG.GL.shake(0.16); }
+        WG.UI.toast('👁 빛을 맞은 손박령이 움찔 물러난다.', 'good');
+        G.ammo = Math.min(9, G.ammo + 1);
+        return;
+      }
+      if (!e.enraged && e.lit >= 2.1) {
+        // 역습: 빛에 익숙해져 덮쳐 온다
+        e.enraged = 1; e.lungeT = 0.62; e.state = 'lunge';
+        e.lungeDir = Math.atan2(p.x - e.x, -(p.z - e.z));
+        e.lit = 0; e.y = 0.3;
+        WG.Audio.play('scratch', 1.0); WG.Audio.play('roar', 0.7);
+        WG.UI.toast('❗ 손박령이 빛에 익숙해졌다 — 덮쳐 온다!', 'warn');
+        if (WG.GL && WG.GL.ok) { WG.GL.shake(0.5); WG.GL.burst('scratch', e.x, e.z, 0xff4060, 1.0); }
+        return;
+      }
+    }
+    if (e.winceT > 0) { e.winceT -= dt; return; }
+    if (e.lungeT > 0) {
+      e.lungeT -= dt;
+      e.state = 'lunge';
+      moveMonster(e, p.x, p.z, 5.4, dt);
+      if (e.scratchT <= 0) {
+        e.scratchT = 0.12;
+        WG.Audio.play('scratch', 0.6, 1.1);
+        if (WG.GL && WG.GL.ok) WG.GL.burst('scratch', e.x, e.z, 0xff4060, 1.2);
+      } else e.scratchT -= dt;
+      if (d < 1.5) { G.hurt(1); e.lungeT = 0; e.lungeDir = null; e.enraged = 1.2; }
+      return;
+    }
+    if (e.enraged > 0) e.enraged -= dt * 0.35;
+
+    // ── 천장·벽을 긁으며 기어가기 ──
+    e.crawlT = (e.crawlT || 6) - dt;
+    if (e.crawl > 0) {
+      e.crawl -= dt;
+      e.state = 'crawl';
+      e.y = U.lerp(e.y || 0, 1.5, Math.min(1, dt * 4));
+      e.scratchT = (e.scratchT || 0) - dt;
+      if (e.scratchT <= 0) {
+        e.scratchT = 0.34;
+        WG.Audio.play('scratch', 0.55, 0.85 + Math.random() * 0.4);
+        if (WG.GL && WG.GL.ok) WG.GL.burst('scratch', e.x, e.z, 0xff3a5a, 2.0);
+      }
+      moveMonster(e, e.target ? e.target.x : p.x, e.target ? e.target.z : p.z, 2.35, dt);
+      if (e.crawl <= 0) e.crawlT = 7 + Math.random() * 4;
+      return;
+    }
+    if (e.crawlT <= 0 && e.lastSeen > 0) {
+      e.crawl = 2.2 + Math.random() * 1.4;
+      WG.Audio.play('scratch', 0.9, 0.8);
+      WG.UI.toast('❗ 천장에서 손톱 긁는 소리가 들린다.', 'warn');
+      if (WG.GL && WG.GL.ok) { WG.GL.shake(0.22); WG.GL.burst('scratch', e.x, e.z, 0xff3a5a, 2.2); }
+      return;
+    }
+    e.y = U.lerp(e.y || 0, 0, Math.min(1, dt * 5));
+
     if (e.lastSeen > 0) {
       e.state = 'chase';
       if (d < 1.35) { G.hurt(1); e.lastSeen = 1.2; e.stun = 1.1; }
@@ -816,44 +1041,100 @@
   function updateBoss4(b, dt) {
     const p = G.player;
     const d = U.dist(p.x, p.z, b.x, b.z);
-    if (b.stun > 0) { b.stun -= dt; b.state = 'stun'; return; }
+    b.age = (b.age || 0) + dt;
+    b.dir = Math.atan2(p.x - b.x, -(p.z - b.z));
+    if (b.stun > 0) {
+      b.stun -= dt; b.state = 'stun';
+      if (WG.GL && WG.GL.ok && Math.random() < dt * 12) WG.GL.burst('tele', b.x, b.z, 0x9a6aff, 1.5);
+      return;
+    }
     b.grace = Math.max(0, (b.grace || 0) - dt);
-    b.state = 'chase';
     b.hitCd = Math.max(0, b.hitCd - dt);
-    if (b.grace > 0) { b.dashT = Math.max(b.dashT, 0.4); return; }
-    b.dashT -= dt; b.teleT -= dt;
-    if (b.teleT <= 0) {
-      b.teleT = 5.0 + Math.random() * 2.5;
-      // 순간이동: 플레이어 근처 빈 칸
-      for (let i = 0; i < 20; i++) {
-        const a = Math.random() * Math.PI * 2, r = 1.6 + Math.random() * 2.4;
-        const nx = p.x + Math.cos(a) * r, nz = p.z + Math.sin(a) * r;
-        if (canStand(nx, nz, 0.4)) {
-          if (WG.GL && WG.GL.ok) WG.GL.burst('tele', b.x, b.z, 0xb060ff, 1.4);
-          WG.Audio.play('teleport', 0.85);
-          b.x = nx; b.z = nz;
-          if (WG.GL && WG.GL.ok) WG.GL.burst('tele', b.x, b.z, 0xff3050, 1.4);
-          G.warn = { x: p.x, z: p.z, r: 1.5, t: 0.5, color: 0xff3a5a };
-          break;
-        }
+    if (b.grace > 0) { b.actT = Math.max(b.actT || 0, 0.4); return; }
+    const aimed = Math.abs(U.angDiff(Math.atan2(b.x - p.x, -(b.z - p.z)), p.a)) < 0.5 && losClear(p.x, p.z, b.x, b.z);
+
+    // ── 시선 고정 (gaze) ──
+    if (b.state === 'gaze') {
+      G.gaze = 1;
+      b.gazeT -= dt;
+      // 머리카락이 일제히 들리고 눈이 번쩍 — 붉은 잔상이 주위에 남는다
+      if (WG.GL && WG.GL.ok && Math.random() < dt * 9) {
+        const gx = b.x - Math.sin(b.dir) * 0.65, gz = b.z + Math.cos(b.dir) * 0.65;
+        WG.GL.ghost('cinaonna', gx, gz, 0.05, b.dir);
       }
+      if (Math.random() < dt * 2.2) WG.Audio.play('gaze', 0.55);
+      if (b.gazeT <= 0) {
+        G.gaze = 0;
+        if (aimed) {
+          // 마주봤다 → 그대로 덮친다
+          b.state = 'dash'; b.dashDir = b.dir; b.dashRun = 0.78; b.dashGhost = 0.05;
+          WG.Audio.play('dash', 1.0); WG.Audio.play('roar', 0.5);
+          WG.UI.flashScreen('#ff2030', 0.25);
+          G.warn = { x: p.x, z: p.z, r: 1.6, t: 0.5, t0: 0.5, color: 0xff2040 };
+        } else {
+          // 시선을 피했다 → 불안하게 기어와 다시 자리를 잡는다
+          b.state = 'chase';
+          if (WG.GL && WG.GL.ok) WG.GL.shake(0.2);
+        }
+        b.actT = 1.6 + Math.random();
+      }
+      return;
     }
-    if (b.dashT <= 0) {
-      b.dashT = 3.4 + Math.random() * 1.6;
-      // 돌진: 플레이어 방향으로 짧게
-      const dir = Math.atan2(p.x - b.x, -(p.z - b.z));
-      b.dashDir = dir; b.state = 'dash'; b.dashRun = 0.62;
-      WG.Audio.play('dash', 0.8);
-      G.warn = { x: p.x, z: p.z, r: 1.7, t: 0.42, color: 0xff2040 };
-    }
+    b.actT = (b.actT == null ? 2.6 : b.actT) - dt;
+
     if (b.state === 'dash' && b.dashRun > 0) {
       b.dashRun -= dt;
-      moveMonster(b, b.x + Math.sin(b.dashDir) * 3, b.z - Math.cos(b.dashDir) * 3, 5.6, dt);
-      if (U.dist(p.x, p.z, b.x, b.z) < 1.3 && b.hitCd <= 0) { G.hurt(1); b.hitCd = 1.4; }
-    } else {
-      if (d > 1.25) moveMonster(b, p.x, p.z, 1.5, dt);
-      if (d < 1.15 && b.hitCd <= 0) { G.hurt(1); b.hitCd = 1.6; WG.Audio.play('claw', 1.0); }
+      moveMonster(b, b.x + Math.sin(b.dashDir) * 3, b.z - Math.cos(b.dashDir) * 3, 6.0, dt);
+      b.dashGhost = (b.dashGhost || 0) - dt;
+      if (b.dashGhost <= 0) {
+        b.dashGhost = 0.055;
+        if (WG.GL && WG.GL.ok) WG.GL.ghost('cinaonna', b.x - Math.sin(b.dashDir) * 0.45, b.z + Math.cos(b.dashDir) * 0.45, 0.05, b.dir);
+      }
+      if (U.dist(p.x, p.z, b.x, b.z) < 1.35 && b.hitCd <= 0) { G.hurt(1); b.hitCd = 1.4; WG.Audio.play('claw', 0.9); }
+      if (b.dashRun <= 0) { b.state = 'chase'; b.actT = 1.2 + Math.random(); }
+      return;
     }
+
+    if (b.actT <= 0) {
+      const roll = Math.random();
+      if (roll < 0.42) {
+        // 시선 고정 예고
+        b.state = 'gaze'; b.gazeT = 1.05;
+        G.gaze = 1;
+        WG.Audio.play('gaze', 1.0);
+        WG.UI.toast('👁 시네온나가 시선을 고정했다 — 눈을 마주치지 마라.', 'warn');
+        G.warn = { x: p.x, z: p.z, r: 2.0, t: 1.05, t0: 1.05, color: 0xb060ff };
+        if (WG.GL && WG.GL.ok) WG.GL.ghost('cinaonna', b.x, b.z, 0.05, b.dir);
+        return;
+      } else if (roll < 0.72) {
+        // 순간이동 — 잔상을 남기고 사라진다
+        if (WG.GL && WG.GL.ok) { WG.GL.ghost('cinaonna', b.x, b.z, 0.05, b.dir); WG.GL.burst('tele', b.x, b.z, 0xb060ff, 1.4); }
+        WG.Audio.play('teleport', 0.85);
+        let done = false;
+        for (let i = 0; i < 24 && !done; i++) {
+          const a = Math.random() * Math.PI * 2, r = 1.8 + Math.random() * 2.6;
+          const nx = p.x + Math.cos(a) * r, nz = p.z + Math.sin(a) * r;
+          if (canStand(nx, nz, 0.4)) {
+            b.x = nx; b.z = nz; done = true;
+            if (WG.GL && WG.GL.ok) { WG.GL.burst('tele', b.x, b.z, 0xff3050, 1.4); WG.GL.ghost('cinaonna', b.x, b.z, 0.05, b.dir); }
+            G.warn = { x: p.x, z: p.z, r: 1.5, t: 0.5, t0: 0.5, color: 0xff3a5a };
+          }
+        }
+        b.actT = 0.9 + Math.random() * 0.8;
+        return;
+      } else {
+        // 바로 돌진
+        b.state = 'dash'; b.dashDir = b.dir; b.dashRun = 0.62; b.dashGhost = 0;
+        WG.Audio.play('dash', 0.9);
+        G.warn = { x: p.x, z: p.z, r: 1.7, t: 0.45, t0: 0.45, color: 0xff2040 };
+        return;
+      }
+    }
+    // 추격 (부유하며 다가옴)
+    b.state = 'chase';
+    if (d > 1.25) moveMonster(b, p.x, p.z, 1.55, dt);
+    if (Math.random() < dt * 1.4 && WG.GL && WG.GL.ok) WG.GL.ghost('cinaonna', b.x - Math.sin(b.dir) * 0.5, b.z + Math.cos(b.dir) * 0.5, 0.05, b.dir);
+    if (d < 1.15 && b.hitCd <= 0) { G.hurt(1); b.hitCd = 1.6; WG.Audio.play('claw', 1.0); }
     if (b.hp <= 0 && !b.dead) { b.dead = true; G.onBoss4Dead(); }
   }
 
@@ -862,81 +1143,135 @@
     const b = G.boss6;
     if (!b || b.dead) return;
     const p = G.player;
+    const d = U.dist(p.x, p.z, b.x, b.z);
     if (b.state === 'dormant') {
-      // 잠복: 물 밑에서 원을 그리며 움직임
+      // 잠복: 물 밑에서 원을 그리며 움직임 (수면에 파문)
       b.ph = (b.ph || 0) + dt * 0.6;
       b.x = 15.5 + Math.cos(b.ph) * 3.2;
       b.z = 11.5 + Math.sin(b.ph * 0.8) * 2.6;
+      if (Math.random() < dt * 1.2 && WG.GL && WG.GL.ok) WG.GL.ripple(b.x, b.z, 0x4fd8f0);
       return;
     }
     b.hitCd = Math.max(0, (b.hitCd || 0) - dt);
     b.grace = Math.max(0, (b.grace || 0) - dt);
-    if (b.grace > 0) { b.jaw = 0.3; return; }
-    if (b.stun > 0) { b.stun -= dt; b.jaw = 0.2; return; }
+    if (b.vulnerable > 0) b.vulnerable -= dt;
+    if (b.grace > 0) { b.jaw = 0.3; b.submerged = false; return; }
+    if (b.stun > 0) { b.stun -= dt; b.jaw = 0.15; return; }
     b.atkTimer -= dt;
-    const d = U.dist(p.x, p.z, b.x, b.z);
-    // 상태: 물 위 / 잠수 / 돌진
+    // 수면 파문 (이동 중)
+    if (Math.random() < dt * (b.state === 'dive' ? 8 : 3) && WG.GL && WG.GL.ok) WG.GL.ripple(b.x, b.z, b.state === 'dive' ? 0x7fe0ff : 0x4fd8f0);
+
+    // ── 잠수: 거품만 보임 ──
     if (b.state === 'dive') {
+      b.submerged = true;
       b.diveT -= dt;
-      b.y = 0;
+      b.y = -1.4;
+      // 물속에서 플레이어 쪽으로 접근
+      const pdx = p.x - b.x, pdz = p.z - b.z;
+      const pd = Math.hypot(pdx, pdz) || 1;
+      b.x = U.clamp(b.x + (pdx / pd) * 2.1 * dt, 9.6, 21.4);
+      b.z = U.clamp(b.z + (pdz / pd) * 2.1 * dt, 5.6, 17.4);
+      b.bubT = (b.bubT || 0) - dt;
+      if (b.bubT <= 0) {
+        b.bubT = 0.14;
+        if (WG.GL && WG.GL.ok) {
+          WG.GL.burst('bubble', b.x + (Math.random() - 0.5) * 0.5, b.z + (Math.random() - 0.5) * 0.5, 0xcaf6ff, 0.3);
+          WG.GL.ripple(b.x, b.z, 0x9ae8ff);
+          if (Math.random() < 0.45) WG.GL.burst('splash', b.x, b.z, 0x9ae8ff, 0.28);
+        }
+      }
       if (b.diveT <= 0) {
-        // 잠수 기습: 플레이어 근처 물가에서 솟구침
+        // 잠수 기습: 플레이어 바로 앞 물가에서 솟구침
         const dir = Math.atan2(p.x - 15.5, -(p.z - 11.5));
-        const nx = U.clamp(15.5 + Math.sin(dir) * 4.2, 9.6, 21.4);
-        const nz = U.clamp(11.5 - Math.cos(dir) * 3.2, 5.6, 17.4);
-        b.x = nx; b.z = nz; b.y = -0.2; b.state = 'emerge'; b.emergeT = 0.75;
-        G.warn = { x: nx, z: nz, r: 2.2, t: 0.6, color: 0x4fe0f0 };
-        WG.Audio.play('splash', 1.0);
-        if (WG.GL && WG.GL.ok) WG.GL.burst('splash', nx, nz, 0x7fe0ff, 0.5);
+        const nx = U.clamp(15.5 + Math.sin(dir) * 3.4, 9.7, 21.3);
+        const nz = U.clamp(11.5 - Math.cos(dir) * 3.0, 5.7, 17.3);
+        b.x = nx; b.z = nz; b.y = -0.6; b.state = 'emerge'; b.emergeT = 0.8;
+        b.submerged = false;
+        G.warn = { x: nx, z: nz, r: 2.3, t: 0.65, t0: 0.65, color: 0x4fe0f0 };
+        WG.Audio.play('splash', 1.0); WG.Audio.play('roar', 0.7);
+        if (WG.GL && WG.GL.ok) {
+          WG.GL.burst('splash', nx, nz, 0x9ae8ff, 0.4);
+          WG.GL.burst('bubble', nx, nz, 0xa8f0ff, 0.3);
+          WG.GL.ripple(nx, nz, 0x9ae8ff);
+          WG.GL.shake(0.35);
+        }
+        WG.UI.toast('🌊 수달귀가 물속에서 튀어나온다!', 'warn');
       }
       return;
     }
     if (b.state === 'emerge') {
       b.emergeT -= dt;
-      b.y = Math.min(0, b.y) + dt * 1.6;
-      b.jaw = 0.8;
-      if (U.dist(p.x, p.z, b.x, b.z) < 1.9 && b.hitCd <= 0) { G.hurt(1); b.hitCd = 1.3; }
-      if (b.emergeT <= 0) { b.state = 'active'; b.atkTimer = 2.2; }
+      b.y = Math.min(0, b.y) + dt * 2.2;
+      b.jaw = 0.85;
+      b.emergeFx = (b.emergeFx || 0) - dt;
+      if (b.emergeFx <= 0) {
+        b.emergeFx = 0.16;
+        WG.Audio.play('splash', 0.35);
+        if (WG.GL && WG.GL.ok) { WG.GL.burst('splash', b.x, b.z, 0x9ae8ff, 0.3); WG.GL.ripple(b.x, b.z, 0x9ae8ff); }
+      }
+      if (U.dist(p.x, p.z, b.x, b.z) < 2.0 && b.hitCd <= 0) { G.hurt(1); b.hitCd = 1.3; }
+      if (b.emergeT <= 0) {
+        b.state = 'active'; b.atkTimer = 1.9;
+        // 솟구친 직후 잠깐 약점 노출
+        b.vulnerable = Math.max(b.vulnerable || 0, 1.1);
+      }
       return;
     }
     // active: 물결 공격 + 돌진 + 잠수
     b.jaw = 0.25 + 0.35 * Math.max(0, Math.sin(G.t * 2.2));
+    if (b.submerged) b.submerged = false;
     if (b.atkTimer <= 0) {
       const roll = Math.random();
-      if (roll < 0.42) {
+      if (roll < 0.38) {
         // 물 파동 3연타: 경고 링이 플레이어 위치로
-        b.state = 'wave'; b.waveT = 0.9; b.waveHits = 0;
-        G.warn = { x: p.x, z: p.z, r: 2.5, t: 0.9, color: 0x4fe0f0 };
+        b.state = 'wave'; b.waveT = 1.0; b.waveHits = 0; b.waveNext = 0;
+        G.warn = { x: p.x, z: p.z, r: 2.5, t: 0.95, t0: 0.95, color: 0x4fe0f0 };
         WG.Audio.play('wave', 1.0);
-      } else if (roll < 0.75) {
-        b.state = 'dash'; b.dashT = 0.85; b.dashDir = Math.atan2(p.x - b.x, -(p.z - b.z));
+        if (WG.GL && WG.GL.ok) WG.GL.ripple(p.x, p.z, 0x7fe0ff, 0.28);
+      } else if (roll < 0.68) {
+        b.state = 'dash'; b.dashT = 0.9; b.dashDir = Math.atan2(p.x - b.x, -(p.z - b.z));
         WG.Audio.play('roar', 1.0);
-        G.warn = { x: p.x, z: p.z, r: 2.0, t: 0.5, color: 0xff3a4a };
+        G.warn = { x: p.x, z: p.z, r: 2.0, t: 0.5, t0: 0.5, color: 0xff3a4a };
       } else {
-        b.state = 'dive'; b.diveT = 1.1; b.y = -1.2;
+        b.state = 'dive'; b.diveT = 1.25; b.y = -1.2; b.bubT = 0;
         WG.Audio.play('dive', 0.9);
+        if (WG.GL && WG.GL.ok) WG.GL.ripple(b.x, b.z, 0x7fe0ff);
       }
-      b.atkTimer = 3.4 + Math.random() * 1.4;
+      b.atkTimer = 3.2 + Math.random() * 1.2;
       return;
     }
     if (b.state === 'wave') {
       b.waveT -= dt;
       b.jaw = 1.0;
+      // 파동이 3번 퍼진다 — 링이 지나갈 때마다 판정
+      b.waveNext = (b.waveNext == null ? 0 : b.waveNext) - dt;
+      if (b.waveNext <= 0) {
+        b.waveNext = 0.3;
+        const w1 = G.warn;
+        if (w1 && U.dist(p.x, p.z, w1.x, w1.z) < 2.4) { G.hurt(1); WG.Audio.play('splash', 0.5); }
+        if (WG.GL && WG.GL.ok) { WG.GL.ripple(w1 ? w1.x : b.x, w1 ? w1.z : b.z, 0x9ae8ff, 0.26); WG.GL.burst('splash', w1 ? w1.x : b.x, w1 ? w1.z : b.z, 0x9ae8ff, 0.3); }
+      }
+      // 파동이 퍼지는 동안 경고 위치에 파문이 계속 생김
+      if (Math.random() < dt * 14 && WG.GL && WG.GL.ok) WG.GL.ripple(p.x + (Math.random() - 0.5), p.z + (Math.random() - 0.5), 0x7fe0ff, 0.26);
       if (b.waveT <= 0) {
-        // 파동 판정
         const w = G.warn;
         if (w && U.dist(p.x, p.z, w.x, w.z) < 2.4) G.hurt(1);
-        if (WG.GL && WG.GL.ok) WG.GL.burst('splash', w ? w.x : b.x, w ? w.z : b.z, 0x7fe0ff, 0.4);
+        if (WG.GL && WG.GL.ok) { WG.GL.burst('splash', w ? w.x : b.x, w ? w.z : b.z, 0x9ae8ff, 0.35); WG.GL.ripple(w ? w.x : b.x, w ? w.z : b.z, 0x9ae8ff); }
         WG.UI.flashScreen('#4fe0f0', 0.22);
         b.state = 'active';
         G.warn = null;
+        // 파동 직후 약점이 드러난다 (부적 2배)
+        b.vulnerable = 1.5;
+        WG.UI.toast('✦ 수달귀의 이마에 봉인 인장이 드러났다 — 지금 부적을 꽂아라!', 'good');
+        if (WG.GL && WG.GL.ok) WG.GL.burst('seal', b.x, b.z, 0xffd24a, 1.4);
       }
       return;
     }
     if (b.state === 'dash') {
       b.dashT -= dt;
-      moveMonster(b, b.x + Math.sin(b.dashDir) * 3, b.z - Math.cos(b.dashDir) * 3, 3.4, dt);
+      moveMonster(b, b.x + Math.sin(b.dashDir) * 3, b.z - Math.cos(b.dashDir) * 3, 3.6, dt);
       b.x = U.clamp(b.x, 9.6, 21.4); b.z = U.clamp(b.z, 5.6, 17.4);
+      if (Math.random() < dt * 12 && WG.GL && WG.GL.ok) { WG.GL.burst('splash', b.x, b.z, 0x9ae8ff, 0.25); WG.GL.ripple(b.x, b.z, 0x7fe0ff); }
       if (U.dist(p.x, p.z, b.x, b.z) < 1.7 && b.hitCd <= 0) { G.hurt(1); b.hitCd = 1.5; }
       if (b.dashT <= 0) b.state = 'active';
       return;
@@ -945,11 +1280,11 @@
     const pdx = p.x - b.x, pdz = p.z - b.z;
     const pd = Math.hypot(pdx, pdz) || 1;
     const sp = 1.1;
-    const nx = U.clamp(b.x + (pdx / pd) * sp * dt, 9.6, 21.4);
-    const nz = U.clamp(b.z + (pdz / pd) * sp * dt, 5.6, 17.4);
-    b.x = nx; b.z = nz;
+    b.x = U.clamp(b.x + (pdx / pd) * sp * dt, 9.6, 21.4);
+    b.z = U.clamp(b.z + (pdz / pd) * sp * dt, 5.6, 17.4);
     b.dir = Math.atan2(pdx, pdz);
     if (U.dist(p.x, p.z, b.x, b.z) < 1.5 && b.hitCd <= 0) { G.hurt(1); b.hitCd = 1.4; }
+    void d;
   }
 
   // ── 동료 AI ─────────────────────────────────────────────

@@ -79,11 +79,11 @@
           return;
         }
         // 실내 벽 공통 기본
-        let baseTop = '#8d9488', baseBot = '#5d6f66';
-        if (style === 'distort') { baseTop = '#6a5a86'; baseBot = '#3d2a5c'; }
-        if (style === 'distortRed') { baseTop = '#7e5a5a'; baseBot = '#4a2428'; }
-        if (style === 'poolTile') { baseTop = '#89a6ad'; baseBot = '#4f747f'; }
-        if (style === 'plaster') { baseTop = '#93a096'; baseBot = '#4c5c58'; }
+        let baseTop = '#77806f', baseBot = '#4a5a52';
+        if (style === 'distort') { baseTop = '#5a4c74'; baseBot = '#33234f'; }
+        if (style === 'distortRed') { baseTop = '#6e4c4c'; baseBot = '#3e1e22'; }
+        if (style === 'poolTile') { baseTop = '#72909a'; baseBot = '#42626c'; }
+        if (style === 'plaster') { baseTop = '#7c887c'; baseBot = '#40504c'; }
 
         const g = x.createLinearGradient(0, 0, 0, h);
         g.addColorStop(0, baseTop); g.addColorStop(0.58, baseTop); g.addColorStop(0.60, baseBot); g.addColorStop(1, '#26302e');
@@ -381,6 +381,151 @@
     });
   };
 
+  // ── 물빛 반사(코스틱) — 수영장 벽/천장에 비추는 일렁이는 빛 ──
+  T.caustic = function () {
+    return cached('caustic', function () {
+      return mkTex(256, 256, function (x, w, h) {
+        x.clearRect(0, 0, w, h);
+        x.globalCompositeOperation = 'lighter';
+        const r = rnd(613);
+        for (let i = 0; i < 26; i++) {
+          const cx = r() * w, cy = r() * h;
+          x.strokeStyle = 'rgba(150,225,245,' + (0.10 + r() * 0.26) + ')';
+          x.lineWidth = 1 + r() * 5;
+          x.beginPath();
+          for (let k = 0; k <= 10; k++) {
+            const a = k / 10 * Math.PI * 2;
+            const rr = 8 + r() * 26;
+            const px = cx + Math.cos(a) * rr * 1.5, py = cy + Math.sin(a) * rr;
+            if (k === 0) x.moveTo(px, py); else x.lineTo(px, py);
+          }
+          x.closePath(); x.stroke();
+        }
+        for (let i = 0; i < 20; i++) {
+          x.fillStyle = 'rgba(190,245,255,' + (0.04 + r() * 0.1) + ')';
+          x.beginPath(); x.ellipse(r() * w, r() * h, 6 + r() * 34, 2 + r() * 8, r() * 3, 0, 7); x.fill();
+        }
+        x.globalCompositeOperation = 'source-over';
+      });
+    });
+  };
+
+  // ── 붉은 한자 인장 (부적 명중 폭발) ──
+  T.sealHanja = function () {
+    return cached('sealHanja', function () {
+      return mkTex(256, 256, function (x, w, h) {
+        x.clearRect(0, 0, w, h);
+        x.strokeStyle = 'rgba(226,32,40,0.95)';
+        x.lineWidth = 11;
+        x.strokeRect(18, 18, w - 36, h - 36);
+        x.lineWidth = 4;
+        x.strokeRect(34, 34, w - 68, h - 68);
+        x.fillStyle = 'rgba(236,40,44,0.96)';
+        x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.font = '900 128px "Noto Serif CJK KR", "Nanum Brush Script", serif';
+        x.fillText('封', w / 2, h / 2 + 4);
+        // 인장 번짐
+        const r = rnd(311);
+        for (let i = 0; i < 20; i++) {
+          x.fillStyle = 'rgba(210,24,30,' + (0.05 + r() * 0.16) + ')';
+          x.beginPath(); x.arc(r() * w, r() * h, 2 + r() * 12, 0, 7); x.fill();
+        }
+        const g = x.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2);
+        g.addColorStop(0, 'rgba(255,80,70,0.32)'); g.addColorStop(0.7, 'rgba(220,30,40,0.12)'); g.addColorStop(1, 'rgba(220,30,40,0)');
+        x.fillStyle = g; x.fillRect(0, 0, w, h);
+      });
+    });
+  };
+
+  // ── 잔상 실루엣 (시네온나 순간이동 잔상) ──
+  T.silhouette = function (kind) {
+    return cached('sil:' + kind, function () {
+      return mkTex(128, 256, function (x, w, h) {
+        x.clearRect(0, 0, w, h);
+        x.fillStyle = 'rgba(255,255,255,0.92)';
+        if (kind === 'hand') {
+          x.beginPath(); x.ellipse(64, 150, 42, 26, 0, 0, 7); x.fill();
+          for (let i = 0; i < 4; i++) {
+            x.beginPath();
+            x.moveTo(30 + i * 22, 138); x.lineTo(26 + i * 22, 74); x.lineTo(42 + i * 22, 74); x.lineTo(44 + i * 22, 138);
+            x.fill();
+          }
+          x.beginPath(); x.moveTo(64, 176); x.lineTo(96, 232); x.lineTo(56, 232); x.fill();
+        } else {
+          // 여성형 실루엣 (긴 머리 + 원피스)
+          x.beginPath(); x.ellipse(64, 54, 21, 26, 0, 0, 7); x.fill();
+          x.beginPath(); x.moveTo(40, 74); x.lineTo(88, 74); x.lineTo(98, 128); x.lineTo(112, 244); x.lineTo(16, 244); x.lineTo(30, 128); x.closePath(); x.fill();
+          x.beginPath(); x.moveTo(44, 30); x.quadraticCurveTo(64, 16, 84, 30); x.lineTo(96, 150); x.lineTo(84, 150); x.lineTo(76, 46); x.lineTo(52, 46); x.lineTo(44, 150); x.lineTo(32, 150); x.closePath(); x.fill();
+          x.beginPath(); x.moveTo(38, 96); x.lineTo(16, 170); x.lineTo(26, 174); x.lineTo(46, 104); x.fill();
+          x.beginPath(); x.moveTo(90, 96); x.lineTo(112, 170); x.lineTo(102, 174); x.lineTo(82, 104); x.fill();
+        }
+        // 가장자리 번짐
+        const g = x.createRadialGradient(64, h / 2, 20, 64, h / 2, 120);
+        g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = g; x.fillRect(0, 0, w, h);
+      });
+    });
+  };
+
+  // ── 게시판 (복도용) ──
+  T.bulletin = function () {
+    return cached('bulletin', function () {
+      return mkTex(256, 160, function (x, w, h) {
+        x.fillStyle = '#6b5433'; x.fillRect(0, 0, w, h);
+        const r = rnd(41);
+        for (let i = 0; i < 160; i++) { x.fillStyle = 'rgba(' + (40 + r() * 40) + ',' + (30 + r() * 30) + ',' + (18 + r() * 20) + ',0.35)'; x.fillRect(r() * w, r() * h, 3 + r() * 10, 2 + r() * 4); }
+        const cols = ['#e8e2cc', '#dfe6d2', '#f0e6c8', '#e2d2c4'];
+        for (let i = 0; i < 9; i++) {
+          const pw = 26 + r() * 34, ph = 26 + r() * 30;
+          const px = 12 + r() * (w - pw - 24), py = 10 + r() * (h - ph - 20);
+          x.fillStyle = cols[Math.floor(r() * cols.length)];
+          x.fillRect(px, py, pw, ph);
+          x.fillStyle = 'rgba(60,60,60,0.5)';
+          for (let k = 0; k < 4; k++) x.fillRect(px + 3, py + 5 + k * 5, pw - 6 - r() * 8, 1.6);
+          if (i % 3 === 0) { x.fillStyle = 'rgba(180,30,30,0.55)'; x.fillRect(px + pw - 8, py + 2, 4, 6); }
+        }
+        x.fillStyle = 'rgba(230,230,230,0.9)';
+        x.font = '700 13px "Noto Sans CJK KR", sans-serif'; x.textAlign = 'center';
+        x.fillText('학급 게시판 · 알림', w / 2, h - 4);
+      });
+    });
+  };
+
+  // ── 급훈 / 교실 명패 (나무판) ──
+  T.motto = function (text) {
+    return cached('motto:' + text, function () {
+      return mkTex(512, 128, function (x, w, h) {
+        const g = x.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, '#6e5128'); g.addColorStop(1, '#43301a');
+        x.fillStyle = g; x.fillRect(0, 0, w, h);
+        x.strokeStyle = 'rgba(232,206,150,0.7)'; x.lineWidth = 4; x.strokeRect(8, 8, w - 16, h - 16);
+        x.fillStyle = '#f2e6c4';
+        x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.font = '800 54px "Noto Serif CJK KR", "Nanum Brush Script", serif';
+        x.fillText(text, w / 2, h / 2 + 2, w - 40);
+        const r = rnd(17);
+        for (let i = 0; i < 18; i++) { x.fillStyle = 'rgba(0,0,0,' + (0.03 + r() * 0.07) + ')'; x.fillRect(r() * w, r() * h, 8 + r() * 40, 1 + r() * 2); }
+      });
+    });
+  };
+
+  // ── 수영장 샤워실 커튼 ──
+  T.curtain = function () {
+    return cached('curtain', function () {
+      return mkTex(128, 128, function (x, w, h) {
+        x.fillStyle = '#5d7f7e'; x.fillRect(0, 0, w, h);
+        for (let i = 0; i < 9; i++) {
+          const g = x.createLinearGradient(i * 15, 0, i * 15 + 15, 0);
+          g.addColorStop(0, 'rgba(0,0,0,0.28)'); g.addColorStop(0.5, 'rgba(190,225,220,0.14)'); g.addColorStop(1, 'rgba(0,0,0,0.3)');
+          x.fillStyle = g; x.fillRect(i * 15, 0, 15, h);
+        }
+        const r = rnd(87);
+        for (let i = 0; i < 14; i++) { x.fillStyle = 'rgba(30,60,55,' + (0.06 + r() * 0.14) + ')'; x.beginPath(); x.ellipse(r() * w, r() * h, 4 + r() * 14, 3 + r() * 9, 0, 0, 7); x.fill(); }
+        x.fillStyle = 'rgba(20,40,40,0.5)'; x.fillRect(0, 0, w, 5);
+      });
+    });
+  };
+
   T.clock = function () {
     return cached('clock', function () {
       return mkTex(128, 128, function (x, w, h) {
@@ -406,10 +551,18 @@
         for (let i = 0; i < 60; i++) { x.fillStyle = 'rgba(' + (20 + r() * 50) + ',' + (30 + r() * 50) + ',' + (26 + r() * 40) + ',0.2)'; x.beginPath(); x.ellipse(r() * w, r() * h, 8 + r() * 30, 5 + r() * 16, r() * 3, 0, 7); x.fill(); }
         x.strokeStyle = 'rgba(15,20,15,0.5)'; x.lineWidth = 3;
         x.beginPath(); x.moveTo(40, 40); x.lineTo(70, 110); x.lineTo(52, 160); x.lineTo(96, 230); x.stroke();
-        // 세로쓰기 붉은 글자
-        x.fillStyle = '#9c1c1c';
-        x.font = '800 52px "Noto Serif CJK KR", serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-        '봉인기록'.split('').forEach((ch, i) => x.fillText(ch, w / 2, 76 + i * 74));
+        // 세로쓰기 한자 각인 (封印之記) — 안료가 파인 듯 이중으로 새김
+        x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.fillStyle = 'rgba(10,12,10,0.55)';
+        x.font = '800 54px "Noto Serif CJK KR", "Bodoni Moda", serif';
+        '封印之記'.split('').forEach((ch, i) => x.fillText(ch, w / 2 + 2, 78 + i * 74));
+        x.fillStyle = '#a01c1c';
+        x.font = '800 52px "Noto Serif CJK KR", "Bodoni Moda", serif';
+        '封印之記'.split('').forEach((ch, i) => x.fillText(ch, w / 2, 76 + i * 74));
+        // 작은 각인 (아래쪽): 手縛靈
+        x.fillStyle = 'rgba(120,20,20,0.85)';
+        x.font = '700 24px "Noto Serif CJK KR", serif';
+        '手縛靈 · 戊寅'.split('').forEach((ch, i) => x.fillText(ch, w / 2, 26 + i * 18));
         x.strokeStyle = 'rgba(30,30,30,0.5)'; x.lineWidth = 4; x.strokeRect(16, 16, w - 32, h - 32);
       });
     });

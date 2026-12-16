@@ -51,6 +51,13 @@ body.fallback #view2d { display: block; }
 .vfx-vig { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 36%, rgba(0,0,0,.55) 78%, rgba(0,0,0,.9) 100%); }
 #vfx-danger { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 34%, rgba(180,10,26,.85) 100%); mix-blend-mode: screen; transition: opacity .18s; }
 #vfx-frost { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 42%, rgba(120,220,235,.35) 100%); mix-blend-mode: screen; transition: opacity .4s; }
+#vfx-gaze { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 26%, rgba(180,60,220,.5) 100%); mix-blend-mode: screen; transition: opacity .16s; }
+#vfx-ink { position: absolute; inset: 0; opacity: 0; transition: opacity .3s;
+  background:
+    radial-gradient(ellipse at 50% 50%, transparent 34%, rgba(70,4,14,.62) 82%, rgba(18,0,4,.9) 100%),
+    radial-gradient(circle at 12% 88%, rgba(40,0,10,.5) 0 14%, transparent 42%),
+    radial-gradient(circle at 88% 10%, rgba(40,0,10,.42) 0 12%, transparent 40%);
+  mix-blend-mode: multiply; }
 #vfx-flash { position: absolute; inset: 0; opacity: 0; background: #fff; mix-blend-mode: screen; }
 #vfx-black { position: absolute; inset: 0; opacity: 0; background: #000; }
 
@@ -255,6 +262,23 @@ body.touch #crosshair { display: none; }
   position: absolute; inset: 0;
   background: radial-gradient(ellipse at 50% 45%, rgba(30,10,14,.15), rgba(2,1,2,.86) 72%),
               repeating-linear-gradient(0deg, rgba(255,255,255,.022) 0 1px, transparent 1px 3px);
+}
+#cs-portrait { position: absolute; left: calc(50% - min(430px, 46vw) - 96px); bottom: calc(7vh + 26px); width: 92px; height: 118px;
+  display: flex; align-items: flex-end; justify-content: center; filter: drop-shadow(0 8px 22px rgba(0,0,0,.8));
+  animation: pfIn .45s ease-out; opacity: .92; }
+#cs-portrait.hidden { display: none; }
+#cs-portrait svg { width: 100%; height: 100%; }
+#cs-portrait.na svg { color: #d9c8a8; }
+#cs-portrait.villain svg { color: #e2556a; }
+#cs-portrait.narr svg { color: #8f86a8; }
+#cs-portrait.villain { filter: drop-shadow(0 0 14px rgba(220,40,60,.55)) drop-shadow(0 8px 22px rgba(0,0,0,.8)); animation: pfIn .45s ease-out, pfPulse 2.4s ease-in-out infinite; }
+@keyframes pfIn { from { opacity: 0; transform: translateY(10px) scale(.94); } to { opacity: .92; transform: none; } }
+@keyframes pfPulse { 0%,100% { opacity: .92; } 50% { opacity: .72; } }
+@media (max-width: 760px) {
+  #cs-portrait { left: 10px; width: 62px; height: 80px; bottom: calc(7vh + 20px); opacity: .8; }
+}
+@media (max-height: 460px) {
+  #cs-portrait { width: 52px; height: 68px; left: 8px; bottom: calc(6vh + 14px); }
 }
 #cs-box {
   position: absolute; left: 50%; bottom: calc(7vh + 22px); transform: translateX(-50%);

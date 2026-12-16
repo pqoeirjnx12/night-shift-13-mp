@@ -126,17 +126,36 @@
   function buildLamp(p, color) {
     const g = new THREE.Group();
     const c = color || (p && p.color) || 0xbfd8ff;
-    T.box(0.9, 0.06, 0.22, T.lam(0x30363c), 0, 0.02, 0, g);
-    const tube = T.box(0.82, 0.035, 0.1, T.bas(c), 0, -0.03, 0, g);
+    const shell = T.lam(0x2a3036);
+    // 형광등 하우징 (모서리 판 + 반사판 + 매달린 줄)
+    T.box(0.94, 0.05, 0.26, shell, 0, 0.04, 0, g);
+    T.box(0.9, 0.03, 0.02, shell, 0, 0.06, 0.13, g);
+    T.box(0.9, 0.03, 0.02, shell, 0, 0.06, -0.13, g);
+    T.cyl(0.006, 0.006, 0.24, T.lam(0x8a9098), -0.34, 0.18, 0, g, 4);
+    T.cyl(0.006, 0.006, 0.24, T.lam(0x8a9098), 0.34, 0.18, 0, g, 4);
+    const tube = T.box(0.8, 0.045, 0.085, T.bas(c), 0, -0.02, 0.04, g);
+    const tube2 = T.box(0.8, 0.045, 0.085, T.bas(c), 0, -0.02, -0.04, g);
+    T.box(0.06, 0.05, 0.1, T.lam(0x565c62), -0.42, -0.02, 0, g);
+    T.box(0.06, 0.05, 0.1, T.lam(0x565c62), 0.42, -0.02, 0, g);
     const glowM = T.sprite(T.glow(), c, 0.35, true);
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.7), glowM);
-    glow.rotation.x = -PI / 2; glow.position.y = -0.1; g.add(glow);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 0.95), glowM);
+    glow.rotation.x = -PI / 2; glow.position.y = -0.12; g.add(glow);
+    // 바닥에 번지는 빛웅덩이
+    const poolM = T.sprite(T.glow(), c, 0.14, true);
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), poolM);
+    pool.rotation.x = -PI / 2; pool.position.y = -1.94; g.add(pool);
     g.userData.mat = tube.material; g.userData.glow = glowM;
     g.userData.baseColor = c;
     g.userData.anim = function (t, dt, grp, st) {
-      // G에서 flicker 상태가 들어오면 밝기 변화
-      const f = st && st.flicker != null ? st.flicker : 1;
-      glowM.opacity = 0.12 + 0.12 * f;
+      // 형광등 깜빡임 (지직거리는 느낌: 빠른 고주파 + 간헐적 소등)
+      let f = st && st.flicker != null ? st.flicker : 1;
+      const seed = (p.x || 0) * 3.1 + (p.z || 0) * 1.7;
+      const bz = Math.sin(t * 41 + seed) * Math.sin(t * 7.3 + seed * 2);
+      f *= 0.93 + 0.07 * bz;
+      glowM.opacity = 0.07 + 0.1 * f;
+      poolM.opacity = 0.03 + 0.055 * f;
+      tube.material.color.setRGB(1 * f, 0.98 * f, 0.92 * f);
+      if (tube2) tube2.material.color.copy(tube.material.color);
     };
     return g;
   }
@@ -836,6 +855,256 @@
     return g;
   }
 
+  // ══════════ 한국 학교 고증 소품 ══════════
+  // 신발장 (현관·실내화장)
+  function buildShoeCabinet(p) {
+    const g = new THREE.Group();
+    const w = p.w || 1.05, h = p.h || 1.92, d = 0.42;
+    const body = T.lam(p.tint || 0x54646a), inner = T.lam(0x232c30), edge = T.lam(0x76888c);
+    T.box(w, h, d, body, 0, h / 2, 0, g);
+    T.box(w + 0.04, 0.06, d + 0.04, edge, 0, h, 0, g);
+    T.box(w + 0.02, 0.04, d + 0.02, edge, 0, 0.03, 0, g);
+    const cols = 3, rows = 5;
+    const cw = (w - 0.08) / cols, chh = (h - 0.16) / rows;
+    const r = T.rnd(Math.floor((p.x || 1) * 17 + (p.z || 1) * 31));
+    for (let rr2 = 0; rr2 < rows; rr2++) for (let cc = 0; cc < cols; cc++) {
+      const x0 = -w / 2 + 0.04 + cw * (cc + 0.5);
+      const y0 = 0.1 + chh * (rr2 + 0.5);
+      // 칸 안쪽
+      T.box(cw - 0.035, chh - 0.03, 0.03, inner, x0, y0, d / 2 - 0.01, g);
+      // 실내화 (흰 고무신) — 칸마다 한 켤레
+      if (r() > 0.28) {
+        const shoeM = T.lam(r() > 0.82 ? 0x7a6a5c : 0xe2e0d4);
+        const sy = y0 - chh * 0.24;
+        const s1 = T.sph(0.055, shoeM, x0 - 0.045, sy, d / 2 + 0.035, g, 7); s1.scale.set(0.9, 0.6, 1.5);
+        const s2 = T.sph(0.055, shoeM, x0 + 0.035, sy, d / 2 + 0.05, g, 7); s2.scale.set(0.9, 0.6, 1.5);
+      }
+      // 이름표
+      if (r() > 0.55) {
+        const nm = T.box(0.09, 0.045, 0.004, T.lam(0xe8e2cc), x0, y0 + chh * 0.3, d / 2 + 0.022, g);
+        nm.rotation.z = (r() - 0.5) * 0.3;
+      }
+    }
+    // 문 손잡이 / 자물쇠
+    T.box(0.03, 0.12, 0.03, T.lam(0xa8b0b4), 0, h * 0.46, d / 2 + 0.04, g);
+    // 상단 안내판
+    T.box(w * 0.8, 0.16, 0.02, T.lam(0x8a7a52), 0, h + 0.14, 0.01, g);
+    return g;
+  }
+
+  // 복도 게시판
+  function buildBulletin(p) {
+    const g = new THREE.Group();
+    const w = p.w || 1.5, h = p.h || 0.96;
+    T.box(w + 0.1, h + 0.1, 0.06, T.lam(0x3a2c1c), 0, 0, 0.01, g);
+    const tex = T.bulletin();
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), T.texLam(tex));
+    pl.position.z = 0.045; g.add(pl);
+    // 유리 반사
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), T.sprite(T.glow(), 0x9ac8e0, 0.07, true));
+    gl.position.z = 0.052; g.add(gl);
+    return g;
+  }
+
+  // 급훈 / 교실 명패
+  function buildMotto(p) {
+    const g = new THREE.Group();
+    const w = p.w || 1.8, h = p.h || 0.42;
+    const tex = T.motto(p.text || '바르게 · 새롭게 · 함께');
+    T.box(w + 0.06, h + 0.06, 0.05, T.lam(0x2c1f12), 0, 0, 0.005, g);
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), T.texLam(tex));
+    pl.position.z = 0.04; g.add(pl);
+    return g;
+  }
+
+  // 우산꽂이
+  function buildUmbrellaStand(p) {
+    const g = new THREE.Group();
+    const m = T.lam(0x5a666c);
+    T.cyl(0.16, 0.14, 0.52, m, 0, 0.26, 0, g, 10);
+    T.cyl(0.17, 0.17, 0.03, T.lam(0x8a969a), 0, 0.53, 0, g, 10);
+    const r = T.rnd(Math.floor((p.x || 3) * 13));
+    for (let i = 0; i < 4; i++) {
+      const a = r() * 6.28, rr2 = r() * 0.09;
+      const um = T.cyl(0.022, 0.018, 0.72, T.lam([0x1c2a3a, 0x3a1c24, 0x22262a, 0x2a3a2c][i % 4]), Math.cos(a) * rr2, 0.62, Math.sin(a) * rr2, g, 5);
+      um.rotation.z = (r() - 0.5) * 0.22; um.rotation.x = (r() - 0.5) * 0.2;
+      const hd = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 4, 10, Math.PI), T.lam(0x9a8a6a));
+      hd.position.set(um.position.x + 0.05, 1.0, um.position.z); hd.rotation.y = r() * 3; g.add(hd);
+    }
+    return g;
+  }
+
+  // 정수기
+  function buildWaterCooler(p) {
+    const g = new THREE.Group();
+    T.box(0.36, 0.92, 0.34, T.lam(0xc8ccc4), 0, 0.46, 0, g);
+    T.box(0.3, 0.2, 0.02, T.lam(0x3a4248), 0, 0.7, 0.175, g);
+    T.sph(0.05, T.bas(0x5cd8ff), -0.06, 0.7, 0.19, g, 8);
+    T.sph(0.05, T.bas(0xff5a4a), 0.06, 0.7, 0.19, g, 8);
+    T.box(0.3, 0.03, 0.16, T.lam(0x9aa39c), 0, 0.56, 0.12, g);
+    const bottle = T.cyl(0.14, 0.16, 0.42, T.phong(0x8fd8e8, { transparent: true, opacity: 0.55, emissive: 0x123c48 }), 0, 1.14, 0, g, 12);
+    T.cyl(0.05, 0.05, 0.08, T.lam(0xbfe8f0), 0, 0.9, 0, g, 8);
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0), T.sprite(T.glow(), 0x7fd8ff, 0.1, true));
+    gl.position.set(0, 0.7, 0.2); g.add(gl);
+    g.userData.anim = function (t) { gl.material.opacity = 0.06 + 0.04 * Math.sin(t * 2.2 + p.x); };
+    void bottle;
+    return g;
+  }
+
+  // 샤워실 (수영장) — 칸막이 + 커튼 + 샤워기 + 배수구
+  function buildShower(p) {
+    const g = new THREE.Group();
+    const tile = T.lam(0x7f9a9e), tileD = T.lam(0x4a6064), steel = T.lam(0x9aa8ac);
+    T.box(0.06, 2.1, 0.72, tile, -0.42, 1.05, 0, g);
+    T.box(0.06, 2.1, 0.72, tileD, 0.42, 1.05, 0, g);
+    T.box(0.9, 2.1, 0.06, tile, 0, 1.05, -0.38, g);
+    T.box(0.96, 0.08, 0.06, steel, 0, 2.14, 0.36, g);
+    const curt = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 1.5), T.sprite(T.curtain(), 0xffffff, 0.92, false));
+    curt.position.set(0, 1.34, 0.36); g.add(curt);
+    for (let i = 0; i < 7; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.007, 4, 8), steel);
+      ring.position.set(-0.3 + i * 0.1, 2.08, 0.36); ring.rotation.y = PI / 2; g.add(ring);
+    }
+    // 샤워기 / 파이프 / 수도꼭지
+    T.cyl(0.022, 0.022, 0.9, steel, 0, 1.7, -0.34, g, 6);
+    const arm = T.cyl(0.018, 0.018, 0.24, steel, 0, 2.12, -0.24, g, 6); arm.rotation.x = PI / 2;
+    const head = T.cyl(0.07, 0.05, 0.06, steel, 0, 2.06, -0.14, g, 10); head.rotation.x = 0.2;
+    T.box(0.1, 0.06, 0.05, steel, 0.28, 1.1, -0.34, g);
+    T.box(0.1, 0.06, 0.05, steel, -0.28, 1.1, -0.34, g);
+    // 배수구
+    const drain = T.cyl(0.14, 0.14, 0.012, T.lam(0x2a3234), 0, 0.012, 0.02, g, 12);
+    for (let i = 0; i < 4; i++) T.box(0.24, 0.006, 0.012, T.lam(0x5a6468), 0, 0.02, -0.06 + i * 0.04, g);
+    // 물때 / 물기
+    const wet = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.5), T.sprite(T.glow(), 0x9ad8e0, 0.12, true));
+    wet.rotation.x = -PI / 2; wet.position.set(0, 0.02, 0.1); g.add(wet);
+    const mist = T.sprite(T.glow(), 0xbfe8f4, 0.08, true);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.2), mist);
+    m.position.set(0, 1.3, 0.1); g.add(m); m.userData.billboard = true;
+    g.userData.anim = function (t) {
+      curt.rotation.y = Math.sin(t * 1.1 + p.x) * 0.05;
+      mist.opacity = 0.05 + 0.05 * (0.5 + 0.5 * Math.sin(t * 0.7 + p.z));
+      wet.material.opacity = 0.1 + 0.04 * Math.sin(t * 1.7);
+    };
+    void drain;
+    return g;
+  }
+
+  // 향로 (봉인지) — 청동 향로 + 향불 연기
+  function buildIncense(p) {
+    const g = new THREE.Group();
+    const bronze = T.lam(0x5a4a2c), bronzeD = T.lam(0x332a18);
+    T.cyl(0.3, 0.24, 0.06, bronzeD, 0, 0.03, 0, g, 14);
+    T.cyl(0.26, 0.22, 0.22, bronze, 0, 0.17, 0, g, 14);
+    T.cyl(0.28, 0.28, 0.03, bronzeD, 0, 0.29, 0, g, 14);
+    // 향 3개
+    const embers = [];
+    [[-0.09, -0.05], [0.02, 0.06], [0.1, -0.03]].forEach(function (q, i) {
+      const stick = T.cyl(0.008, 0.008, 0.5, T.lam(0x6a4a2a), q[0], 0.54, q[1], g, 4);
+      stick.rotation.z = (i - 1) * 0.06;
+      const em = T.sph(0.012, T.bas(0xff7a2a), q[0] + (i - 1) * 0.012, 0.79, q[1], g, 5);
+      embers.push(em);
+    });
+    // 연기 기둥
+    const smoke = [];
+    for (let i = 0; i < 4; i++) {
+      const m = T.sprite(T.glow(), 0xcfd8c8, 0.0, true);
+      const s = new THREE.Mesh(new THREE.PlaneGeometry(0.34 + i * 0.24, 0.8 + i * 0.5), m);
+      s.position.set(0, 0.95 + i * 0.42, 0);
+      g.add(s); smoke.push({ m: m, s: s, ph: i * 0.9 });
+      s.userData.billboard = true;
+    }
+    g.userData.anim = function (t) {
+      for (let i = 0; i < smoke.length; i++) {
+        const sm = smoke[i];
+        sm.m.opacity = 0.1 - i * 0.014 + 0.04 * Math.sin(t * 0.8 + sm.ph);
+        sm.s.position.x = Math.sin(t * 0.7 + sm.ph) * (0.1 + i * 0.05);
+        sm.s.position.y = 0.95 + i * 0.42 + Math.sin(t * 0.5 + sm.ph) * 0.04;
+      }
+      for (let i = 0; i < embers.length; i++) embers[i].material.color.setHex(Math.sin(t * 6 + i) > 0 ? 0xff8a3a : 0xc04018);
+    };
+    return g;
+  }
+
+  // 물청소 표지판 (미끄럼 주의 A자)
+  function buildWetSign(p) {
+    const g = new THREE.Group();
+    const yellow = T.lam(0xe0c225);
+    const a = T.box(0.34, 0.56, 0.02, yellow, 0, 0.34, 0.09, g); a.rotation.x = -0.24;
+    const b = T.box(0.34, 0.56, 0.02, yellow, 0, 0.34, -0.09, g); b.rotation.x = 0.24;
+    const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.26), T.sprite(T.mkTex(96, 96, function (x, w, h) {
+      x.clearRect(0, 0, w, h);
+      x.fillStyle = '#1a1a1a'; x.beginPath(); x.moveTo(48, 12); x.lineTo(86, 82); x.lineTo(10, 82); x.closePath(); x.fill();
+      x.fillStyle = '#e0c225'; x.font = '900 34px sans-serif'; x.textAlign = 'center'; x.fillText('!', 48, 72);
+    }), 0xffffff, 1, false));
+    mark.position.set(0, 0.42, 0.12); mark.rotation.x = -0.24; g.add(mark);
+    return g;
+  }
+
+  // ── 1인칭 부적 손 (던지는 손) ──
+  M.buildTalismanHand = function () {
+    const g = new THREE.Group();
+    const skin = new THREE.MeshLambertMaterial({ color: 0xd6ac8e, emissive: 0x1a1008 });
+    const skinD = new THREE.MeshLambertMaterial({ color: 0xb8907a, emissive: 0x120a06 });
+    const sleeve = new THREE.MeshLambertMaterial({ color: 0x22303c, emissive: 0x05090d });
+    const arm = new THREE.Group(); g.add(arm);
+    // 소매 + 팔
+    const sl = T.cyl(0.075, 0.1, 0.34, sleeve, 0, -0.14, -0.1, arm, 9); sl.rotation.x = 0.5;
+    T.cyl(0.05, 0.062, 0.3, skinD, 0, 0.04, 0.1, arm, 9).rotation.x = 0.5;
+    // 손등 + 손가락 (부적을 쥔 모양)
+    const hand = new THREE.Group(); hand.position.set(0, 0.16, 0.22); arm.add(hand);
+    T.box(0.11, 0.045, 0.12, skin, 0, 0, 0, hand);
+    const fingers = [];
+    for (let i = 0; i < 4; i++) {
+      const f = new THREE.Group(); f.position.set(-0.038 + i * 0.026, 0.01, 0.055); hand.add(f);
+      T.box(0.021, 0.022, 0.075, skin, 0, 0, 0.037, f);
+      const f2 = new THREE.Group(); f2.position.z = 0.075; f.add(f2);
+      T.box(0.019, 0.02, 0.06, skinD, 0, 0, 0.03, f2);
+      f.rotation.x = -1.15 + i * 0.03; f2.rotation.x = -1.0;
+      fingers.push(f);
+    }
+    const thumb = new THREE.Group(); thumb.position.set(0.06, -0.005, 0.02); thumb.rotation.y = 0.8; hand.add(thumb);
+    T.box(0.022, 0.024, 0.07, skin, 0, 0, 0.035, thumb);
+    const thumb2 = new THREE.Group(); thumb2.position.z = 0.07; thumb.rotation.x = -0.5; thumb.add(thumb2);
+    T.box(0.02, 0.022, 0.055, skinD, 0, 0, 0.028, thumb2); thumb2.rotation.x = -0.9;
+    // 손에 쥔 부적
+    const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.3), T.sprite(T.ofuda('red'), 0xfff0d8, 1, false));
+    paper.material.side = THREE.DoubleSide;
+    paper.position.set(0, 0.05, 0.16); paper.rotation.set(-1.1, 0, 0.08);
+    hand.add(paper);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.6), T.sprite(T.glow(), 0xff7a4a, 0.3, true));
+    glow.position.set(0, 0.06, 0.18); hand.add(glow);
+    g.scale.setScalar(0.36);
+    g.userData.parts = { arm: arm, hand: hand, fingers: fingers, paper: paper, glow: glow };
+    g.userData.anim = function (t, dt, grp, st) {
+      const sw = st && st.swingT ? Math.max(0, st.swingT) : 0;
+      const k = Math.sin(Math.min(1, sw / 0.34) * PI);          // 던지는 동작 0→1→0
+      const hold = st && st.hold ? Math.min(1, st.hold) : 0;    // 부적을 떠오르게
+      arm.position.set(0.92 - k * 0.3, -0.98 + k * 0.26 - hold * 0.05, -1.6 - k * 0.34);
+      arm.rotation.set(-0.42 + Math.sin(t * 1.6) * 0.03 - k * 0.8, -0.16 + k * 0.22, -0.12 + k * 0.3);
+      hand.rotation.x = -0.1 + k * 0.6;
+      for (let i = 0; i < fingers.length; i++) {
+        // 쥐었다가 놓는 모션
+        const open = 0.55 + k * 0.9 + Math.max(0, Math.sin(t * 2 + i * 0.5)) * 0.06;
+        fingers[i].rotation.x = -1.15 + open * 1.1;
+      }
+      paper.visible = k < 0.55;
+      glow.material.opacity = 0.22 + k * 0.5 + Math.sin(t * 3.4) * 0.05;
+    };
+    return g;
+  };
+
+  // ── 날아가는 부적 (투사체) ──
+  M.buildPaperFly = function () {
+    const g = new THREE.Group();
+    const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.26), T.sprite(T.ofuda('red'), 0xfff2da, 1, false));
+    paper.material.side = THREE.DoubleSide;
+    g.add(paper);
+    const trail = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), T.sprite(T.glow(), 0xff8a5a, 0.42, true));
+    trail.position.z = -0.05; g.add(trail);
+    g.userData.paper = paper; g.userData.trail = trail;
+    return g;
+  };
+
   // ── 소품 디스패치 ─────────────────────────────────────
   M.buildProp = function (p, world) {
     let g;
@@ -884,6 +1153,14 @@
       case 'startBlock': g = buildStartBlock(); break;
       case 'vent': g = buildVent(p); break;
       case 'hangingPaper': g = buildHangingPaper(p); break;
+      case 'shoeCabinet': g = buildShoeCabinet(p); break;
+      case 'bulletin': g = buildBulletin(p); break;
+      case 'motto': g = buildMotto(p); break;
+      case 'umbrellaStand': g = buildUmbrellaStand(p); break;
+      case 'waterCooler': g = buildWaterCooler(p); break;
+      case 'shower': g = buildShower(p); break;
+      case 'wetSign': g = buildWetSign(p); break;
+      case 'incense': g = buildIncense(p); break;
       default: g = new THREE.Group();
     }
     return g;

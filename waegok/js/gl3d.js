@@ -14,10 +14,19 @@
   let pixelScale = 1, baseDpr = 1, cssW = 1280, cssH = 720;
   let shakeAmt = 0, shakeT = 0;
   let talismanFP = null;
-  let fxTex = null;
+  let fxTex = null, shadowTex = null;
+  let causticPlanes = [], lightningLight = null, boltLight = 0;
+  let ghosts = [], sealPops = [], ripples = [];
+  let rainOutside = null;
 
   GL.init = function (cv) {
     canvas = cv;
+    // WebGL 사용 가능 여부를 먼저 조용히 확인 (불가능하면 콘솔 오류 없이 2D 폴백)
+    try {
+      const probe = document.createElement('canvas');
+      const g2 = probe.getContext('webgl2') || probe.getContext('webgl') || probe.getContext('experimental-webgl');
+      if (!g2) return false;
+    } catch (e) { return false; }
     try {
       renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: true });
     } catch (e) { renderer = null; return false; }
@@ -26,7 +35,7 @@
       renderer.setPixelRatio(1);
       renderer.outputEncoding = THREE.sRGBEncoding;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 0.82;
+      renderer.toneMappingExposure = 0.7;
       renderer.setClearColor(0x05070d, 1);
     } catch (e) {}
     camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.05, 90);
@@ -39,6 +48,12 @@
     flash.target = flashTarget;
     camera.add(flash);
     fxTex = T.glow();
+    shadowTex = T.mkTex(64, 64, function (x, w, h) {
+      x.clearRect(0, 0, w, h);
+      const g = x.createRadialGradient(32, 32, 1, 32, 32, 31);
+      g.addColorStop(0, 'rgba(0,0,0,0.72)'); g.addColorStop(0.55, 'rgba(0,0,0,0.34)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = g; x.fillRect(0, 0, w, h);
+    });
     // FX 스프라이트 풀
     for (let i = 0; i < 56; i++) {
       const mat = new THREE.MeshBasicMaterial({ map: fxTex, color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -86,6 +101,15 @@
     curDef = def;
     lights = []; billboards = []; anims = []; propObjs = {}; doorObjs = {}; itemObjs = {}; actorObjs = {};
     fxLive = []; waterMat = null; skyStars = null; skyMoon = null; warnRing = null; warnMat = null;
+    causticPlanes = []; ghosts = []; sealPops = []; ripples = []; lightningLight = null; boltLight = 0; rainOutside = null;
+    // 카메라에 붙은 지난 챕터 오브젝트(손·핫스팟·콘) 정리
+    if (camera) {
+      for (let i = camera.children.length - 1; i >= 0; i--) {
+        const c = camera.children[i];
+        if (c === flash || c === flashTarget) continue;
+        camera.remove(c);
+      }
+    }
     scene = new THREE.Scene();
     scene.background = new THREE.Color(def.pal.sky);
     scene.fog = new THREE.FogExp2(def.pal.fog, def.pal.fogD);
@@ -93,13 +117,13 @@
     camera.position.set(def.spawn.x * C, EH, def.spawn.z * C);
 
     // 조명
-    scene.add(new THREE.AmbientLight(def.pal.ambColor, def.pal.ambient));
-    scene.add(new THREE.HemisphereLight(def.pal.hemiSky, def.pal.hemiGround, def.pal.hemiI));
+    scene.add(new THREE.AmbientLight(def.pal.ambColor, def.pal.ambient * 0.86));
+    scene.add(new THREE.HemisphereLight(def.pal.hemiSky, def.pal.hemiGround, def.pal.hemiI * 0.88));
     (def.lights || []).forEach(function (l) {
-      const pl = new THREE.PointLight(l.color, l.i * 1.9, l.d * C, 1.6);
+      const pl = new THREE.PointLight(l.color, l.i * 1.3, l.d * C, 1.6);
       pl.position.set(l.x * C, l.y, l.z * C);
       scene.add(pl);
-      lights.push({ light: pl, base: l.i * 1.9, flick: l.flick || 0, seed: Math.random() * 10 });
+      lights.push({ light: pl, base: l.i * 1.3, flick: l.flick || 0, seed: Math.random() * 10 });
     });
 
     const map = def.map, H = map.length, W = map[0].length;
@@ -209,7 +233,7 @@
       waterCells.forEach(function (p) { c0 = Math.min(c0, p[0]); c1 = Math.max(c1, p[0]); r0 = Math.min(r0, p[1]); r1 = Math.max(r1, p[1]); });
       const pw = (c1 - c0 + 1) * C, pd = (r1 - r0 + 1) * C;
       const wTex = T.water().clone(); wTex.needsUpdate = true; wTex.wrapS = wTex.wrapT = THREE.RepeatWrapping; wTex.repeat.set(pw / 3.2, pd / 3.2);
-      waterMat = new THREE.MeshPhongMaterial({ map: wTex, color: 0x3a8aa0, emissive: 0x06222c, transparent: true, opacity: 0.9, shininess: 90, specular: 0x9ad8e8 });
+      waterMat = new THREE.MeshPhongMaterial({ map: wTex, color: 0x1f5d6e, emissive: 0x03161e, transparent: true, opacity: 0.93, shininess: 96, specular: 0x8ad0e4 });
       const wGeo = new THREE.PlaneGeometry(pw, pd);
       const water = new THREE.Mesh(wGeo, waterMat);
       water.rotation.x = -Math.PI / 2;
@@ -230,6 +254,24 @@
       const mist = new THREE.Mesh(new THREE.PlaneGeometry(pw * 1.2, pd * 1.2), T.sprite(T.glow(), 0x5cc8e0, 0.14, true));
       mist.rotation.x = -Math.PI / 2; mist.position.set(water.position.x, 0.45, water.position.z); scene.add(mist);
       anims.push(function (t, dt) { wTex.offset.y = (wTex.offset.y + dt * 0.028) % 1; wTex.offset.x += dt * 0.012; mist.material.opacity = 0.1 + Math.sin(t * 0.8) * 0.05; });
+      // 수면 반사: 수면에 비친 형광등 · 벽면 물빛 코스틱
+      const refl = new THREE.Mesh(new THREE.PlaneGeometry(pw * 0.8, pd * 0.8), T.sprite(T.glow(), 0x9ae8ff, 0.1, true));
+      refl.rotation.x = -Math.PI / 2; refl.position.set(water.position.x, 0.26, water.position.z); scene.add(refl);
+      anims.push(function (t) { refl.material.opacity = 0.05 + 0.05 * Math.abs(Math.sin(t * 0.9)); });
+      const cTex = T.caustic();
+      const mkCaustic = function (w2, h2, x, y, z, rx, ry, op) {
+        const tex = cTex.clone(); tex.needsUpdate = true; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        const m = T.sprite(tex, 0x86d8ee, op, true);
+        const pl = new THREE.Mesh(new THREE.PlaneGeometry(w2, h2), m);
+        pl.position.set(x, y, z); pl.rotation.set(rx, ry, 0);
+        scene.add(pl); causticPlanes.push({ m: m, tex: tex, base: op, sp: 0.01 + Math.random() * 0.02 });
+        return pl;
+      };
+      // 천장과 벽으로 반사되는 물빛 (방 중앙 위 + 좌우 벽)
+      mkCaustic(pw * 1.35, pd * 1.35, water.position.x, WH - 0.05, water.position.z, Math.PI / 2, 0, 0.16);
+      mkCaustic(pd * 1.1, 2.0, 1.05, 1.7, water.position.z, 0, Math.PI / 2, 0.12);
+      mkCaustic(pd * 1.1, 2.0, W * C - 1.05, 1.7, water.position.z, 0, -Math.PI / 2, 0.12);
+      // 수면 위로 떠오르는 물안개 파티클 (GL.burst로 보충)
     }
 
     // ── 하늘 (야외/영혼계) ──
@@ -284,24 +326,54 @@
     // ── 바닥 안개 시트 (실내) ──
     if (def.style && def.style.ceil) {
       for (let i = 0; i < 3; i++) {
-        const sheet = new THREE.Mesh(new THREE.PlaneGeometry(W * C * 0.9, H * C * 0.9), T.sprite(T.glow(), def.pal.fog, 0.10, true));
+        const sheet = new THREE.Mesh(new THREE.PlaneGeometry(W * C * 0.9, H * C * 0.9), T.sprite(T.glow(), def.pal.fog, 0.07, true));
         sheet.rotation.x = -Math.PI / 2;
         sheet.position.set(W * C / 2, 0.12 + i * 0.03, H * C / 2);
         scene.add(sheet);
         const ph = i * 2.1;
-        anims.push(function (t) { sheet.material.opacity = 0.05 + 0.045 * (0.5 + 0.5 * Math.sin(t * 0.4 + ph)); });
+        anims.push(function (t) { sheet.material.opacity = 0.032 + 0.03 * (0.5 + 0.5 * Math.sin(t * 0.4 + ph)); });
       }
     }
 
-    // ── 1인칭 부적 ──
-    talismanFP = M.buildTalismanFP();
+    // ── 1인칭 부적 손 (실제로 부적을 쥐고 던지는 손) ──
+    talismanFP = M.buildTalismanHand();
     camera.add(talismanFP);
 
     // ── 경고 링 (보스 패턴 티저) ──
     warnMat = new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
     warnRing = new THREE.Mesh(new THREE.RingGeometry(0.82, 1.0, 32), warnMat);
     warnRing.rotation.x = -Math.PI / 2; warnRing.visible = false; scene.add(warnRing);
+    // 경고 링 안쪽을 채우는 붉은 장판 (피격 범위)
+    const fillMat = new THREE.MeshBasicMaterial({ color: 0xff2030, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false });
+    const warnFill = new THREE.Mesh(new THREE.CircleGeometry(0.98, 28), fillMat);
+    warnFill.rotation.x = -Math.PI / 2; warnFill.visible = false; scene.add(warnFill);
+    GL._warnFill = warnFill; GL._warnFillMat = fillMat;
 
+    // ── 번개 (1·5장: 창밖 섬광이 복도까지 번짐) ──
+    if (def.pal.moon || st.ceil) {
+      lightningLight = new THREE.DirectionalLight(0xcfe4ff, 0);
+      lightningLight.position.set(-6, 14, -10);
+      lightningLight.target.position.set(W * C / 2, 1, H * C / 2);
+      scene.add(lightningLight); scene.add(lightningLight.target);
+    }
+    // 창밖 빗줄기 스프라이트 (실내에서도 창 너머로 보이게)
+    if (st.ceil && def.ch !== 6) {
+      const rTex = T.mkTex(128, 256, function (x, w, h) {
+        x.clearRect(0, 0, w, h);
+        const r = T.rnd(29);
+        for (let i = 0; i < 90; i++) {
+          x.strokeStyle = 'rgba(190,220,255,' + (0.1 + r() * 0.3) + ')';
+          x.lineWidth = 1 + r() * 1.2;
+          const rx = r() * w, ry = r() * h, len = 10 + r() * 26;
+          x.beginPath(); x.moveTo(rx, ry); x.lineTo(rx - len * 0.3, ry + len); x.stroke();
+        }
+      });
+      const rm = T.sprite(rTex, 0xbcd8ff, 0.5, true);
+      rainOutside = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.0), rm);
+      rainOutside.position.set(W * C * 0.5, 2.0, -1.2); rainOutside.visible = false; scene.add(rainOutside);
+    }
+
+    // ── 액터용 접지 그림자 텍스처 준비 ──
     GL.scene = scene; GL.renderer = renderer; GL.camera = camera;
     // ── 환경 파티클 ──
     buildAmbient(def, W, H);
@@ -388,6 +460,10 @@
     else if (kind === 'pickup') { n = 10; col = color || 0xffe080; spd = 1.6; size = 0.3; y = y != null ? y : 1.0; }
     else if (kind === 'seal') { n = 18; col = color || 0x5ce8ff; spd = 2.6; y = y != null ? y : 1.0; }
     else if (kind === 'down') { n = 26; col = color || 0x9ad8ff; spd = 4.8; size = 0.5; life = 1.3; grav = -3; y = y != null ? y : 1.0; }
+    else if (kind === 'bubble') { n = 16; col = 0xcaf6ff; spd = 1.1; size = 0.32; life = 1.7; grav = 1.5; y = y != null ? y : 0.28; }
+    else if (kind === 'ink') { n = 18; col = 0x2a0812; spd = 2.2; size = 0.6; life = 1.1; grav = -1.2; }
+    else if (kind === 'scratch') { n = 9; col = 0xff4060; spd = 5.0; size = 0.3; life = 0.35; }
+    else if (kind === 'spark') { n = 14; col = 0xffe0a0; spd = 3.6; size = 0.16; life = 0.4; grav = -3; }
     for (let i = 0; i < n; i++) {
       const f = fxPool.find(function (q) { return q.life <= 0; });
       if (!f) break;
@@ -412,6 +488,68 @@
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); mesh.visible = false;
       fxPool.push({ mesh: mesh, mat: mat, life: 0, max: 1, vx: 0, vy: 0, vz: 0, size: 0.3, g: 0 });
     }
+  };
+
+  // ── 잔상 (순간이동/돌진) ─────────────────────────────
+  GL.ghost = function (kind, x, z, y, face) {
+    if (!scene) return;
+    let g = ghosts.find(function (q) { return q.life <= 0; });
+    if (!g) {
+      if (ghosts.length > 10) return;
+      const grp = M.buildGhost(kind || 'cinaonna');
+      scene.add(grp);
+      g = { g: grp, life: 0, max: 0.55 };
+      ghosts.push(g);
+    }
+    g.g.visible = true;
+    g.g.position.set(x * C, (y || 0), z * C);
+    g.g.rotation.y = face != null ? face : 0;
+    g.life = g.max = 0.55;
+  };
+
+  // ── 붉은 한자 인장 폭발 ──────────────────────────────
+  GL.sealHit = function (x, z, y) {
+    if (!scene) return;
+    let p = sealPops.find(function (q) { return q.life <= 0; });
+    if (!p) {
+      if (sealPops.length > 8) return;
+      const m = T.sprite(T.sealHanja(), 0xffffff, 0.95, true);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), m);
+      scene.add(mesh);
+      p = { mesh: mesh, m: m, life: 0, max: 0.42 };
+      sealPops.push(p);
+    }
+    p.mesh.visible = true;
+    p.mesh.position.set(x * C, y != null ? y : 1.2, z * C);
+    p.mesh.scale.setScalar(0.6);
+    p.life = p.max;
+    GL.burst('spark', x, z, 0xffd0a0, y != null ? y : 1.2);
+    GL.burst('hit', x, z, 0xff2030, y != null ? y : 1.2);
+  };
+
+  // ── 수면 파문 ───────────────────────────────────────
+  GL.ripple = function (x, z, color, y) {
+    if (!scene) return;
+    let r = ripples.find(function (q) { return q.life <= 0; });
+    if (!r) {
+      if (ripples.length > 12) return;
+      const m = new THREE.MeshBasicMaterial({ color: 0x9ae8ff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
+      const mesh = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.36, 32), m);
+      mesh.rotation.x = -Math.PI / 2; scene.add(mesh);
+      r = { mesh: mesh, m: m, life: 0, max: 1.1 };
+      ripples.push(r);
+    }
+    r.mesh.visible = true;
+    r.mesh.position.set(x * C, y != null ? y : 0.26, z * C);
+    r.mesh.scale.setScalar(0.6);
+    r.m.color.setHex(color || 0x9ae8ff);
+    r.life = r.max;
+  };
+
+  // ── 번개 섬광 ───────────────────────────────────────
+  GL.lightning = function (power) {
+    boltLight = Math.min(2.2, (boltLight || 0) + (power || 1));
+    if (rainOutside) { rainOutside.visible = true; rainOutside.material.opacity = 0.85; }
   };
 
   function updateFx(dt) {
@@ -439,6 +577,20 @@
       actorObjs[key] = g;
     }
     return actorObjs[key];
+  }
+
+  function shadowFor(key, size, op) {
+    if (!scene) return null;
+    const k = 'sh:' + key;
+    let m = actorObjs[k];
+    if (!m) {
+      const mat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: op || 0.4, depthWrite: false });
+      m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+      m.rotation.x = -Math.PI / 2;
+      scene.add(m); actorObjs[k] = m;
+    }
+    m.material.opacity = op || 0.4;
+    return m;
   }
 
   function syncActors(G, dt, t) {
@@ -472,14 +624,20 @@
           g = ensureActor(key, function () { return builder(e.type === 'ally' ? e.idx : undefined); });
           g.scale.setScalar(e.type === 'hand' ? 1.3 : e.type === 'cinaonna' ? 1.08 : e.type === 'otter' ? 1.55 : 1);
         }
+        // 잠수 중인 수달귀는 모습을 감춤 (거품만 남음)
+        if (e.type === 'otter' && e.submerged) { g.visible = false; continue; }
         g.visible = true;
-        const yBase = e.type === 'hand' ? 1.1 : e.type === 'soul' ? 0.25 : e.type === 'cinaonna' ? 0.05 : e.type === 'otter' ? ((e.y || 0) + 0.55) : 0;
+        const yBase = e.type === 'hand' ? (1.1 + (e.y || 0)) : e.type === 'soul' ? 0.25 : e.type === 'cinaonna' ? (0.05 + (e.y || 0)) : e.type === 'otter' ? ((e.y || 0) + 0.55) : 0;
         g.position.set(e.x * C, yBase, e.z * C);
         const toPlayer = Math.atan2((G.player.x - e.x), (G.player.z - e.z));
         const face = (e.type === 'hand' && e.dir != null) ? e.dir : toPlayer;
         g.rotation.y = (e.type === 'soul') ? g.rotation.y : face;
         if (e.type === 'otter') { g.userData.jawOpen = e.jaw || 0; g.position.y = (e.y || 0); }
         if (g.userData.anim) g.userData.anim(t, dt, g, e);
+        // 접지 그림자 (공중에 뜬 손·시네온나·수달귀는 크게)
+        const shSize = e.type === 'otter' ? 4.2 : e.type === 'cinaonna' ? 2.0 : e.type === 'hand' ? 2.2 : e.type === 'imp' ? 1.1 : 0.8;
+        const sh = shadowFor(key, shSize, e.type === 'soul' ? 0 : 0.36);
+        if (sh) { sh.visible = e.type !== 'soul'; sh.position.set(e.x * C, 0.03, e.z * C); }
 
       }
     }
@@ -495,11 +653,31 @@
         g.position.set(a.x * C, 0, a.z * C);
         g.rotation.y = a.a != null ? a.a : 0;
         if (g.userData.anim) g.userData.anim(t, dt, g, a);
+        const sh = shadowFor(key, 0.85, 0.3);
+        if (sh) sh.position.set(a.x * C, 0.03, a.z * C);
+      }
+    }
+    // 날아가는 부적
+    if (G.projectiles && G.projectiles.length) {
+      for (let i = 0; i < G.projectiles.length; i++) {
+        const pr = G.projectiles[i];
+        const key = 'proj:' + pr.id;
+        seen[key] = true;
+        let g = actorObjs[key];
+        if (!g) { g = ensureActor(key, function () { return M.buildPaperFly(); }); }
+        g.visible = true;
+        g.position.set(pr.x * C, pr.y, pr.z * C);
+        g.rotation.set(-1.1 + pr.spin * 0.3, pr.spin, pr.spin * 0.6);
+        g.userData.trail.material.opacity = 0.3 + 0.25 * Math.sin(t * 30);
       }
     }
     // 제거된 액터 정리
     Object.keys(actorObjs).forEach(function (k) {
       if (k.indexOf('en:') === 0 && !seen[k]) {
+        scene.remove(actorObjs[k]); delete actorObjs[k];
+        if (actorObjs['sh:' + k]) { scene.remove(actorObjs['sh:' + k]); delete actorObjs['sh:' + k]; }
+      }
+      if (k.indexOf('proj:') === 0 && !seen[k]) {
         scene.remove(actorObjs[k]); delete actorObjs[k];
       }
     });
@@ -519,7 +697,9 @@
       const p = G.player;
       if (G.phase === 'play') {
         camera.position.set(p.x * C, (p.eye || EH), p.z * C);
-        camera.rotation.set(p.pitch || 0, -p.a, 0);
+        // 걷기/호흡에 따른 미세한 카메라 롤
+        const roll = G.moving ? Math.sin(t * (G.input && G.input.run ? 11 : 7.4)) * 0.006 : Math.sin(t * 1.35) * 0.0025;
+        camera.rotation.set(p.pitch || 0, -p.a, roll);
       }
     } else {
       // 컷신/로비 배경: 천천히 둘러보는 시네마틱 카메라
@@ -584,16 +764,75 @@
     }
     // 물
     if (waterMat && waterMat.map) { /* anims에서 처리 */ }
+    // 수면 물빛 반사 (천장/벽)
+    for (let i = 0; i < causticPlanes.length; i++) {
+      const cp = causticPlanes[i];
+      cp.tex.offset.x = (cp.tex.offset.x + dt * cp.sp) % 1;
+      cp.tex.offset.y = (cp.tex.offset.y + dt * cp.sp * 0.6) % 1;
+      cp.m.opacity = cp.base * (0.7 + 0.3 * Math.sin(t * 1.4 + i * 1.7));
+    }
+    // 번개
+    if (lightningLight) {
+      if (boltLight > 0.001) {
+        boltLight *= Math.pow(0.006, dt);
+        lightningLight.intensity = boltLight * 1.9;
+        if (boltLight < 0.01) { boltLight = 0; lightningLight.intensity = 0; }
+      }
+      if (renderer) renderer.toneMappingExposure = 0.7 + boltLight * 0.28;
+      if (rainOutside && rainOutside.material) {
+        rainOutside.material.opacity = Math.max(0.18, (rainOutside.material.opacity || 0.4) - dt * 0.9);
+        rainOutside.visible = true;
+      }
+    }
+    // 잔상
+    for (let i = 0; i < ghosts.length; i++) {
+      const gh = ghosts[i];
+      if (gh.life <= 0) { if (gh.g.visible) gh.g.visible = false; continue; }
+      gh.life -= dt;
+      const k = Math.max(0, gh.life / gh.max);
+      gh.g.userData.mats[0].opacity = 0.38 * k;
+      gh.g.userData.mats[1].opacity = 0.16 * k;
+      gh.g.scale.setScalar(1 + (1 - k) * 0.16);
+    }
+    // 인장 폭발
+    for (let i = 0; i < sealPops.length; i++) {
+      const sp2 = sealPops[i];
+      if (sp2.life <= 0) { if (sp2.mesh.visible) sp2.mesh.visible = false; continue; }
+      sp2.life -= dt;
+      const k = Math.max(0, sp2.life / sp2.max);
+      sp2.m.opacity = k;
+      sp2.mesh.scale.setScalar(0.6 + (1 - k) * 2.2);
+      if (camera) sp2.mesh.quaternion.copy(camera.quaternion);
+    }
+    // 수면 파문
+    for (let i = 0; i < ripples.length; i++) {
+      const rp = ripples[i];
+      if (rp.life <= 0) { if (rp.mesh.visible) rp.mesh.visible = false; continue; }
+      rp.life -= dt;
+      const k = Math.max(0, rp.life / rp.max);
+      rp.m.opacity = 0.55 * k;
+      rp.mesh.scale.setScalar(0.6 + (1 - k) * 3.4);
+    }
     // 경고 링
     if (warnRing) {
       const w = G.warn;
       if (w && w.t > 0) {
         warnRing.visible = true;
-        warnRing.position.set(w.x * C, 0.06, w.z * C);
+        warnRing.position.set(w.x * C, 0.07, w.z * C);
         warnRing.scale.setScalar((w.r || 1.2) * C);
         warnMat.color.setHex(w.color || 0xff3030);
         warnMat.opacity = 0.35 + 0.4 * Math.abs(Math.sin(t * 10));
-      } else warnRing.visible = false;
+        if (GL._warnFill) {
+          GL._warnFill.visible = true;
+          GL._warnFill.position.set(w.x * C, 0.06, w.z * C);
+          GL._warnFill.scale.setScalar((w.r || 1.2) * C);
+          GL._warnFillMat.color.setHex(w.color || 0xff3030);
+          GL._warnFillMat.opacity = 0.08 + 0.2 * Math.min(1, (w.t || 0) / Math.max(0.1, w.t0 || w.t || 0.8));
+        }
+      } else {
+        warnRing.visible = false;
+        if (GL._warnFill) GL._warnFill.visible = false;
+      }
     }
     // FX
     updateFx(dt);

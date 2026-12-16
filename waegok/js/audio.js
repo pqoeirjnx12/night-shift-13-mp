@@ -43,6 +43,21 @@
     exorcise: [0.7, (t, d) => { const notes = [523, 659, 784]; const f = notes[Math.min(2, Math.floor(t / d * 3))]; return Math.sin(2 * Math.PI * f * t) * 0.36 * Math.pow(1 - t / d, 0.6); }],
     whisper: [1.2, (t, d) => { return ((Math.random() * 2 - 1) * 0.14) * Math.sin(Math.PI * t / d) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 7 * t)); }],
     jumpscare: [1.2, (t, d) => { const e = Math.pow(1 - t / d, 0.5); return ((Math.random() * 2 - 1) * 0.7 + Math.sign(Math.sin(2 * Math.PI * (1100 - 900 * t / d) * t)) * 0.3 + Math.sin(2 * Math.PI * 42 * t) * 0.4) * e; }],
+    buzz: [0.5, (t, d) => { const e = Math.sin(Math.PI * t / d); return (Math.sin(2 * Math.PI * 120 * t) * 0.12 + Math.sin(2 * Math.PI * 240 * t) * 0.06 + (Math.random() * 2 - 1) * 0.05) * e; }],
+    thunder: [2.0, (t, d) => { const e = Math.pow(1 - t / d, 1.4); return ((Math.random() * 2 - 1) * 0.35 + Math.sin(2 * Math.PI * 42 * t) * 0.3) * e * (t < 0.12 ? 1.6 : 1); }],
+    crow: [0.75, (t, d) => { const e = Math.pow(1 - t / d, 1.2); const f = 620 - 220 * (t / d); return (Math.sin(2 * Math.PI * f * t) * 0.16 + (Math.random() * 2 - 1) * 0.1) * e; }],
+    ropeWind: [1.6, (t, d) => { const e = Math.sin(Math.PI * t / d); return (Math.random() * 2 - 1) * 0.08 * e * (0.5 + 0.5 * Math.sin(2 * Math.PI * 1.7 * t)); }],
+    stepGrass: [0.13, (t, d) => { const e = Math.pow(1 - t / d, 1.8); return ((Math.random() * 2 - 1) * 0.4 + Math.sin(2 * Math.PI * 110 * t) * 0.12) * e; }],
+    stepTile: [0.1, (t, d) => { const e = Math.pow(1 - t / d, 2.6); return (Math.sin(2 * Math.PI * 260 * t) * 0.16 + (Math.random() * 2 - 1) * 0.18) * e; }],
+    stepWet: [0.16, (t, d) => { const e = Math.pow(1 - t / d, 1.6); return ((Math.random() * 2 - 1) * 0.28 + Math.sin(2 * Math.PI * 320 * t) * 0.12) * e; }],
+    scratch: [0.34, (t, d) => { const e = Math.pow(1 - t / d, 1.2); return ((Math.random() * 2 - 1) * 0.5 + Math.sin(2 * Math.PI * 1800 * t) * 0.12) * e * (0.6 + 0.4 * Math.sin(2 * Math.PI * 40 * t)); }],
+    wince: [0.6, (t, d) => { const e = Math.pow(1 - t / d, 1.4); return (Math.sin(2 * Math.PI * (180 - 90 * t / d) * t) * 0.24 + (Math.random() * 2 - 1) * 0.12) * e; }],
+    sealBoom: [0.7, (t, d) => { const e = Math.pow(1 - t / d, 1.1); return (Math.sin(2 * Math.PI * 70 * t) * 0.4 + (Math.random() * 2 - 1) * 0.28 + Math.sin(2 * Math.PI * 1300 * t) * 0.1) * e; }],
+    gaze: [0.9, (t, d) => { const e = Math.sin(Math.PI * t / d); const f = 880 + 40 * Math.sin(t * 30); return (Math.sin(2 * Math.PI * f * t) * 0.12 + Math.sin(2 * Math.PI * 1320 * t) * 0.07) * e; }],
+    breath: [0.9, (t, d) => { const e = Math.sin(Math.PI * t / d); return (Math.random() * 2 - 1) * 0.09 * e; }],
+    breathFast: [0.55, (t, d) => { const e = Math.sin(Math.PI * t / d); return (Math.random() * 2 - 1) * 0.14 * e; }],
+    drop: [0.12, (t, d) => { const e = Math.pow(1 - t / d, 2); return Math.sin(2 * Math.PI * (900 - 500 * t / d) * t) * 0.1 * e; }],
+    cineType: [0.04, (t, d) => Math.sin(2 * Math.PI * 1600 * t) * 0.06 * Math.pow(1 - t / d, 2)],
     click: [0.09, (t, d) => Math.sin(2 * Math.PI * 900 * t) * 0.2 * Math.pow(1 - t / d, 1.5)],
     win: [1.0, (t, d) => { const notes = [392, 523, 659, 784, 1047]; const f = notes[Math.min(4, Math.floor(t / d * 5))]; return Math.sin(2 * Math.PI * f * t) * 0.34 * Math.pow(1 - (t / d) * 0.4, 1); }],
   };
@@ -211,6 +226,33 @@
       case 'jumpscare':
         noise(1.0, v * 0.6, 0, 1200); tone('sawtooth', 1200, 130, 0.9, v * 0.3);
         tone('sawtooth', 1240, 140, 0.9, v * 0.24, 0.02); tone('sine', 48, 30, 1.0, v * 0.5); break;
+      case 'buzz':
+        tone('sawtooth', 120, 118, 0.42, v * 0.07); tone('square', 240, 238, 0.4, v * 0.04);
+        noise(0.3, v * 0.05, 0, 2400); if (Math.random() < 0.5) tone('sawtooth', 100, 60, 0.12, v * 0.05, 0.34); break;
+      case 'thunder':
+        noise(1.7, v * 0.34, 0.05, null, 320); tone('sine', 46, 26, 1.7, v * 0.33);
+        noise(0.5, v * 0.16, 0, 900); tone('triangle', 90, 40, 1.2, v * 0.1, 0.2); break;
+      case 'crow':
+        for (let i = 0; i < 2; i++) { tone('sawtooth', 640 - i * 40, 420, 0.18, v * 0.13, i * 0.26); noise(0.12, v * 0.08, i * 0.26, 1500); } break;
+      case 'ropeWind': noise(1.4, v * 0.07, 0, null, 900); tone('sine', 180, 150, 1.2, v * 0.03); break;
+      case 'stepGrass': noise(0.12, v * 0.3, 0, 900); tone('sine', 120 * r, 60, 0.1, v * 0.12); break;
+      case 'stepTile': noise(0.07, v * 0.2, 0, 2600); tone('sine', 300 * r, 140, 0.07, v * 0.16); break;
+      case 'stepWet': noise(0.16, v * 0.28, 0, 700, 1800); tone('sine', 240 * r, 90, 0.14, v * 0.12); break;
+      case 'scratch':
+        noise(0.3, v * 0.34, 0, 2200); tone('sawtooth', 1900, 700, 0.26, v * 0.1);
+        tone('square', 2400, 1200, 0.1, v * 0.05, 0.05); break;
+      case 'wince':
+        tone('sawtooth', 190, 90, 0.5, v * 0.18); noise(0.4, v * 0.16, 0, 1600); tone('square', 120, 60, 0.3, v * 0.1, 0.1); break;
+      case 'sealBoom':
+        noise(0.6, v * 0.42, 0, 1400); tone('sine', 72, 32, 0.7, v * 0.4);
+        tone('triangle', 1400, 400, 0.3, v * 0.14, 0.02); tone('square', 220, 90, 0.24, v * 0.12, 0.04); break;
+      case 'gaze':
+        tone('sine', 880, 920, 0.85, v * 0.07); tone('sine', 1320, 1360, 0.8, v * 0.05, 0.04);
+        noise(0.7, v * 0.05, 0, 3000); break;
+      case 'breath': noise(0.85, v * 0.08, 0, null, 700); break;
+      case 'breathFast': noise(0.5, v * 0.13, 0, 500, 1400); tone('sine', 150, 110, 0.3, v * 0.03); break;
+      case 'drop': tone('sine', 1100, 520, 0.11, v * 0.1); break;
+      case 'cineType': tone('square', 1500 + Math.random() * 300, 1400, 0.03, v * 0.05); break;
       case 'click': tone('sine', 900, 700, 0.06, v * 0.14); break;
       case 'win': [392, 523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, 0.3, v * 0.2, i * 0.14)); break;
       default: return false;

@@ -176,6 +176,10 @@
     if (!UI.inGame) return;
     if (G.ammo !== UI._lastAmmo) { UI._lastAmmo = G.ammo; $('#chip-tails').textContent = G.ammo; }
     if (G.hp !== UI._lastHp) { UI._lastHp = G.hp; updateHearts(); }
+    const ink = $('#vfx-ink');
+    if (ink) ink.style.opacity = String(Math.min(0.9, (G.ink || 0) * 0.9 + (G.fx.danger || 0) * 0.18));
+    const gz = $('#vfx-gaze');
+    if (gz) gz.style.opacity = String(Math.min(0.55, (G.gaze || 0) * 0.5));
     const fl = $('#btn-flash');
     if (fl) fl.classList.toggle('off', !G.flashOn);
     const rn = $('#btn-run');
@@ -283,10 +287,39 @@
   };
 
   // ════════════════ 컷신 ════════════════
+  // 인물 실루엣 초상 (외부 이미지 없이 SVG)
+  const PORTRAIT = {
+    na: '<svg viewBox="0 0 100 130" fill="currentColor"><path d="M23 130c0-24 6-38 15-45 4-3 6-4 6-9V66c-3-3-4-7-4-11 0-9 6-16 14-16s14 7 14 16c0 4-1 8-4 11v10c0 5 2 6 6 9 9 7 15 21 15 45z" opacity=".92"/><path d="M36 52c0-11 6-19 14-19s14 8 14 19c0 3-1 6-2 8-3-8-7-11-12-11s-9 3-12 11c-1-2-2-5-2-8z" fill="#0b0908" opacity=".55"/><path d="M42 84l8 7 8-7v10l-8 6-8-6z" fill="#0b0908" opacity=".35"/></svg>',
+    hand: '<svg viewBox="0 0 100 130" fill="currentColor"><path d="M11 92c-3-10 2-18 11-19 3-14 5-30 6-42 0-5 3-8 7-8 5 0 7 3 7 8l1 26 3-32c0-5 3-8 7-8s7 3 7 8l-1 33 4-29c1-5 4-7 8-7s6 3 6 8l-3 31 4-20c1-5 4-6 7-6 4 0 6 3 5 8l-7 39c-3 17-11 28-25 30l-23 3c-11 1-19-6-23-16z" opacity=".94"/><ellipse cx="50" cy="98" rx="12" ry="7" fill="#120608" opacity=".8"/><circle cx="50" cy="96" r="4" fill="#ff2a3a"/></svg>',
+    cinaonna: '<svg viewBox="0 0 100 130" fill="currentColor"><path d="M50 10c-12 0-19 9-19 20 0 4 1 7 3 10-2 4-3 9-3 14 0 4 1 7 2 10l-3 8c-1 4 0 7 2 9-3 12-6 29-6 49h48c0-20-3-37-6-49 2-2 3-5 2-9l-3-8c1-3 2-6 2-10 0-5-1-10-3-14 2-3 3-6 3-10 0-11-7-20-19-20z" opacity=".95"/><path d="M50 20c-9 0-15 7-15 16 0 7 4 12 8 14v10l7 5 7-5V50c4-2 8-7 8-14 0-9-6-16-15-16z" fill="#0d0812" opacity=".5"/><circle cx="43" cy="44" r="2.4" fill="#ff1830"/><circle cx="57" cy="44" r="2.4" fill="#ff1830"/><path d="M44 55h12l-6 5z" fill="#3a0610"/></svg>',
+    otter: '<svg viewBox="0 0 100 130" fill="currentColor"><path d="M18 60c0-24 14-38 32-38s32 14 32 38c0 22-14 38-32 38S18 82 18 60z" opacity=".95"/><path d="M14 42c-6-10-4-18 4-20 6-1 11 4 12 12zM86 42c6-10 4-18-4-20-6-1-11 4-12 12z" opacity=".95"/><path d="M50 66c-12 0-20 8-20 18 0 12 9 21 20 21s20-9 20-21c0-10-8-18-20-18z" fill="#0b1418" opacity=".55"/><path d="M34 40c4-4 10-4 13 0M66 40c-4-4-10-4-13 0" stroke="currentColor" stroke-width="3" fill="none" opacity=".8"/><circle cx="38" cy="52" r="4" fill="#ff2030"/><circle cx="62" cy="52" r="4" fill="#ff2030"/><path d="M40 92l4 8 4-8 4 8 4-8 4 8 4-8" stroke="#f0e8d0" stroke-width="2.4" fill="none"/></svg>',
+    unknown: '<svg viewBox="0 0 100 130" fill="currentColor"><path d="M50 12c-16 0-26 11-26 26 0 7 2 12 5 16-9 7-14 19-16 32-1 8 0 24 3 44h68c3-20 4-36 3-44-2-13-7-25-16-32 3-4 5-9 5-16 0-15-10-26-26-26z" opacity=".9"/><ellipse cx="40" cy="52" rx="4" ry="5" fill="#ff2a3a" opacity=".9"/><ellipse cx="60" cy="52" rx="4" ry="5" fill="#ff2a3a" opacity=".9"/><path d="M40 66c6 5 14 5 20 0" stroke="#1a0a0e" stroke-width="3" fill="none"/></svg>',
+  };
+  function portraitKind(who) {
+    if (!who) return null;
+    if (who === '해설') return null;
+    if (who === '나') return 'na';
+    if (/손박령/.test(who)) return 'hand';
+    if (/시네온나/.test(who)) return 'cinaonna';
+    if (/수달귀/.test(who)) return 'otter';
+    return 'unknown';
+  }
+  function setPortrait(who) {
+    const el = $('#cs-portrait');
+    if (!el) return;
+    const kind = portraitKind(who);
+    if (!kind) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    el.className = (kind === 'na' ? 'na' : kind === 'unknown' || kind === 'hand' || kind === 'cinaonna' || kind === 'otter' ? 'villain' : 'narr');
+    el.innerHTML = PORTRAIT[kind] || PORTRAIT.unknown;
+  }
+
   let cut = null;
   function hideCut() {
     $('#cutscene').classList.add('hidden');
     $('#cs-box').classList.remove('hidden');
+    const pf = $('#cs-portrait');
+    if (pf) { pf.classList.add('hidden'); pf.innerHTML = ''; }
     $('#hud').classList.remove('cut');
     cut = null;
   }
@@ -309,7 +342,9 @@
       const who = $('#cs-who');
       who.textContent = l.who;
       who.className = l.who === '해설' ? 'narr' : (/손박령|시네온나|수달귀|악귀|[?]{2,}/.test(l.who) ? 'villain' : '');
+      setPortrait(l.who);
       $('#cs-text').textContent = '';
+      WG.Audio.play('whisper', 0.18);
       typeChar();
     }
     function typeChar() {
@@ -318,6 +353,7 @@
       if (!l) return;
       cut.shown += 1;
       $('#cs-text').textContent = l.text.slice(0, cut.shown);
+      if (cut.shown % 2 === 1) WG.Audio.play('cineType', 0.5);
       if (cut.shown < l.text.length) {
         const ch = l.text[cut.shown - 1];
         setTimeout(typeChar, ch === '…' || ch === '.' || ch === '!' ? 110 : (matchPunct(ch) ? 240 : 26));
@@ -359,9 +395,9 @@
     UI.showCutsceneLines(st.intro, function () {
       G.phase = 'play';
       UI.toast('목표: ' + G.objective(), 'note');
-      if (ch === 3) UI.toast('손박령이 복도를 기어 다닌다. 부적(Q)을 맞히면 잠시 물러난다.', 'warn');
-      if (ch === 4) UI.toast('영혼에 닿으면 느려진다. 악귀는 부적으로 즉시 퇴마.', 'note');
-      if (ch === 6) UI.toast('물에 들어갈 수 없다. 부적으로 수달귀를 정화하라.', 'note');
+      if (ch === 3) UI.toast('손박령은 천장을 기어 다니며 손톱을 긁는다. 빛을 비추면 움찔하지만, 오래 비추면 역습한다.', 'warn');
+      if (ch === 4) UI.toast('영혼에 닿으면 느려진다. 시네온나가 시선을 고정하면 마주 보지 마라 — 마주 보면 돌진, 피하면 순간이동.', 'warn');
+      if (ch === 6) UI.toast('물에 들어갈 수 없다. 수달귀가 잠수해 거품만 보이면 곧 솟구친다 — 물결 뒤 드러나는 이마의 인장을 노려라.', 'warn');
       if (ch === 1) UI.toast('낮은 곳을 비추며 사물함·쪽지를 조사하라.', 'note');
     });
     // 컷신 동안 스폰 시점의 시네마틱 카메라가 보이도록
@@ -945,10 +981,10 @@
         '<div><b>모바일</b> 왼쪽 반투명 조이스틱 · 오른쪽 화면 드래그 시점 · 원형 버튼: 달리기 / 라이트 / 조사 / 부적 · 오른쪽 위 전체화면</div>' +
         '<div><b>1장 학교</b> 사물함에서 교실 열쇠 → 2학년 1반에서 복도 열쇠 → 복도 철문 → 뒷문.</div>' +
         '<div><b>2장 봉인지</b> 기록비 조사 → 봉인석 3곳 확인 → 저주 발동.</div>' +
-        '<div><b>3장 미로</b> 봉인 부적 3장 → 차원문. 손박령은 시야에 들어오면 추격한다. 부적을 맞히면 2초 물러난다.</div>' +
-        '<div><b>4장 영혼계</b> 혼불 3곳 점화 → 시네온나. 영혼에 가까우면 느려지고 화면이 얼어붙는다. 악귀는 부적으로 즉사.</div>' +
+        '<div><b>3장 미로</b> 봉인 부적 3장 → 차원문. 손박령은 천장을 기어오며 손톱을 긁는다. 빛을 비추면 잠깐 움찔하지만, 계속 비추면 역으로 덮친다. 부적을 맞히면 물러난다.</div>' +
+        '<div><b>4장 영혼계</b> 혼불 3곳 점화 → 시네온나. 영혼에 가까우면 느려진다. 시선 고정 중 마주 보면 붉은 잔상을 남기고 돌진하고, 눈을 피하면 순간이동한다.</div>' +
         '<div><b>5장 왜곡된 학교</b> 수영장 열쇠(사물함실) → 전기실 차단기 → 수영장 문.</div>' +
-        '<div><b>6장 수영장</b> 배전반·제단 3곳 → 수달귀. 경고 링이 뜬 자리에서 벗어나고, 부적으로 원념을 깎아라.</div>' +
+        '<div><b>6장 수영장</b> 배전반·제단 3곳 → 수달귀. 잠수해 거품만 보이면 곧 솟구친다. 물결 공격 직후 이마의 봉인 인장이 드러나며, 그때 부적은 2배 피해.</div>' +
         '<div><b>부적</b> 빗나간 부적은 바닥에 떨어져 다시 주울 수 있다. 제단/스테이션 작동 시 부적이 보충된다.</div>' +
         '</div>';
     }
