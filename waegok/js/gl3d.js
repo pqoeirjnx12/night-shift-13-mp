@@ -463,7 +463,7 @@
     else if (kind === 'pickup') { n = 10; col = color || 0xffe080; spd = 1.6; size = 0.3; y = y != null ? y : 1.0; }
     else if (kind === 'seal') { n = 18; col = color || 0x5ce8ff; spd = 2.6; y = y != null ? y : 1.0; }
     else if (kind === 'down') { n = 26; col = color || 0x9ad8ff; spd = 4.8; size = 0.5; life = 1.3; grav = -3; y = y != null ? y : 1.0; }
-    else if (kind === 'bubble') { n = 16; col = 0xcaf6ff; spd = 1.1; size = 0.32; life = 1.7; grav = 1.5; y = y != null ? y : 0.28; }
+    else if (kind === 'bubble') { n = 10; col = 0xcaf6ff; spd = 0.75; size = 0.19; life = 1.5; grav = 1.2; y = y != null ? y : 0.28; }
     else if (kind === 'ink') { n = 18; col = 0x2a0812; spd = 2.2; size = 0.6; life = 1.1; grav = -1.2; }
     else if (kind === 'scratch') { n = 9; col = 0xff4060; spd = 5.0; size = 0.3; life = 0.35; }
     else if (kind === 'spark') { n = 14; col = 0xffe0a0; spd = 3.6; size = 0.16; life = 0.4; grav = -3; }
