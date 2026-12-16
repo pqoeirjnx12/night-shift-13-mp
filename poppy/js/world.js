@@ -88,7 +88,7 @@
       { id: 'workshop', name: '2층 작업실', rect: [32, 14, 41, 20], tint: [0.94, 1.0, 0.9], ambient: 0.36, floorTone: '#202e2b' },
       { id: 'assembly', name: 'Make-a-Friend 조립실', rect: [16, 8, 29, 16], tint: [0.86, 1.0, 0.92], ambient: 0.38, floorTone: '#1b3032' },
       { id: 'vent', name: '환기구 통로', rect: [20, 1, 32, 7], tint: [1.0, 0.78, 0.78], ambient: 0.26, floorTone: '#1a1414' },
-      { id: 'poppy', name: '양귀비 꽃 복도', rect: [33, 1, 42, 5], tint: [1.0, 0.86, 0.92], ambient: 0.44, floorTone: '#2a2026' },
+      { id: 'poppy', name: '양귀비 꽃 복도', rect: [33, 1, 42, 5], tint: [1.0, 0.86, 0.92], ambient: 0.62, floorTone: '#2a2026' },
     ];
     Wd.corridorZone = { id: 'corridor', name: '공장 복도', tint: [0.8, 0.92, 0.95], ambient: 0.30, floorTone: '#1c2c32' };
     Wd.ventZone = Wd.zones[7];
@@ -364,9 +364,9 @@
       { x: 28.6, z: 1.5, c: [1.0, 0.3, 0.24], i: 0.56, r: 4.6, flick: true },
       { x: 30.8, z: 1.5, c: [1.0, 0.34, 0.26], i: 0.5, r: 4.0 },
       // 양귀비 복도
-      { x: 35.0, z: 2.6, c: [1.0, 0.62, 0.72], i: 0.9, r: 8.5 },
-      { x: 38.2, z: 2.6, c: [1.0, 0.66, 0.74], i: 0.85, r: 8.0 },
-      { x: 41.0, z: 2.8, c: [1.0, 0.74, 0.78], i: 1.0, r: 8.5, emergency: true },
+      { x: 34.6, z: 2.4, c: [1.0, 0.62, 0.72], i: 1.1, r: 9.0, emergency: true },
+      { x: 37.6, z: 2.0, c: [1.0, 0.66, 0.74], i: 1.0, r: 8.5 },
+      { x: 40.2, z: 3.6, c: [1.0, 0.74, 0.78], i: 1.1, r: 9.0, emergency: true },
       // 복도
       { x: 22.6, z: 28.6, c: [0.6, 0.88, 0.92], i: 0.62, r: 5.5, flick: true },
       { x: 30.6, z: 24.6, c: [0.55, 0.85, 0.82], i: 0.55, r: 5.0 },

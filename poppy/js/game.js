@@ -1750,7 +1750,7 @@
     const blackoutMul = G.blackout > 0 ? (G.blackout > 1.0 ? 0.06 : 0.06 + 0.94 * (1 - G.blackout / 1.0)) : 1;
     if (G.powered) ambient *= 1.06; else ambient *= 0.94;
     if (G.ventChase) { tint = [1.0, 0.5, 0.48]; ambient = 0.28 * bright; }
-    if (zone.id === 'poppy') { tint = [1.0, 0.82, 0.88]; ambient = 0.52 * bright; }
+    if (zone.id === 'poppy') { tint = [1.0, 0.84, 0.9]; ambient = 0.95 * bright; }
     if (G.over && !G.won) ambient *= 0.8;
     ambient *= blackoutMul;
 
