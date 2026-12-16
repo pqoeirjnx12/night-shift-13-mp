@@ -81,7 +81,7 @@
       try { peer.destroy(); } catch (e) {}
       peer = null;
       startHostLocal(code, cb);
-    }, 5500);
+    }, 7000);
     peer.on('open', () => {
       if (done) return; done = true; clearTimeout(timer);
       Net.connected = true; Net.mode = 'p2p'; Net.local = false;
@@ -136,7 +136,7 @@
       try { peer.destroy(); } catch (e) {}
       peer = null;
       joinLocal(code, cb);
-    }, 5500);
+    }, 8500);
     peer.on('open', () => {
       let conn;
       try { conn = peer.connect(PREFIX + code, { reliable: true }); } catch (e) {

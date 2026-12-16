@@ -85,7 +85,7 @@
       st.textContent = '🖥 3D WebGL 렌더링'; st.className = 'gfx-status ok';
       $('set-gfx-info').textContent = '3D WebGL';
     } else {
-      st.textContent = '🧭 2D 폴백 모드 (탑다운)'; st.className = 'gfx-status fb';
+      st.textContent = '🧭 2D 폴백 모드 (3D는 사파리·크롬 웹 링크에서)'; st.className = 'gfx-status fb';
       $('set-gfx-info').textContent = '2D 폴백 (탑다운)';
     }
   }
