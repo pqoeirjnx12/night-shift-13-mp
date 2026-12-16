@@ -432,11 +432,11 @@
 
     // 약점 인장 (정화 3곳 후 이마에 드러남)
     const weakM = T.sprite(T.sealHanja(), 0xffffff, 0.0, true);
-    const weak = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0), weakM);
-    weak.position.set(0, 0.62, 0.2); head.add(weak);
+    const weak = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), weakM);
+    weak.position.set(0, 0.3, 0.5); head.add(weak);
     const weakGlowM = T.sprite(T.glow(), 0xffd24a, 0.0, true);
-    const weakGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), weakGlowM);
-    weakGlow.position.set(0, 0.62, 0.1); head.add(weakGlow);
+    const weakGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), weakGlowM);
+    weakGlow.position.set(0, 0.3, 0.46); head.add(weakGlow);
 
     g.userData.kind = 'otter';
     g.userData.parts = { rig: rig, head: head, jaw: jaw, legs: legs, tail: tail, glowMats: eyeGlows, weakM: weakM, weakGlowM: weakGlowM };
