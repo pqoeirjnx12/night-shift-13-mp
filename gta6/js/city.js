@@ -40,8 +40,9 @@
   const parkPalms = [];
   City.parkPalms = parkPalms;
 
-  function addCollider(x0, x1, z0, z1, tag) {
+  function addCollider(x0, x1, z0, z1, tag, h) {
     const c = { x0, x1, z0, z1, tag: tag || '' };
+    if (h != null) c.h = h;
     colliders.push(c);
     return c;
   }
@@ -61,7 +62,7 @@
   function addBuilding(b) {
     b.id = buildings.length;
     buildings.push(b);
-    addCollider(b.x0, b.x1, b.z0, b.z1, b.kind);
+    addCollider(b.x0, b.x1, b.z0, b.z1, b.kind, b.h);
     return b;
   }
 
@@ -431,12 +432,12 @@
     { type: 'sports', color: [0.1, 0.85, 1.0], x: 94.6, z: 21, h: -Math.PI / 2, tag: 'spawn' }, // 스폰 바로 옆(북쪽 방향)
     { type: 'muscle', color: [1.0, 0.82, 0.15], x: 85.4, z: 11, h: Math.PI / 2 },
     { type: 'sports', color: [1.0, 0.2, 0.6], x: 85.4, z: 58, h: Math.PI / 2 },
-    { type: 'motorcycle', color: [0.95, 0.3, 0.1], x: 94.4, z: 44, h: 0 },
+    { type: 'motorcycle', color: [0.95, 0.3, 0.1], x: 94.4, z: 51, h: 0 },
     { type: 'muscle', color: [0.6, 0.25, 1.0], x: 44.6, z: -20, h: -Math.PI / 2 }, // x=50 도로 서쪽 가장자리
     { type: 'sedan', color: [0.1, 0.9, 0.7], x: 44.6, z: 20, h: Math.PI / 2 },
     { type: 'police', color: [0.92, 0.94, 0.98], x: -22, z: 4.4, h: 0, tag: 'police' }, // 경찰서 앞 도로
     { type: 'sports', color: [0.65, 1.0, 0.2], x: -46, z: 104, h: 0 }, // 24H 주차장
-    { type: 'muscle', color: [1.0, 0.35, 0.15], x: -53, z: 106, h: 0 },
+    { type: 'muscle', color: [1.0, 0.35, 0.15], x: -44.5, z: 106.5, h: 0 },
     { type: 'sedan', color: [0.95, 0.95, 0.95], x: -14, z: 4.4, h: Math.PI },
     { type: 'van', color: [0.55, 0.6, 0.66], x: -130, z: 4.4, h: 0 },
     { type: 'motorcycle', color: [0.2, 0.9, 0.9], x: 47.6, z: 57, h: Math.PI / 2 }

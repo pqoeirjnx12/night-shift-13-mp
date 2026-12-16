@@ -11,7 +11,12 @@
     muscle: { w: 2.15, l: 4.7, h: 1.28, max: 36, acc: 17, brake: 26, grip: 7.2, turn: 2.2, hp: 130, name: '머슬카' },
     police: { w: 2.1, l: 4.7, h: 1.4, max: 38, acc: 18, brake: 26, grip: 9.5, turn: 2.35, hp: 150, name: '경찰차' },
     motorcycle: { w: 0.85, l: 2.2, h: 1.15, max: 38, acc: 21, brake: 26, grip: 9, turn: 2.9, hp: 55, name: '오토바이' },
-    van: { w: 2.4, l: 5.6, h: 2.5, max: 20, acc: 8, brake: 18, grip: 7.5, turn: 1.9, hp: 280, name: '현금 수송차' }
+    van: { w: 2.4, l: 5.6, h: 2.5, max: 20, acc: 8, brake: 18, grip: 7.5, turn: 1.9, hp: 280, name: '현금 수송차' },
+    armored: { w: 2.3, l: 5.0, h: 1.9, max: 28, acc: 12, brake: 24, grip: 8.6, turn: 2.1, hp: 420, name: '장갑차' },
+    ambulance: { w: 2.4, l: 5.4, h: 2.5, max: 30, acc: 12.5, brake: 22, grip: 7.8, turn: 2.05, hp: 240, name: '구급차' },
+    speedboat: { w: 2.5, l: 6.2, h: 1.5, max: 40, acc: 13, brake: 15, grip: 2.6, turn: 1.5, hp: 210, name: '스피드보트', water: 1 },
+    jetski: { w: 1.15, l: 2.9, h: 1.0, max: 34, acc: 17, brake: 17, grip: 3.2, turn: 2.5, hp: 90, name: '제트스키', water: 1 },
+    heli: { w: 2.5, l: 8.6, h: 3.0, max: 46, acc: 12, brake: 14, grip: 4, turn: 1.2, hp: 280, name: '헬리콥터', air: 1 }
   };
   VC6.VTYPE = VTYPES;
 
@@ -59,7 +64,21 @@
   };
 
   function loadMoney() {
-    try { return Math.max(0, parseInt(localStorage.getItem('vc6_money') || '0', 10) || 0); } catch (e) { return 0; }
+    try {
+      const raw = localStorage.getItem('vc6_money');
+      if (raw == null) return 750;
+      return Math.max(0, parseInt(raw, 10) || 0);
+    } catch (e) { return 750; }
+  }
+  function loadClothes() {
+    try {
+      const o = JSON.parse(localStorage.getItem('vc6_clothes') || 'null');
+      if (o && typeof o.shirt === 'number') return { shirt: o.shirt, style: o.style || 0 };
+    } catch (e) {}
+    return { shirt: 98, style: 0 };
+  }
+  function saveClothes() {
+    try { localStorage.setItem('vc6_clothes', JSON.stringify(G.player.clothes)); } catch (e) {}
   }
   function saveMoney() {
     try { localStorage.setItem('vc6_money', String(Math.round(G.player.money))); } catch (e) {}
@@ -77,7 +96,8 @@
       x: City.SPAWN.x, z: City.SPAWN.z, y: 0, vy: 0, h: 0, vx: 0, vz: 0, hp: 100, maxHp: 100, armor: 0,
       money: loadMoney(), stars: 0, evadeT: 0, weapon: 1, mag: WEAPONS.map((w) => w.mag || 0), reloadT: 0, reloading: false,
       fireCd: 0, inCar: null, dead: false, deadT: 0, hurtT: 0, regenT: 0, aimDir: 0, punchT: 0,
-      name: '나', netId: 'host', walkPhase: 0, lastShotT: -9, kills: 0
+      name: '나', netId: 'host', walkPhase: 0, lastShotT: -9, kills: 0,
+      swim: false, stamina: 100, maxStamina: 100, drownT: 0, onRoof: 0, fallFrom: 0, clothes: loadClothes()
     };
   }
 
@@ -107,9 +127,10 @@
     opts = opts || {};
     const v = {
       id: G.nextId++, type, color: U.hex(color), x, z, h: h || 0, vx: 0, vz: 0, hp: T.hp, maxHp: T.hp,
+      y: opts.y || 0, vy: 0, airspeed: 0, waterSpray: 0,
       dead: false, wreckT: 0, ai: null, controlled: false, driver: null, cops: 0, siren: false,
       boostMeter: 100, hitFlash: 0, missionId: opts.missionId || null, tag: opts.tag || null,
-      home: opts.home ? { x, z, h: h || 0 } : null, lastSfx: 0, stuckT: 0, revT: 0, rpm: 0, fireT: 0
+      home: opts.home ? { x, z, h: h || 0, y: opts.y || 0 } : null, lastSfx: 0, stuckT: 0, revT: 0, rpm: 0, fireT: 0
     };
     G.vehicles.push(v);
     return v;
@@ -164,16 +185,21 @@
   }
 
   // ---------- 충돌 헬퍼 ----------
-  function collideWorldCircle(x, z, r) {
+  function collideWorldCircle(x, z, r, opts) {
+    opts = opts || {};
+    const feetY = opts.feetY || 0;
+    const allowWater = !!opts.allowWater;
     let px = 0, pz = 0, nx = 0, nz = 0, hit = false;
     for (let i = 0; i < City.colliders.length; i++) {
       const rc = City.colliders[i];
+      if (rc.h != null && feetY > rc.h - 0.35) continue; // 지붕 위/위층은 통과
       if (x < rc.x0 - r - 1 || x > rc.x1 + r + 1 || z < rc.z0 - r - 1 || z > rc.z1 + r + 1) continue;
       const h = U.circleRect(x + px, z + pz, r, rc);
       if (h) { px += h.px; pz += h.pz; nx = h.nx; nz = h.nz; hit = true; }
     }
     // 물 경계 / 부두
     let wx = x + px, wz = z + pz;
+    if (allowWater) return hit ? { px, pz, nx, nz } : null;
     if (wx > City.OCEAN_X - r * 0.6) {
       if (wz >= City.PIER.z0 + r * 0.5 && wz <= City.PIER.z1 - r * 0.5) {
         if (wx > City.PIER.x1 - 1.2 - r) { px -= wx - (City.PIER.x1 - 1.2 - r); nx = -1; nz = 0; hit = true; }
@@ -443,9 +469,12 @@
       Audio.play('horn', { vol: 0.7 });
     }
     if (v.ai) v.ai = null;
-    p.inCar = v; v.controlled = true; v.boostMeter = 100;
+    p.inCar = v; v.controlled = true; v.boostMeter = 100; p.swim = false;
     v.doorT = 1; v.enterT = 1;
     Audio.play('door', { vol: 0.55 });
+    const T0 = VTYPES[v.type];
+    if (T0.air) toast('🚁 Shift(BOOST) 상승 · Space(DRIFT) 하강 · W 전진 · A/D 회전 — 착륙은 Shift/Space로 고도 조절', 'info');
+    if (T0.water) toast('🌊 ' + T0.name + ' 시동 — 가속(W)으로 달리면 물보라가 튀다', 'info');
     G.cam.lastManual = -9;
     if (v.missionId === 'm1') { const m = getMission('m1'); if (m && m.state === 'active') m.stage = 1; }
     Game.emitShot && 0;
@@ -459,17 +488,21 @@
 
   function exitCar(forced) {
     const p = G.player, v = p.inCar; if (!v) return;
+    if (!forced && VTYPES[v.type].air && v.y > 2.4) { toast('🚁 착륙 후에 하차할 수 있다', 'warn'); return; }
     p.inCar = null; v.controlled = false;
     if (!forced) {
       const cands = [sideSpot(v, -1), sideSpot(v, 1), { x: v.x - Math.cos(v.h) * 3.4, z: v.z - Math.sin(v.h) * 3.4 }];
       let placed = null;
       for (const c of cands) {
-        if (!collideWorldCircle(c.x, c.z, 0.45)) { placed = c; break; }
+        if (!collideWorldCircle(c.x, c.z, 0.45, { feetY: v.y || 0 })) { placed = c; break; }
       }
       if (!placed) placed = cands[0];
       p.x = placed.x; p.z = placed.z;
-      if (p.x > City.OCEAN_X - 1 && !City.inPier(p.x, p.z)) p.x = City.OCEAN_X - 1;
-      p.y = 0; p.vy = 0; p.vx = 0; p.vz = 0;
+      const T = VTYPES[v.type];
+      if (T.water) p.x = Math.max(p.x, City.OCEAN_X + 0.8);
+      if (!T.air && !T.water && p.x > City.OCEAN_X - 1 && !City.inPier(p.x, p.z)) p.x = City.OCEAN_X - 1;
+      const gy = (VC6.Sandbox && VC6.Sandbox.groundAt) ? VC6.Sandbox.groundAt(p.x, p.z, (v.y || 0) + 0.6) : 0;
+      p.y = Math.max(0, gy); p.vy = 0; p.vx = 0; p.vz = 0;
       p.h = v.h;
     }
     v.vx *= 0.5; v.vz *= 0.5;
@@ -525,7 +558,7 @@
   function respawnPlayer() {
     const p = G.player;
     p.dead = false; p.hp = p.maxHp; p.x = City.SPAWN.x; p.z = City.SPAWN.z; p.y = 0; p.vx = 0; p.vz = 0; p.vy = 0;
-    p.h = 0; p.reloadT = 0; p.reloading = false; p.fireCd = 0;
+    p.h = 0; p.reloadT = 0; p.reloading = false; p.fireCd = 0; p.swim = false; p.stamina = 100; p.drownT = 0;
     for (let i = 1; i < WEAPONS.length; i++) p.mag[i] = WEAPONS[i].mag;
     G.cam.yaw = 0;
     G.deathInfo = null;
@@ -770,6 +803,9 @@
     let bestT = 1, hit = null;
     const rc = rayColliders(ox, oz, ex, ez);
     if (rc) { bestT = rc.t; hit = { kind: 'wall', x: ox + dx * range * rc.t, z: oz + dz * range * rc.t }; }
+    // 파괴 가능한 거리 소품 (소화전·주유기·가로등·벤치·울타리)
+    const pr = (VC6.Sandbox && VC6.Sandbox.rayHit) ? VC6.Sandbox.rayHit(ox, oz, dx, dz, range) : null;
+    if (pr && pr.t < range * bestT + 0.9) { bestT = pr.t / range; hit = { kind: 'prop', ref: pr.prop, x: ox + dx * pr.t, z: oz + dz * pr.t, y: pr.y || 0.8 }; }
     for (const q of G.people) {
       if (!q.alive || q.kind === 'driver') continue;
       const t = rayCircle(ox, oz, dx, dz, q.x, q.z, 0.5);
@@ -790,6 +826,7 @@
     if (hit) {
       if (hit.kind === 'person') { applyDamagePerson(hit.ref, w.dmg, 'player'); if (G.hitMark <= 0.02) Audio.play('hitmark', { vol: 0.5 }); G.hitMark = 0.16; G.hitMarkEnemy = hit.ref.kind !== 'citizen'; }
       else if (hit.kind === 'vehicle') { damageVehicle(hit.ref, w.dmg, 'player'); sparks(hx, 0.9, hz, [1, 0.75, 0.3]); if (G.hitMark <= 0.02) Audio.play('hitmark', { vol: 0.4 }); G.hitMark = 0.14; G.hitMarkEnemy = true; }
+      else if (hit.kind === 'prop') { if (VC6.Sandbox) VC6.Sandbox.hitProp(hit.ref, w.dmg, 'player'); sparks(hx, hit.y || 0.8, hz, [1, 0.8, 0.45]); G.hitMark = 0.12; G.hitMarkEnemy = false; }
       else { sparks(hx, 1.0, hz, [0.9, 0.9, 1]); }
     }
     if (VC6.Net) VC6.Net.sendShot({ x: ox, z: oz, y: oy, dx, dz, w: p.weapon });
@@ -805,6 +842,10 @@
 
   function playerFire() {
     const p = G.player; if (p.dead) return;
+    if (p.swim) {
+      if (G.t - (p.swimToastT || -9) > 2.5) { p.swimToastT = G.t; toast('🌊 수영 중에는 사격할 수 없다', 'warn'); }
+      return;
+    }
     // 차량 안에서는 권총·SMG만 드라이브바이 사격 (GTA 고증)
     if (p.inCar && p.weapon !== 1 && p.weapon !== 2) return;
     const w = WEAPONS[p.weapon];
@@ -950,10 +991,11 @@
     const r = T.w * 0.52 + 0.12;
     const c = Math.cos(v.h), s = Math.sin(v.h);
     const off = T.l * 0.24;
+    const allowWater = !!T.water;
     let anyHit = false;
     for (const sg of [1, -1]) {
       const px = v.x + c * off * sg, pz = v.z + s * off * sg;
-      const hit = collideWorldCircle(px, pz, r);
+      const hit = collideWorldCircle(px, pz, r, { feetY: v.y || 0, allowWater });
       if (!hit) continue;
       anyHit = true;
       v.x += hit.px; v.z += hit.pz;
@@ -1352,9 +1394,61 @@
     if (steer === 0 && Math.abs(inp.mx) > 0.2) steer = inp.mx;
     const boost = inp.boost || !!k['ShiftLeft'] || !!k['ShiftRight'];
     const drift = inp.drift || !!k['Space'];
+    const T = VTYPES[car.type];
+    if (T.air) { airPhys(car, dt, gas, brake, U.clamp(steer, -1, 1), boost, drift); return; }
     vehiclePhys(car, dt, gas, brake, U.clamp(steer, -1, 1), drift, boost);
     car.x += car.vx * dt; car.z += car.vz * dt;
+    if (T.water) {
+      // 부력: 수면에 잠긴 자세 + 파도 흔들림
+      car.y = -0.2 + Math.sin(G.t * 2.1 + car.id) * 0.05 + Math.min(0.1, Math.hypot(car.vx, car.vz) * 0.004);
+      car.pitch = U.damp(car.pitch || 0, -U.clamp(Math.hypot(car.vx, car.vz) / (T.max || 1), 0, 1) * 0.08, 3, dt);
+      // 모래/부두에 올라가면 물 쪽으로 밀려나고 파손
+      if (!City.isWater(car.x, car.z)) {
+        if (City.inPier(car.x, car.z)) {
+          const mid = (City.PIER.z0 + City.PIER.z1) / 2;
+          car.z = U.damp(car.z, car.z < mid ? City.PIER.z0 - 1.8 : City.PIER.z1 + 1.8, 9, dt);
+        }
+        car.x = U.damp(car.x, Math.max(car.x, City.OCEAN_X + 1.4), 7, dt);
+        car.vx *= 0.25; car.vz *= 0.25;
+        if (G.t - (car.lastSfx || 0) > 0.8) { car.lastSfx = G.t; Audio.play('crash', { vol: 0.22 }); }
+      }
+    }
   }
+
+  // 헬리콥터 비행 (수직 상승/하강 + 전후진 + 요 회전)
+  function airPhys(v, dt, throttle, brake, steer, up, down) {
+    const T = VTYPES[v.type];
+    const lift = (up ? 1 : 0) - (down ? 1 : 0);
+    const sp01 = Math.min(1, Math.abs(v.airspeed || 0) / 16);
+    v.h += steer * T.turn * (0.55 + 0.45 * sp01) * dt;
+    let sp = v.airspeed || 0;
+    if (throttle > 0) sp += T.acc * 1.6 * throttle * dt;
+    if (brake > 0) sp -= T.acc * 1.5 * brake * dt;
+    if (throttle <= 0 && brake <= 0) sp *= Math.exp(-dt * 0.4);
+    sp = U.clamp(sp, -9, T.max);
+    v.airspeed = sp;
+    const targetVy = lift * 9 + (throttle > 0.15 ? 1.8 : 0) - (sp < 3 ? 1.2 : 0.16);
+    v.vy = U.damp(v.vy || 0, targetVy, 2.6, dt);
+    v.y = Math.max(0, (v.y || 0) + v.vy * dt);
+    const fx = Math.cos(v.h), fz = Math.sin(v.h);
+    v.vx = fx * sp; v.vz = fz * sp;
+    const nx = v.x + v.vx * dt, nz = v.z + v.vz * dt;
+    const hit = collideWorldCircle(nx, nz, T.w * 0.42, { feetY: v.y, allowWater: true });
+    if (hit) {
+      v.x += hit.px; v.z += hit.pz; v.vx *= 0.2; v.vz *= 0.2; v.airspeed *= 0.35;
+      if (G.t - (v.lastSfx || 0) > 0.5) { v.lastSfx = G.t; Audio.play('crash', { vol: 0.4 }); }
+    } else { v.x = nx; v.z = nz; }
+    // 바다 위 발치 흔들림
+    const g = (VC6.Sandbox && VC6.Sandbox.groundAt) ? VC6.Sandbox.groundAt(v.x, v.z, v.y + 0.7) : 0;
+    if (v.y <= g) {
+      if (v.vy < -4) damageVehicle(v, Math.min(45, Math.abs(v.vy) * 2.4), 'crash');
+      v.y = g; v.vy = 0;
+    }
+    v.roll = U.damp(v.roll || 0, -steer * 0.15 * sp01, 3, dt);
+    v.pitch = U.damp(v.pitch || 0, U.clamp(sp / T.max, -0.2, 0.3) * 0.16 - lift * 0.04, 3, dt);
+    v.boosting = false;
+  }
+  Game.airPhys = airPhys;
 
   function updatePlayer(dt) {
     const p = G.player, inp = G.input, k = G.keys;
@@ -1375,12 +1469,29 @@
     }
     if (p.inCar) {
       const car = p.inCar;
+      const cT0 = VTYPES[car.type];
       applyInputToCar(car, dt);
-      vehicleWorldCollide(car, dt);
+      if (!cT0.air) vehicleWorldCollide(car, dt);
       p.x = car.x; p.z = car.z; p.h = car.h;
+      p.y = car.y || 0; p.vy = 0; p.swim = false;
+      if (car.type === 'heli') p.stamina = Math.min(100, (p.stamina || 0) + dt * 24);
       p.vx = car.vx; p.vz = car.vz;
       p.aimDir = car.h;
       p.moving = false;
+      // 보트: 물보라 / 헬기: 프로펠러 세척 바람
+      if (cT0.water) {
+        const wsp = Math.hypot(car.vx, car.vz);
+        car.waterSpray = U.damp(car.waterSpray || 0, U.clamp(wsp / cT0.max, 0, 1), 3, dt);
+        if (wsp > 5 && Math.random() < Math.min(1, dt * 30)) {
+          const bx = car.x - Math.cos(car.h) * cT0.l * 0.55, bz = car.z - Math.sin(car.h) * cT0.l * 0.55;
+          const sg = Math.random() < 0.5 ? -1 : 1;
+          addFx({ x: bx + -Math.sin(car.h) * sg * cT0.w * 0.4, y: 0.12, z: bz + Math.cos(car.h) * sg * cT0.w * 0.4,
+            vx: -Math.cos(car.h) * U.rand(2, 6), vy: U.rand(2, 4.5), vz: -Math.sin(car.h) * U.rand(2, 6), life: 0.7, max: 0.7, size: 0.5, color: [0.86, 0.96, 1], kind: 'glow', grav: 7 });
+        }
+      }
+      if (cT0.air && car.y > 1) {
+        if (Math.random() < Math.min(1, dt * 26)) addFx({ x: car.x + U.rand(-2, 2), y: car.y - 0.4, z: car.z + U.rand(-2, 2), vx: U.rand(-1, 1), vy: -3, vz: U.rand(-1, 1), life: 0.5, max: 0.5, size: 0.9, color: [0.8, 0.88, 1], kind: 'smoke', grav: -1 });
+      }
       // 드리프트 타이어 연기 + 부스트 배기 불티
       const csp = Math.hypot(car.vx, car.vz), cfx = Math.cos(car.h), cfz = Math.sin(car.h);
       const cT = VTYPES[car.type];
@@ -1427,17 +1538,44 @@
     }
     const moving = Math.hypot(mx, mz) > 0.12;
     const moveAng = moving ? Math.atan2(wz, wx) : null;
+    const SB = VC6.Sandbox;
     const sprint = !!k['ShiftLeft'] || !!k['ShiftRight'];
-    const spd = 5.0 * (sprint ? 1.42 : 1);
-    p.vx = U.damp(p.vx, wx * spd, 14, dt);
-    p.vz = U.damp(p.vz, wz * spd, 14, dt);
+    // 수영 판정 (바다 x > OCEAN_X, 부두 제외)
+    const ground0 = (SB && SB.groundAt) ? SB.groundAt(p.x, p.z, p.y + 0.6) : (City.inPier(p.x, p.z) ? City.PIER.deckY : 0);
+    const swimming = City.isWater(p.x, p.z) && p.y <= 0.4;
+    if (swimming && !p.swim) { Audio.play('splash', { vol: 0.8 }); burst(p.x, 0.15, p.z, 10, [0.85, 0.95, 1], 3.2, 0.3, 'glow', 0.5); }
+    p.swim = swimming;
+    const spd = swimming ? 3.2 * (sprint ? 1.28 : 1) : 5.0 * (sprint ? 1.42 : 1);
+    p.vx = U.damp(p.vx, wx * spd, swimming ? 6 : 14, dt);
+    p.vz = U.damp(p.vz, wz * spd, swimming ? 6 : 14, dt);
     // 이동/조이스틱 방향으로 캐릭터가 자연스럽게 바라본다
     if (moveAng != null) p.h = U.angDamp(p.h, moveAng, 16, dt);
     // 점프
-    if ((inp.jump || k['Space'] || k['KeyJ']) && p.y <= 0.01 && p.vy <= 0) { p.vy = 5.6; p.y = 0.02; inp.jump = false; Audio.play('jump'); }
-    p.vy -= 16 * dt; p.y += p.vy * dt; if (p.y < 0) { p.y = 0; p.vy = 0; }
+    if (!swimming && (inp.jump || k['Space'] || k['KeyJ']) && p.y <= ground0 + 0.02 && p.vy <= 0) { p.vy = 5.6; p.y = ground0 + 0.02; inp.jump = false; Audio.play('jump'); }
+    if (swimming) {
+      // 물에 떠서 해엄 (수면에 반쫙 잠긴 자세)
+      p.vy = 0; p.y = -0.62 + Math.sin(G.t * 2.4) * 0.05;
+      p.stamina = Math.max(0, (p.stamina == null ? 100 : p.stamina) - dt * (sprint ? 13 : 6.5));
+      if (Math.random() < dt * 4) {
+        addFx({ x: p.x + U.rand(-0.7, 0.7), y: 0.04, z: p.z + U.rand(-0.7, 0.7), vx: 0, vy: U.rand(0.6, 1.4), vz: 0, life: 0.5, max: 0.5, size: 0.42, color: [0.82, 0.94, 1], kind: 'glow', grav: 4 });
+      }
+      if (p.stamina <= 0) {
+        p.drownT = (p.drownT || 0) + dt;
+        if (p.drownT > 0.55) { p.drownT = 0; applyPlayerDamage(8, p.x, p.z); toast('💨 기력 소진 — 익사 위험! 해변으로 나가라', 'warn'); }
+      } else p.drownT = 0;
+    } else {
+      p.stamina = Math.min(100, (p.stamina == null ? 100 : p.stamina) + dt * 24);
+      p.drownT = 0;
+      p.vy -= 16 * dt; p.y += p.vy * dt;
+      const ground = (SB && SB.groundAt) ? SB.groundAt(p.x, p.z, p.y + 0.6) : 0;
+      if (p.y <= ground) {
+        if (p.vy < -17) { applyPlayerDamage(Math.min(78, (Math.abs(p.vy) - 17) * 2.8), p.x, p.z); toast('🤕 높은 곳에서 떨어졌다', 'warn'); Audio.play('hurt'); }
+        p.y = ground; p.vy = 0;
+      }
+    }
+    p.onRoof = p.y > 1.5 ? 1 : 0;
     p.x += p.vx * dt; p.z += p.vz * dt;
-    const hit = collideWorldCircle(p.x, p.z, 0.42);
+    const hit = collideWorldCircle(p.x, p.z, 0.42, { feetY: p.y, allowWater: true });
     if (hit) { p.x += hit.px; p.z += hit.pz; if (hit.px) p.vx *= 0.2; }
     // 걷기 애니메이션 + 발소리
     const sp = Math.hypot(p.vx, p.vz);
@@ -1463,6 +1601,7 @@
     // 차량에 치임
     if (p.hitByCarT <= 0) for (const v of G.vehicles) {
       if (v.dead || v === p.inCar) continue;
+      if (Math.abs((v.y || 0) - p.y) > 2.2) continue;
       const sp2 = Math.hypot(v.vx, v.vz);
       if (sp2 < 2.2) continue;
       const T = VTYPES[v.type];
@@ -1618,7 +1757,7 @@
       }
       if (v.home && !v.missionId) {
         // 원래 자리로 재등장
-        v.dead = false; v.wreckT = 0; v.hp = v.maxHp; v.x = v.home.x; v.z = v.home.z; v.h = v.home.h; v.vx = 0; v.vz = 0; v.controlled = false; v.ai = null;
+        v.dead = false; v.wreckT = 0; v.hp = v.maxHp; v.x = v.home.x; v.z = v.home.z; v.h = v.home.h; v.y = v.home.y || 0; v.vy = 0; v.airspeed = 0; v.vx = 0; v.vz = 0; v.controlled = false; v.ai = null;
         if (v.tag === 'traffic') { v.driver = null; }
       } else if (v.missionId || v.remove) {
         G.vehicles.splice(i, 1);
@@ -1795,18 +1934,29 @@
     const inCar = !!p.inCar;
     const tx = inCar ? p.inCar.x : p.x, tz = inCar ? p.inCar.z : p.z;
     if (inCar) {
-      const sp = Math.hypot(p.inCar.vx, p.inCar.vz);
-      if (sp > 2.5 && G.t - cam.lastManual > 1.6) cam.yaw = U.angDamp(cam.yaw, p.inCar.h, 2.4, dt);
-      cam.dist = U.damp(cam.dist, 10.2 + Math.min(4, sp * 0.09), 3, dt);
-      cam.elev = U.damp(cam.elev, 0.245, 3, dt);
+      const car = p.inCar, cT = VTYPES[car.type];
+      const sp = Math.hypot(car.vx, car.vz);
+      const inGarage = VC6.Sandbox && VC6.Sandbox.zoneAt && VC6.Sandbox.zoneAt(car.x, car.z, true) && car.x > -62 && car.x < -48;
+      if (inGarage) { cam.dist = U.damp(cam.dist, 6.5, 5, dt); cam.elev = U.damp(cam.elev, 0.16, 5, dt); G.camTarget = { x: tx, z: tz, y: 1.35 }; cam.shake = Math.max(0, cam.shake - dt * 2.6); return; }
+      if (sp > 2.5 && G.t - cam.lastManual > 1.6) cam.yaw = U.angDamp(cam.yaw, car.h, 2.4, dt);
+      if (cT.air) {
+        cam.dist = U.damp(cam.dist, 13.5, 3, dt);
+        cam.elev = U.damp(cam.elev, 0.24, 3, dt);
+      } else if (cT.water) {
+        cam.dist = U.damp(cam.dist, 12.5 + Math.min(3, sp * 0.08), 3, dt);
+        cam.elev = U.damp(cam.elev, 0.22, 3, dt);
+      } else {
+        cam.dist = U.damp(cam.dist, 10.2 + Math.min(4, sp * 0.09), 3, dt);
+        cam.elev = U.damp(cam.elev, 0.245, 3, dt);
+      }
     } else {
-      cam.dist = U.damp(cam.dist, 6.8, 4, dt);
-      cam.elev = U.damp(cam.elev, 0.27, 3, dt);
+      cam.dist = U.damp(cam.dist, p.swim ? 5.4 : 6.8, 4, dt);
+      cam.elev = U.damp(cam.elev, p.swim ? 0.3 : 0.27, 3, dt);
     }
     cam.shake = Math.max(0, cam.shake - dt * 2.6);
     G.hurtFlash = Math.max(0, G.hurtFlash - dt * 2.2);
     G.hitMark = Math.max(0, G.hitMark - dt);
-    G.camTarget = { x: tx, z: tz, y: (inCar ? 1.15 : 1.4 + p.y) };
+    G.camTarget = { x: tx, z: tz, y: (inCar ? 1.15 + (p.inCar.y || 0) : 1.4 + p.y) };
   }
 
   // ---------- 메인 업데이트 ----------

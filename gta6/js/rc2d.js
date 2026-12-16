@@ -423,6 +423,122 @@
       ctx.restore();
     }
 
+    // ---------- 샌드박스 시설물 (도색샵·세이프하우스·주유소·마트 카운터) ----------
+    const SBs = VC6.Sandbox;
+    if (SBs && SBs.structures) for (const st of SBs.structures) {
+      if (st.kind === 'helipad') continue;
+      if (st.x0 == null) continue;
+      if (!vis(st.x0, st.z0, st.x1, st.z1)) continue;
+      const w = (st.x1 - st.x0) * ppm, h = (st.z1 - st.z0) * ppm;
+      const px0 = X(st.x0), py0 = Y(st.z0);
+      const inner = st.kind === 'spray' ? 'rgba(30,22,36,0.92)' : st.kind === 'safe' ? 'rgba(96,80,62,0.92)' : 'rgba(52,50,58,0.92)';
+      const wallC = st.kind === 'spray' ? 'rgba(255,84,168,0.95)' : st.kind === 'safe' ? 'rgba(190,160,116,0.95)' : 'rgba(255,150,60,0.9)';
+      ctx.fillStyle = inner;
+      ctx.fillRect(px0, py0, w, h);
+      ctx.strokeStyle = wallC;
+      ctx.lineWidth = Math.max(2, ppm * 0.42);
+      ctx.strokeRect(px0, py0, w, h);
+      if (st.kind === 'safe') {
+        // 침대 / 소파
+        ctx.fillStyle = 'rgba(236,232,240,0.85)';
+        ctx.fillRect(X(st.x1 - 3.8), Y(st.z0 + 0.9), 2.4 * ppm, 1.8 * ppm);
+        ctx.fillStyle = 'rgba(90,104,130,0.9)';
+        ctx.fillRect(X(st.x0 + 1.2), Y(st.z1 - 1.6), 2.0 * ppm, 0.8 * ppm);
+        // 출입문
+        ctx.fillStyle = 'rgba(60,240,255,0.9)';
+        ctx.fillRect(X(st.x0) - 1, Y(st.z0 + 3.4), Math.max(2, ppm * 0.5), 1.6 * ppm);
+        ctx.font = '800 ' + Math.round(Math.max(7, ppm * 1.15)) + 'px Pretendard, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(120,240,255,0.95)';
+        ctx.fillText('SAFEHOUSE', px0 + w / 2, py0 + h / 2 - ppm * 2.4);
+      } else if (st.kind === 'spray') {
+        ctx.fillStyle = 'rgba(120,124,136,0.8)';
+        ctx.fillRect(X((st.x0 + st.x1) / 2 - 1.4), Y(st.z0 + 2.2), 2.8 * ppm, 3.2 * ppm);
+        ctx.font = '800 ' + Math.round(Math.max(7, ppm * 1.05)) + 'px Pretendard, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(255,110,190,0.95)';
+        ctx.fillText("PAY 'N' SPRAY", px0 + w / 2, py0 + h / 2);
+      } else if (st.kind === 'gas') {
+        ctx.fillStyle = 'rgba(200,200,210,0.28)';
+        ctx.fillRect(px0 + ppm * 0.5, py0 + ppm * 0.5, w - ppm, h - ppm);
+        ctx.font = '800 ' + Math.round(Math.max(7, ppm * 1.05)) + 'px Pretendard, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(255,170,70,0.95)';
+        ctx.fillText('GAS', px0 + w / 2, py0 + h / 2);
+      }
+    }
+    // 24시 마트 카운터
+    if (SBs) {
+      ctx.fillStyle = 'rgba(52,96,72,0.95)';
+      ctx.fillRect(X(-52), Y(97.9), 4 * ppm, 1.0 * ppm);
+      ctx.font = '800 ' + Math.round(Math.max(7, ppm * 1.0)) + 'px Pretendard, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(90,255,170,0.95)';
+      ctx.fillText('24H MART', X(-50), Y(98.4));
+    }
+
+    // ---------- 샌드박스 소품 (소화전·가로등·신호등·벤치·주유기·ATM) ----------
+    const SB2 = VC6.Sandbox;
+    if (SB2 && SB2.props) {
+      for (const pr of SB2.props) {
+        if (pr.x < viewL - 6 || pr.x > viewR + 6 || pr.z < viewT - 6 || pr.z > viewB + 6) continue;
+        const cx = X(pr.x), cy = Y(pr.z);
+        const down = pr.down;
+        if (pr.kind === 'lamp') {
+          ctx.strokeStyle = down ? 'rgba(140,140,160,0.6)' : 'rgba(30,32,44,0.95)';
+          ctx.lineWidth = Math.max(1.6, ppm * 0.16);
+          ctx.beginPath();
+          if (down) { ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(pr.yaw) * (pr.isH ? 4 : 5) * ppm, cy + Math.sin(pr.yaw) * 5 * ppm); }
+          else { ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - Math.max(6, ppm * 0.9)); }
+          ctx.stroke();
+        } else if (pr.kind === 'signal') {
+          ctx.strokeStyle = down ? 'rgba(120,120,140,0.6)' : 'rgba(30,32,44,0.95)';
+          ctx.lineWidth = Math.max(1.4, ppm * 0.13);
+          ctx.beginPath(); ctx.moveTo(cx, cy);
+          if (down) ctx.lineTo(cx + Math.cos(pr.yaw) * 3.4 * ppm, cy + Math.sin(pr.yaw) * 3.4 * ppm);
+          else ctx.lineTo(cx, cy - Math.max(5, ppm * 0.7));
+          ctx.stroke();
+        } else if (pr.kind === 'hydrant') {
+          ctx.fillStyle = down ? 'rgba(150,60,60,0.8)' : '#e33a2e';
+          ctx.beginPath(); ctx.arc(cx, cy, Math.max(1.6, ppm * 0.17), 0, Math.PI * 2); ctx.fill();
+        } else if (pr.kind === 'pump') {
+          ctx.fillStyle = down ? 'rgba(90,90,96,0.8)' : '#e8ecf2';
+          roundRect(cx - ppm * 0.5, cy - ppm * 0.34, ppm, ppm * 0.68, 2); ctx.fill();
+          ctx.fillStyle = down ? 'rgba(200,90,40,0.5)' : '#ff8a3d';
+          ctx.fillRect(cx - ppm * 0.4, cy - ppm * 0.26, ppm * 0.8, ppm * 0.16);
+        } else if (pr.kind === 'bench') {
+          ctx.fillStyle = down ? 'rgba(120,96,70,0.7)' : '#7a5230';
+          roundRect(cx - ppm * 0.9, cy - ppm * 0.26, ppm * 1.8, ppm * 0.52, 2); ctx.fill();
+        } else if (pr.kind === 'fence') {
+          ctx.strokeStyle = down ? 'rgba(150,150,160,0.5)' : 'rgba(200,204,214,0.85)';
+          ctx.lineWidth = Math.max(1.4, ppm * 0.14);
+          ctx.beginPath(); ctx.moveTo(cx - ppm * 1.05, cy); ctx.lineTo(cx + ppm * 1.05, cy); ctx.stroke();
+        } else if (pr.kind === 'atm' && !down) {
+          ctx.fillStyle = '#2b3348';
+          roundRect(cx - ppm * 0.6, cy - ppm * 0.3, ppm * 1.2, ppm * 0.6, 2); ctx.fill();
+          ctx.fillStyle = '#5ef0d8';
+          ctx.fillRect(cx - ppm * 0.42, cy - ppm * 0.2, ppm * 0.84, ppm * 0.24);
+        }
+        if (pr.kind === 'hydrant' && pr.down) {
+          ctx.strokeStyle = 'rgba(190,230,255,' + (0.5 + 0.3 * Math.sin(t * 6)) + ')';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(cx, cy, Math.max(4, ppm * (0.6 + 0.4 * Math.sin(t * 3))), 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+    }
+    // 헬리패드
+    if (SB2 && SB2.structures) for (const s of SB2.structures) {
+      if (s.kind !== 'helipad') continue;
+      if (s.x < viewL - 12 || s.x > viewR + 12 || s.z < viewT - 12 || s.z > viewB + 12) continue;
+      const cx = X(s.x), cy = Y(s.z), r = (s.r || 5) * ppm;
+      ctx.strokeStyle = 'rgba(255,220,80,0.75)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.font = '800 ' + Math.round(r * 1.2) + 'px Pretendard, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('H', cx, cy);
+    }
+
     // ---------- 차량 ----------
     const shadeCol = (c, f) => [Math.min(1, c[0] * f), Math.min(1, c[1] * f), Math.min(1, c[2] * f)];
     const drawCar2D = (v, isP) => {
@@ -544,7 +660,17 @@
     }
     // 플레이어
     const p = G.player;
-    if (p && !p.inCar && !p.dead) drawBody2D(p.x, p.z, p.h, VC6.SHIRTS.SHIRT_PLAYER, 0.5, true);
+    if (p && !p.inCar && !p.dead) {
+      const clo = (p.clothes && p.clothes.shirt != null && p.clothes.shirt !== 98) ? (VC6.SHIRTS.SHIRTS[p.clothes.shirt % VC6.SHIRTS.SHIRTS.length] || VC6.SHIRTS.SHIRT_PLAYER) : VC6.SHIRTS.SHIRT_PLAYER;
+      drawBody2D(p.x, p.z, p.h, clo, 0.5, true);
+      if (p.swim) {
+        ctx.strokeStyle = 'rgba(190,235,255,' + (0.5 + 0.25 * Math.sin(t * 4)) + ')';
+        ctx.lineWidth = 1.6;
+        for (let k = 0; k < 2; k++) {
+          ctx.beginPath(); ctx.arc(X(p.x), Y(p.z), (0.9 + ((t * 0.9 + k * 1.5) % 2)) * ppm * 0.7, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+    }
     // 원격 플레이어
     for (const r of G.remote || []) {
       if (r.car) drawCar2D({ id: r.id * 7, type: r.car, color: r.carC, x: r.x, z: r.z, h: r.h, dead: false }, false);
@@ -567,6 +693,20 @@
       ctx.font = '700 ' + Math.round(r * 1.7) + 'px Pretendard, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(s.kind === 'health' ? '+' : s.kind === 'armor' ? '▲' : '•', px, py + 0.5);
+    }
+
+    // ---------- 날씨: 비 ----------
+    const rainK2 = VC6.Sandbox && VC6.Sandbox.rainAmount ? VC6.Sandbox.rainAmount() : 0;
+    if (rainK2 > 0.02) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(200,225,255,' + (0.28 * rainK2) + ')';
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 120; i++) {
+        const sx = ((i * 97 + t * 900) % (W + 120)) - 60;
+        const sy = ((i * 61 + t * 1400) % (H + 120)) - 60;
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - 5, sy + 14); ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // ---------- 야간 틴트 ----------

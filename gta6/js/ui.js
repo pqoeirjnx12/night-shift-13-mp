@@ -326,9 +326,14 @@
         return;
       }
       if (G.started && !G.paused) {
+        if (G.uiLock) {
+          if (e.code === 'Escape') { e.preventDefault(); if (VC6.Sandbox) VC6.Sandbox.closePanel(), VC6.Sandbox.closePhone(); return; }
+          if (e.code === 'KeyM' && !e.repeat && VC6.Sandbox) { e.preventDefault(); VC6.Sandbox.togglePhone(); return; }
+          return;
+        }
         if (e.code === 'Escape') { e.preventDefault(); setPaused(true); return; }
         if (e.code === 'Enter') { e.preventDefault(); toggleChat(true); return; }
-        if (e.code === 'KeyM') { toggleSound(); return; }
+        if (e.code === 'KeyV') { toggleSound(); return; }
         if (!e.repeat) {
           if (e.code === 'KeyE' || e.code === 'KeyX') Game.tryContext();
           else if (e.code === 'KeyR') Game.startReload();
@@ -336,7 +341,7 @@
           else if (e.code === 'KeyQ' || e.code === 'Tab') { e.preventDefault(); openWheel(); }
           else if (e.code === 'KeyB') toggleRadio();
           else if (e.code === 'KeyN') { const n = Audio.nextStation(); if (Audio.radio.on) UI.toast('📻 스테이션 — ' + n, 'info'); }
-          else if (e.code === 'KeyM') toggleSound();
+          else if (e.code === 'KeyM') { if (VC6.Sandbox) VC6.Sandbox.togglePhone(); }
         }
         if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
         G.keys[e.code] = true;
@@ -604,6 +609,18 @@
         $('hp-wrap').classList.toggle('low', hpPct < 0.34);
         $('hp-num').textContent = String(Math.max(0, Math.round(p.hp)));
       }
+      // 기력(수영) 바
+      const stW = $('st-wrap');
+      if (stW) {
+        const sk = p.stamina == null ? 1 : p.stamina / 100;
+        const show = (p.swim || sk < 0.995) && !p.dead;
+        stW.classList.toggle('hidden', !show);
+        if (show) {
+          $('st-bar').style.width = Math.round(Math.max(0, sk) * 100) + '%';
+          $('st-num').textContent = String(Math.max(0, Math.round(p.stamina)));
+          stW.classList.toggle('low', sk < 0.3);
+        }
+      }
       // 라디오 표시
       if (Audio.radio) {
         const rl = $('radio-label');
@@ -644,7 +661,7 @@
       if (lastHud.ctx !== ck) {
         lastHud.ctx = ck;
         $('btn-ctx').dataset.kind = pr.kind === 'mission' ? 'mission' : pr.kind === 'exit' ? 'exit' : 'enter';
-        $('t-ctx-label').textContent = pr.kind === 'mission' ? '수락' : pr.kind === 'exit' ? '하차' : '탑승';
+        $('t-ctx-label').textContent = pr.kind === 'mission' ? '수락' : pr.kind === 'exit' ? '하차' : pr.kind === 'enter' ? '탑승' : '사용';
       }
     }
     const inCar = !!p.inCar;
@@ -793,6 +810,24 @@
       if (Math.abs(x - px) > range || Math.abs(z - pz) > range) continue;
       c.fillStyle = col; c.fillText(t, mx(x), my(z) + 3);
     }
+    // 샌드박스 시설 아이콘 (편의점·도색샵·세이프하우스·ATM·주유소·헬리패드·보트)
+    const SBm = VC6.Sandbox;
+    if (SBm && SBm.pois) for (const q of SBm.pois) {
+      if (Math.abs(q.x - px) > range || Math.abs(q.z - pz) > range) continue;
+      c.font = '11px sans-serif'; c.textAlign = 'center';
+      c.fillStyle = 'rgba(8,6,20,0.62)';
+      c.beginPath(); c.arc(mx(q.x), my(q.z), 7.4, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#fff'; c.fillText(q.icon, mx(q.x), my(q.z) + 4);
+    }
+    // 현재 목표 (스마트폰에서 고른 곳)
+    const wp = SBm && SBm.waypointInfo ? SBm.waypointInfo() : null;
+    if (wp) {
+      const cx2 = Math.max(8, Math.min(S - 8, mx(wp.x))), cy2 = Math.max(8, Math.min(S - 8, my(wp.z)));
+      c.font = '700 10px sans-serif';
+      c.fillStyle = 'rgba(255,230,90,0.95)';
+      c.beginPath(); c.arc(cx2, cy2, 6, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#2a1a00'; c.fillText('🎯', cx2, cy2 + 3.5);
+    }
     // GPS 경로 (도로를 따라 이어지는 시안색 라인)
     const gpsR = (VC6.G.route || []);
     if (gpsR.length > 1) {
@@ -922,6 +957,10 @@
     const dt = Math.min(0.05, lastTs ? (ts - lastTs) / 1000 : 0.016);
     lastTs = ts;
     if (G.started && !G.paused) {
+      if (G.uiLock) {
+        if (renderer) renderer.render(0);
+        return;
+      }
       Game.update(dt);
       if (renderer) renderer.render(dt);
       updateHUD(dt);
@@ -953,6 +992,8 @@
     $('chat-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); sendChat(); } else if (e.key === 'Escape') { e.stopPropagation(); e.target.blur(); toggleChat(false); } });
     $('btn-sound').addEventListener('click', toggleSound);
     $('btn-radio').addEventListener('click', toggleRadio);
+    const bp = $('btn-phone');
+    if (bp) bp.addEventListener('click', () => { Audio.play('click'); if (VC6.Sandbox) VC6.Sandbox.togglePhone(); });
     // 무기 휠 배경을 탭하면 닫기
     const wwRing = document.querySelector('#weapon-wheel .ww-ring');
     if (wwRing) wwRing.addEventListener('pointerdown', (e) => { e.preventDefault(); closeWheel(); });

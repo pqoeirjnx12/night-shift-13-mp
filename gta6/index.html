@@ -24,6 +24,7 @@
         <span id="hud-tod">🌅 노을</span><i>·</i><span id="hud-zone">네온 스트립</span><i>·</i><span id="hud-people">👥 30</span>
       </div>
       <div class="hp-wrap" id="hp-wrap"><i id="hp-bar"></i><b id="hp-num">100</b></div>
+      <div class="st-wrap hidden" id="st-wrap"><i id="st-bar"></i><b id="st-num">100</b></div>
       <div class="mission-tracker" id="mission-tracker">
         <div class="mt-kicker">MISSION</div>
         <div class="mt-title" id="mt-title">자유 모드</div>
@@ -39,6 +40,9 @@
       <div class="wanted-label" id="wanted-label"></div>
       <div class="radio-label hidden" id="radio-label">📻 WAVE 103</div>
       <div class="hud-btns">
+        <button id="btn-phone" class="hbtn phone" title="스마트폰 (M)" aria-label="스마트폰">
+          <svg viewBox="0 0 24 24"><rect x="6.6" y="2.4" width="10.8" height="19.2" rx="2.4"/><path d="M10 5.4h4"/><circle cx="12" cy="18.3" r="1.1"/></svg>
+        </button>
         <button id="btn-radio" class="hbtn radio" title="라디오 (B)" aria-label="라디오">
           <svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="11" rx="2"/><path d="M7 8l9-4"/><circle cx="8" cy="13.5" r="2.4"/><path d="M13 12h5M13 15.5h5"/></svg>
           <i id="radio-dot" class="hidden"></i>
@@ -160,7 +164,7 @@
     </div>
 
     <div id="rotate-hint" class="rotate-hint hidden"><span class="rh-label">↻ 가로로 보면 더 넓어요</span><button id="rotate-full">↻ 전체화면</button><button id="rotate-close" class="xbtn">✕</button></div>
-    <div id="hint-bar" class="hint-bar">WASD 이동 · E 탑승/수락 · 마우스 조준 + 클릭 발사 · 1~8 무기 · Q 무기휠 · B 라디오 · Shift 부스트 · Space 드리프트</div>
+    <div id="hint-bar" class="hint-bar">WASD 이동 · E 탑승/상호작용(편의점·도색샵·세이프하우스·ATM) · M 스마트폰 · 마우스 조준+클릭 발사 · 1~8 무기 · Q 무기휠 · B 라디오 · Shift 부스트/수영 · Space 점프/드리프트</div>
   </div>
 
   <div id="death-overlay" class="hidden">
@@ -187,8 +191,11 @@
         <button id="btn-lobby" class="ghost danger">로비로 나가기</button>
       </div>
       <div id="pause-help" class="help hidden">
-        <div><b>PC</b> WASD/방향키 이동·조종 · E 탑승/하차/미션·상점 · 마우스 조준 + 클릭(또는 F) 발사 · 1~8 무기 · Q 무기 휠 · R 재장전 · B 라디오 · Shift 부스트/달리기 · Space 점프/드리프트 · Enter 채팅 · Esc 일시정지</div>
-        <div><b>모바일</b> 왼쪽 화면 드래그 = 조이스틱 · 오른쪽 화면 드래그 = 시점 회전 · FIRE/JUMP/탑승 버튼 · 무기 버튼을 길게 누르면 무기 휠 · 차량에선 좌측 LEFT/RIGHT 조향 + 우측 ACCEL/BRAKE/BOOST/DRIFT/EXIT</div>
+        <div><b>PC</b> WASD/방향키 이동·조종 · E 탑승/하차/미션/상점/ATM/세이프하우스 · 마우스 조준 + 클릭(또는 F) 발사 · 1~8 무기 · Q 무기 휠 · R 재장전 · B 라디오 · M 스마트폰 · Shift 부스트/달리기/헬기 상승 · Space 점프/드리프트/헬기 하강 · Enter 채팅 · Esc 일시정지</div>
+        <div><b>모바일</b> 왼쪽 화면 드래그 = 조이스틱 · 오른쪽 화면 드래그 = 시점 회전 · FIRE/JUMP/탑승 버튼 · 무기 버튼을 길게 누르면 무기 휠 · 차량에선 LEFT/RIGHT 조향 + ACCEL/BRAKE/BOOST/DRIFT/EXIT · 헬기에선 BOOST=상승, DRIFT=하강</div>
+        <div><b>육해공</b> 바다에 들어가면 수영(기력 소모, 다하면 익사) · 해변/물가에 제트스키·스피드보트, 피어 끝과 옥상에 헬리콥터 · E로 탑승해 바다와 하늘을 자유롭게.</div>
+        <div><b>생활/범죄</b> 24시 마트(E 구매 · 총을 꺼내면 점원이 손들고 금고 현금 - 수배 ★2) · Pay 'n' Spray(차로 진입 = 수배 해제+수리+도색) · 세이프하우스(E 잠자기/옷) · ATM(E 인출/해킹 미니게임) · 주유기·소화전은 부수면 폭발/물기둥.</div>
+        <div><b>스마트폰(M)</b> 차량 소환 · 911 출동(경찰/구급차) · 주식 · 룰렛 · 날씨/시간 · 빠른 목표(GPS 안내).</div>
         <div><b>스토리</b> 해변 금색 마커에서 4챕터 미션 체인 (수송차 탈취 → ★3 추격 따돌리기 → 피어 차고 → 갱단 제압). 미니맵 시안색 선이 GPS 경로.</div>
         <div><b>수배</b> 별이 오를수록 경찰차·로드블록(★3↑)·헬기(★5) 투입. 8초 이상 시야에서 벗어나면 별이 줄고 0이면 해제.</div>
         <div><b>보급</b> 초록=체력 · 파란=방탄복 · 노란=탄약 상자 · 암무네이션(파란 마커, $250)에서 만탄+방탄복 구매.</div>
@@ -281,6 +288,7 @@
 <script src="js/city.js"></script>
 <script src="js/game.js"></script>
 <script src="js/story.js"></script>
+<script src="js/sandbox.js"></script>
 <script src="js/gl3d.js"></script>
 <script src="js/rc2d.js"></script>
 <script src="js/net.js"></script>

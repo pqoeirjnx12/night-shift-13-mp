@@ -540,7 +540,7 @@
       }
     }
 
-    // ---- 분수대 / 벤치 ----
+    // ---- 분수대 ----
     if (City.fountain) {
       const f = City.fountain;
       g.cyl('y', f.x, 0.42, f.z, 2.25, 2.1, 0.84, 16, [0.8, 0.78, 0.84], 0);
@@ -548,10 +548,6 @@
       g.cyl('y', f.x, 1.9, f.z, 0.32, 0.22, 2.2, 10, [0.84, 0.82, 0.88], 0);
       g.cyl('y', f.x, 3.4, f.z, 0.95, 0.95, 0.22, 14, [0.84, 0.82, 0.88], 0);
       g.cyl('y', f.x, 3.55, f.z, 0.55, 0.3, 0.25, 10, [0.86, 0.84, 0.9], 0);
-    }
-    for (const bn of City.benches) {
-      g.boxRot(bn.x, 0.24, bn.z, 2.0, 0.48, 0.62, bn.yaw, [0.44, 0.28, 0.17], 0);
-      g.boxRot(bn.x - Math.cos(bn.yaw) * 0.48, 0.62, bn.z - Math.sin(bn.yaw) * 0.48, 2.0, 0.42, 0.12, bn.yaw, [0.44, 0.28, 0.17], 0);
     }
 
     // ---- 컨테이너 / 크레인 ----
@@ -574,32 +570,23 @@
     const allPalms = City.palms.concat(City.parkPalms || []);
     for (const p of allPalms) buildPalm(g, p);
 
-    // ---- 가로등 기둥/등 (밑동·아치 팔·등갓) ----
-    const poleC = [0.15, 0.16, 0.2], bulbC = [1.0, 0.94, 0.78];
+    // ---- 가로등 기둥/등: 동적 소품으로 렌더 (샌드박스에서 쓰러뜨릴 수 있음) ----
     for (const lp of City.lamps) {
       const baseY = lp.deck ? City.PIER.deckY : 0;
-      const h = lp.y;
-      g.cyl('y', lp.x, baseY + 0.35, lp.z, 0.16, 0.11, 0.7, 8, poleC, 0);
-      g.box(lp.x - 0.075, lp.x + 0.075, baseY, baseY + h, lp.z - 0.075, lp.z + 0.075, poleC, 0);
+      lp.baseY = baseY;
       let bx = lp.x, bz = lp.z;
-      if (lp.side) { bx = lp.x + lp.side * 1.5; g.box(Math.min(lp.x, bx), Math.max(lp.x, bx), baseY + h - 0.12, baseY + h, lp.z - 0.06, lp.z + 0.06, poleC, 0); }
-      if (lp.dirZ) { bz = lp.z + lp.dirZ * 1.5; g.box(lp.x - 0.06, lp.x + 0.06, baseY + h - 0.12, baseY + h, Math.min(lp.z, bz), Math.max(lp.z, bz), poleC, 0); }
-      lp.bx = bx; lp.bz = bz; lp.by = baseY + h - 0.15;
-      g.box(bx - 0.36, bx + 0.36, lp.by - 0.06, lp.by + 0.02, bz - 0.26, bz + 0.26, [0.12, 0.12, 0.15], 0);
-      g.box(bx - 0.28, bx + 0.28, lp.by - 0.15, lp.by - 0.06, bz - 0.2, bz + 0.2, bulbC, 1);
+      if (lp.side) bx = lp.x + lp.side * 1.5;
+      if (lp.dirZ) bz = lp.z + lp.dirZ * 1.5;
+      lp.bx = bx; lp.bz = bz; lp.by = baseY + lp.y - 0.15;
     }
 
-    // ---- 교통 신호등 기둥 ----
+    // ---- 교통 신호등 기둥 (머리부만 정적, 기둥은 동적 소품) ----
     const sigPole = [0.15, 0.15, 0.19];
     City.signalPosts = [];
     for (const it of City.intersections) {
       const corners = [[7.4, 7.4, 'z'], [-7.4, -7.4, 'z'], [-7.4, 7.4, 'x'], [7.4, -7.4, 'x']];
       for (const [dx, dz, axis] of corners) {
         const px = it.x + dx, pz = it.z + dz;
-        g.box(px - 0.08, px + 0.08, 0, 4.7, pz - 0.08, pz + 0.08, sigPole, 0);
-        g.box(px - 0.27, px + 0.27, 4.7, 6.0, pz - 0.27, pz + 0.27, [0.05, 0.05, 0.07], 0);
-        // 신호등 후드(작은 차양)
-        g.box(px - 0.32, px + 0.32, 5.96, 6.04, pz - 0.32, pz + 0.32, [0.04, 0.04, 0.06], 0);
         City.signalPosts.push({ x: px, z: pz, axis, ix: it.ix, iz: it.iz });
       }
     }
@@ -634,11 +621,8 @@
         else if (side === 1) { x = o.x0 + 2 + r2() * (o.x1 - o.x0 - 4); z = o.z1 - 1.0; }
         else if (side === 2) { x = o.x0 + 1.0; z = o.z0 + 2 + r2() * (o.z1 - o.z0 - 4); }
         else { x = o.x1 - 1.0; z = o.z0 + 2 + r2() * (o.z1 - o.z0 - 4); }
-        if (k % 3 === 0) { // 소화전
-          g.cyl('y', x, 0.42, z, 0.13, 0.11, 0.8, 8, [0.9, 0.16, 0.14], 0.12);
-          g.sphere(x, 0.86, z, 0.14, 0.12, 0.14, 8, 4, [0.9, 0.16, 0.14], 0.12);
-          g.cyl('z', x, 0.55, z, 0.06, 0.06, 0.5, 6, [0.82, 0.14, 0.12], 0.1);
-        } else { // 쓰레기통
+        if (k % 3 === 0) continue; // 소화전은 동적 소품(샌드박스)으로
+        { // 쓰레기통
           g.cyl('y', x, 0.5, z, 0.3, 0.34, 1.0, 8, [0.14, 0.32, 0.24], 0.03);
           g.cyl('y', x, 1.03, z, 0.37, 0.37, 0.08, 8, [0.1, 0.2, 0.16], 0.03);
         }
@@ -660,7 +644,129 @@
     buildBoat(g, 156, 142, 154, 1.5, 2.2);
     buildBoat(g, 130, -52, -0.5, 0.8, 1.0);
 
+    // ---- 샌드박스 구조물 (도색샵 · 세이프하우스 · 주유소 캐노피 · 헬리패드 · 마트 카운터) ----
+    buildSandboxStructures(g);
+
     return g;
+  }
+
+  // 샌드박스 시설물 정적 메시
+  function buildSandboxStructures(g) {
+    const SB = VC6.Sandbox;
+    if (!SB || !SB.structures) return;
+    const wallC = [0.32, 0.3, 0.38], wallD = [0.2, 0.19, 0.25], roofC = [0.14, 0.13, 0.18];
+    const concrete = [0.42, 0.42, 0.46], metal = [0.55, 0.57, 0.62], dark = [0.09, 0.09, 0.12];
+    for (const s of SB.structures) {
+      if (s.kind === 'spray') {
+        const ac = s.accent || [1, 0.32, 0.72];
+        flat(g, -61, -39, 98.5, 111, 0.02, [0.36, 0.36, 0.4], 0.04, 6);
+        flat(g, s.x0 - 0.6, s.x1 + 0.6, s.z0 - 0.4, s.z1 + 2.2, 0.035, concrete, 0, 6);
+        g.box(s.x0, s.x1, 0, s.h, s.z0, s.z0 + 0.8, wallC, 0);
+        g.box(s.x0, s.x0 + 0.8, 0, s.h, s.z0, s.z1, wallC, 0);
+        g.box(s.x1 - 0.8, s.x1, 0, s.h, s.z0, s.z1, wallC, 0);
+        // 루프 + 네온 테두리
+        g.box(s.x0 - 0.25, s.x1 + 0.25, s.h, s.h + 0.32, s.z0 - 0.25, s.z1 + 0.35, roofC, 0);
+        g.box(s.x0 - 0.25, s.x1 + 0.25, s.h - 0.08, s.h, s.z1 + 0.25, s.z1 + 0.35, ac, 1);
+        g.box(s.x0 - 0.35, s.x0 - 0.25, s.h - 0.5, s.h + 0.1, s.z0, s.z1, ac, 1);
+        g.box(s.x1 + 0.25, s.x1 + 0.35, s.h - 0.5, s.h + 0.1, s.z0, s.z1, ac, 1);
+        // 입구 위 네온 바
+        g.box(s.x0 + 1.2, s.x1 - 1.2, s.h - 0.9, s.h - 0.65, s.z1 - 0.18, s.z1 - 0.06, ac, 1);
+        // 실내: 리프트 · 공구장 · 페인트 통
+        g.box((s.x0 + s.x1) / 2 - 1.4, (s.x0 + s.x1) / 2 + 1.4, 0.02, 0.22, s.z0 + 2.2, s.z0 + 5.4, metal, 0.02);
+        g.box(s.x0 + 0.9, s.x0 + 2.1, 0, 1.1, s.z0 + 0.9, s.z0 + 1.8, [0.6, 0.24, 0.16], 0);
+        for (let k = 0; k < 4; k++) g.cyl('y', s.x1 - 1.5, 0.2, s.z0 + 1.4 + k * 0.5, 0.16, 0.16, 0.4, 8, [0.9, 0.35, 0.7], 0);
+        // 실내 형광등
+        g.box(s.x0 + 2, s.x1 - 2, s.h - 0.18, s.h - 0.1, s.z0 + 3, s.z1 - 2.4, [1, 0.96, 0.82], 1);
+      } else if (s.kind === 'safe') {
+        const ac = s.accent || [0.2, 0.95, 1];
+        const wc = [0.93, 0.88, 0.78], wcD = [0.78, 0.72, 0.6];
+        const x0 = s.x0, x1 = s.x1, z0 = s.z0, z1 = s.z1, zc = (z0 + z1) / 2;
+        const doorZ0 = z0 + 3.4, doorZ1 = z0 + 5.0;
+        flat(g, x0 - 0.4, x1 + 0.4, z0 - 0.4, z1 + 0.4, 0.02, [0.62, 0.56, 0.46], 0, 5);
+        g.box(x0, x1, 0, s.h, z0, z0 + 0.7, wc, 0);
+        g.box(x0, x1, 0, s.h, z1 - 0.7, z1, wc, 0);
+        g.box(x1 - 0.7, x1, 0, s.h, z0, z1, wc, 0);
+        g.box(x0, x0 + 0.7, 0, s.h, z0, doorZ0, wc, 0);
+        g.box(x0, x0 + 0.7, 0, s.h, doorZ1, z1, wc, 0);
+        // 문틀 + 네온
+        g.box(x0 - 0.06, x0 + 0.1, 2.15, 2.3, doorZ0 - 0.12, doorZ1 + 0.12, ac, 1);
+        g.box(x0 - 0.05, x0 + 0.12, 0, 2.3, doorZ0 - 0.12, doorZ0, ac, 1);
+        g.box(x0 - 0.05, x0 + 0.12, 0, 2.3, doorZ1, doorZ1 + 0.12, ac, 1);
+        // 지붕 (테라스 난간 포함)
+        g.box(x0 - 0.35, x1 + 0.35, s.h, s.h + 0.3, z0 - 0.35, z1 + 0.35, [0.56, 0.5, 0.44], 0);
+        for (const yy of [s.h + 0.3, s.h + 0.72]) {
+          g.box(x0 - 0.35, x1 + 0.35, yy, yy + 0.08, z1 + 0.22, z1 + 0.3, [0.78, 0.72, 0.64], 0);
+          g.box(x0 - 0.35, x0 - 0.27, yy, yy + 0.08, z0 - 0.3, z1 + 0.3, [0.78, 0.72, 0.64], 0);
+        }
+        // 창문 (따뜻한 빛) — 남/북 벽
+        g.box(x0 + 2.2, x0 + 4.6, 1.5, 2.6, z0 + 0.62, z0 + 0.74, [1, 0.86, 0.55], 0.7);
+        g.box(x0 + 1.6, x0 + 3.2, 1.5, 2.6, z1 - 0.74, z1 - 0.62, [1, 0.86, 0.58], 0.65);
+        // 차양
+        g.box(x0 - 1.6, x0 + 0.1, 2.5, 2.6, doorZ0 - 0.2, doorZ1 + 0.2, [0.66, 0.32, 0.4], 0);
+        for (const pz2 of [doorZ0, doorZ1]) g.box(x0 - 1.55, x0 - 1.45, 0, 2.5, pz2 - 0.05, pz2 + 0.05, wcD, 0);
+        // 실내 마감 — 은은한 발광으로 내부가 보이게
+        flat(g, x0 + 0.7, x1 - 0.7, z0 + 0.7, z1 - 0.7, 0.03, [0.62, 0.55, 0.46], 0.22, 4);
+        g.box(x0 + 0.72, x0 + 0.8, 0.06, 2.45, z1 - 1.7, z1 - 0.72, [0.86, 0.78, 0.66], 0.16);
+        g.box(x0 + 0.7, x1 - 0.7, 0.06, 2.45, z0 + 0.7, z0 + 0.78, [0.86, 0.78, 0.66], 0.16);
+        // 서쪽(출입구 쪽) 창문 + 현관 조명
+        g.box(x0 - 0.02, x0 + 0.1, 1.45, 2.45, (doorZ0 + doorZ1) / 2 + 1.0, (doorZ0 + doorZ1) / 2 + 2.4, [1, 0.9, 0.66], 0.55);
+        // 실내: 침대 · 옷장 · 소파 · 러그 · TV
+        g.box(x1 - 3.8, x1 - 1.4, 0.02, 0.5, z0 + 0.9, z0 + 2.7, [0.42, 0.26, 0.22], 0);
+        g.box(x1 - 3.8, x1 - 1.4, 0.5, 0.72, z0 + 0.9, z0 + 2.7, [0.95, 0.93, 0.97], 0);
+        g.box(x1 - 1.3, x1 - 0.75, 0, 2.1, z0 + 0.9, z0 + 2.9, [0.4, 0.28, 0.22], 0);
+        g.box(x0 + 1.2, x0 + 3.2, 0, 0.85, z1 - 1.6, z1 - 0.8, [0.3, 0.36, 0.5], 0);
+        g.box(x0 + 1.0, x0 + 3.6, 0.02, 0.05, zc - 1.2, z1 - 1.8, [0.55, 0.24, 0.3], 0);
+        g.box(x0 + 0.75, x0 + 0.85, 1.2, 1.9, zc - 0.8, zc + 0.4, [0.06, 0.06, 0.09], 0.15);
+        // 동쪽 안벽 마감 (문으로 들어갔을 때 보이는 면)
+        g.box(x1 - 0.76, x1 - 0.7, 0.06, 2.5, z0 + 0.7, z1 - 0.7, [0.9, 0.82, 0.68], 0.30);
+        g.box(x0 + 0.7, x1 - 0.7, 0.06, 2.5, z1 - 0.78, z1 - 0.7, [0.88, 0.8, 0.66], 0.26);
+        // 실내등 (천장 조명 2개)
+        g.box(x0 + 1.6, x1 - 1.6, s.h - 0.18, s.h - 0.1, zc - 1.2, zc + 1.2, [1, 0.92, 0.74], 1);
+        g.box(x0 + 1.1, x0 + 2.9, s.h - 0.16, s.h - 0.1, z0 + 1.4, z0 + 2.2, [1, 0.9, 0.7], 1);
+      } else if (s.kind === 'gas') {
+        const ac = s.accent || [1, 0.6, 0.2];
+        flat(g, s.x0, s.x1, s.z0, s.z1, 0.03, [0.36, 0.35, 0.37], 0, 8);
+        // 캐노피
+        g.box(s.x0, s.x1, s.h - 0.5, s.h, s.z0, s.z1, [0.82, 0.82, 0.86], 0);
+        g.box(s.x0, s.x1, s.h - 0.62, s.h - 0.5, s.z0, s.z1, ac, 0.85);
+        g.box(s.x0, s.x1, s.h - 0.68, s.h - 0.62, s.z0 + 0.6, s.z1 - 0.6, [1, 0.95, 0.8], 1);
+        for (const [gx, gz] of [[26, 129.4], [38, 129.4], [26, 134], [38, 134]]) {
+          g.cyl('y', gx, (s.h - 0.5) / 2, gz, 0.2, 0.2, s.h - 0.5, 8, metal, 0);
+        }
+        // 매점
+        g.box(s.x0, s.x0 + 6.2, 0, 3.2, s.z1 - 2.4, s.z1, [0.72, 0.68, 0.62], 0);
+        g.box(s.x0 + 0.4, s.x0 + 5.6, 1.4, 2.4, s.z1 - 2.5, s.z1 - 2.38, [0.2, 0.7, 0.9], 0.55);
+        // 기름값 표지판
+        g.cyl('y', 22.4, 3.2, 128.4, 0.14, 0.14, 6.4, 8, metal, 0);
+        g.box(20.6, 24.2, 6.4, 8.4, 128.2, 128.6, [0.1, 0.1, 0.14], 0);
+        g.box(20.8, 24.0, 6.6, 8.2, 128.14, 128.18, ac, 0.9);
+      } else if (s.kind === 'store') {
+        // 24시 마트 앞 카운터 + 차양
+        const ac = s.accent || [0.3, 1, 0.65];
+        g.box(-52, -48, 0, 1.15, 97.9, 98.9, [0.25, 0.42, 0.34], 0);
+        g.box(-52, -48, 1.15, 1.25, 97.8, 99.0, [0.86, 0.84, 0.8], 0);
+        g.box(-50.6, -49.9, 1.25, 1.62, 98.1, 98.6, [0.16, 0.16, 0.2], 0.15);
+        g.box(-50.55, -49.95, 1.35, 1.52, 98.08, 98.12, [0.35, 0.95, 0.75], 1);
+        // 차양 (건물 앞)
+        g.box(-52.4, -47.6, 2.62, 2.74, 97.0, 99.9, [0.2, 0.22, 0.26], 0);
+        g.box(-52.4, -47.6, 2.56, 2.62, 99.86, 99.94, ac, 1);
+        g.box(-52.4, -47.6, 2.2, 2.26, 99.9, 99.96, [1, 0.95, 0.8], 1);
+        for (const px2 of [-52.3, -47.7]) g.box(px2 - 0.06, px2 + 0.06, 0, 2.62, 99.8, 99.92, [0.16, 0.16, 0.2], 0);
+        // 매대
+        g.box(-55.4, -52.4, 0, 1.1, 97.6, 98.4, [0.3, 0.3, 0.36], 0);
+        // 매장 안쪽 따뜻한 빛 (계산대 뒤)
+        g.box(-56.6, -47.4, 2.55, 2.62, 97.02, 97.4, [1, 0.9, 0.62], 1);
+        for (let k = 0; k < 6; k++) g.box(-55.2 + k * 0.45, -55.0 + k * 0.45, 1.1, 1.24, 97.7, 98.3, [0.9, 0.6, 0.3], 0.25);
+      } else if (s.kind === 'helipad') {
+        const y = s.y || 0, r = s.r || 5;
+        g.cyl('y', s.x, y + 0.03, s.z, r, r, 0.06, 24, [0.18, 0.18, 0.2], 0);
+        g.cyl('y', s.x, y + 0.07, s.z, r - 0.35, r - 0.35, 0.03, 24, [0.92, 0.88, 0.2], 0.55);
+        const wc = [0.98, 0.98, 0.98];
+        g.box(s.x - 2.0, s.x - 1.0, y + 0.08, y + 0.12, s.z - 1.9, s.z + 1.9, wc, 0.5);
+        g.box(s.x + 1.0, s.x + 2.0, y + 0.08, y + 0.12, s.z - 1.9, s.z + 1.9, wc, 0.5);
+        g.box(s.x - 1.0, s.x + 1.0, y + 0.08, y + 0.12, s.z - 0.5, s.z + 0.5, wc, 0.5);
+      }
+    }
   }
 
   // 큰 바닥면을 쪼개 그리기 (정점별 안개 보간 오차 방지 — 먼 곳만 자연스럽게 안개에 묻히도록)
@@ -956,6 +1062,165 @@
       for (const [a, b] of pts) g.beam(a, b, th || 0.07, th || 0.07, col, 0, 1);
     }
 
+    // ================= 샌드박스 소품 모델 (원점 = 밑동, +x = 정면/팔) =================
+    // ---- 가로등 ----
+    let gp = new Geo();
+    {
+      const poleC = [0.15, 0.16, 0.2], bulbC = [1.0, 0.94, 0.78];
+      gp.cyl('y', 0, 0.36, 0, 0.17, 0.12, 0.72, 8, poleC, 0);
+      gp.box(-0.075, 0.075, 0, 6.6, -0.075, 0.075, poleC, 0);
+      gp.box(0, 1.5, 6.48, 6.6, -0.06, 0.06, poleC, 0);
+      gp.box(1.14, 1.86, 6.33, 6.42, -0.26, 0.26, [0.12, 0.12, 0.15], 0);
+      gp.box(1.22, 1.78, 6.24, 6.33, -0.2, 0.2, bulbC, 1);
+    }
+    add('lamp', gp);
+
+    // ---- 교통 신호등 (기둥 + 신호 머리) ----
+    gp = new Geo();
+    {
+      const poleC = [0.15, 0.15, 0.19];
+      gp.cyl('y', 0, 0.3, 0, 0.12, 0.09, 0.6, 8, poleC, 0);
+      gp.box(-0.08, 0.08, 0, 4.7, -0.08, 0.08, poleC, 0);
+      gp.box(-0.27, 0.27, 4.7, 6.0, -0.27, 0.27, [0.05, 0.05, 0.07], 0);
+      gp.box(-0.32, 0.32, 5.96, 6.04, -0.32, 0.32, [0.04, 0.04, 0.06], 0);
+    }
+    add('signal', gp);
+
+    // ---- 소화전 ----
+    gp = new Geo();
+    {
+      const red = [0.9, 0.16, 0.14], redD = [0.68, 0.1, 0.1];
+      gp.cyl('y', 0, 0.06, 0, 0.2, 0.18, 0.12, 10, redD, 0);
+      gp.cyl('y', 0, 0.46, 0, 0.14, 0.12, 0.72, 10, red, 0.12);
+      gp.sphere(0, 0.88, 0, 0.15, 0.13, 0.15, 8, 5, red, 0.12);
+      gp.cyl('z', 0, 0.56, 0, 0.055, 0.055, 0.46, 6, redD, 0.1);
+      gp.cyl('x', 0, 0.7, 0, 0.05, 0.05, 0.34, 6, redD, 0.1);
+    }
+    add('hydrant', gp);
+
+    // ---- 주유기 ----
+    gp = new Geo();
+    {
+      const bd = [0.86, 0.87, 0.9], bdD = [0.3, 0.31, 0.35], scr = [0.3, 0.9, 0.7], hose = [0.08, 0.08, 0.09];
+      gp.box(-0.18, 0.18, 0, 0.16, -0.5, 0.5, bdD, 0);
+      gp.box(-0.42, 0.42, 0.16, 1.9, -0.5, 0.5, bd, 0);
+      gp.box(-0.5, 0.5, 1.9, 2.05, -0.58, 0.58, [1, 0.5, 0.16], 0.3);
+      gp.box(-0.44, 0.44, 1.28, 1.62, -0.56, -0.5, scr, 1);
+      gp.box(-0.36, 0.36, 0.7, 1.0, -0.56, -0.52, [0.12, 0.12, 0.16], 0);
+      gp.cyl('y', 0.5, 1.2, 0.28, 0.05, 0.05, 1.4, 6, hose, 0);
+      gp.box(0.34, 0.6, 0.5, 1.28, 0.2, 0.42, hose, 0);
+      gp.box(-0.34, 0.34, 1.9, 1.98, -0.4, 0.4, [1, 0.95, 0.85], 0.8);
+    }
+    add('pump', gp);
+
+    // ---- 벤치 ----
+    gp = new Geo();
+    {
+      const wood = [0.44, 0.28, 0.17], woodD = [0.3, 0.19, 0.11], iron = [0.16, 0.16, 0.18];
+      gp.box(-1.0, 1.0, 0.4, 0.52, -0.31, 0.31, wood, 0);
+      gp.box(-1.0, 1.0, 0.55, 0.9, -0.34, -0.24, woodD, 0);
+      gp.box(-0.95, -0.75, 0, 0.4, -0.3, 0.3, iron, 0);
+      gp.box(0.75, 0.95, 0, 0.4, -0.3, 0.3, iron, 0);
+    }
+    add('bench', gp);
+
+    // ---- 울타리 ----
+    gp = new Geo();
+    {
+      const rail = [0.82, 0.84, 0.88], post = [0.55, 0.57, 0.62];
+      gp.box(-1.1, -1.0, 0, 1.1, -0.05, 0.05, post, 0);
+      gp.box(1.0, 1.1, 0, 1.1, -0.05, 0.05, post, 0);
+      gp.box(-1.05, 1.05, 0.95, 1.05, -0.04, 0.04, rail, 0.15);
+      gp.box(-1.05, 1.05, 0.55, 0.65, -0.04, 0.04, rail, 0.15);
+    }
+    add('fence', gp);
+
+    // ---- ATM ----
+    gp = new Geo();
+    {
+      const body = [0.22, 0.26, 0.36], trim = [0.6, 0.64, 0.72], scr = [0.35, 0.9, 0.85];
+      gp.box(-0.65, 0.65, 0, 2.0, -0.28, 0.28, body, 0);
+      gp.box(-0.66, 0.66, 2.0, 2.1, -0.3, 0.3, trim, 0.1);
+      gp.box(-0.52, 0.52, 1.2, 1.78, 0.27, 0.32, scr, 0.9);
+      gp.box(-0.5, 0.5, 0.92, 1.05, 0.28, 0.33, [0.9, 0.9, 0.8], 0);
+      gp.box(-0.3, 0.3, 0.68, 0.86, 0.28, 0.34, [0.12, 0.12, 0.16], 0);
+      gp.box(-0.62, 0.62, 0.08, 0.18, -0.28, 0.3, [0.5, 1, 0.7], 0.6);
+    }
+    add('atm', gp);
+
+    // ---- 스피드보트 (원점=수면 중심, +x 전방) ----
+    let gb = new Geo();
+    {
+      const hull = [0.94, 0.95, 1.0], hullD = [0.1, 0.12, 0.18], deck = [0.8, 0.82, 0.86];
+      const seat = [0.62, 0.18, 0.2], glassB = [0.12, 0.22, 0.32], stripe = [0.15, 0.72, 0.95];
+      // 중앙 선체 (V자 바닥 → 넓은 상단)
+      gb.hexa([[-2.2, -0.42, -0.95], [1.6, -0.42, -0.7], [1.6, -0.42, 0.7], [-2.2, -0.42, 0.95]],
+        [[-2.2, 0.16, -1.24], [1.6, 0.16, -0.92], [1.6, 0.16, 0.92], [-2.2, 0.16, 1.24]], hull, 0.05, 1);
+      // 뾰족한 앞머리 (bow)
+      gb.hexa([[1.6, -0.4, -0.7], [3.05, -0.18, -0.06], [3.05, -0.18, 0.06], [1.6, -0.4, 0.7]],
+        [[1.6, 0.16, -0.92], [2.95, 0.24, -0.2], [2.95, 0.24, 0.2], [1.6, 0.16, 0.92]], hull, 0.05, 1);
+      // 선체 상단 테두리(건웨일)
+      for (const sg of [-1, 1]) {
+        gb.box(-2.25, 1.7, 0.16, 0.3, sg * 1.0 - 0.11, sg * 1.0 + 0.11, hullD, 0);
+      }
+      gb.box(-2.25, -2.1, 0.16, 0.34, -1.24, 1.24, hullD, 0);
+      // 데크 바닥 (살짝 들어간 콕핏)
+      gb.hexa([[-2.1, 0.05, -0.95], [1.5, 0.05, -0.7], [1.5, 0.05, 0.7], [-2.1, 0.05, 0.95]],
+        [[-2.1, 0.1, -1.0], [1.5, 0.1, -0.76], [1.5, 0.1, 0.76], [-2.1, 0.1, 1.0]], deck, 0.02, 1);
+      // 측면 스트라이프
+      for (const sg of [-1, 1]) gb.box(-2.25, 1.55, -0.16, -0.02, sg * 1.27 - 0.02, sg * 1.27 + 0.02, stripe, 0.5);
+      // 윈드스크린
+      gb.hexa([[1.05, 0.3, -0.85], [1.22, 0.3, -0.78], [1.22, 0.3, 0.78], [1.05, 0.3, 0.85]],
+        [[0.55, 0.92, -0.6], [0.7, 0.92, -0.54], [0.7, 0.92, 0.54], [0.55, 0.92, 0.6]], glassB, 0.3);
+      // 좌석 2개 + 조타대
+      for (const sg of [-1, 1]) {
+        gb.box(-1.35, -0.45, 0.12, 0.5, sg * 0.3 - 0.26, sg * 0.3 + 0.26, seat, 0);
+        gb.box(-1.48, -1.32, 0.12, 0.72, sg * 0.3 - 0.26, sg * 0.3 + 0.26, seat, 0);
+      }
+      gb.box(0.05, 0.5, 0.1, 0.36, -0.38, 0.38, hullD, 0);
+      gb.cyl('z', 0.28, 0.46, 0, 0.035, 0.035, 0.72, 6, [0.85, 0.87, 0.92], 0.3);
+      // 아웃보드 모터
+      gb.box(-2.7, -2.32, -0.05, 0.5, -0.24, 0.24, [0.12, 0.12, 0.15], 0);
+      gb.cyl('x', -2.5, -0.34, 0, 0.06, 0.06, 0.85, 6, [0.72, 0.74, 0.8], 0);
+      gb.box(-2.62, -2.42, 0.5, 0.62, -0.16, 0.16, [0.9, 0.9, 0.2], 0.4);
+    }
+    add('speedboat', gb);
+
+    // ---- 제트스키 (원점=수면 중심, +x 전방) ----
+    gb = new Geo();
+    {
+      const hull = [1.0, 0.42, 0.1], hullD = [0.14, 0.12, 0.12], seatC = [0.1, 0.1, 0.13], handle = [0.82, 0.84, 0.9];
+      const stripe2 = [0.95, 0.95, 1.0];
+      gb.hexa([[-1.3, -0.26, -0.5], [1.0, -0.26, -0.32], [1.0, -0.26, 0.32], [-1.3, -0.26, 0.5]],
+        [[-1.3, 0.12, -0.56], [1.0, 0.12, -0.34], [1.0, 0.12, 0.34], [-1.3, 0.12, 0.56]], hull, 0.05, 1);
+      // 뾰족한 앞코
+      gb.hexa([[1.0, -0.24, -0.32], [1.75, -0.1, -0.04], [1.75, -0.1, 0.04], [1.0, -0.24, 0.32]],
+        [[1.0, 0.12, -0.34], [1.7, 0.18, -0.12], [1.7, 0.18, 0.12], [1.0, 0.12, 0.34]], hull, 0.05, 1);
+      // 상단 테두리 + 좌석
+      for (const sg of [-1, 1]) gb.box(-1.32, 1.0, 0.12, 0.22, sg * 0.55 - 0.06, sg * 0.55 + 0.06, hullD, 0);
+      gb.hexa([[-1.1, 0.12, -0.4], [0.6, 0.12, -0.26], [0.6, 0.12, 0.26], [-1.1, 0.12, 0.4]],
+        [[-1.05, 0.3, -0.34], [0.55, 0.34, -0.2], [0.55, 0.34, 0.2], [-1.05, 0.3, 0.34]], seatC, 0);
+      gb.box(-0.95, 0.35, 0.3, 0.46, -0.19, 0.19, seatC, 0);
+      // 조타 핸들
+      gb.box(0.5, 0.72, 0.22, 0.6, -0.26, 0.26, hullD, 0);
+      gb.cyl('z', 0.6, 0.62, 0, 0.028, 0.028, 0.56, 6, handle, 0.3);
+      // 흰 스트라이프
+      for (const sg of [-1, 1]) gb.box(-1.25, 0.95, -0.1, 0.0, sg * 0.585 - 0.015, sg * 0.585 + 0.015, stripe2, 0.35);
+      gb.box(-1.45, -1.28, 0.0, 0.2, -0.1, 0.1, hullD, 0);
+    }
+    add('jetski', gb);
+
+    // ---- 모자 (플레이어 옷장 스타일) : +x = 챙 방향 ----
+    gb = new Geo();
+    {
+      const white = [1, 1, 1], dark = [0.16, 0.16, 0.2];
+      gb.sphere(0, 0, 0, 0.19, 0.12, 0.19, 10, 4, white, 0, 1);
+      gb.box(-0.19, 0.19, -0.05, 0.02, -0.19, 0.19, white, 0, 1);
+      gb.box(0.12, 0.33, -0.04, 0.01, -0.15, 0.15, white, 0, 1);
+      gb.box(-0.05, 0.05, 0.02, 0.06, -0.05, 0.05, dark, 0, 1);
+    }
+    add('cap', gb);
+
     // ---- sedan ----
     let g = new Geo();
     let T = VTYPES.sedan, L = T.l, W = T.w, hw = W / 2;
@@ -1247,6 +1512,58 @@
       }
       g.cyl('z', 0, 0, 0, 0.07, 0.07, 0.32, 8, hubC, 0.05);
     }
+    // ---- 구급차 (원점=중심, +x 전방) ----
+    gp = new Geo();
+    {
+      const white = [0.96, 0.96, 0.98], red = [0.9, 0.16, 0.18], glassC = [0.08, 0.12, 0.2], trimG = [0.24, 0.24, 0.28];
+      const L2 = 5.4, W2 = 2.4, hd = L2 / 2, hw = W2 / 2;
+      gp.hexa([[-hd + 0.1, 0.32, -hw], [hd - 0.35, 0.32, -hw], [hd - 0.35, 0.32, hw], [-hd + 0.1, 0.32, hw]],
+        [[-hd + 0.05, 2.3, -hw], [hd - 0.9, 2.24, -hw], [hd - 0.9, 2.24, hw], [-hd + 0.05, 2.3, hw]], white, 0.02, 1);
+      // 앞 캡
+      gp.hexa([[hd - 0.9, 0.4, -hw + 0.05], [hd - 0.05, 0.5, -hw + 0.16], [hd - 0.05, 0.5, hw - 0.16], [hd - 0.9, 0.4, hw - 0.05]],
+        [[hd - 0.95, 1.5, -hw + 0.06], [hd - 0.35, 1.25, -hw + 0.2], [hd - 0.35, 1.25, hw - 0.2], [hd - 0.95, 1.5, hw - 0.06]], white, 0.02, 1);
+      // 앞유리
+      gp.hexa([[hd - 0.4, 1.2, -hw + 0.22], [hd - 0.32, 1.2, -hw + 0.24], [hd - 0.32, 1.2, hw - 0.24], [hd - 0.4, 1.2, hw - 0.22]],
+        [[hd - 0.92, 1.95, -hw + 0.1], [hd - 0.86, 1.95, -hw + 0.12], [hd - 0.86, 1.95, hw - 0.12], [hd - 0.92, 1.95, hw - 0.1]], glassC, 0.15);
+      // 붉은 띠 + 십자 마크
+      gp.box(-hd + 0.1, hd - 0.95, 0.95, 1.25, -hw - 0.02, -hw + 0.03, red, 0.35);
+      gp.box(-hd + 0.1, hd - 0.95, 0.95, 1.25, hw - 0.03, hw + 0.02, red, 0.35);
+      gp.box(-1.6, -0.5, 1.35, 1.95, -hw - 0.03, -hw + 0.02, [1, 1, 1], 0.5);
+      gp.box(-1.28, -0.82, 1.5, 1.8, -hw - 0.04, -hw - 0.02, red, 0.9);
+      gp.box(-1.62, -0.48, 1.6, 1.7, -hw - 0.04, -hw - 0.02, red, 0.9);
+      // 사이렌
+      gp.box(hd - 1.05, hd - 0.45, 2.24, 2.42, -0.5, 0.5, [0.9, 0.16, 0.18], 1);
+      gp.box(hd - 1.05, hd - 0.45, 2.24, 2.42, 0.5, 0.55, [0.2, 0.5, 1], 1);
+      // 범퍼/바퀴자리
+      gp.box(hd - 0.2, hd + 0.08, 0.3, 0.62, -hw, hw, trimG, 0);
+      gp.box(-hd - 0.06, -hd + 0.2, 0.3, 0.66, -hw, hw, trimG, 0);
+      for (const sx2 of [-1, 1]) for (const sz2 of [-1, 1]) gp.box(sx2 * hd * 0.55 - 0.5, sx2 * hd * 0.55 + 0.5, 0.1, 0.34, sz2 * (hw - 0.02) - 0.06, sz2 * (hw - 0.02) + 0.06, trimG, 0);
+    }
+    add('ambulance', gp);
+
+    // ---- 장갑차 (원점=중심, +x 전방) ----
+    gp = new Geo();
+    {
+      const army = [0.29, 0.32, 0.29], armyD = [0.16, 0.18, 0.16], glassD = [0.07, 0.1, 0.12], metal2 = [0.4, 0.42, 0.44];
+      const L3 = 5.0, W3 = 2.3, hd = L3 / 2, hw = W3 / 2;
+      gp.hexa([[-hd + 0.1, 0.42, -hw], [hd - 0.25, 0.42, -hw], [hd - 0.25, 0.42, hw], [-hd + 0.1, 0.42, hw]],
+        [[-hd + 0.05, 1.9, -hw + 0.04], [hd - 0.6, 1.62, -hw + 0.04], [hd - 0.6, 1.62, hw - 0.04], [-hd + 0.05, 1.9, hw - 0.04]], army, 0.04, 1);
+      // 경사진 앞면
+      gp.hexa([[hd - 0.6, 1.6, -hw + 0.04], [hd - 0.02, 0.55, -hw + 0.14], [hd - 0.02, 0.55, hw - 0.14], [hd - 0.6, 1.6, hw - 0.04]],
+        [[hd - 0.62, 1.66, -hw + 0.04], [hd - 0.1, 0.62, -hw + 0.14], [hd - 0.1, 0.62, hw - 0.14], [hd - 0.62, 1.66, hw - 0.04]], armyD, 0.04, 1);
+      // 좁은 관측창
+      gp.box(hd - 0.55, hd - 0.5, 1.25, 1.5, -hw + 0.2, hw - 0.2, glassD, 0.1);
+      // 옆 플레이팅 + 루프 해치
+      for (const sg of [-1, 1]) gp.box(-hd + 0.2, hd - 0.7, 0.55, 0.62, sg * hw - 0.05, sg * hw + 0.02, armyD, 0);
+      gp.cyl('y', -0.3, 1.95, 0, 0.42, 0.42, 0.12, 10, metal2, 0.1);
+      gp.box(-1.2, 0.6, 1.88, 1.98, -0.06, 0.06, metal2, 0.1);
+      // 범퍼/스키드
+      gp.box(hd - 0.05, hd + 0.18, 0.35, 0.72, -hw, hw, metal2, 0);
+      gp.box(-hd - 0.1, -hd + 0.16, 0.35, 0.72, -hw, hw, metal2, 0);
+      for (const sx2 of [-1, 1]) for (const sz2 of [-1, 1]) gp.box(sx2 * hd * 0.55 - 0.55, sx2 * hd * 0.55 + 0.55, 0.1, 0.4, sz2 * (hw - 0.06) - 0.08, sz2 * (hw - 0.06) + 0.08, [0.07, 0.07, 0.08], 0);
+    }
+    add('armored', gp);
+
     add('wheel', g);
 
     // ---- person parts (관절 인물) ----
@@ -1455,12 +1772,12 @@
     {
       const body = [0.9, 0.92, 0.98], trimH = [0.1, 0.12, 0.16];
       g.hexa([[-1.7, 0.25, -0.75], [1.5, 0.25, -0.75], [1.5, 0.25, 0.75], [-1.7, 0.25, 0.75]],
-        [[-1.5, 1.0, -0.6], [1.7, 0.9, -0.6], [1.7, 0.9, 0.6], [-1.5, 1.0, 0.6]], body, 0.04);
+        [[-1.5, 1.0, -0.6], [1.7, 0.9, -0.6], [1.7, 0.9, 0.6], [-1.5, 1.0, 0.6]], body, 0.04, 1);
       // 조종석 유리
       g.hexa([[0.9, 0.55, -0.55], [1.75, 0.5, -0.5], [1.75, 0.5, 0.5], [0.9, 0.55, 0.55]],
         [[1.2, 0.95, -0.45], [1.62, 0.88, -0.42], [1.62, 0.88, 0.42], [1.2, 0.95, 0.45]], glass, 0.1);
       // 꼬리짐 + 꼬리 회전날
-      g.beam([-1.6, 0.62, 0], [-4.6, 0.72, 0], 0.2, 0.1, body, 0.03);
+      g.beam([-1.6, 0.62, 0], [-4.6, 0.72, 0], 0.2, 0.1, body, 0.03, 1);
       g.box(-4.85, -4.55, 0.35, 1.25, -0.06, 0.06, body, 0.05);
       // 스키드
       g.box(-1.1, 1.2, 0.1, 0.25, -0.9, -0.72, trimH, 0);
@@ -1483,7 +1800,7 @@
       for (let k = 0; k < 2; k++) {
         const a = k * Math.PI / 2;
         const ca = Math.cos(a), sa = Math.sin(a);
-        g.beam([-3.6 * ca, 0, -3.6 * sa], [3.6 * ca, 0, 3.6 * sa], 0.11, 0.11, [0.16, 0.17, 0.2], 0);
+        g.beam([-2.9 * ca, 0, -2.9 * sa], [2.9 * ca, 0, 2.9 * sa], 0.09, 0.09, [0.16, 0.17, 0.2], 0);
       }
       g.cyl('y', 0, 0, 0, 0.16, 0.16, 0.1, 8, [0.2, 0.2, 0.24], 0);
     }
@@ -1790,6 +2107,8 @@
     muscle: wheelSet(VTYPES.muscle.l, VTYPES.muscle.w / 2, 0.3, 0.3, 0.35),
     police: wheelSet(VTYPES.police.l, VTYPES.police.w / 2, 0.3, 0.3, 0.35),
     van: wheelSet(VTYPES.van.l, VTYPES.van.w / 2, 0.31, 0.29, 0.43, 1.12),
+    ambulance: wheelSet(VTYPES.ambulance.l, VTYPES.ambulance.w / 2, 0.3, 0.3, 0.38, 1.05),
+    armored: wheelSet(VTYPES.armored.l, VTYPES.armored.w / 2, 0.3, 0.3, 0.42, 1.1),
     motorcycle: [{ x: 0.72, z: 0, r: 0.32, front: true, wm: 0.55 }, { x: -0.68, z: 0, r: 0.34, wm: 0.68 }]
   };
 
@@ -1992,7 +2311,7 @@
       const tp = type || v.type;
       const T = VTYPES[tp];
       const col = color || v.color || [1, 1, 1];
-      const base = m4car(x, 0, z, h, v.pitch || 0, v.roll || 0);
+      const base = m4car(x, v.y || 0, z, h, v.pitch || 0, v.roll || 0);
       const isPlayerCar = G.player && G.player.inCar === v;
       // 바퀴 굴림 누적
       const wc = WHEEL_CFG[tp];
@@ -2125,6 +2444,10 @@
       }
       // 장비/모자
       if (opts.gear) drawModel(opts.gear, base, tint, skin);
+      if (opts.hat != null && opts.hat > 0 && !opts.dead) {
+        const HC = [[0.2, 0.9, 1], [1, 0.3, 0.65], [1, 0.82, 0.28]];
+        drawModel('cap', xform(base, 0, 1.6, 0, 0, 0, 1, 1, 1), HC[(opts.hat - 1) % HC.length], skin);
+      }
       if (opts.name) pushLabel(opts.name, x, y + 2.15, z);
     };
 
@@ -2138,9 +2461,28 @@
       if (p.inCar) {
         if (p.inCar.dead) drawVehicle(p.inCar, p.inCar.x, p.inCar.z, p.inCar.h, [0.1, 0.09, 0.09]);
         else drawVehicle(p.inCar, p.inCar.x, p.inCar.z, p.inCar.h);
+        const pT = VTYPES[p.inCar.type];
+        if (!p.inCar.dead && (pT.water || pT.air)) {
+          const v = p.inCar;
+          const ox = pT.air ? Math.cos(v.h) * 0.5 : 0, oz = pT.air ? Math.sin(v.h) * 0.5 : 0;
+          const sh = (p.clothes && p.clothes.shirt != null) ? p.clothes.shirt : 98;
+          drawPerson(sh, v.x + ox, (v.y || 0) + (pT.air ? 0.15 : 0.34), v.z + oz, v.h, 0, 1, { ref: p, moving: false, skin: 0, gun: false, hat: (p.clothes && p.clothes.style) || 0 });
+        }
+        if (p.inCar.type === 'heli') {
+          p.inCar.rotor = ((p.inCar.rotor || 0) + (dt || 0.016) * (26 + Math.abs(p.inCar.airspeed || 0) * 1.6)) % (Math.PI * 2);
+          drawModel('heli_rotor', m4trans(p.inCar.x, (p.inCar.y || 0) + 1.4, p.inCar.z, p.inCar.rotor), [0.28, 0.3, 0.34]);
+        }
       } else if (!p.dead) {
         const w = VC6.WEAPONS[p.weapon];
-        drawPerson(98, p.x, p.y, p.z, p.h, p.walkPhase, 1, { gun: !!(w && !w.melee), ref: p, moving: !!p.moving, skin: 0, gear: null });
+        const shirtIdx = (p.clothes && p.clothes.shirt != null) ? p.clothes.shirt : 98;
+        drawPerson(shirtIdx === 98 ? 98 : shirtIdx, p.x, p.y, p.z, p.h, p.walkPhase, 1, { gun: !!(w && !w.melee) && !p.swim, ref: p, moving: !!p.moving, skin: 0, gear: null, hat: (p.clothes && p.clothes.style) || 0 });
+        // 수영 중 파문
+        if (p.swim) {
+          for (let k = 0; k < 2; k++) {
+            const rr = 0.8 + ((t * 0.8 + k * 1.6) % 2) * 1.1;
+            pushGroundGlow(p.x, 0.05, p.z, rr, [0.75, 0.92, 1], 0.28 * (1 - (rr - 0.8) / 2.2));
+          }
+        }
       }
     }
     // 차량들
@@ -2157,12 +2499,17 @@
       if (parked) {
         // 주차 차량은 라이트/언더글로우 없이 조용히
         const T = VTYPES[v.type];
-        const base = m4trans(v.x, 0, v.z, -v.h);
+        const base = m4trans(v.x, v.y || 0, v.z, -v.h);
         drawModel(v.type, base, v.color || [1, 1, 1]);
         const wc = WHEEL_CFG[v.type];
         if (wc) for (const w of wc) { const s = w.r / 0.36; drawModel('wheel', xform(base, w.x, w.r, w.z, 0, 0, s, s, s * (w.wm || 1)), v.color); }
       } else {
         drawVehicle(v, v.x, v.z, v.h);
+      }
+      // 헬기 로터 (플레이어/주차 모두)
+      if (v.type === 'heli') {
+        v.rotor = ((v.rotor || 0) + (dt || 0.016) * (14 + Math.abs(v.airspeed || 0) * 1.6 + (v.controlled || (v.ai && v.type === 'heli') ? 10 : 0))) % (Math.PI * 2);
+        drawModel('heli_rotor', m4trans(v.x, (v.y || 0) + 1.4, v.z, v.rotor), [0.28, 0.3, 0.34]);
       }
       // 오토바이 운전자
       if (v.type === 'motorcycle' && v.driver && v.driver.alive) {
@@ -2174,7 +2521,7 @@
     // 원격 플레이어
     if (G2.remote) for (const r of G2.remote) {
       if (r.car) {
-        const fake = { id: r.id * 7, type: r.car, color: r.carC, siren: false, x: r.x, z: r.z, h: r.h, vx: 0, vz: 0 };
+        const fake = { id: r.id * 7, type: r.car, color: r.carC, siren: false, x: r.x, z: r.z, h: r.h, vx: 0, vz: 0, y: r.y || 0 };
         drawVehicle(fake, r.x, r.z, r.h, r.carC, r.car);
         pushLabel(r.name, r.x, r.car === 'van' ? 3.2 : 2.2, r.z);
       } else {
@@ -2204,6 +2551,50 @@
         gun, gear: near ? gear : null, ref: q, moving: !!q.moving, far: !near, skin: q.skin || 0,
         flee: q.kind === 'citizen' && q.panicT > 0
       });
+    }
+
+    // ---- 샌드박스 거리 소품 (소화전·가로등·신호등·벤치·울타리·주유기·ATM) ----
+    const SBcur = VC6.Sandbox;
+    if (SBcur && SBcur.props) {
+      for (const pr of SBcur.props) {
+        if (!inView(pr.x, pr.z, 95)) continue;
+        const py = pr.y || 0;
+        let m;
+        if (pr.down) {
+          if (pr.kind === 'atm') continue;
+          const tilt = (pr.tilt || 0) * (pr.kind === 'bench' || pr.kind === 'fence' ? 1.45 : 1.5);
+          m = m4car(pr.x, py + 0.06, pr.z, pr.yaw || 0, -tilt, pr.kind === 'bench' ? 0.25 : 0);
+        } else {
+          m = m4trans(pr.x, py, pr.z, -(pr.yaw || 0));
+        }
+        if (pr.kind === 'lamp') {
+          const hs = pr.hs || 1;
+          if (hs !== 1) m = xform(m, 0, 0, 0, 0, 0, 1, hs, 1);
+        }
+        drawModel(pr.kind, m);
+        // 쓰러진 소화전/주유기에서 피어오르는 연기
+        if (pr.down && (pr.kind === 'pump' || pr.kind === 'hydrant') && Math.random() < 0.25) {
+          pushGlow(pr.x + U.rand(-0.4, 0.4), 0.5 + Math.random() * 0.6, pr.z + U.rand(-0.4, 0.4), 0.9, 0.9, pr.kind === 'pump' ? [0.35, 0.32, 0.3] : [0.7, 0.85, 0.95], 0.18);
+        }
+      }
+    }
+
+    // ---- 소화전 물기둥 (가로등/소화전 파손 연출) ----
+    if (SBcur && SBcur.geyserList) {
+      for (const g2 of SBcur.geyserList()) {
+        if (!inView(g2.x, g2.z, 90)) continue;
+        const k2 = Math.min(1, (g2.geyser || 0) / 3);
+        const hh = 5.4 + Math.sin(t * 6 + g2.seed) * 0.7;
+        const flick = 0.8 + 0.2 * Math.sin(t * 22 + g2.seed * 3);
+        pushBeam(g2.x, 0.3, 0.3 + hh, g2.z, 0.42 * k2 * flick, [0.66, 0.88, 1], 0.5 * k2);
+        pushBeam(g2.x, 0.3, 0.3 + hh * 0.7, g2.z, 0.7 * k2, [0.4, 0.66, 0.86], 0.28 * k2);
+        for (let k = 0; k < 5; k++) {
+          const yy = 0.6 + ((t * 5 + k * 1.4 + g2.seed) % 1) * hh;
+          pushGlow(g2.x + Math.sin(t * 3 + k) * 0.35 * (yy / hh), yy, g2.z + Math.cos(t * 2.6 + k) * 0.35 * (yy / hh), 0.55, 0.55, [0.8, 0.94, 1], 0.35 * k2);
+        }
+        pushGlow(g2.x, 0.3 + hh, g2.z, 1.3, 1.0, [0.85, 0.96, 1], 0.5 * k2);
+        pushGroundGlow(g2.x, 0.06, g2.z, 3.4, [0.4, 0.62, 0.78], 0.3 * k2);
+      }
     }
 
     // ---- 경찰 헬기 (수배 ★5) ----
@@ -2323,23 +2714,64 @@
       }
     }
 
+    // ---- 샌드박스 시설 실내 조명 ----
+    if (SBcur && SBcur.structures) for (const s of SBcur.structures) {
+      if (!inView((s.x0 + s.x1) / 2 || s.x || 0, (s.z0 + s.z1) / 2 || s.z || 0, 120)) continue;
+      if (s.kind === 'spray') {
+        const cxm = (s.x0 + s.x1) / 2;
+        pushGroundGlow(-55, 0.09, 110.5, 9, [1, 0.9, 0.7], 0.14 + 0.2 * night);
+        pushGlow(cxm, s.h - 0.25, (s.z0 + s.z1) / 2, 5.6, 1.4, [1, 0.94, 0.8], 0.5);
+        pushGlow(cxm, s.h - 0.3, s.z0 + 3.2, 4.0, 1.0, [1, 0.9, 0.72], 0.4);
+        pushGroundGlow(cxm, 0.08, (s.z0 + s.z1) / 2, 5.2, [1, 0.92, 0.8], 0.3);
+        pushGlow(cxm, 1.6, s.z1 - 0.5, 3.0, 1.4, s.accent, 0.22 * glowU);
+      } else if (s.kind === 'safe') {
+        const cxm = (s.x0 + s.x1) / 2, czm = (s.z0 + s.z1) / 2;
+        pushGlow(cxm, s.h - 0.3, czm, 6.2, 1.6, [1, 0.93, 0.76], 0.55);
+        pushGlow(cxm - 1.4, 1.9, s.z0 + 1.8, 3.2, 1.4, [1, 0.9, 0.72], 0.35);
+        pushGlow(cxm + 1.6, 1.2, czm + 1.2, 3.0, 1.2, [1, 0.88, 0.7], 0.28);
+        pushGroundGlow(cxm, 0.07, czm, 4.6, [1, 0.88, 0.66], 0.32);
+      } else if (s.kind === 'store') {
+        pushGlow(-50, 2.7, 98.6, 4.6, 1.5, [1, 0.92, 0.72], 0.34);
+        pushGroundGlow(-50, 0.06, 98.9, 4.2, [1, 0.9, 0.66], 0.24);
+      } else if (s.kind === 'gas') {
+        pushGlow((s.x0 + s.x1) / 2, s.h - 0.8, (s.z0 + s.z1) / 2, 9, 1.6, [1, 0.97, 0.9], 0.30);
+        pushGroundGlow((s.x0 + s.x1) / 2, 0.08, (s.z0 + s.z1) / 2, 8, [1, 0.95, 0.86], 0.22);
+      }
+    }
     // ---- 정적 발광/글로우 (거리 컷) ----
+    // 헬리패드 착륙 유도등 (노란 링 점멸)
+    if (SBcur && SBcur.structures) for (const s of SBcur.structures) {
+      if (s.kind !== 'helipad' || !inView(s.x, s.z, 140)) continue;
+      const y0 = (s.y || 0);
+      pushGroundGlow(s.x, y0 + 0.1, s.z, (s.r || 5) * 1.15, [1, 0.88, 0.25], 0.22 + 0.1 * Math.sin(t * 2.4));
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2 + t * 0.2;
+        const bl = 0.4 + 0.6 * (Math.sin(t * 5 + k) > 0 ? 1 : 0.2);
+        pushGlow(s.x + Math.cos(a) * (s.r || 5), y0 + 0.22, s.z + Math.sin(a) * (s.r || 5), 0.42, 0.3, [1, 0.8, 0.3], 0.7 * bl);
+      }
+    }
     // 가로등: 등구 글로우 + 아래로 퍼지는 빛기둥 + 바닥 웅덩이
     if (City.lamps) for (const lp of City.lamps) {
       if (!inView(lp.x, lp.z, 115)) continue;
+      const alive = !(lp.prop && lp.prop.down);
+      const k2 = alive ? 1 : 0.1;
       const by0 = (lp.deck ? City.PIER.deckY : 0);
-      pushGlow(lp.bx, lp.by, lp.bz, 0.95, 0.95, [1, 0.88, 0.62], 0.3 + 0.72 * night);
-      pushLightCone(lp.bx, lp.by - 0.05, by0 + 0.05, lp.bz, 0.32, 4.4, [1, 0.82, 0.55], 0.5 * (0.25 + 0.75 * night), 0.04);
-      pushGroundGlow(lp.bx, by0 + 0.08, lp.bz, 8.0, [1, 0.8, 0.5], 0.26 * (0.35 + 0.65 * night));
+      const ly = alive ? lp.by : by0 + 0.35;
+      pushGlow(alive ? lp.bx : lp.x + 0.6, ly, alive ? lp.bz : lp.z, 0.95, 0.95, [1, 0.88, 0.62], (0.3 + 0.72 * night) * k2);
+      if (alive) {
+        pushLightCone(lp.bx, lp.by - 0.05, by0 + 0.05, lp.bz, 0.32, 4.4, [1, 0.82, 0.55], 0.5 * (0.25 + 0.75 * night), 0.04);
+        pushGroundGlow(lp.bx, by0 + 0.08, lp.bz, 8.0, [1, 0.8, 0.5], 0.26 * (0.35 + 0.65 * night));
+      }
     }
     // 교통 신호등
     if (City.signalPosts) for (const sp of City.signalPosts) {
       if (!inView(sp.x, sp.z, 95)) continue;
       const st = City.signalState(sp.ix, sp.iz, sp.axis, t);
       const col = st === 'g' ? [0.2, 1, 0.45] : st === 'y' ? [1, 0.85, 0.2] : [1, 0.18, 0.18];
+      const off = sp.prop && sp.prop.down;
       const yy = st === 'g' ? 4.95 : st === 'y' ? 5.35 : 5.75;
-      pushGlow(sp.x, yy, sp.z, 0.6, 0.6, col, 0.95);
-      pushGroundGlow(sp.x, 0.08, sp.z, 1.8, col, 0.22);
+      pushGlow(sp.x, off ? 0.5 : yy, sp.z, 0.6, 0.6, col, off ? 0.12 : 0.95);
+      if (!off) pushGroundGlow(sp.x, 0.08, sp.z, 1.8, col, 0.22);
     }
     // 건물 네온/창문 빛무리 + 타워 비콘 + 탐조등
     if (City.buildings) for (const b of City.buildings) {
@@ -2430,6 +2862,11 @@
         pushLightPool(f.x, 0.08, f.z, mdx, mdz, 3.6, 0.25, 1.3, [1, 0.86, 0.55], a * 0.5);
         continue;
       }
+      if (f.kind === 'puddle') {
+        const pk = Math.min(1, k * 1.6);
+        pushGroundGlow(f.x, 0.045, f.z, f.size, [0.3, 0.46, 0.6], 0.32 * pk);
+        continue;
+      }
       const bright = f.kind === 'smoke' ? 0.55 : 1;
       const size = f.size * (0.55 + (1 - k) * 0.6);
       if (f.kind === 'smoke') {
@@ -2459,6 +2896,24 @@
       const c = [sg.x, sg.y, sg.z];
       const gl = sg.street ? [0.3, 0.9, 1.0] : sg.color;
       pushGlowQuad(c, [rxv, 0, rzv], [uvx, uvy, uvz], gl, 0.32 * glowU);
+    }
+
+    // ---- 비 (날씨): 화면 주변에 떨어지는 빗줄기 ----
+    const rainAmt = SBcur && SBcur.rainAmount ? SBcur.rainAmount() : 0;
+    if (rainAmt > 0.02) {
+      const rcx = ct.x, rcz = ct.z;
+      for (let i = 0; i < 150; i++) {
+        const ox = (((i * 37) % 41) / 41 - 0.5) * 52;
+        const oz = (((i * 61) % 43) / 43 - 0.5) * 52;
+        const ph = (t * 1.9 + i * 0.173) % 1;
+        const yy = 15 - ph * 15;
+        const ax = rcx + ox + Math.sin(t * 0.7 + i) * 0.6, az = rcz + oz;
+        pushTracer(ax, yy + 1.0, az, ax + 0.34, yy, az, 0.05, [0.74, 0.84, 0.98], 0.30 * rainAmt);
+      }
+      // 번개 섬광 (천둥번개)
+      if (VC6.Sandbox && VC6.Sandbox.weatherInfo && VC6.Sandbox.weatherInfo().name === '천둥번개' && Math.sin(t * 0.7) > 0.985) {
+        pushGlow(rcx + 30, 45, rcz + 20, 60, 60, [0.9, 0.95, 1], 0.5);
+      }
     }
 
     // ---- 발광 배치 렌더 ----

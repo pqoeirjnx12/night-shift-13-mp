@@ -607,3 +607,137 @@ body:not(.in-car) #btn-fire2 { display: none !important; }
   body.touch-on .story-banner b { font-size: 15px; }
   body.touch-on .story-banner span { font-size: 10px; }
 }
+
+/* ============================================================
+   v4 샌드박스 UI — 기력 바 · 스마트폰 · 편의점/세이프하우스/ATM 패널 · 페이드
+   ============================================================ */
+.st-wrap {
+  position: relative; margin-top: 4px; width: 132px; height: 7px; border-radius: 5px;
+  background: rgba(8, 4, 22, 0.62); border: 1px solid rgba(120, 200, 255, 0.35); overflow: hidden;
+}
+.st-wrap i {
+  display: block; height: 100%; width: 100%; border-radius: 4px;
+  background: linear-gradient(90deg, #2ea8ff, #6fe4ff 60%, #b6f5ff);
+  box-shadow: 0 0 10px rgba(80, 200, 255, 0.55); transition: width 0.12s linear;
+}
+.st-wrap.low i { background: linear-gradient(90deg, #ff7a3d, #ffd24a); box-shadow: 0 0 10px rgba(255, 150, 60, 0.6); }
+.st-wrap b { position: absolute; right: 3px; top: -2px; font-size: 7px; color: rgba(230, 250, 255, 0.9); font-variant-numeric: tabular-nums; }
+.st-wrap.hidden { display: none; }
+@media (max-width: 480px) { .st-wrap { width: 108px; height: 6px; } }
+.hbtn.phone { border-color: rgba(120, 230, 255, 0.42); }
+
+.sb-modal {
+  position: absolute; inset: 0; z-index: 46; display: flex; align-items: center; justify-content: center;
+  padding: 14px; background: rgba(5, 2, 16, 0.62); backdrop-filter: blur(4px);
+}
+.sb-modal.hidden { display: none; }
+.sb-card {
+  width: min(430px, 94vw); max-height: 88vh; overflow-y: auto; touch-action: pan-y;
+  border-radius: 20px; padding: 14px 14px 12px;
+  background: linear-gradient(165deg, rgba(28, 12, 62, 0.98), rgba(10, 4, 26, 0.98));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.68), 0 0 44px rgba(155, 77, 255, 0.22);
+  color: #f3ecff; font-family: Pretendard, "Malgun Gothic", system-ui, sans-serif;
+}
+.sb-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; position: relative; padding-right: 28px; }
+.sb-head b { font-family: var(--f-disp, Jua), Pretendard, sans-serif; font-style: italic; font-size: 20px; letter-spacing: 0.4px; text-shadow: 0 0 14px rgba(255, 46, 151, 0.5); }
+.sb-head .sb-sub { font-size: 11px; color: rgba(210, 195, 245, 0.72); }
+.sb-x {
+  position: absolute; right: 0; top: 0; width: 26px; height: 26px; border-radius: 9px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); color: #fff; font-size: 12px;
+}
+.sb-body { display: flex; flex-direction: column; gap: 7px; }
+.sb-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+  padding: 10px 12px; border-radius: 12px; cursor: pointer; text-align: left;
+  background: rgba(255, 255, 255, 0.055); border: 1px solid rgba(255, 255, 255, 0.12); color: #f3ecff;
+  font-size: 13.5px;
+}
+.sb-row:disabled { opacity: 0.45; }
+.sb-row:active { background: rgba(255, 255, 255, 0.12); }
+.sb-row span { display: flex; flex-direction: column; gap: 2px; }
+.sb-row span i { font-style: normal; font-size: 10.5px; color: rgba(200, 190, 235, 0.66); }
+.sb-row em { font-style: normal; font-weight: 700; color: #ffe14a; font-size: 13px; }
+.sb-note { font-size: 10.8px; line-height: 1.45; color: rgba(200, 190, 235, 0.7); padding: 2px 2px 0; }
+.sb-warn { font-size: 11px; color: #ffb1c4; padding: 2px; }
+.sb-foot { margin-top: 4px; font-size: 11.5px; color: #86ffc0; text-align: right; }
+.sb-label { font-size: 11px; letter-spacing: 0.5px; color: rgba(190, 175, 235, 0.85); margin-top: 4px; }
+.sb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sb-chip {
+  padding: 8px 11px; border-radius: 11px; cursor: pointer; font-size: 12.5px; color: #f3ecff;
+  background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.sb-chip.on { border-color: rgba(255, 46, 151, 0.8); box-shadow: 0 0 14px rgba(255, 46, 151, 0.35); }
+.sb-chip:active { transform: scale(0.97); }
+.sb-btnrow { display: flex; gap: 8px; margin-top: 6px; }
+.sb-btn {
+  flex: 1; padding: 10px; border-radius: 12px; cursor: pointer; font-size: 13px; font-weight: 700; color: #fff;
+  background: linear-gradient(100deg, #ff2e97, #9b4dff); border: none;
+}
+.sb-link { background: none; border: none; color: #86e9ff; font-size: 11.5px; cursor: pointer; padding: 0 2px; }
+
+/* 해킹 미니게임 */
+.sb-hack { margin-top: 6px; padding: 10px; border-radius: 12px; background: rgba(0, 0, 0, 0.4); border: 1px solid rgba(120, 255, 200, 0.3); }
+.sb-hack.hidden { display: none; }
+.sb-hack-bar { position: relative; height: 16px; border-radius: 8px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.sb-hack-bar i { position: absolute; top: 0; width: 3px; height: 100%; background: #fff; box-shadow: 0 0 10px #8ff; }
+.sb-hack-bar b.sb-hack-zone { position: absolute; top: 0; width: 12%; height: 100%; background: rgba(60, 255, 160, 0.35); border-left: 1px solid rgba(60, 255, 160, 0.9); border-right: 1px solid rgba(60, 255, 160, 0.9); }
+.sb-hack-info { margin-top: 6px; font-size: 10.5px; color: rgba(190, 255, 225, 0.8); text-align: center; }
+
+/* 스마트폰 */
+.sb-card.sb-phone {
+  width: min(360px, 92vw); border-radius: 30px; padding: 12px 12px 10px;
+  background: linear-gradient(170deg, #221240, #0a0418 70%);
+  border: 1px solid rgba(150, 120, 255, 0.35);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.7), 0 0 50px rgba(120, 80, 255, 0.28);
+}
+.ph-top { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: rgba(220, 210, 255, 0.8); padding: 2px 8px 8px; }
+.ph-top i { font-style: normal; color: #8ff0c0; font-size: 9.5px; letter-spacing: 0.5px; }
+.ph-body { display: flex; flex-direction: column; gap: 8px; }
+.ph-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ph-app {
+  display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 11px 4px; border-radius: 16px; cursor: pointer;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
+  border: 1px solid rgba(255, 255, 255, 0.12); color: #efe9ff;
+}
+.ph-app b { font-size: 22px; line-height: 1; }
+.ph-app span { font-size: 10.5px; }
+.ph-app:active { transform: scale(0.96); }
+.ph-widget {
+  display: flex; justify-content: space-between; gap: 10px; padding: 11px 13px; border-radius: 16px;
+  background: linear-gradient(120deg, rgba(255, 46, 151, 0.22), rgba(25, 227, 255, 0.16));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.ph-widget div { display: flex; flex-direction: column; gap: 2px; }
+.ph-widget b { font-size: 14px; }
+.ph-widget span { font-size: 10.5px; color: rgba(235, 228, 255, 0.78); }
+.ph-widget .right { text-align: right; align-items: flex-end; }
+.ph-note { font-size: 10.8px; color: rgba(210, 198, 245, 0.78); line-height: 1.4; }
+.ph-title { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; color: #ffe6f5; }
+.ph-dock { display: flex; justify-content: center; padding: 4px 0 2px; }
+.ph-bar { width: 96px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.28); margin: 8px auto 2px; }
+.st-price { display: flex; align-items: baseline; gap: 8px; }
+.st-price b { font-size: 24px; color: #7dffb0; }
+.st-price span { font-size: 11px; color: rgba(220, 210, 250, 0.75); }
+.st-chart { display: flex; align-items: flex-end; gap: 2px; height: 54px; padding: 6px 4px; border-radius: 12px; background: rgba(0, 0, 0, 0.35); }
+.st-chart i { flex: 1; background: linear-gradient(180deg, #6ff0ff, #2f7dff); border-radius: 2px 2px 0 0; opacity: 0.85; }
+.wx { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); }
+.wx b { font-size: 34px; }
+.wx div { display: flex; flex-direction: column; }
+.wx strong { font-size: 16px; }
+.wx span { font-size: 11px; color: rgba(215, 205, 245, 0.78); }
+.sb-strip { display: flex; gap: 4px; }
+.sb-strip i { flex: 1; text-align: center; font-style: normal; font-size: 10.5px; padding: 12px 2px; border-radius: 10px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: rgba(230, 222, 255, 0.8); }
+.sb-strip i.on { background: linear-gradient(160deg, #ffe14a, #ff8a3d); color: #2a1200; font-weight: 700; box-shadow: 0 0 16px rgba(255, 190, 60, 0.5); }
+
+/* 도색/수리 페이드 */
+.sb-fade {
+  position: absolute; inset: 0; z-index: 45; display: flex; align-items: center; justify-content: center;
+  background: #05030c; opacity: 0; pointer-events: none; transition: opacity 0.45s ease;
+}
+.sb-fade.on { opacity: 0.94; }
+.sb-fade b { font-family: var(--f-disp, Jua), Pretendard, sans-serif; font-size: 20px; letter-spacing: 1px; color: #fff; text-shadow: 0 0 20px rgba(255, 46, 151, 0.7); }
+@media (max-width: 480px) {
+  .sb-card { width: min(380px, 96vw); }
+  .sb-head b { font-size: 18px; }
+}
