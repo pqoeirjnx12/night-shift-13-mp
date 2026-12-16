@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#15062e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>바이스 6 : 레오니다</title>
+<link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+<div id="app">
+  <div id="stage"><canvas id="view"></canvas></div>
+  <div id="vignette"></div>
+  <div id="hurt"></div>
+  <div id="night-overlay"></div>
+
+  <!-- ============ HUD ============ -->
+  <div id="hud" class="hidden">
+    <div class="hud-tl">
+      <div class="hud-money" id="hud-money">$0</div>
+      <div class="hud-sub">
+        <span id="hud-tod">🌅 노을</span><i>·</i><span id="hud-zone">네온 스트립</span><i>·</i><span id="hud-people">👥 30</span>
+      </div>
+      <div class="mission-tracker" id="mission-tracker">
+        <div class="mt-kicker">MISSION</div>
+        <div class="mt-title" id="mt-title">자유 모드</div>
+        <div class="mt-desc" id="mt-desc">맵의 노란 마커로 가서 미션을 수락하세요</div>
+        <div class="mt-bar"><i id="mt-prog"></i></div>
+      </div>
+    </div>
+
+    <div class="hud-tr">
+      <div class="wanted" id="wanted">
+        <span class="wstar">★</span><span class="wstar">★</span><span class="wstar">★</span><span class="wstar">★</span><span class="wstar">★</span>
+      </div>
+      <div class="wanted-label" id="wanted-label"></div>
+      <div class="hud-btns">
+        <button id="btn-chat" class="hbtn" title="채팅">💬<i id="chat-dot" class="hidden"></i></button>
+        <button id="btn-sound" class="hbtn" title="소리">🔊</button>
+        <button id="btn-full" class="hbtn" title="전체화면">⛶</button>
+        <button id="btn-pause" class="hbtn" title="일시정지">⏸</button>
+      </div>
+    </div>
+
+    <div id="toasts"></div>
+    <div id="crosshair" class="hidden"><i></i></div>
+    <div id="weapon-ind" class="weapon-ind"><span id="wi-ico">🔫</span><b id="wi-name">권총</b><span id="wi-ammo">12 / ∞</span></div>
+    <div id="prompt" class="prompt hidden"><kbd id="prompt-key">E</kbd><span id="prompt-text">차량 탑승</span></div>
+
+    <div id="minimap-wrap">
+      <canvas id="minimap" width="150" height="150"></canvas>
+      <span class="mm-n">N</span>
+      <div id="mm-room" class="mm-room hidden"></div>
+    </div>
+
+    <!-- 터치 컨트롤 -->
+    <div id="touch" class="touch">
+      <div id="joyzone"></div>
+      <div id="joy" class="joy hidden"><div id="joy-knob" class="joy-knob"></div></div>
+
+      <div id="foot-btns" class="foot-btns">
+        <button class="tbtn small" id="btn-weapon"><span id="t-weapon-ico">🔫</span><small id="t-weapon-name">권총</small></button>
+        <button class="tbtn small" id="btn-jump">⤴<small>점프</small></button>
+        <button class="tbtn fire" id="btn-fire">🔫<small>발사</small></button>
+        <button class="tbtn ctx" id="btn-ctx"><span id="t-ctx-ico">🚗</span><small id="t-ctx-label">탑승</small></button>
+      </div>
+
+      <div id="car-btns" class="car-btns hidden">
+        <div class="steer">
+          <button class="tbtn steer-btn" id="btn-left">◀<small>좌</small></button>
+          <button class="tbtn steer-btn" id="btn-right">▶<small>우</small></button>
+        </div>
+        <div class="pedals">
+          <button class="tbtn small" id="btn-boost">🔥<small>부스트</small></button>
+          <button class="tbtn small" id="btn-drift">💨<small>드리프트</small></button>
+          <button class="tbtn brake" id="btn-brake">🛑<small>브레이크</small></button>
+          <button class="tbtn gas" id="btn-gas">⛽<small>엑셀</small></button>
+        </div>
+        <button class="tbtn ctx exit" id="btn-exit">🚪<small>하차</small></button>
+      </div>
+    </div>
+
+    <!-- 채팅 -->
+    <div id="chat-panel" class="chat-panel hidden">
+      <div class="chat-head"><b>도시 채팅</b><button id="chat-close" class="xbtn">✕</button></div>
+      <div id="chat-log" class="chat-log"></div>
+      <div class="chat-row">
+        <input id="chat-input" maxlength="120" placeholder="메시지 입력…" autocomplete="off">
+        <button id="chat-send">전송</button>
+      </div>
+      <div id="chat-invite" class="chat-invite"></div>
+    </div>
+
+    <div id="rotate-hint" class="rotate-hint hidden">📱 가로로 돌리면 더 넓게 보여요<button id="rotate-full">전체화면</button><button id="rotate-close" class="xbtn">✕</button></div>
+    <div id="hint-bar" class="hint-bar">WASD 이동 · E 탑승/하차 · 마우스 조준 + 클릭 발사 · 1~4 무기 · Shift 부스트 · Space 드리프트 · Enter 채팅</div>
+  </div>
+
+  <div id="death-overlay" class="hidden">
+    <div class="death-ico">🏥</div>
+    <b>병원으로 후송됐다…</b>
+    <span>잠시 후 다시 시작됩니다</span>
+  </div>
+
+  <!-- ============ 일시정지 / 설정 ============ -->
+  <div id="pause" class="modal hidden">
+    <div class="panel pause-panel">
+      <div class="panel-head"><b>일시정지</b><button id="pause-close" class="xbtn">✕</button></div>
+      <div class="set-row"><label>시점 감도 <b id="sens-val">1.0</b></label><input id="set-sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></div>
+      <div class="set-row"><label>음악 볼륨</label><input id="set-music" type="range" min="0" max="1" step="0.05" value="0.5"></div>
+      <div class="set-row"><label>효과음 볼륨</label><input id="set-sfx" type="range" min="0" max="1" step="0.05" value="0.6"></div>
+      <div class="set-row inline"><label>터치 버튼 표시</label><button id="set-touch" class="tog">자동</button></div>
+      <div class="set-row inline"><label>그래픽 모드</label><span id="set-gfx-info" class="set-val">3D WebGL</span></div>
+      <div class="set-row inline" id="set-room-row"><label>방 코드</label><span id="set-room" class="set-val">—</span></div>
+      <div class="pause-btns">
+        <button id="btn-resume" class="start small">계속하기</button>
+        <button id="btn-copy-invite" class="ghost hidden">🔗 초대 링크 복사</button>
+        <button id="btn-full2" class="ghost">⛶ 전체화면</button>
+        <button id="btn-help2" class="ghost">조작 안내</button>
+        <button id="btn-lobby" class="ghost danger">로비로 나가기</button>
+      </div>
+      <div id="pause-help" class="help hidden">
+        <div><b>PC</b> WASD/방향키 이동·조종 · E 탑승/하차/미션 수락 · 마우스 조준 + 클릭(또는 F) 발사 · 1~4 무기 · R 재장전 · Shift 부스트/달리기 · Space 점프/드리프트 · Enter 채팅 · Esc 일시정지</div>
+        <div><b>모바일</b> 왼쪽 화면 드래그 = 조이스틱(차량에선 조종) · 오른쪽 화면 드래그 = 시점 회전 · 발사/점프/탑승 버튼 · 차량에선 ◀▶ + 엑셀/브레이크/부스트/드리프트/하차</div>
+        <div><b>팁</b> 노란 마커에서 미션 수락! 시민·경찰을 공격하거나 차를 빼앗으면 ★수배가 오르고 경찰이 추격합니다. 별이 오르지 않게 9초 이상 따돌리면 수배가 풀립니다.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 로비 ============ -->
+  <div id="lobby">
+    <div class="lobby-bg">
+      <div class="sun"></div>
+      <div class="haze"></div>
+      <svg class="palms palms-l" viewBox="0 0 200 260" aria-hidden="true">
+        <path d="M96 260 C92 200 88 150 70 84 C104 112 110 76 148 66 C120 62 108 44 126 18 C100 48 84 42 62 26 C84 58 72 70 34 78 C74 86 82 112 60 136 C86 124 92 160 96 260 Z" fill="#0b0320"/>
+        <path d="M60 260 C60 220 58 190 48 150 C68 170 76 150 100 142 C80 138 76 122 88 104 C72 124 60 118 44 108 C60 128 52 144 26 150 C54 156 60 180 60 260 Z" fill="#120831"/>
+      </svg>
+      <svg class="palms palms-r" viewBox="0 0 200 260" aria-hidden="true">
+        <path d="M104 260 C108 200 112 150 130 84 C96 112 90 76 52 66 C80 62 92 44 74 18 C100 48 116 42 138 26 C116 58 128 70 166 78 C126 86 118 112 140 136 C114 124 108 160 104 260 Z" fill="#0b0320"/>
+        <path d="M140 260 C140 220 142 190 152 150 C132 170 124 150 100 142 C120 138 124 122 112 104 C128 124 140 118 156 108 C140 128 148 144 174 150 C146 156 140 180 140 260 Z" fill="#120831"/>
+      </svg>
+      <div class="grid-floor"></div>
+    </div>
+
+    <div class="lobby-wrap">
+      <div class="brand">
+        <div class="brand-kicker">LEONIDA · VICE CITY · OPEN WORLD ACTION</div>
+        <h1 class="logo"><span>바이스</span><b>6</b></h1>
+        <div class="logo-sub">레오니다</div>
+        <p class="tagline">노을 지는 오션 비치와 네온의 거리 — 차를 훔치고, 총을 쏘고, 도시를 지배하라</p>
+      </div>
+
+      <div class="card">
+        <div class="mode-tabs">
+          <button class="mtab active" data-mode="solo">🏝 혼자 하기</button>
+          <button class="mtab" data-mode="host">📡 방 만들기</button>
+          <button class="mtab" data-mode="join">🔑 방 입장</button>
+        </div>
+        <div class="lobby-rows">
+          <div class="opt-row"><label>이름</label><input id="lobby-name" maxlength="12" placeholder="플레이어 이름" value="규민" autocomplete="off"></div>
+          <div class="opt-row hidden" id="row-room">
+            <label>방 코드</label>
+            <div class="room-row">
+              <input id="lobby-room" maxlength="6" placeholder="예: VICE5" autocomplete="off" autocapitalize="characters" spellcheck="false">
+              <button id="lobby-room-gen" class="mini-btn">새 코드</button>
+            </div>
+          </div>
+          <div class="opt-row hidden" id="row-host-note">
+            <div class="note" id="host-note">방을 만들면 5자리 방 코드가 생겨요. 시작 후 💬 채팅에서 초대 링크를 복사해 친구에게 보내면 같은 도시에 입장합니다. (최대 30인)</div>
+          </div>
+          <div class="opt-row hidden" id="row-join-note">
+            <div class="note">친구가 보낸 방 코드를 입력하거나 초대 링크로 들어오세요. 웹 링크(GitHub Pages)에서 친구와 실시간 P2P 접속, 같은 기기에서는 탭끼리도 연결됩니다.</div>
+          </div>
+          <div class="opt-row"><label>시점 감도 <b id="lobby-sens-val">1.0</b></label><input id="lobby-sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></div>
+          <div class="opt-row"><label>그래픽</label>
+            <div class="seg" id="seg-gfx">
+              <button data-g="auto" class="on">자동</button><button data-g="3d">3D WebGL</button><button data-g="2d">2D 폴백</button>
+            </div>
+          </div>
+        </div>
+        <button id="btn-start" class="start">게임 시작 <span>▶</span></button>
+        <div class="lobby-foot">
+          <span id="gfx-status" class="gfx-status">그래픽 확인 중…</span>
+          <span class="sep">·</span>
+          <button id="lobby-help-btn" class="link-btn">조작 안내</button>
+        </div>
+        <div id="lobby-help" class="help hidden">
+          <div><b>PC</b> WASD 이동 · E 탑승/하차/미션 수락 · 마우스 조준 + 클릭(또는 F) 발사 · 1~4 무기 · Shift 부스트 · Space 드리프트/점프 · Enter 채팅</div>
+          <div><b>모바일</b> 왼쪽 드래그 = 이동/조종 · 오른쪽 드래그 = 시점 · 버튼은 도보/차량 모드에 따라 자동으로 바뀝니다</div>
+          <div><b>목표</b> 노란 미션 마커 3곳(스포츠카 배달 · 클럽 갱단 소탕 · 현금 수송차)에서 미션 수락 → 돈 획득. 경찰을 건드리면 ★수배 추격전!</div>
+        </div>
+      </div>
+    </div>
+    <div class="lobby-note">최대 30인 · 사람 + AI 시민·운전자·경찰·갱단 · 3D WebGL / 2D 폴백 자동 전환 · iPhone 가로 전체화면 지원</div>
+  </div>
+
+  <div id="net-wait" class="modal hidden">
+    <div class="panel wait-panel">
+      <div class="spinner"></div>
+      <div id="net-wait-text">방에 연결하는 중…</div>
+      <button id="net-wait-cancel" class="ghost">취소</button>
+    </div>
+  </div>
+
+  <audio id="bgm" src="assets/audio/bgm.m4a" loop preload="auto"></audio>
+</div>
+
+<script src="js/vendor/peerjs.min.js"></script>
+<script src="js/util.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/city.js"></script>
+<script src="js/game.js"></script>
+<script src="js/gl3d.js"></script>
+<script src="js/rc2d.js"></script>
+<script src="js/net.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
