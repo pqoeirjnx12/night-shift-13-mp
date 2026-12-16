@@ -1,0 +1,982 @@
+/* 왜곡 — UI · 입력 · 화면 전환 · 메인 루프 */
+(function () {
+  const WG = (window.WG = window.WG || {});
+  const U = WG.U;
+  const UI = (WG.UI = {});
+  const G = WG.G;
+  let glOK = false;
+  let touchMode = false;
+  let cvs3d, cvs2d, ctx2d;
+  let lastT = 0, fpsEma = 60, quality = 1, fpsLowT = 0, fpsHighT = 0;
+  let sens = 1.0, brightness = 1.0, volume = 0.82;
+  UI.inGame = false;
+  UI.renderer = { name: '—' };
+  UI.glFailed = false;
+
+  const $ = U.$;
+  const $$ = U.$$;
+
+  // ════════════════ 부트 ════════════════
+  UI.boot = function () {
+    cvs3d = $('#view3d'); cvs2d = $('#view2d');
+    touchMode = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    if (touchMode) document.body.classList.add('touch');
+    G.loadSave();
+    WG.Audio.load();
+    // 설정 복원
+    sens = U.store.get('sens', 1.0); brightness = U.store.get('bright', 1.0); volume = U.store.get('vol', 0.82);
+    document.getElementById('app').style.setProperty('--bright', brightness);
+    WG.Audio.setMaster(volume);
+    // 렌더러
+    let ok = false;
+    try { ok = WG.GL.init(cvs3d); } catch (e) { ok = false; }
+    if (ok) {
+      glOK = true; UI.renderer.name = 'WebGL 3D'; UI.glFailed = false;
+      document.body.classList.remove('fallback');
+    } else {
+      glOK = false; UI.renderer.name = '2D 레이캐스트 (폴백)'; UI.glFailed = true;
+      document.body.classList.add('fallback');
+      try { WG.RC2D.init(cvs2d); ctx2d = cvs2d.getContext('2d'); } catch (e) {}
+    }
+    $('#lobby-status').textContent = UI.renderer.name + ' 준비 완료';
+    $('#boot-line').textContent = glOK ? '3D 봉인 해제 중…' : '2D 폴백으로 봉인 해제 중…';
+    setTimeout(function () { $('#boot').classList.add('done'); }, 520);
+    setTimeout(function () { $('#boot').classList.add('hidden'); }, 1300);
+    UI.resize();
+    window.addEventListener('resize', UI.resize);
+    window.addEventListener('orientationchange', function () { setTimeout(UI.resize, 220); });
+    bindLobby();
+    bindGame();
+    bindTouch();
+    bindInput();
+    refreshLobby();
+    startLoop();
+    // 컨텍스트 손실 대비
+    cvs3d.addEventListener('webglcontextlost', function (e) {
+      e.preventDefault();
+      glOK = false; UI.glFailed = true;
+      document.body.classList.add('fallback');
+      if (!ctx2d) { WG.RC2D.init(cvs2d); ctx2d = cvs2d.getContext('2d'); }
+      UI.renderer.name = '2D 레이캐스트 (폴백)';
+      UI.toast('그래픽 장치가 끊겨 2D 모드로 전환했다.', 'warn');
+    });
+    // 링크에 방 코드가 있으면 안내
+    const pend = WG.Net.readLink();
+    if (pend) {
+      $('#room-note').textContent = '초대 코드 ' + pend + ' 감지 — "방 들어가기"를 눌러 입장하세요.';
+      const mt = $$('.mtab').find(function (b) { return b.dataset.mode === 'join'; });
+      if (mt) setMode('join');
+      $('#room-code').value = pend;
+    }
+  };
+
+  UI.resize = function () {
+    const w = window.innerWidth, h = window.innerHeight;
+    if (glOK) WG.GL.resize(w, h);
+    else { WG.RC2D.resize(w, h); }
+  };
+
+  // ════════════════ 메인 루프 ════════════════
+  function startLoop() {
+    lastT = performance.now();
+    requestAnimationFrame(frame);
+  }
+  function frame(now) {
+    let dt = (now - lastT) / 1000;
+    lastT = now;
+    if (dt > 0.12) dt = 0.12;
+    if (dt <= 0) dt = 0.016;
+    const fps = 1 / dt;
+    fpsEma = fpsEma * 0.94 + fps * 0.06;
+    autoQuality(dt);
+    try { G.update(dt, G.input); } catch (e) { console.warn('update', e); }
+    try {
+      if (glOK) {
+        WG.GL.sync(dt);
+        WG.GL.render();
+      } else if (ctx2d) {
+        WG.RC2D.draw(dt);
+        if (UI.inGame && (G.phase === 'play' || G.phase === 'intro' || G.phase === 'outro')) WG.RC2D.draw = WG.RC2D.draw;
+      }
+    } catch (e) { console.warn('draw', e); }
+    if (UI.inGame) { drawMinimap(); updateHearts(); updateStamina(); updateTalismanChip(); }
+    requestAnimationFrame(frame);
+  }
+
+  function autoQuality() {
+    if (!glOK) return;
+    if (quality > 1.05) quality = 1.05;
+    if (fpsEma < 42) { fpsLowT += 1 / 60; fpsHighT = 0; } else if (fpsEma > 56) { fpsHighT += 1 / 60; fpsLowT = 0; } else { fpsLowT = 0; fpsHighT = 0; }
+    if (fpsLowT > 1.8 && quality > 0.5) { quality = Math.max(0.5, quality - 0.12); WG.GL.setQuality(quality); fpsLowT = 0; }
+    if (fpsHighT > 5 && quality < 1.25) { quality = Math.min(1.25, quality + 0.08); WG.GL.setQuality(quality); fpsHighT = 0; }
+  }
+  UI.setQuality = function (q) { quality = q; if (glOK) WG.GL.setQuality(q); };
+  UI.getQuality = function () { return quality; };
+  UI.fps = function () { return fpsEma; };
+
+  // ════════════════ HUD ════════════════
+  UI.enterGame = function (ch, skipIntro) {
+    UI.inGame = true;
+    $('#lobby').classList.add('hidden');
+    $('#hud').classList.remove('hidden');
+    $('#death').classList.add('hidden');
+    $('#ending').classList.add('hidden');
+    $('#journal').classList.add('hidden');
+    hideCut();
+    $('#toasts').innerHTML = '';
+    const meta = WG.ChapterMeta[ch];
+    $('#chip-ch').textContent = ch + '장';
+    $('#chip-chap').textContent = meta.title;
+    $('#mm-ch').textContent = ch;
+    $('#obj-tip').textContent = G.chTip();
+    UI.updateHud();
+    updateHearts();
+    WG.Audio.unlock();
+    WG.Audio.bgm(true, ch);
+    UI.resize();
+    if (document.body.classList.contains('touch')) {
+      $('#hint-touch').classList.remove('off');
+      setTimeout(function () { $('#hint-touch').classList.add('off'); }, 8000);
+    } else {
+      $('#hint-pc').classList.remove('off');
+      setTimeout(function () { $('#hint-pc').classList.add('off'); }, 9000);
+    }
+    $('#crosshair').style.opacity = touchMode ? '0' : '0.6';
+  };
+  UI.toLobby = function () {
+    UI.inGame = false;
+    G.phase = 'lobby';
+    hideCut();
+    $('#hud').classList.add('hidden');
+    $('#lobby').classList.remove('hidden');
+    $('#pause').classList.add('hidden');
+    $('#death').classList.add('hidden');
+    $('#ending').classList.add('hidden');
+    $('#chselect').classList.add('hidden');
+    $('#journal').classList.add('hidden');
+    WG.Audio.bgm(false);
+    if (WG.Net.connected) WG.Net.close();
+    refreshLobby();
+  };
+
+  UI.updateHud = function () {
+    if (!UI.inGame) return;
+    $('#obj-text').textContent = G.objective();
+    $('#obj-tip').textContent = G.chTip();
+    $('#chip-tails').textContent = G.ammo;
+    const ct = $('.chip.tails');
+    if (ct) ct.classList.toggle('low', G.ammo <= 1);
+    updateTalismanChip();
+    const tb = $('#btn-tails');
+    if (tb) tb.classList.toggle('empty', G.ammo <= 0);
+    const ub = $('#btn-use');
+    if (ub) ub.classList.toggle('ready', !!G.nearestInteract());
+  };
+  UI.updateHudLight = function () {
+    if (!UI.inGame) return;
+    if (G.ammo !== UI._lastAmmo) { UI._lastAmmo = G.ammo; $('#chip-tails').textContent = G.ammo; }
+    if (G.hp !== UI._lastHp) { UI._lastHp = G.hp; updateHearts(); }
+    const fl = $('#btn-flash');
+    if (fl) fl.classList.toggle('off', !G.flashOn);
+    const rn = $('#btn-run');
+    if (rn) rn.classList.toggle('on', !!G.input.run);
+    const dg = $('#vfx-danger');
+    if (dg) dg.style.opacity = String(Math.min(0.42, Math.max(0, G.fx.danger - 0.25) * 0.85));
+    const fr = $('#vfx-frost');
+    if (fr) fr.style.opacity = String(Math.min(0.5, (G.slowT || 0) * 0.55));
+    const bl = $('#vfx-black');
+    if (bl) bl.style.opacity = String(Math.min(1, G.fx.blackout));
+    if (G.phase === 'play') {
+      const o = G.objective();
+      if (o !== UI._lastObj) { UI._lastObj = o; $('#obj-text').textContent = o; }
+    }
+  };
+  function updateHearts() {
+    const row = $('#hp-row');
+    if (!row) return;
+    let html = '';
+    for (let i = 0; i < G.maxHp; i++) html += '<i class="heart' + (i < G.hp ? '' : ' empty') + '"></i>';
+    if (row.innerHTML !== html) row.innerHTML = html;
+  }
+  function updateStamina() {
+    const f = $('#stam-fill');
+    if (!f) return;
+    f.style.width = (G.stamina * 100).toFixed(0) + '%';
+    f.classList.toggle('low', G.stamina < 0.3);
+  }
+  function updateTalismanChip() {}
+
+  UI.updatePrompt = function (o) {
+    const el = $('#prompt');
+    if (!o) { el.classList.add('hidden'); const ub = $('#btn-use'); if (ub) ub.classList.remove('ready'); return; }
+    el.classList.remove('hidden');
+    $('#prompt-key').textContent = touchMode ? '조사' : 'F';
+    let label = o.label || '조사';
+    if (o.kind === 'door') {
+      const d = G.doors[o.id];
+      if (d && d.need && !G.keys[d.need]) label = d.name + ' (잠김)';
+      else if (d && d.needPower && !G.chState.power) label = d.name + ' (전원 필요)';
+      else if (d && d.locked) label = d.name;
+      else label = d ? d.name + ' 열기' : '문 열기';
+    }
+    $('#prompt-text').textContent = label;
+    const ub = $('#btn-use');
+    if (ub) ub.classList.toggle('ready', true);
+  };
+
+  UI.toast = function (text, kind) {
+    const box = $('#toasts');
+    if (!box) return;
+    const d = document.createElement('div');
+    d.className = 'toast ' + (kind || '');
+    d.textContent = text;
+    box.appendChild(d);
+    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 6400);
+    while (box.children.length > 5) box.removeChild(box.firstChild);
+  };
+
+  UI.bossBar = function (name, hp, max, icon) {
+    $('#bossbar').classList.remove('hidden');
+    $('#bb-name').textContent = (icon ? icon + ' ' : '') + name;
+    $('#bb-hp').textContent = Math.max(0, hp) + ' / ' + max;
+    $('#bb-fill').style.width = Math.max(0, (hp / max) * 100) + '%';
+  };
+  UI.hideBossBar = function () { $('#bossbar').classList.add('hidden'); };
+
+  UI.flashScreen = function (color, dur) {
+    const el = $('#vfx-flash');
+    el.style.background = color || '#fff';
+    el.style.transition = 'none';
+    el.style.opacity = '0.85';
+    requestAnimationFrame(function () {
+      el.style.transition = 'opacity ' + (dur || 0.3) + 's ease-out';
+      el.style.opacity = '0';
+    });
+  };
+  UI.shakeDom = function () {
+    document.body.classList.add('dom-shake');
+    setTimeout(function () { document.body.classList.remove('dom-shake'); }, 340);
+  };
+
+  // ════════════════ 채널(게이지) ════════════════
+  let chTimer = null;
+  UI.startChannel = function (dur, label, cb) {
+    if (G.phase !== 'play' || G.channeling) return;
+    G.channeling = true;
+    const box = $('#channel');
+    box.classList.remove('hidden');
+    $('#ch-label').textContent = label;
+    const fill = $('#ch-fill');
+    const ring = $('.ch-ring');
+    let t0 = performance.now();
+    const step = function () {
+      const k = Math.min(1, (performance.now() - t0) / (dur * 1000));
+      ring.style.background = 'conic-gradient(#d8b054 ' + (k * 360) + 'deg, rgba(255,255,255,.08) 0deg)';
+      if (k < 1) chTimer = requestAnimationFrame(step);
+      else {
+        box.classList.add('hidden'); G.channeling = false;
+        if (cb) cb();
+      }
+    };
+    chTimer = requestAnimationFrame(step);
+    WG.Audio.play('click', 0.5);
+  };
+
+  // ════════════════ 컷신 ════════════════
+  let cut = null;
+  function hideCut() {
+    $('#cutscene').classList.add('hidden');
+    $('#cs-box').classList.remove('hidden');
+    cut = null;
+  }
+  UI.showCutsceneLines = function (lines, done) {
+    const wasPhase = G.phase;
+    G.phase = 'cine';
+    const box = $('#cutscene');
+    box.classList.remove('hidden');
+    $('#cs-box').classList.remove('hidden');
+    $('#cs-skip').classList.remove('hidden');
+    cut = { lines: lines.slice(), i: 0, done: done, phase: wasPhase, t: 0, shown: 0, typing: true, cur: null };
+    showLine();
+    function showLine() {
+      const l = cut.lines[cut.i];
+      if (!l) { endCut(); return; }
+      cut.cur = l;
+      cut.shown = 0;
+      cut.typing = true;
+      const who = $('#cs-who');
+      who.textContent = l.who;
+      who.className = l.who === '해설' ? 'narr' : (/손박령|시네온나|수달귀|악귀|[?]{2,}/.test(l.who) ? 'villain' : '');
+      $('#cs-text').textContent = '';
+      typeChar();
+    }
+    function typeChar() {
+      if (!cut) return;
+      const l = cut.cur;
+      if (!l) return;
+      cut.shown += 1;
+      $('#cs-text').textContent = l.text.slice(0, cut.shown);
+      if (cut.shown < l.text.length) {
+        const ch = l.text[cut.shown - 1];
+        setTimeout(typeChar, ch === '…' || ch === '.' || ch === '!' ? 110 : (matchPunct(ch) ? 240 : 26));
+      } else cut.typing = false;
+    }
+    function matchPunct(ch) { return /[,.·—]/.test(ch); }
+    UI._cutAdvance = function () {
+      if (!cut) return;
+      if (cut.typing) { cut.typing = false; $('#cs-text').textContent = cut.cur.text; return; }
+      cut.i++;
+      if (cut.i >= cut.lines.length) endCut();
+      else showLine();
+    };
+    function endCut() {
+      const ph = cut ? cut.phase : 'play';
+      const cb = cut ? cut.done : null;
+      hideCut();
+      G.ending = false;
+      if (UI.inGame) {
+        G.phase = ph === 'cine' ? 'play' : ph;
+        if (ph === 'intro' || ph === 'outro') G.phase = 'play';
+      } else G.phase = 'lobby';
+      if (cb) cb();
+    }
+    UI._cutEnd = function () {
+      if (!cut) return;
+      const ph = cut.phase, cb = cut.done, all = cut;
+      hideCut();
+      if (UI.inGame) G.phase = (ph === 'intro' || ph === 'outro' || ph === 'cine') ? 'play' : ph;
+      if (cb) cb();
+    };
+    UI._cutActive = function () { return !!cut && !$('#cutscene').classList.contains('hidden'); };
+  };
+
+  UI.playChapterIntro = function (ch) {
+    const st = WG.Story[ch];
+    if (!st || !st.intro) { G.phase = 'play'; return; }
+    G.phase = 'intro';
+    UI.showCutsceneLines(st.intro, function () {
+      G.phase = 'play';
+      UI.toast('목표: ' + G.objective(), 'note');
+      if (ch === 3) UI.toast('손박령이 복도를 기어 다닌다. 부적(Q)을 맞히면 잠시 물러난다.', 'warn');
+      if (ch === 4) UI.toast('영혼에 닿으면 느려진다. 악귀는 부적으로 즉시 퇴마.', 'note');
+      if (ch === 6) UI.toast('물에 들어갈 수 없다. 부적으로 수달귀를 정화하라.', 'note');
+      if (ch === 1) UI.toast('낮은 곳을 비추며 사물함·쪽지를 조사하라.', 'note');
+    });
+    // 컷신 동안 스폰 시점의 시네마틱 카메라가 보이도록
+    setTimeout(function () { if (glOK) WG.GL.build(ch); }, 40);
+  };
+
+  UI.playChapterOutro = function (ch) {
+    const st = WG.Story[ch];
+    G.phase = 'outro';
+    UI.toast('— ' + (WG.ChapterMeta[ch] || {}).title + ' 클리어 —', 'good');
+    const lines = (st && st.outro) ? st.outro : [{ who: '해설', text: '…' }];
+    UI.showCutsceneLines(lines, function () {
+      if (ch >= 6) { G.ending(); return; }
+      G.unlocked = Math.max(G.unlocked, ch + 1);
+      G.save();
+      if (ch === 2) UI.flashScreen('#000', 0.5);
+      G.startChapter(ch + 1);
+    });
+  };
+
+  UI.showNote = function (id, already) {
+    const n = WG.Notes[id];
+    if (!n) return;
+    $('#nv-tag').textContent = (n.ch ? n.ch + '장 단서 · ' : '') + '괴담 기록';
+    $('#nv-title').textContent = n.title;
+    $('#nv-text').textContent = n.text;
+    const idx = G.notes.indexOf(id);
+    $('#nv-count').textContent = '수첩 ' + (idx + 1) + ' / ' + WG.TOTAL_NOTES;
+    UI._notePaused = (G.phase === 'play' && !G.paused);
+    if (UI._notePaused) G.paused = true;
+    $('#noteview').classList.remove('hidden');
+    WG.Audio.play('pickup', 0.5);
+  };
+
+  // ════════════════ 사망 · 엔딩 ════════════════
+  UI.showDeath = function (why) {
+    $('#death-why').textContent = why + ' — 챕터를 다시 시작할 수 있다.';
+    $('#death').classList.remove('hidden');
+  };
+  UI.hideDeath = function () { $('#death').classList.add('hidden'); };
+
+  UI.showEnding = function () {
+    $('#hud').classList.add('hidden');
+    hideCut();
+    UI.hideBossBar();
+    const elapsed = Math.max(1, Math.round((Date.now() - (G.stats.start || Date.now())) / 1000));
+    let chs = '';
+    for (let i = 1; i <= 6; i++) chs += '<div>' + i + '장<b>' + (G.stats.chapters[i] != null ? U.clock(G.stats.chapters[i]) : '-') + '</b></div>';
+    $('#end-stats').innerHTML =
+      '<div>총 플레이<b>' + U.clock(elapsed) + '</b></div>' +
+      '<div>수집 단서<b>' + G.notes.length + ' / ' + WG.TOTAL_NOTES + '</b></div>' + chs;
+    const pct = Math.round((G.notes.length / WG.TOTAL_NOTES) * 100);
+    $('#end-notes').innerHTML = pct >= 100
+      ? '모든 괴담 기록을 수집했다. 손박령은 이제 이 손으로 아무것도 지키지 않아도 된다.'
+      : '수첩 ' + pct + '% 수집 — 아직 읽지 못한 괴담이 있다. 다시 왜곡 속으로 들어가 보자.';
+    $('#ending').classList.remove('hidden');
+    WG.Audio.bgm(false);
+    WG.Audio.play('win', 1.0);
+    G.save();
+  };
+
+  // ════════════════ 미니맵 ════════════════
+  function drawMinimap() {
+    const cv = $('#minimap');
+    if (!cv) return;
+    const d = cv.getContext('2d');
+    const w = cv.width, h = cv.height;
+    d.clearRect(0, 0, w, h);
+    d.fillStyle = 'rgba(6,4,6,0.86)';
+    d.fillRect(0, 0, w, h);
+    const map = G.mapArr;
+    if (!map || !G.player) return;
+    const S = 7.0;
+    const cx = w / 2, cy = h / 2;
+    const pa = G.player.a;
+    d.save();
+    d.beginPath(); d.arc(cx, cy, Math.min(w, h) / 2 - 1, 0, 7); d.clip();
+    d.translate(cx, cy);
+    d.rotate(pa);
+    const px = G.player.x, pz = G.player.z;
+    const R = Math.ceil((Math.min(w, h) / 2) / S) + 2;
+    const c0 = Math.floor(px), r0 = Math.floor(pz);
+    for (let r = r0 - R; r <= r0 + R; r++) {
+      if (r < 0 || r >= map.length) continue;
+      for (let c = c0 - R; c <= c0 + R; c++) {
+        if (c < 0 || c >= map[r].length) continue;
+        const ch = map[r][c];
+        let col = null;
+        if (ch === '#') col = 'rgba(196,180,150,0.36)';
+        else if (ch >= 'A' && ch <= 'Z') {
+          const dr = G.doors[ch];
+          col = (dr && dr.open) ? 'rgba(120,220,150,0.5)' : 'rgba(220,90,80,0.8)';
+        } else if (ch === '~') col = 'rgba(70,160,190,0.5)';
+        else col = 'rgba(120,110,120,0.13)';
+        d.fillStyle = col;
+        d.fillRect((c - px) * S, (r - pz) * S, S - 0.6, S - 0.6);
+      }
+    }
+    // 아이템
+    G.items.forEach(function (it) {
+      if (it.collected || it.hidden) return;
+      d.fillStyle = it.type === 'key' ? '#ffd24a' : it.type === 'talisman' ? '#ff7a5a' : '#f0e0b0';
+      d.beginPath(); d.arc((it.x - px) * S, (it.z - pz) * S, 2.1, 0, 7); d.fill();
+    });
+    // 적
+    G.enemies.forEach(function (e) {
+      if (e.dead || e.type === 'soul') return;
+      d.fillStyle = e.type === 'hand' ? '#c040a0' : e.type === 'otter' ? '#4fd8f0' : e.type === 'cinaonna' ? '#b060ff' : '#ff4a3a';
+      d.beginPath(); d.arc((e.x - px) * S, (e.z - pz) * S, e.type === 'otter' ? 5 : 3.4, 0, 7); d.fill();
+      d.strokeStyle = 'rgba(255,60,60,0.4)'; d.lineWidth = 1;
+      d.beginPath(); d.arc((e.x - px) * S, (e.z - pz) * S, 6.5, 0, 7); d.stroke();
+    });
+    // 동료
+    G.allies.forEach(function (a) {
+      d.fillStyle = 'rgba(110,200,255,0.85)';
+      d.beginPath(); d.arc((a.x - px) * S, (a.z - pz) * S, 2.4, 0, 7); d.fill();
+    });
+    d.restore();
+    // 플레이어
+    d.fillStyle = '#fff0d0';
+    d.beginPath(); d.moveTo(cx, cy - 5); d.lineTo(cx - 3.6, cy + 4); d.lineTo(cx + 3.6, cy + 4); d.closePath(); d.fill();
+    d.strokeStyle = 'rgba(255,255,255,.5)'; d.stroke();
+    // 목표 방향 표시
+    var tgt = minimapTarget();
+    if (tgt) {
+      const ang = Math.atan2(tgt.x - px, -(tgt.z - pz));
+      const rel = ang - pa;
+      const rr = Math.min(w, h) / 2 - 9;
+      const tx = cx + Math.sin(rel) * rr, ty = cy - Math.cos(rel) * rr;
+      d.fillStyle = 'rgba(255,210,90,0.9)';
+      d.beginPath(); d.moveTo(tx, ty - 4); d.lineTo(tx - 3.2, ty + 3); d.lineTo(tx + 3.2, ty + 3); d.closePath(); d.fill();
+    }
+  }
+  function minimapTarget() {
+    if (G.ch === 3 && G.talismans >= 3) return { x: 13.5, z: 11.5 };
+    if (G.ch === 4 && G.chState.altars >= 3) return { x: 13.5, z: 1.95 };
+    if (G.ch === 6 && G.chState.stations >= 3) return { x: 15.5, z: 11.5 };
+    var it = G.items.find(function (i) { return !i.collected && !i.hidden; });
+    if (it) return { x: it.x, z: it.z };
+    if (G.interactList) {
+      for (var i = 0; i < G.interactList.length; i++) {
+        var o = G.interactList[i];
+        if (o.kind === 'prop') { var st = G.propState(o.id); if (!st || !st.done) return { x: o.x, z: o.z }; }
+        if (o.kind === 'door' && G.doors[o.id] && !G.doors[o.id].open) return { x: o.x, z: o.z };
+      }
+    }
+    return null;
+  }
+
+  // ════════════════ 입력 ════════════════
+  const keyMap = {};
+  function bindInput() {
+    window.addEventListener('keydown', function (e) {
+      if (e.repeat) {
+        if (e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD') e.preventDefault();
+        return;
+      }
+      const k = e.code;
+      if (UI._cutActive && UI._cutActive()) {
+        if (k === 'Space' || k === 'Enter' || k === 'KeyF') { UI._cutAdvance(); e.preventDefault(); return; }
+        if (k === 'Escape') { UI._cutEnd(); return; }
+      }
+      if (k === 'Escape') {
+        if (!$('#noteview').classList.contains('hidden')) { if (UI._closeNote) UI._closeNote(); return; }
+        if (!$('#journal').classList.contains('hidden')) { $('#journal').classList.add('hidden'); return; }
+        if (!$('#chselect').classList.contains('hidden')) { $('#chselect').classList.add('hidden'); return; }
+        if (UI.inGame) togglePause();
+        return;
+      }
+      if (!UI.inGame) return;
+      if (k === 'KeyW' || k === 'ArrowUp') { G.input.fwd = true; e.preventDefault(); }
+      if (k === 'KeyS' || k === 'ArrowDown') { G.input.back = true; e.preventDefault(); }
+      if (k === 'KeyA' || k === 'ArrowLeft') { G.input.left = true; e.preventDefault(); }
+      if (k === 'KeyD' || k === 'ArrowRight') { G.input.right = true; e.preventDefault(); }
+      if (k === 'ShiftLeft' || k === 'ShiftRight') G.input.run = true;
+      if (k === 'KeyF' || k === 'KeyE') { G.interact(); }
+      if (k === 'KeyQ') G.throwTalisman();
+      if (k === 'KeyR') { G.flashOn = !G.flashOn; WG.Audio.play('click', 0.5); }
+      if (k === 'KeyJ') openJournal();
+      if (k === 'Space' && G.phase === 'play') {
+        // 스페이스: 조사도 가능
+        G.interact();
+      }
+    });
+    window.addEventListener('keyup', function (e) {
+      const k = e.code;
+      if (k === 'KeyW' || k === 'ArrowUp') G.input.fwd = false;
+      if (k === 'KeyS' || k === 'ArrowDown') G.input.back = false;
+      if (k === 'KeyA' || k === 'ArrowLeft') G.input.left = false;
+      if (k === 'KeyD' || k === 'ArrowRight') G.input.right = false;
+      if (k === 'ShiftLeft' || k === 'ShiftRight') G.input.run = false;
+    });
+    window.addEventListener('blur', function () { G.input.fwd = G.input.back = G.input.left = G.input.right = false; G.input.run = false; });
+
+    // 마우스 시점 (드래그 / 포인터락)
+    let dragging = false, lastX = 0, lastY = 0, locked = false;
+    const sensVal = function () { return 0.0032 * sens; };
+    cvs3d.addEventListener('mousedown', function (e) {
+      if (!UI.inGame || G.phase !== 'play') return;
+      if (!touchMode && !locked) {
+        try { cvs3d.requestPointerLock && cvs3d.requestPointerLock(); } catch (er) {}
+      }
+      dragging = true; lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener('mouseup', function () { dragging = false; });
+    document.addEventListener('pointerlockchange', function () { locked = document.pointerLockElement === cvs3d; });
+    cvs3d.addEventListener('mousemove', function (e) {
+      if (!UI.inGame || G.phase !== 'play') return;
+      if (locked) {
+        G.player.a += e.movementX * sensVal();
+        G.player.pitch = U.clamp(G.player.pitch - e.movementY * sensVal() * 0.8, -0.85, 0.85);
+      } else if (dragging) {
+        G.player.a += (e.clientX - lastX) * sensVal() * 1.2;
+        G.player.pitch = U.clamp(G.player.pitch - (e.clientY - lastY) * sensVal() * 0.9, -0.85, 0.85);
+        lastX = e.clientX; lastY = e.clientY;
+      }
+    });
+    // 휠 = 감도 x? 생략
+
+    // 모바일 시점 드래그 (오른쪽 영역, 버튼 제외)
+    let lookId = null, lx = 0, ly = 0;
+    const onStart = function (e) {
+      if (!UI.inGame) return;
+      const t = e.changedTouches ? e.changedTouches[0] : e;
+      const w = window.innerWidth;
+      if (t.clientX < w * 0.42) return;
+      if (e.target.closest && e.target.closest('.tbtn')) return;
+      lookId = t.identifier; lx = t.clientX; ly = t.clientY;
+    };
+    const onMove = function (e) {
+      if (lookId == null || !UI.inGame || G.phase !== 'play') return;
+      const list = e.changedTouches || [e];
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i];
+        if (t.identifier !== lookId) continue;
+        const dx = t.clientX - lx, dy = t.clientY - ly;
+        lx = t.clientX; ly = t.clientY;
+        G.player.a += dx * 0.0042 * sens;
+        G.player.pitch = U.clamp(G.player.pitch - dy * 0.0032 * sens, -0.85, 0.85);
+      }
+      if (e.cancelable) e.preventDefault();
+    };
+    const onEnd = function (e) {
+      const list = e.changedTouches || [e];
+      for (let i = 0; i < list.length; i++) if (list[i].identifier === lookId) lookId = null;
+    };
+    window.addEventListener('touchstart', onStart, { passive: true });
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onEnd);
+    window.addEventListener('touchcancel', onEnd);
+  }
+
+  // 조이스틱 + 터치 버튼
+  function bindTouch() {
+    const zone = $('#joyzone'), joy = $('#joy'), knob = $('#joy-knob');
+    let jid = null, cx = 0, cy = 0, R = 52;
+    const start = function (e) {
+      const t = e.changedTouches ? e.changedTouches[0] : e;
+      jid = t.identifier;
+      const r = zone.getBoundingClientRect();
+      cx = r.left + 76; cy = r.top + r.height - 86; R = 52;
+      joy.style.left = cx + 'px'; joy.style.top = cy + 'px';
+      joy.classList.remove('hidden');
+      move(e);
+    };
+    const move = function (e) {
+      if (jid == null) return;
+      const list = e.changedTouches || [e];
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i];
+        if (t.identifier !== jid) continue;
+        let dx = t.clientX - cx, dy = t.clientY - cy;
+        const d = Math.hypot(dx, dy);
+        if (d > R) { dx = dx / d * R; dy = dy / d * R; }
+        knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+        const nx = dx / R, ny = dy / R;
+        G.input.left = nx < -0.22; G.input.right = nx > 0.22;
+        G.input.fwd = ny < -0.22; G.input.back = ny > 0.22;
+        if (Math.hypot(nx, ny) > 0.85) G.input.run = true; else G.input.run = false;
+      }
+      if (e.cancelable) e.preventDefault();
+    };
+    const end = function (e) {
+      if (jid == null) return;
+      const list = e.changedTouches || [e];
+      for (let i = 0; i < list.length; i++) if (list[i].identifier === jid) {
+        jid = null; knob.style.transform = 'translate(0,0)';
+        joy.classList.add('hidden');
+        G.input.fwd = G.input.back = G.input.left = G.input.right = false; G.input.run = false;
+      }
+    };
+    zone.addEventListener('touchstart', start, { passive: false });
+    zone.addEventListener('touchmove', move, { passive: false });
+    zone.addEventListener('touchend', end);
+    zone.addEventListener('touchcancel', end);
+    // 마우스로도 조이스틱 (데스크톱 테스트)
+    zone.addEventListener('mousedown', function (e) { start(e); });
+    window.addEventListener('mousemove', function (e) { if (jid != null) move(e); });
+    window.addEventListener('mouseup', function (e) { if (jid != null) end(e); });
+
+    const tapBtn = function (id, fn) {
+      const b = $(id);
+      if (!b) return;
+      const h = function (e) { e.preventDefault(); e.stopPropagation(); WG.Audio.unlock(); fn(); };
+      b.addEventListener('touchstart', h, { passive: false });
+      b.addEventListener('click', function (e) { if (!touchMode) { e.preventDefault(); fn(); } });
+    };
+    tapBtn('#btn-use', function () { G.interact(); });
+    tapBtn('#btn-tails', function () { G.throwTalisman(); });
+    tapBtn('#btn-run', function () { G.input.run = !G.input.run; $('#btn-run').classList.toggle('on', G.input.run); });
+    tapBtn('#btn-flash', function () { G.flashOn = !G.flashOn; $('#btn-flash').classList.toggle('off', !G.flashOn); });
+  }
+
+  // ════════════════ 로비 바인딩 ════════════════
+  let mode = 'solo', startOpt = 'resume', aiCount = 0;
+  function setMode(m) {
+    mode = m;
+    $$('.mtab').forEach(function (b) { b.classList.toggle('active', b.dataset.mode === m); });
+    $('#row-room').classList.toggle('hidden', m === 'solo');
+    $('#row-ai').classList.toggle('hidden', m === 'join');
+    const st = $('#btn-start');
+    if (m === 'solo') st.innerHTML = '밤의 학교로 들어가기 <span>▶</span>';
+    else if (m === 'host') st.innerHTML = '방 만들고 시작 <span>▶</span>';
+    else st.innerHTML = '방 들어가기 <span>▶</span>';
+    if (m === 'host') { if (!$('#room-code').value) $('#room-code').value = randomCode(); $('#room-note').textContent = '이 코드를 친구에게 알려주세요.'; }
+    if (m === 'join') { if (!$('#room-code').value) $('#room-code').value = ''; $('#room-note').textContent = '방 코드 4자리를 입력하세요.'; }
+    WG.Audio.play('click', 0.5);
+  }
+  function randomCode() {
+    const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let s = '';
+    for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)];
+    return s;
+  }
+
+  function refreshLobby() {
+    $('#lobby-ver') && ($('.lobby-ver').textContent = UI.renderer.name + ' · 6 CHAPTERS · UP TO 30 PLAYERS');
+    $('#lobby-status').textContent = UI.renderer.name;
+    $('#lobby-notes').textContent = G.notes.length;
+    const rs = $('#seg-resume');
+    if (rs) {
+      const s = U.store.get('save', null);
+      const at = s && s.ch ? s.ch : 1;
+      rs.textContent = G.unlocked > 1 ? '이어하기 (' + G.unlocked + '장)' : '1장부터';
+    }
+  }
+
+  function bindLobby() {
+    $$('.mtab').forEach(function (b) { b.addEventListener('click', function () { setMode(b.dataset.mode); }); });
+    $$('#seg-ai button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        aiCount = +b.dataset.n;
+        $$('#seg-ai button').forEach(function (x) { x.classList.toggle('on', x === b); });
+        WG.Audio.play('click', 0.5);
+      });
+    });
+    $$('#seg-start button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (b.dataset.start === 'select') { openChapterSelect(function (ch) { startGame(ch); }); return; }
+        startOpt = b.dataset.start;
+        $$('#seg-start button').forEach(function (x) { x.classList.toggle('on', x === b); });
+        WG.Audio.play('click', 0.5);
+      });
+    });
+    $('#btn-room-go').addEventListener('click', function () {
+      const c = ($('#room-code').value || '').trim().toUpperCase();
+      if (c.length < 3) { $('#room-note').textContent = '방 코드를 3자리 이상 입력하세요.'; return; }
+      $('#room-note').textContent = '코드 ' + c + ' 로 접속합니다…';
+      if (mode === 'host') { WG.Net.host(c, function (m) { $('#room-note').textContent = '방 ' + c + ' 열림 (' + (m === 'p2p' ? 'P2P' : '같은 기기') + ')'; }, function (err) { $('#room-note').textContent = err; }); }
+      else { WG.Net.join(c, function (ok, err) { $('#room-note').textContent = ok ? '방 ' + c + ' 접속 완료' : (err || '접속 실패'); }); }
+    });
+    $('#btn-start').addEventListener('click', function () { WG.Audio.unlock(); startFlow(); });
+    $('#btn-help').addEventListener('click', function () { $('#help').classList.toggle('hidden'); WG.Audio.play('click', 0.5); });
+    $('#btn-lobby-journal').addEventListener('click', function () { openJournal(); });
+    $('#btn-lobby-chapters').addEventListener('click', function () { openChapterSelect(function (ch) { startGame(ch); }); });
+    // 클릭 시 오디오 잠금 해제
+    ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) {
+      window.addEventListener(ev, function once() { WG.Audio.unlock(); }, { once: true });
+    });
+  }
+
+  function startFlow() {
+    if (mode === 'join') {
+      const c = ($('#room-code').value || '').trim().toUpperCase();
+      if (c.length < 3) { $('#room-note').textContent = '방 코드를 입력하세요.'; return; }
+      $('#room-note').textContent = '접속 중…';
+      WG.Net.join(c, function (ok, err) {
+        if (ok) { $('#room-note').textContent = '접속 완료'; startGame(currentStartChapter()); }
+        else $('#room-note').textContent = err || '접속 실패';
+      });
+      return;
+    }
+    if (mode === 'host') {
+      const c = ($('#room-code').value || randomCode()).trim().toUpperCase();
+      $('#room-code').value = c;
+      WG.Net.localName = '나';
+      WG.Net.host(c, function (m) {
+        $('#room-note').textContent = '방 ' + c + ' (' + (m === 'p2p' ? 'P2P' : '같은 기기') + ')';
+        showInvite(c, m);
+        startGame(currentStartChapter());
+      }, function (err) { $('#room-note').textContent = err; });
+      return;
+    }
+    startGame(currentStartChapter());
+  }
+  function currentStartChapter() {
+    if (startOpt === 'resume') return G.unlocked > 1 ? G.unlocked : 1;
+    const n = parseInt(startOpt, 10);
+    return isNaN(n) ? 1 : U.clamp(n, 1, 6);
+  }
+  function showInvite(code, m) {
+    $('#invite-modal').classList.remove('hidden');
+    const link = location.origin + location.pathname + '?room=' + code;
+    $('#invite-link').value = link;
+    $('#invite-mode').textContent = m === 'p2p' ? 'P2P 방이 열렸어요. 링크를 친구에게 보내면 같은 방으로 들어옵니다.' : '같은 기기/브라우저 탭끼리 연결됩니다 (시그널 서버 미연결).';
+  }
+
+  function startGame(ch) {
+    G.cfg = { mode: mode, aiCount: aiCount, diff: 'normal' };
+    if (!UI._runStarted || ch === 1) { G.stats = { start: Date.now(), notes: 0, chapters: {} }; UI._runStarted = true; }
+    G.phase = 'play';
+    UI.inGame = true;
+    $('#noteview').classList.add('hidden');
+    $('#journal').classList.add('hidden');
+    $('#chselect').classList.add('hidden');
+    $('#invite-modal').classList.add('hidden');
+    if (mode === 'host') WG.Net.localName = '나';
+    G.startChapter(ch, false);
+  }
+
+  // ════════════════ 게임 내 버튼 ════════════════
+  function bindGame() {
+    $('#btn-pause').addEventListener('click', function () { if (UI.inGame) togglePause(); });
+    $('#btn-journal').addEventListener('click', function () { openJournal(); });
+    $('#btn-full').addEventListener('click', function () { toggleFull(); });
+    $('#btn-sound').addEventListener('click', function () {
+      const m = WG.Audio.toggleMute();
+      $('#btn-sound').classList.toggle('off', m);
+      UI.toast(m ? '🔇 소리 끔' : '🔊 소리 켬');
+    });
+    $('#btn-resume').addEventListener('click', function () { togglePause(false); });
+    $('#btn-restart').addEventListener('click', function () {
+      $('#pause').classList.add('hidden');
+      G.paused = false;
+      G.retryChapter();
+      UI.toast('챕터를 다시 시작했다.', 'note');
+    });
+    $('#btn-to-lobby').addEventListener('click', function () { G.paused = false; UI.toLobby(); });
+    $('#btn-chapter-select').addEventListener('click', function () {
+      G.paused = true;
+      openChapterSelect(function (ch) {
+        $('#pause').classList.add('hidden');
+        G.paused = false;
+        G.startChapter(ch, true);
+      }, true);
+    });
+    $('#btn-retry').addEventListener('click', function () { G.retryChapter(); });
+    $('#btn-death-lobby').addEventListener('click', function () { UI.toLobby(); });
+    $('#btn-end-lobby').addEventListener('click', function () { UI.toLobby(); });
+    $('#btn-end-journal').addEventListener('click', function () { openJournal(); });
+    const closeNote = function () {
+      $('#noteview').classList.add('hidden');
+      if (UI._notePaused) { UI._notePaused = false; G.paused = false; }
+    };
+    $('#nv-close').addEventListener('click', closeNote);
+    $('#noteview').addEventListener('click', function (e) { if (e.target.id === 'noteview') closeNote(); });
+    UI._closeNote = closeNote;
+    $('#journal-close').addEventListener('click', function () { $('#journal').classList.add('hidden'); if (UI.inGame) G.paused = false; });
+    $$('.jtab').forEach(function (b) { b.addEventListener('click', function () { $$('.jtab').forEach(function (x) { x.classList.toggle('on', x === b); }); renderJournal(b.dataset.jtab); }); });
+    $('#chselect-close').addEventListener('click', function () { $('#chselect').classList.add('hidden'); if (UI.inGame) { G.paused = false; $('#pause').classList.remove('hidden'); } });
+    $('#ch-free-toggle').addEventListener('change', function () { renderChList(); });
+    $('#cs-skip').addEventListener('click', function (e) { e.stopPropagation(); if (UI._cutEnd) UI._cutEnd(); });
+    $('#cutscene').addEventListener('click', function (e) {
+      if (e.target.id === 'cs-skip') return;
+      if (UI._cutAdvance) UI._cutAdvance();
+    });
+    $('#btn-invite-close').addEventListener('click', function () { $('#invite-modal').classList.add('hidden'); });
+    $('#btn-copy-link').addEventListener('click', function () {
+      const el = $('#invite-link');
+      el.select();
+      try { document.execCommand('copy'); UI.toast('링크를 복사했다.', 'good'); } catch (e) { UI.toast('길게 눌러 복사해 주세요.', 'warn'); }
+    });
+    // 설정
+    const sSens = $('#set-sens'), sBright = $('#set-bright'), sVol = $('#set-vol');
+    sSens.value = sens; $('#val-sens').textContent = sens.toFixed(2);
+    sBright.value = brightness; $('#val-bright').textContent = brightness.toFixed(2);
+    sVol.value = Math.round(volume * 100); $('#val-vol').textContent = Math.round(volume * 100);
+    sSens.addEventListener('input', function () { sens = +sSens.value; $('#val-sens').textContent = sens.toFixed(2); U.store.set('sens', sens); });
+    sBright.addEventListener('input', function () { brightness = +sBright.value; $('#val-bright').textContent = brightness.toFixed(2); document.getElementById('app').style.setProperty('--bright', brightness); U.store.set('bright', brightness); });
+    sVol.addEventListener('input', function () { volume = (+sVol.value) / 100; $('#val-vol').textContent = sVol.value; WG.Audio.setMaster(volume); U.store.set('vol', volume); });
+    $('#set-quality').addEventListener('click', function () {
+      const q = UI.getQuality();
+      const next = q < 0.7 ? 1.2 : (q < 1.05 ? 0.65 : 0.45);
+      UI.setQuality(next);
+      $('#set-quality').textContent = next > 1.1 ? '높음' : (next > 0.6 ? '보통' : '낮음');
+    });
+    $('#set-flash').addEventListener('click', function () {
+      G.flashOn = !G.flashOn;
+      $('#set-flash').textContent = G.flashOn ? '켜짐' : '꺼짐';
+      $('#set-flash').classList.toggle('on', G.flashOn);
+    });
+    $('#pause-help').innerHTML = '<b>PC</b> WASD · Shift 달리기 · 드래그 시점 · F 조사 · Q 부적 · R 라이트 · J 수첩<br><b>모바일</b> 왼쪽 스틱 · 오른쪽 드래그 · 원형 버튼<br><b>렌더러</b> ' + UI.renderer.name;
+  }
+
+  function togglePause(force) {
+    if (G.phase === 'dead' || G.phase === 'ending') return;
+    const on = force == null ? !G.paused : force;
+    G.paused = on;
+    $('#pause').classList.toggle('hidden', !on);
+    if (on) {
+      $('#set-quality').textContent = quality > 1.1 ? '높음' : (quality > 0.6 ? '보통' : '낮음');
+      $('#set-flash').textContent = G.flashOn ? '켜짐' : '꺼짐';
+      $('#set-flash').classList.toggle('on', G.flashOn);
+      $('#pause-help').innerHTML = '<b>PC</b> WASD · Shift 달리기 · 드래그 시점 · F 조사 · Q 부적 · R 라이트 · J 수첩<br><b>모바일</b> 왼쪽 스틱 · 오른쪽 드래그 · 원형 버튼<br><b>렌더러</b> ' + UI.renderer.name + ' · FPS ' + Math.round(fpsEma);
+    }
+    WG.Audio.play('click', 0.5);
+  }
+
+  function toggleFull() {
+    const de = document.documentElement;
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      const f = de.requestFullscreen || de.webkitRequestFullscreen;
+      if (f) { try { f.call(de); } catch (e) {} }
+      if (screen.orientation && screen.orientation.lock) { try { screen.orientation.lock('landscape').catch(function () {}); } catch (e) {} }
+    } else {
+      const ex = document.exitFullscreen || document.webkitExitFullscreen;
+      if (ex) { try { ex.call(document); } catch (e) {} }
+    }
+    setTimeout(UI.resize, 400);
+  }
+
+  // ════════════════ 수첩 ════════════════
+  function openJournal() {
+    if (UI.inGame && G.phase === 'play') { G.paused = true; }
+    $('#journal').classList.remove('hidden');
+    $$('.jtab').forEach(function (x, i) { x.classList.toggle('on', i === 0); });
+    renderJournal('notes');
+    WG.Audio.play('click', 0.5);
+  }
+  function renderJournal(tab) {
+    const body = $('#j-body');
+    const ids = Object.keys(WG.Notes);
+    $('#j-count').textContent = G.notes.length + '/' + ids.length;
+    if (tab === 'notes') {
+      // 챕터 순 정렬
+      ids.sort(function (a, b) { return (WG.Notes[a].ch - WG.Notes[b].ch) || a.localeCompare(b); });
+      body.innerHTML = ids.map(function (id) {
+        const n = WG.Notes[id];
+        const got = G.notes.indexOf(id) >= 0;
+        return '<button class="j-note ' + (got ? '' : 'lock') + '" data-note="' + id + '">' +
+          '<b>' + (got ? U.esc(n.title) : '??? — 미발견 단서') + '</b>' +
+          '<small>' + n.ch + '장 · ' + (got ? U.esc(n.text.slice(0, 26)) + '…' : '아직 읽지 못했다') + '</small></button>';
+      }).join('');
+      $$('.j-note', body).forEach(function (b) {
+        b.addEventListener('click', function () {
+          if (G.notes.indexOf(b.dataset.note) < 0) { UI.toast('아직 발견하지 못한 단서다.', 'warn'); return; }
+          UI.showNote(b.dataset.note);
+        });
+      });
+    } else if (tab === 'chapters') {
+      let html = '';
+      for (let ch = 1; ch <= 6; ch++) {
+        const m = WG.ChapterMeta[ch];
+        const unlocked = ch <= G.unlocked;
+        const done = G.stats.chapters[ch] != null || (U.store.get('save', {}) || {}).unlocked > ch;
+        html += '<div class="j-ch ' + (ch < G.unlocked ? 'done' : '') + '"><div class="ic">' + m.icon + '</div><div class="tx"><b>' + U.esc(m.full) + '</b><small>' + U.esc(m.sub) + '</small></div><div class="st">' + (unlocked ? (ch < G.unlocked ? 'CLEAR' : 'OPEN') : 'LOCK') + '</div></div>';
+      }
+      body.innerHTML = html + '<div class="j-empty">챕터를 깨면 자동 저장되고, 다음 장이 열린다.<br>로비·일시정지에서 챕터 선택으로 다시 도전할 수 있다.</div>';
+    } else {
+      body.innerHTML = '<div class="jhow">' +
+        '<div><b>PC</b> WASD 이동 · Shift 달리기 · 마우스 드래그(클릭하면 고정) 시점 · F/E 조사·줍기 · Q 부적 퇴마 · R 손전등 · J 수첩 · Esc 일시정지</div>' +
+        '<div><b>모바일</b> 왼쪽 반투명 조이스틱 · 오른쪽 화면 드래그 시점 · 원형 버튼: 달리기 / 라이트 / 조사 / 부적 · 오른쪽 위 전체화면</div>' +
+        '<div><b>1장 학교</b> 사물함에서 교실 열쇠 → 2학년 1반에서 복도 열쇠 → 복도 철문 → 뒷문.</div>' +
+        '<div><b>2장 봉인지</b> 기록비 조사 → 봉인석 3곳 확인 → 저주 발동.</div>' +
+        '<div><b>3장 미로</b> 봉인 부적 3장 → 차원문. 손박령은 시야에 들어오면 추격한다. 부적을 맞히면 2초 물러난다.</div>' +
+        '<div><b>4장 영혼계</b> 혼불 3곳 점화 → 시네온나. 영혼에 가까우면 느려지고 화면이 얼어붙는다. 악귀는 부적으로 즉사.</div>' +
+        '<div><b>5장 왜곡된 학교</b> 수영장 열쇠(사물함실) → 전기실 차단기 → 수영장 문.</div>' +
+        '<div><b>6장 수영장</b> 배전반·제단 3곳 → 수달귀. 경고 링이 뜬 자리에서 벗어나고, 부적으로 원념을 깎아라.</div>' +
+        '<div><b>부적</b> 빗나간 부적은 바닥에 떨어져 다시 주울 수 있다. 제단/스테이션 작동 시 부적이 보충된다.</div>' +
+        '</div>';
+    }
+  }
+  UI.renderJournal = renderJournal;
+
+  // ════════════════ 챕터 선택 ════════════════
+  let chCb = null, chInGame = false;
+  function openChapterSelect(cb, inGame) {
+    chCb = cb; chInGame = !!inGame;
+    $('#chselect').classList.remove('hidden');
+    $('#ch-note').textContent = inGame ? '챕터를 선택하면 즉시 그 장으로 이동한다.' : '진행한 챕터는 언제든 다시 플레이할 수 있다.';
+    renderChList();
+    WG.Audio.play('click', 0.5);
+  }
+  function renderChList() {
+    const free = $('#ch-free-toggle').checked;
+    const list = $('#ch-list');
+    let html = '';
+    for (let ch = 1; ch <= 6; ch++) {
+      const m = WG.ChapterMeta[ch];
+      const unlocked = free || ch <= G.unlocked;
+      html += '<button class="ch-item ' + (ch === G.ch && UI.inGame ? 'cur' : '') + '" data-ch="' + ch + '" ' + (unlocked ? '' : 'disabled') + '>' +
+        '<div class="ic">' + m.icon + '</div><div class="tx"><b>' + U.esc(m.full) + '</b><small>' + U.esc(m.sub) + '</small></div>' +
+        '<div class="lk">' + (unlocked ? '▶' : '🔒') + '</div></button>';
+    }
+    list.innerHTML = html;
+    $$('.ch-item', list).forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (b.disabled) return;
+        const ch = +b.dataset.ch;
+        $('#chselect').classList.add('hidden');
+        if (chCb) chCb(ch);
+      });
+    });
+  }
+
+  // ════════════════ 시작 ════════════════
+  window.addEventListener('DOMContentLoaded', function () {
+    try { UI.boot(); } catch (e) { console.error(e); $('#boot-line').textContent = '오류: ' + e.message; }
+  });
+})();

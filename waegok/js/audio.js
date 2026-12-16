@@ -1,0 +1,241 @@
+/* 왜곡 — BGM(<audio> m4a) + WebAudio 합성 SFX + Data URI 폴백 */
+(function () {
+  const WG = (window.WG = window.WG || {});
+  const A = (WG.Audio = {});
+  A.muted = false;
+  A.master = 0.82;
+  A.ctx = null;
+  A.bgmEl = null;
+  A._bgmOn = false;
+  A._bgmLv = 0.34;
+  let noiseBuf = null;
+  const fbUrl = {}, fbPool = {};
+
+  // ── Data URI 폴백 파형 ────────────────────────────────
+  const DEF = {
+    step: [0.1, (t, d) => { const e = Math.pow(1 - t / d, 2.4); return (Math.sin(2 * Math.PI * 72 * t) * 0.5 + (Math.random() * 2 - 1) * 0.34) * e; }],
+    pickup: [0.26, (t, d) => { const f = t < d * 0.4 ? 880 : (t < d * 0.72 ? 1174 : 1568); return Math.sin(2 * Math.PI * f * t) * Math.pow(1 - t / d, 0.7) * 0.5; }],
+    seal: [0.5, (t, d) => { const f = 220 * Math.pow(2, t * 2.2); return (Math.sin(2 * Math.PI * f * t) * 0.35 + Math.sin(2 * Math.PI * f * 1.5 * t) * 0.2) * Math.pow(1 - t / d, 0.8); }],
+    sealHit: [0.4, (t, d) => { const e = Math.pow(1 - t / d, 1.1); return ((Math.random() * 2 - 1) * 0.6 + Math.sin(2 * Math.PI * (900 - 700 * t / d) * t) * 0.4) * e; }],
+    throw: [0.2, (t, d) => { const f = 1400 - 1100 * (t / d); const e = Math.pow(1 - t / d, 1.6); return ((Math.random() * 2 - 1) * 0.4 + Math.sin(2 * Math.PI * f * t) * 0.3) * e; }],
+    wrong: [0.22, (t, d) => { const f = Math.floor(t * 28) % 2 ? 110 : 96; return Math.sign(Math.sin(2 * Math.PI * f * t)) * 0.22 * Math.pow(1 - t / d, 0.8); }],
+    door: [0.75, (t, d) => { const e = Math.exp(-t * 2.2); return (Math.sin(2 * Math.PI * (58 - 20 * t / d) * t) * 0.5 + (Math.random() * 2 - 1) * 0.22) * e; }],
+    gate: [1.2, (t, d) => { const e = Math.pow(1 - t / d, 0.6); return ((Math.random() * 2 - 1) * 0.3 + Math.sin(2 * Math.PI * 44 * t) * 0.4 + Math.sin(2 * Math.PI * 305 * t) * 0.12) * e; }],
+    fire: [0.8, (t, d) => { const e = Math.sin(Math.PI * Math.min(1, t / 0.25)) * Math.pow(1 - t / d, 0.5); return ((Math.random() * 2 - 1) * 0.4 + Math.sin(2 * Math.PI * 120 * t) * 0.2) * e; }],
+    power: [0.9, (t, d) => { const f = 90 + 400 * (t / d); return (Math.sin(2 * Math.PI * f * t) * 0.3 + Math.sign(Math.sin(2 * Math.PI * 60 * t)) * 0.1) * Math.pow(1 - t / d, 0.7); }],
+    portal: [1.3, (t, d) => { const f = 180 + 520 * (t / d); return (Math.sin(2 * Math.PI * f * t) * 0.26 + Math.sin(2 * Math.PI * f * 0.5 * t) * 0.2) * Math.pow(1 - t / d, 0.5); }],
+    curse: [1.5, (t, d) => { const e = Math.pow(1 - t / d, 0.5); return ((Math.random() * 2 - 1) * 0.45 + Math.sin(2 * Math.PI * (170 - 120 * t / d) * t) * 0.45) * e; }],
+    boss: [1.4, (t, d) => { const f = 70 - 24 * (t / d); return (Math.sin(2 * Math.PI * f * t) * 0.5 + (Math.random() * 2 - 1) * 0.16) * Math.sin(Math.PI * t / d); }],
+    bossDie: [1.6, (t, d) => { const f = 260 * Math.exp(-t * 1.2) + 40; return (Math.sin(2 * Math.PI * f * t) * 0.4 + (Math.random() * 2 - 1) * 0.2) * Math.pow(1 - t / d, 0.6); }],
+    hurt: [0.42, (t, d) => { const e = Math.pow(1 - t / d, 0.9); return ((Math.random() * 2 - 1) * 0.55 + Math.sin(2 * Math.PI * 220 * t) * 0.3) * e; }],
+    death: [1.9, (t, d) => { const f = 140 * Math.exp(-t * 0.9) + 28; return (Math.sin(2 * Math.PI * f * t) * 0.45 + Math.sin(2 * Math.PI * f * 1.5 * t) * 0.2 + (Math.random() * 2 - 1) * 0.1) * Math.pow(1 - t / d, 0.5); }],
+    heartbeat: [0.4, (t, d) => { const p = t < d * 0.34; const f = p ? 66 : 48; const tt = p ? t : t - d * 0.34; return Math.sin(2 * Math.PI * f * tt) * Math.exp(-tt * 24) * 0.7; }],
+    handCrawl: [0.7, (t, d) => { const e = Math.sin(Math.PI * t / d); return ((Math.random() * 2 - 1) * 0.35 + Math.sin(2 * Math.PI * 150 * t) * 0.1) * e; }],
+    imp: [0.5, (t, d) => { const f = 300 + 260 * Math.sin(t * 40); return (Math.sin(2 * Math.PI * f * t) * 0.3 + (Math.random() * 2 - 1) * 0.15) * Math.pow(1 - t / d, 0.8); }],
+    impHit: [0.4, (t, d) => { const e = Math.pow(1 - t / d, 1.2); return ((Math.random() * 2 - 1) * 0.5 + Math.sin(2 * Math.PI * 90 * t) * 0.3) * e; }],
+    splash: [0.9, (t, d) => { const e = Math.pow(1 - t / d, 0.8); return ((Math.random() * 2 - 1) * 0.55 + Math.sin(2 * Math.PI * 320 * t) * 0.1) * e; }],
+    wave: [0.9, (t, d) => { const f = 120 + 90 * Math.sin(t * 12); return (Math.sin(2 * Math.PI * f * t) * 0.35 + (Math.random() * 2 - 1) * 0.1) * Math.pow(1 - t / d, 0.6); } ],
+    roar: [1.1, (t, d) => { const f = 96 - 46 * (t / d); return (Math.sin(2 * Math.PI * f * t) * 0.5 + Math.sin(2 * Math.PI * f * 0.5 * t) * 0.3 + (Math.random() * 2 - 1) * 0.15) * Math.sin(Math.PI * t / d); }],
+    dive: [0.7, (t, d) => { const f = 400 - 340 * (t / d); return (Math.sin(2 * Math.PI * f * t) * 0.3 + (Math.random() * 2 - 1) * 0.2) * Math.pow(1 - t / d, 1.2); }],
+    teleport: [0.55, (t, d) => { const f = 600 + 1400 * (t / d); return (Math.sin(2 * Math.PI * f * t) * 0.22 + (Math.random() * 2 - 1) * 0.1) * Math.pow(1 - t / d, 0.7); }],
+    dash: [0.34, (t, d) => { const e = Math.pow(1 - t / d, 1.5); return ((Math.random() * 2 - 1) * 0.4 + Math.sin(2 * Math.PI * (240 - 180 * t / d) * t) * 0.24) * e; }],
+    claw: [0.3, (t, d) => { const e = Math.pow(1 - t / d, 1.4); return ((Math.random() * 2 - 1) * 0.5 + Math.sin(2 * Math.PI * 640 * t) * 0.2) * e; }],
+    exorcise: [0.7, (t, d) => { const notes = [523, 659, 784]; const f = notes[Math.min(2, Math.floor(t / d * 3))]; return Math.sin(2 * Math.PI * f * t) * 0.36 * Math.pow(1 - t / d, 0.6); }],
+    whisper: [1.2, (t, d) => { return ((Math.random() * 2 - 1) * 0.14) * Math.sin(Math.PI * t / d) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 7 * t)); }],
+    jumpscare: [1.2, (t, d) => { const e = Math.pow(1 - t / d, 0.5); return ((Math.random() * 2 - 1) * 0.7 + Math.sign(Math.sin(2 * Math.PI * (1100 - 900 * t / d) * t)) * 0.3 + Math.sin(2 * Math.PI * 42 * t) * 0.4) * e; }],
+    click: [0.09, (t, d) => Math.sin(2 * Math.PI * 900 * t) * 0.2 * Math.pow(1 - t / d, 1.5)],
+    win: [1.0, (t, d) => { const notes = [392, 523, 659, 784, 1047]; const f = notes[Math.min(4, Math.floor(t / d * 5))]; return Math.sin(2 * Math.PI * f * t) * 0.34 * Math.pow(1 - (t / d) * 0.4, 1); }],
+  };
+
+  function dataUrl(name) {
+    if (fbUrl[name]) return fbUrl[name];
+    const def = DEF[name];
+    if (!def) return null;
+    const [dur, fn] = def;
+    const sr = 8000;
+    const n = Math.floor(dur * sr);
+    const buf = new ArrayBuffer(44 + n * 2);
+    const dv = new DataView(buf);
+    const wstr = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+    wstr(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); wstr(8, 'WAVEfmt ');
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, sr, true); dv.setUint32(28, sr * 2, true);
+    dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); wstr(36, 'data'); dv.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      let v = fn(t, dur);
+      v = v < -1 ? -1 : v > 1 ? 1 : v;
+      dv.setInt16(44 + i * 2, (v * 17000) | 0, true);
+    }
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    fbUrl[name] = 'data:audio/wav;base64,' + btoa(bin);
+    return fbUrl[name];
+  }
+
+  A.load = function () {
+    if (A.bgmEl) return;
+    try {
+      A.bgmEl = new Audio('assets/audio/bgm.m4a');
+      A.bgmEl.preload = 'auto';
+      A.bgmEl.loop = true;
+      A.bgmEl.volume = 0;
+    } catch (e) { A.bgmEl = null; }
+  };
+
+  A.unlock = function () {
+    if (A.ctx) { if (A.ctx.state === 'suspended') { try { A.ctx.resume(); } catch (e) {} } return; }
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        A.ctx = new AC();
+        if (A.ctx.state === 'suspended') A.ctx.resume().catch(function () {});
+        const len = Math.floor(A.ctx.sampleRate * 1.4);
+        noiseBuf = A.ctx.createBuffer(1, len, A.ctx.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      }
+    } catch (e) { A.ctx = null; }
+    try {
+      const a = new Audio(dataUrl('click'));
+      a.muted = true;
+      const p = a.play();
+      if (p && p.then) p.then(function () { a.pause(); a.muted = false; }).catch(function () { a.muted = false; });
+    } catch (e) {}
+    if (A._bgmOn) A.bgm(true);
+  };
+
+  A.setMaster = function (v) {
+    A.master = Math.max(0, Math.min(1, v));
+    if (A.bgmEl) A.bgmEl.volume = A.muted ? 0 : A.master * A._bgmLv;
+  };
+  A.toggleMute = function () {
+    A.muted = !A.muted;
+    if (A.bgmEl) {
+      if (A.muted) { try { A.bgmEl.pause(); } catch (e) {} }
+      else if (A._bgmOn) { A.bgmEl.volume = A.master * A._bgmLv; try { const p = A.bgmEl.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+    }
+    return A.muted;
+  };
+
+  A.bgm = function (on, ch) {
+    A._bgmOn = !!on;
+    if (!A.bgmEl) return;
+    A._bgmLv = ch === 6 ? 0.28 : ch === 3 || ch === 5 ? 0.32 : 0.34;
+    if (on && !A.muted) {
+      A.bgmEl.volume = A.master * A._bgmLv;
+      A.bgmEl.playbackRate = ch === 6 ? 0.92 : 1;
+      try {
+        if (A.bgmEl.paused) { const p = A.bgmEl.play(); if (p && p.catch) p.catch(function () {}); }
+      } catch (e) {}
+    } else if (!on) {
+      try { A.bgmEl.pause(); } catch (e) {}
+    }
+  };
+
+  // ── WebAudio 합성 ────────────────────────────────────
+  function tone(type, f1, f2, dur, vol, delay, dest) {
+    const ctx = A.ctx;
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + (delay || 0);
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(Math.max(20, f1), t0);
+      if (f2 && f2 !== f1) o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g);
+      g.connect(dest || ctx.destination);
+      o.start(t0); o.stop(t0 + dur + 0.03);
+    } catch (e) {}
+  }
+  function noise(dur, vol, delay, hp, lp) {
+    const ctx = A.ctx;
+    if (!ctx || !noiseBuf) return;
+    try {
+      const t0 = ctx.currentTime + (delay || 0);
+      const s = ctx.createBufferSource();
+      s.buffer = noiseBuf;
+      const g = ctx.createGain();
+      const f = ctx.createBiquadFilter();
+      f.type = hp ? 'highpass' : 'lowpass';
+      f.frequency.setValueAtTime(hp || lp || 800, t0);
+      g.gain.setValueAtTime(vol, t0);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      s.connect(f); f.connect(g); g.connect(ctx.destination);
+      s.start(t0, Math.random() * 0.4, dur + 0.03);
+    } catch (e) {}
+  }
+
+  function synth(name, vol, rate) {
+    if (!A.ctx) return false;
+    const v = Math.max(0, Math.min(1.6, vol == null ? 0.6 : vol)) * A.master;
+    const r = rate || 1;
+    try { if (A.ctx.state === 'suspended') A.ctx.resume().catch(function () {}); } catch (e) {}
+    switch (name) {
+      case 'step': noise(0.08, v * 0.26, 0, null, 240 * r); tone('sine', 70 * r, 42 * r, 0.09, v * 0.3); break;
+      case 'pickup': tone('sine', 880, 880, 0.09, v * 0.24); tone('sine', 1174, 1174, 0.1, v * 0.22, 0.08); tone('sine', 1568, 1568, 0.16, v * 0.18, 0.16); break;
+      case 'seal': tone('sine', 220, 660, 0.4, v * 0.24); tone('triangle', 330, 990, 0.5, v * 0.16); noise(0.4, v * 0.1, 0, 1800); break;
+      case 'sealHit':
+        noise(0.35, v * 0.5, 0, 1200); tone('sawtooth', 900, 220, 0.32, v * 0.24);
+        tone('square', 1400, 600, 0.14, v * 0.14, 0.02); tone('sine', 60, 34, 0.4, v * 0.34); break;
+      case 'throw': noise(0.18, v * 0.35, 0, 2400); tone('sine', 1400, 320, 0.2, v * 0.16); break;
+      case 'wrong': tone('square', 112, 96, 0.12, v * 0.18); tone('square', 96, 112, 0.12, v * 0.16, 0.13); break;
+      case 'door': noise(0.7, v * 0.28, 0, null, 420); tone('sine', 58, 34, 0.8, v * 0.3); tone('triangle', 210, 140, 0.5, v * 0.08, 0.1); break;
+      case 'gate': noise(1.0, v * 0.34, 0, null, 260); tone('sawtooth', 48, 32, 1.1, v * 0.26); for (let i = 0; i < 5; i++) tone('square', 320, 260, 0.05, v * 0.1, i * 0.14); break;
+      case 'fire': noise(0.8, v * 0.35, 0, 700); tone('sine', 140, 70, 0.6, v * 0.16); noise(0.5, v * 0.18, 0.2, 2200); break;
+      case 'power': tone('sawtooth', 80, 460, 0.8, v * 0.2); noise(0.7, v * 0.18, 0, 900); tone('square', 60, 60, 0.9, v * 0.16); break;
+      case 'portal': tone('sine', 180, 700, 1.2, v * 0.2); tone('triangle', 260, 990, 1.2, v * 0.14, 0.05); noise(1.2, v * 0.12, 0, 2000); break;
+      case 'curse': tone('sawtooth', 170, 48, 1.4, v * 0.3); noise(1.3, v * 0.3, 0, 900); tone('square', 70, 44, 1.4, v * 0.2); break;
+      case 'boss': tone('sawtooth', 70, 42, 1.4, v * 0.34); tone('square', 46, 32, 1.5, v * 0.2); noise(1.2, v * 0.18, 0, 500); break;
+      case 'bossDie': tone('sine', 260, 40, 1.5, v * 0.32); noise(1.2, v * 0.22, 0, 1400); tone('triangle', 400, 90, 1.2, v * 0.16, 0.1); break;
+      case 'hurt':
+        noise(0.3, v * 0.5, 0, 900); tone('sawtooth', 220, 70, 0.3, v * 0.3); tone('sine', 60, 34, 0.4, v * 0.4); break;
+      case 'death': tone('sine', 140, 28, 1.8, v * 0.36); tone('sawtooth', 90, 24, 1.6, v * 0.2); noise(1.5, v * 0.2, 0, 400); break;
+      case 'heartbeat': tone('sine', 66, 40, 0.1, v * 0.42); tone('sine', 50, 32, 0.12, v * 0.3, 0.15); break;
+      case 'handCrawl': noise(0.4, v * 0.22, 0, null, 700); tone('sine', 150 * r, 90, 0.4, v * 0.1); break;
+      case 'imp': tone('square', 300, 460, 0.18, v * 0.12); tone('square', 460, 300, 0.16, v * 0.1, 0.16); break;
+      case 'impHit': noise(0.3, v * 0.4, 0, 900); tone('sine', 90, 40, 0.3, v * 0.3); break;
+      case 'splash': noise(0.8, v * 0.4, 0, 300); noise(0.4, v * 0.28, 0.05, 1800); tone('sine', 320, 90, 0.5, v * 0.14); break;
+      case 'wave': tone('sine', 120, 200, 0.7, v * 0.2); noise(0.8, v * 0.28, 0, null, 1200); break;
+      case 'roar': tone('sawtooth', 96, 44, 1.0, v * 0.34); tone('square', 60, 34, 1.0, v * 0.2); noise(0.8, v * 0.2, 0, 600); break;
+      case 'dive': tone('sine', 420, 70, 0.6, v * 0.2); noise(0.6, v * 0.24, 0, null, 800); break;
+      case 'teleport': tone('sine', 600, 2000, 0.4, v * 0.14); noise(0.35, v * 0.16, 0, 2500); break;
+      case 'dash': noise(0.3, v * 0.3, 0, 700); tone('sawtooth', 240, 90, 0.28, v * 0.18); break;
+      case 'claw': noise(0.22, v * 0.42, 0, 2200); tone('square', 640, 220, 0.18, v * 0.14); break;
+      case 'exorcise': [523, 659, 784].forEach((f, i) => tone('triangle', f, f, 0.18, v * 0.22, i * 0.1)); break;
+      case 'whisper': noise(1.1, v * 0.12, 0, 1200); tone('sine', 220, 180, 1.0, v * 0.05); break;
+      case 'jumpscare':
+        noise(1.0, v * 0.6, 0, 1200); tone('sawtooth', 1200, 130, 0.9, v * 0.3);
+        tone('sawtooth', 1240, 140, 0.9, v * 0.24, 0.02); tone('sine', 48, 30, 1.0, v * 0.5); break;
+      case 'click': tone('sine', 900, 700, 0.06, v * 0.14); break;
+      case 'win': [392, 523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, 0.3, v * 0.2, i * 0.14)); break;
+      default: return false;
+    }
+    return true;
+  }
+
+  A.play = function (name, vol, rate) {
+    if (A.muted) return;
+    if (A.ctx && synth(name, vol, rate)) return;
+    if (!DEF[name]) return;
+    try {
+      const url = dataUrl(name);
+      if (!url) return;
+      let arr = fbPool[name];
+      if (!arr) arr = fbPool[name] = [];
+      let el = null;
+      for (let i = 0; i < arr.length; i++) { if (arr[i].paused || arr[i].ended) { el = arr[i]; break; } }
+      if (!el) { el = new Audio(); el.preload = 'auto'; arr.push(el); }
+      el.src = url;
+      el.volume = Math.max(0, Math.min(1, (vol == null ? 0.6 : vol) * A.master));
+      el.playbackRate = rate || 1;
+      el.currentTime = 0;
+      const p = el.play();
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
+  };
+})();
