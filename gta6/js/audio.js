@@ -279,7 +279,7 @@
   };
 
   // ---- 경찰 사이렌 ----
-  A.sirenUpdate = function (prox) {
+  A.sirenUpdate = function (prox, closing) {
     // prox 0..1 (가까울수록 1)
     if (!A.ctx || !A.sfxOn) { if (siren && siren.g) { try { siren.g.gain.setTargetAtTime(0.0001, A.ctx.currentTime, 0.1); } catch (e) {} } return; }
     if (!siren) {
@@ -300,6 +300,9 @@
       const tt = A.ctx.currentTime;
       const target = prox > 0.02 ? Math.min(0.16, 0.02 + prox * 0.13) * A.sfxVol : 0.0001;
       siren.g.gain.setTargetAtTime(target, tt, 0.18);
+      // 도플러: 다가오면 음이 높고, 멀어지면 낮게
+      const dop = U.clamp((closing || 0) / 55, -0.22, 0.22);
+      siren.o.frequency.setTargetAtTime(760 * (1 + dop), tt, 0.25);
     } catch (e) {}
   };
 

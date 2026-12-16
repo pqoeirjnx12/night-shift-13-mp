@@ -1835,17 +1835,21 @@
         const sp01 = Math.min(1, Math.hypot(car.vx, car.vz) / T.max);
         Audio.engineUpdate(true, sp01, G.input.gas || (G.keys['KeyW'] ? 1 : 0), !!car.boosting);
       } else { Audio.engineUpdate(false, 0, 0, false); Audio.skidUpdate(false, 0); }
-      // 사이렌 근접도
-      let near = 0;
+      // 사이렌 근접도 + 도플러 (다가오는 속도)
+      let near = 0, closing = 0;
       const px = p.inCar ? p.inCar.x : p.x, pz = p.inCar ? p.inCar.z : p.z;
       for (const v of G.vehicles) {
         if (v.dead || v.type !== 'police') continue;
         if (v.ai && v.ai.kind === 'traffic' && !v.patrol) continue;
-        const d = U.dist(v.x, v.z, px, pz);
+        const dx = v.x - px, dz = v.z - pz, d = Math.hypot(dx, dz) || 1;
         const prox = U.clamp(1 - d / 85, 0, 1);
-        if (prox > near) near = prox;
+        if (prox > near) {
+          near = prox;
+          // 시선 방향 속도 성분: 다가올수록 +
+          closing = -(v.vx * (dx / d) + v.vz * (dz / d)) * 2.1;
+        }
       }
-      Audio.sirenUpdate(G.started && !G.paused ? near : 0);
+      Audio.sirenUpdate(G.started && !G.paused ? near : 0, closing);
     }
   };
   function p2AudioOk() { return !!Audio.ctx; }

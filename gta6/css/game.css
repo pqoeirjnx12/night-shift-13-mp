@@ -584,3 +584,20 @@ body:not(.in-car) #btn-fire2 { display: none !important; }
 @media (max-width: 480px) {
   .hp-wrap { width: 108px; height: 7px; }
 }
+
+/* 링크 수동 복사 패널 (클립보드가 막힌 화면용) */
+.copyshow {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 40;
+  width: min(84vw, 420px); display: flex; flex-direction: column; gap: 8px; padding: 16px 18px;
+  background: rgba(12, 5, 30, 0.96); border: 1px solid rgba(140, 200, 255, 0.5); border-radius: 14px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+.copyshow.hidden { display: none; }
+.copyshow b { font-family: Jua, Pretendard, sans-serif; color: #cfe9ff; font-size: 14px; }
+.copyshow code {
+  display: block; padding: 9px 10px; border-radius: 9px; background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(120, 180, 255, 0.35); color: #9ff0ff; font-size: 11.5px;
+  word-break: break-all; user-select: text; -webkit-user-select: text;
+}
+.copyshow span { font-size: 10.5px; color: rgba(200, 215, 240, 0.65); }
+.copyshow .xbtn { position: absolute; right: 8px; top: 8px; }

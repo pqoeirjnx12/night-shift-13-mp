@@ -145,6 +145,23 @@
   }
   function copyText(text, okMsg) {
     const done = () => UI.toast(okMsg || '복사했어요!', 'good');
+    const showManual = () => {
+      let el = document.getElementById('copyshow');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'copyshow'; el.className = 'copyshow';
+        document.getElementById('app').appendChild(el);
+      }
+      el.innerHTML = '<b>이 링크를 길게 눌러 복사하세요</b><code></code><button class="xbtn" aria-label="닫기">✕</button><span>앱 화면에서는 자동 복사가 막혀 있어요 · 링크를 꾹 눌러 선택하세요</span>';
+      el.querySelector('code').textContent = text;
+      el.querySelector('button').addEventListener('click', () => el.classList.add('hidden'));
+      el.classList.remove('hidden');
+      try {
+        const r = document.createRange();
+        r.selectNodeContents(el.querySelector('code'));
+        const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      } catch (e) {}
+    };
     const fallback = () => {
       try {
         const ta = document.createElement('textarea');
@@ -152,8 +169,8 @@
         document.body.appendChild(ta); ta.select();
         const ok = document.execCommand('copy');
         ta.remove();
-        if (ok) done(); else UI.toast('복사가 안 돼요: ' + text, 'warn');
-      } catch (e) { UI.toast('복사 실패: ' + text, 'warn'); }
+        if (ok) done(); else showManual();
+      } catch (e) { showManual(); }
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(done).catch(fallback);
