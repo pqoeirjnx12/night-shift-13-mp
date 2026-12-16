@@ -776,8 +776,15 @@
       e.ph += dt * 0.55;
       e.x = e.orbit[0] + Math.cos(e.ph) * e.r;
       e.z = e.orbit[1] + Math.sin(e.ph * 0.85) * e.r;
-      const d = U.dist(p.x, p.z, e.x, e.z);
-      if (d < 3.2) { G.slowT = Math.max(G.slowT, 1 - d / 3.2); e.fearT = 0.5; }
+      let d = U.dist(p.x, p.z, e.x, e.z);
+      if (d < 3.0) {
+        // 플레이어 바로 앞을 막지 않도록 밀어낸다
+        const ang = Math.atan2(e.x - p.x, e.z - p.z) || 0;
+        e.x = p.x + Math.sin(ang) * 3.0;
+        e.z = p.z + Math.cos(ang) * 3.0;
+        d = 3.0;
+      }
+      if (d < 4.2) { G.slowT = Math.max(G.slowT, 1 - d / 4.2); e.fearT = 0.5; }
       else e.fearT = Math.max(0, (e.fearT || 0) - dt);
     }
     // 악귀 스폰

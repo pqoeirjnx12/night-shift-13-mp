@@ -979,7 +979,6 @@
     const g = new THREE.Group();
     if (item.type === 'note') {
       const paper = notePlane(0.24, 0.32, T.paper('note'), 0xfff0cc, 1);
-      paper.material.emissive = new THREE.Color(0x2a2410);
       paper.rotation.x = -0.5; g.add(paper);
       const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.85), T.sprite(T.glow(), 0xffd870, 0.34, true));
       g.add(glow); glow.userData.billboard = true;
@@ -995,7 +994,6 @@
       g.userData.anim = function (t) { g.position.y = baseY + Math.sin(t * 2.3 + item.x) * 0.05; g.rotation.y = t * 1.6; glow.material.opacity = 0.3 + 0.12 * Math.sin(t * 4); };
     } else {
       const of = notePlane(0.24, 0.52, T.ofuda('red'), 0xffffff, 1);
-      of.material.emissive = new THREE.Color(0x3a1410);
       of.position.y = 0.06; g.add(of);
       const of2 = notePlane(0.17, 0.4, T.ofuda('white'), 0xfff0d8, 0.9);
       of2.position.set(0.09, -0.04, -0.02); of2.rotation.z = 0.5; g.add(of2);

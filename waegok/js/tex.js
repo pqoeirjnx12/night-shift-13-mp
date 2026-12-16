@@ -11,7 +11,9 @@
     const x = c.getContext('2d');
     fn(x, w, h);
     const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    const pot = (Math.log2(w) % 1 === 0) && (Math.log2(h) % 1 === 0);
+    t.wrapS = t.wrapT = pot ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+    if (!pot) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
     t.anisotropy = 1;
     if (opts && opts.linear) t.encoding = THREE.LinearEncoding;
     return t;
@@ -283,7 +285,7 @@
 
   T.paper = function (kind) {
     return cached('paper:' + kind, function () {
-      return mkTex(128, 160, function (x, w, h) {
+      return mkTex(128, 256, function (x, w, h) {
         x.fillStyle = kind === 'talisman' ? '#e9dca6' : '#d8d2be'; x.fillRect(0, 0, w, h);
         x.strokeStyle = 'rgba(80,60,30,0.55)'; x.lineWidth = 3; x.strokeRect(3, 3, w - 6, h - 6);
         x.strokeStyle = kind === 'talisman' ? '#a01018' : '#2a2a35'; x.lineWidth = 3;

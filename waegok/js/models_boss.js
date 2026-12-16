@@ -124,8 +124,8 @@
   M.buildCinaonna = function () {
     const g = new THREE.Group();
     const rig = new THREE.Group(); rig.position.y = 0.05; g.add(rig);
-    const skin = new THREE.MeshPhongMaterial({ color: 0xb8c4e4, emissive: 0x161a34, shininess: 36, specular: 0x7a88b8 });
-    const skinD = new THREE.MeshPhongMaterial({ color: 0x9aa8d4, emissive: 0x1c2244, shininess: 30 });
+    const skin = new THREE.MeshPhongMaterial({ color: 0x8492b4, emissive: 0x0c1020, shininess: 18, specular: 0x3e4870 });
+    const skinD = new THREE.MeshPhongMaterial({ color: 0x7c88ac, emissive: 0x121734, shininess: 20 });
     const dressM = new THREE.MeshPhongMaterial({ color: 0x2e1848, emissive: 0x14081f, side: THREE.DoubleSide, transparent: true, opacity: 0.94, shininess: 60, specular: 0x6a4a9a });
     const dressM2 = new THREE.MeshLambertMaterial({ color: 0x3a1c5a, emissive: 0x12061e, side: THREE.DoubleSide, transparent: true, opacity: 0.72 });
     const hairM = new THREE.MeshPhongMaterial({ color: 0x0e0a1c, emissive: 0x05030e, shininess: 70, specular: 0x4a3a8a });
@@ -232,10 +232,10 @@
     });
     function sepi(side) { return 0.12; }
 
-    const aura = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6), T.sprite(T.glow(), 0x7a3aff, 0.28, true));
-    aura.position.set(0, 1.6, -0.3); rig.add(aura);
-    const aura2 = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), T.sprite(T.glow(), 0xff1838, 0.18, true));
-    aura2.position.set(0, 2.5, -0.1); rig.add(aura2);
+    const aura = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), T.sprite(T.glow(), 0x7a3aff, 0.22, true));
+    aura.position.set(0, 1.6, -0.55); rig.add(aura);
+    const aura2 = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), T.sprite(T.glow(), 0xff1838, 0.14, true));
+    aura2.position.set(0, 2.5, -0.5); rig.add(aura2);
     // 떠도는 검은 파편
     const wisps = [];
     for (let i = 0; i < 8; i++) {
@@ -387,7 +387,7 @@
     }
 
     // 물의 오라
-    const aura = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 5.2), T.sprite(T.glow(), 0x2a9ad0, 0.34, true));
+    const aura = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), T.sprite(T.glow(), 0x2a9ad0, 0.28, true));
     aura.position.set(0, 0.3, 0.4); rig.add(aura);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.95, 28), new THREE.MeshBasicMaterial({ color: 0x4fd8f0, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }));
     ring.rotation.x = -PI / 2; ring.position.y = 0.06; rig.add(ring);

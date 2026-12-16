@@ -275,12 +275,7 @@
     });
 
     // ── 손전등 볼류메트릭 콘 ──
-    const coneMat = new THREE.MeshBasicMaterial({ color: 0xfff0d0, transparent: true, opacity: 0.028, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide, fog: false });
-    const coneGeo = new THREE.ConeGeometry(0.72, 5.6, 24, 1, true);
-    const cone = new THREE.Mesh(coneGeo, coneMat);
-    cone.rotation.x = Math.PI / 2;
-    cone.position.set(0.04, -0.04, -3.0);
-    cone.renderOrder = -1;
+    const cone = new THREE.Group();   // 볼류메트릭 콘은 비활성 (아티팩트 방지)
     camera.add(cone);
     const hot = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), T.sprite(T.glow(), 0xffe8c0, 0.10, true));
     hot.position.set(0, 0, -1.1); camera.add(hot);
@@ -307,6 +302,7 @@
     warnRing = new THREE.Mesh(new THREE.RingGeometry(0.82, 1.0, 32), warnMat);
     warnRing.rotation.x = -Math.PI / 2; warnRing.visible = false; scene.add(warnRing);
 
+    GL.scene = scene; GL.renderer = renderer; GL.camera = camera;
     // ── 환경 파티클 ──
     buildAmbient(def, W, H);
 
@@ -541,18 +537,17 @@
       shakeAmt *= Math.pow(0.02, dt);
       if (shakeAmt < 0.002) shakeAmt = 0;
     }
-    if (GL._cone) {
+    if (GL._hot && GL._hot.material) {
       const on2 = playing ? G.flashOn !== false : false;
-      GL._cone.visible = on2; GL._hot.visible = on2;
       const fk = G.fx && G.fx.flashFlicker != null ? G.fx.flashFlicker : 1;
-      GL._cone.material.opacity = 0.022 * fk;
+      GL._hot.visible = on2;
       GL._hot.material.opacity = 0.05 * fk;
     }
     // 손전등
     if (flash) {
       const on = playing ? G.flashOn !== false : false;
       const flick = G.fx && G.fx.flashFlicker ? G.fx.flashFlicker : 1;
-      flash.intensity = on ? 0.8 * flick : 0;
+      flash.intensity = on ? 0.68 * flick : 0;
     }
     // 1인칭 부적
     if (talismanFP) {
