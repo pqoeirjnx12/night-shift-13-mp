@@ -851,6 +851,8 @@
     $('#btn-restart').addEventListener('click', () => { togglePause(false); UI.retry(); });
     $('#btn-invite').addEventListener('click', openInviteModal);
     $('#btn-to-lobby').addEventListener('click', UI.toLobby);
+    $('#btn-retry').addEventListener('click', () => { if (UI.resultOpen) UI.retry(); });
+    $('#btn-result-lobby').addEventListener('click', UI.toLobby);
   }
 
   function togglePause(force) {

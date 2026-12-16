@@ -1205,7 +1205,15 @@
       if (!s.won) { G.jumpscare = 1.2; G.jumpscareShown = false; G.shake = 1.2; A.play('scare', 1.0); A.bgm(false); if (PT.UI && PT.UI.showJumpscare) PT.UI.showJumpscare('caught'); }
       else { G.resultShown = true; A.play('win', 0.8); A.bgm(false); if (PT.UI && PT.UI.showResult) PT.UI.showResult(true, { t: G.t }); }
     } else if (G.over && !s.over) {
-      G.over = false; G.won = false; G.jumpscare = 0;
+      // 호스트가 재시작함 → 게스트 결과 화면 닫고 스폰으로
+      G.over = false; G.won = false; G.jumpscare = 0; G.jumpscareShown = false; G.resultShown = false;
+      G.player.x = Wd.spawn.x; G.player.z = Wd.spawn.z; G.player.a = Wd.spawn.a; G.player.pitch = -0.02;
+      G.hands.forEach((h) => { h.state = 'idle'; h.t = 0; h.latchedId = null; h.target = null; h.cooldown = 0; });
+      if (PT.UI) {
+        PT.UI.resultOpen = false; PT.UI.paused = false;
+        const r = document.getElementById('result'); if (r) r.classList.add('hidden');
+        const j = document.getElementById('jumpscare'); if (j) j.classList.add('hidden');
+      }
     }
   };
 
