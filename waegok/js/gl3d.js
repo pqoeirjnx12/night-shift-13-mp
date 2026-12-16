@@ -516,8 +516,8 @@
     let p = sealPops.find(function (q) { return q.life <= 0; });
     if (!p) {
       if (sealPops.length > 8) return;
-      const m = T.sprite(T.sealHanja(), 0xffffff, 0.95, true);
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), m);
+      const m = T.sprite(T.sealHanja(), 0xffffff, 0.95, false);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), m);
       scene.add(mesh);
       p = { mesh: mesh, m: m, life: 0, max: 0.42 };
       sealPops.push(p);
@@ -812,8 +812,9 @@
       if (sp2.life <= 0) { if (sp2.mesh.visible) sp2.mesh.visible = false; continue; }
       sp2.life -= dt;
       const k = Math.max(0, sp2.life / sp2.max);
-      sp2.m.opacity = k;
-      sp2.mesh.scale.setScalar(0.6 + (1 - k) * 2.2);
+      sp2.m.opacity = Math.min(1, k * 1.3);
+      sp2.mesh.scale.setScalar(0.55 + (1 - k) * 1.15);
+      sp2.mesh.rotation.z = (1 - k) * 0.35;
       if (camera) sp2.mesh.quaternion.copy(camera.quaternion);
     }
     // 수면 파문
