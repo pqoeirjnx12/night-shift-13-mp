@@ -85,9 +85,20 @@
     G.allies = [];
     n = U.clamp(n | 0, 0, 29);
     for (let i = 0; i < n; i++) {
-      const sp = Wd.allySpawns[i % Wd.allySpawns.length];
-      let x = sp[0] + U.rand(-0.25, 0.25), z = sp[1] + U.rand(-0.25, 0.25);
-      if (!Wd.canStand(x, z, 0.28)) { x = Wd.spawn.x + U.rand(-2, 2); z = Wd.spawn.z - U.rand(0, 2.2); }
+      // 플레이어 시야를 가리지 않도록 2.6m 이상 떨어진 빈 자리에 배치
+      let x = 0, z = 0, ok = false;
+      for (let t = 0; t < 16 && !ok; t++) {
+        const rx = U.rand(16.8, 29.4), rz = U.rand(22.6, 34.4);
+        if (!Wd.canStand(rx, rz, 0.3)) continue;
+        if (U.dist2(rx, rz, Wd.spawn.x, Wd.spawn.z) < 2.6) continue;
+        if (G.allies.some((a) => U.dist2(a.x, a.z, rx, rz) < 1.1)) continue;
+        x = rx; z = rz; ok = true;
+      }
+      if (!ok) {
+        const sp = Wd.allySpawns[i % Wd.allySpawns.length];
+        x = sp[0]; z = sp[1];
+        if (!Wd.canStand(x, z, 0.28)) { x = Wd.spawn.x + U.rand(-2, 2); z = Wd.spawn.z - U.rand(0, 2.2); }
+      }
       const role = ALLY_ROLES[i % ALLY_ROLES.length];
       G.allies.push({
         id: 'a' + i, name: ALLY_NAMES[i % ALLY_NAMES.length], role: role.id, roleName: role.name,
@@ -1082,6 +1093,7 @@
   Game.update = function (dt, inp) {
     if (!G.running) return;
     dt = Math.min(0.05, dt || 0.016);
+    G.lastDt = dt;
     G.frame++;
     if (G.paused) return;
     G.t += dt;
@@ -1244,6 +1256,8 @@
       flicker: G.flicker,
       flash: (p.light ? 0.9 : 0) * bright,
       lights: [], sprites: [],
+      dt: G.lastDt || 0.016,
+      t: G.t,
     };
 
     const lightCands = [];

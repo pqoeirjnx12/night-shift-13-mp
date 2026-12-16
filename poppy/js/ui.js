@@ -480,8 +480,8 @@
     const lb = $('#btn-light');
     if (lb) lb.classList.toggle('off', !p.light);
     // 위험/환기구 오버레이
-    const vd = $('#vfx-danger'); if (vd) vd.style.opacity = U.clamp(G.danger * 0.82 + (G.over && !G.won ? 0.5 : 0), 0, 1).toFixed(2);
-    const vv = $('#vfx-vent'); if (vv) vv.style.opacity = G.ventChase ? (0.55 + Math.sin(G.t * 15) * 0.2).toFixed(2) : '0';
+    const vd = $('#vfx-danger'); if (vd) vd.style.opacity = U.clamp(G.danger * 0.5 + (G.over && !G.won ? 0.45 : 0), 0, 0.95).toFixed(2);
+    const vv = $('#vfx-vent'); if (vv) vv.style.opacity = G.ventChase ? (0.28 + Math.sin(G.t * 15) * 0.1).toFixed(2) : '0';
     if (G.ventChase) $('#hud').classList.add('danger'); else $('#hud').classList.remove('danger');
   }
 
@@ -593,6 +593,8 @@
     }
 
     if (!G.hands || UI.resultOpen) return;
+    // 3D 모드에서는 그랩팩 양손을 Three.js 입체 뷰모델로 그린다 (2D 캔버스 손 생략)
+    if (UI.renderer && UI.renderer.hands3d) return;
 
     // 그랩팩 양손 + 와이어
     const hSize = U.clamp(Math.min(W, H) * 0.145, 56, 114);

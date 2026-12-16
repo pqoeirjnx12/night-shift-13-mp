@@ -41,12 +41,12 @@ button { cursor: pointer; }
 }
 #vfx-danger {
   position: absolute; inset: 0; opacity: 0;
-  background: radial-gradient(ellipse at center, transparent 38%, rgba(255, 18, 38, .82) 100%);
+  background: radial-gradient(ellipse at center, transparent 46%, rgba(255, 18, 38, .62) 100%);
   mix-blend-mode: screen;
 }
 #vfx-vent {
   position: absolute; inset: 0; opacity: 0; mix-blend-mode: overlay;
-  background: repeating-linear-gradient(115deg, rgba(255,40,40,.14) 0 18px, rgba(0,0,0,0) 18px 46px);
+  background: repeating-linear-gradient(115deg, rgba(255,40,40,.1) 0 18px, rgba(0,0,0,0) 18px 52px);
 }
 
 /* ================= HUD ================= */
@@ -310,6 +310,7 @@ body.touch #prompt { bottom: calc(env(safe-area-inset-bottom, 0px) + 190px); fon
 .logo-en { font-size: 10px; letter-spacing: .34em; color: var(--teal); margin-top: 6px; font-weight: 700; }
 .sub { margin: 8px auto 0; max-width: 420px; font-size: 13px; line-height: 1.55; color: #d3e0ed; text-shadow: 0 1px 5px rgba(0,0,0,.9); }
 .sub b { color: #ff6476; text-shadow: 0 0 10px rgba(255, 60, 90, .5); }
+.sub .sub-3d { display: inline-block; margin-top: 6px; font-size: 11.5px; color: #8fb4cf; letter-spacing: .2px; }
 .lobby-card { background: rgba(7, 13, 22, .86); border: 1px solid rgba(90, 180, 255, .3); border-radius: 21px; padding: 14px 14px 13px; backdrop-filter: blur(10px); box-shadow: 0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.07); }
 .mode-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; background: rgba(0, 0, 0, .32); padding: 4px; border-radius: 13px; }
 .mtab { border: 1px solid transparent; background: transparent; color: #a9c0d4; padding: 9px 4px; border-radius: 10px; font-family: var(--round); font-size: 14.5px; font-weight: 700; }
