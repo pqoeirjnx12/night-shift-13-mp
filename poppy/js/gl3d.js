@@ -35,6 +35,12 @@
       renderer.outputEncoding = THREE.sRGBEncoding;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.05;
+      // [v3] 실시간 그림자 (손전등 스포트라이트 섀도우 맵) + 접지 블롭 섀도우
+      try {
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      } catch (e) {}
+      this.shadowsOn = true;
       this.scene = new THREE.Scene();
       this.camera = new THREE.PerspectiveCamera(78, 1, 0.05, 90);
       this.camera.rotation.order = 'YXZ';
@@ -49,12 +55,41 @@
       this.allies = new Map();
       this.others = new Map();
       this.monster = null;
+      this.peekGroup = null;
+      this.toyObj = null;
 
       PT.Art.buildAtlas();
       this.buildEnvironment();
       this.buildLights();
+      this.buildVolumetric();
       this.buildHands();
       this.buildParticles();
+    }
+
+    /* ---------------- [v3] 적응형 그림자 품질 ---------------- */
+    setShadows(on) {
+      if (!this.renderer || this.shadowsOn === !!on) return;
+      this.shadowsOn = !!on;
+      try {
+        this.renderer.shadowMap.enabled = !!on;
+        if (this.flash) this.flash.castShadow = !!on;
+        this.scene.traverse((o) => {
+          if (o.material) {
+            const ms = Array.isArray(o.material) ? o.material : [o.material];
+            for (const m of ms) m.needsUpdate = true;
+          }
+        });
+      } catch (e) {}
+    }
+
+    setShadow(obj, cast, recv) {
+      if (!obj) return;
+      obj.traverse((o) => {
+        if (o.isMesh && o.material && !o.material.isSpriteMaterial) {
+          if (cast) o.castShadow = true;
+          if (recv) o.receiveShadow = true;
+        }
+      });
     }
 
     /* ---------------- 텍스처 ---------------- */
@@ -198,6 +233,7 @@
         mat.vertexColors = true;
         const mesh = new THREE.Mesh(geo, mat);
         mesh.frustumCulled = false;
+        mesh.receiveShadow = true;
         scene.add(mesh);
         this.wallMats[m] = mesh;
       }
@@ -209,6 +245,7 @@
       floorGeo.rotateX(-Math.PI / 2);
       const floor = new THREE.Mesh(floorGeo, new THREE.MeshLambertMaterial({ map: floorT, color: 0x8e979b }));
       floor.position.set(W / 2, 0, H / 2);
+      floor.receiveShadow = true;
       scene.add(floor);
 
       // 천장
@@ -219,6 +256,41 @@
       const ceil = new THREE.Mesh(ceilGeo, new THREE.MeshLambertMaterial({ map: ceilT, color: 0x6f787c }));
       ceil.position.set(W / 2, WH, H / 2);
       scene.add(ceil);
+
+      // ---- [v3] 바닥 물·기름 웅덩이 (반사감) ----
+      {
+        const puddleGeo = new THREE.CircleGeometry(1, 22);
+        puddleGeo.rotateX(-Math.PI / 2);
+        const puddleMat = new THREE.MeshPhongMaterial({ color: 0x0a0f12, specular: 0xcfe6ff, shininess: 150, transparent: true, opacity: 0.64, depthWrite: false });
+        const glowGeo = new THREE.CircleGeometry(1, 20);
+        glowGeo.rotateX(-Math.PI / 2);
+        const spots = [
+          [21.6, 29.6, 1.5, 0.85, 0xffd98a], [26.2, 25.2, 1.1, 0.65, 0x6fc8ff],
+          [7.2, 29.2, 1.4, 0.8, 0xffb65a], [10.0, 25.8, 0.9, 0.55, 0xffa040],
+          [37.6, 28.2, 1.7, 0.95, 0x8fd8ff], [39.6, 24.8, 1.0, 0.55, 0xff8a70],
+          [24.2, 16.2, 1.35, 0.75, 0x8fe8d0], [21.4, 13.2, 1.0, 0.6, 0x8fe8d0],
+          [27.4, 6.7, 0.85, 0.45, 0xff6a4a], [37.2, 8.4, 1.2, 0.65, 0x7fe0b0], [40.2, 11.2, 1.0, 0.55, 0xffd28a],
+        ];
+        for (const s of spots) {
+          if (Wd.isWall(s[0], s[1])) continue;
+          const p = new THREE.Mesh(puddleGeo, puddleMat);
+          p.position.set(s[0], 0.011, s[1]);
+          p.scale.set(s[2], 1, s[3]);
+          p.rotation.y = (s[0] * 1.7 + s[1]) % 6.28;
+          p.renderOrder = 1;
+          this.scene.add(p);
+          // 조명이 물기·기름에 번져 반사되는 느낌 (가산 글로우)
+          const gl = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({
+            map: PT.Models.glowTex('rgba(255,255,255,0.9)'), color: s[4], transparent: true, opacity: 0.22,
+            blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+          }));
+          gl.position.set(s[0] + 0.06, 0.0125, s[1] + 0.05);
+          gl.scale.set(s[2] * 0.72, 1, s[3] * 0.72);
+          gl.rotation.y = p.rotation.y;
+          gl.renderOrder = 2;
+          this.scene.add(gl);
+        }
+      }
 
       // ---- 설비 디테일: 천장 배관 ----
       const pipe = (x0, z0, x1, z1, y, r, mat) => {
@@ -384,6 +456,11 @@
             else api = PT.Models.prop('pallet', {});
             api.obj.position.set(x, 0, z);
             api.obj.rotation.y = r() * 6.28;
+            this.setShadow(api.obj, true, true);
+            const bl = PT.Models.blob(0.5);
+            bl.scale.set(kind < 0.45 ? 1.25 : kind < 0.75 ? 0.85 : 1.25, 1, kind < 0.45 ? 1.15 : kind < 0.75 ? 0.85 : 0.95);
+            bl.position.set(x, 0.013, z);
+            scene.add(bl);
             scene.add(api.obj);
             this.props.push({ api, pr: { type: 'static' }, state: null, stateFn: () => null });
             placed++;
@@ -437,6 +514,20 @@
           case 'exitshutter': return { open: !!G.exitOpen };
           case 'ventgate': return { open: !!G.ventGateOpen };
           case 'ventdoor': return { closed: !!G.ventDoorClosed };
+          case 'part': {
+            const mk = G.make || {};
+            const lit = !!G.powered && !!G.socketDone && !!(mk.done || (mk.seq || []).slice(0, mk.idx || 0).includes(pr.partId));
+            return { lit };
+          }
+          case 'codemonitor': return G.make ? { seq: G.make.seq, idx: G.make.idx, done: !!G.make.done } : null;
+          case 'makelever': return G.make ? { ready: !!G.make.done, done: !!G.make.leverPulled } : null;
+          case 'press': return G.make ? { slam: !!G.make.leverPulled, slamT: G.make.leverT } : null;
+          case 'conveyor': {
+            const isAsm = Math.abs(pr.x - 27.5) < 0.25 && Math.abs(pr.z - 17.6) < 0.25;
+            const run = isAsm ? (G.socketDone ? (G.make && G.make.leverPulled ? 2.4 : 0.75) : 0.05) : 0.7;
+            return { run };
+          }
+          case 'dropcrate': return { drop: G.crateDropped ? (G.crateFall || 0) : -1, hang: !!G.ventChase && !G.crateDropped };
           default: return null;
         }
       };
@@ -482,6 +573,14 @@
           else if (pr.type === 'ventgate') obj.rotation.y = 0;
         }
         obj.userData.propIndex = i;
+        this.setShadow(obj, true, true);
+        if (pr.solid && (pr.y0 || 0) < 0.1 && pr.type !== 'statue') {
+          const bl = PT.Models.blob(0.5);
+          const hw = pr.solid[0], hd = pr.solid[1];
+          bl.scale.set(Math.max(0.5, hw * 2.3), 1, Math.max(0.5, hd * 2.3));
+          bl.position.set(pr.x, 0.013, pr.z);
+          this.scene.add(bl);
+        }
         this.scene.add(obj);
         this.props.push({ api, pr, state: stateOf(pr), stateFn: stateOf });
       }
@@ -535,12 +634,20 @@
         scene.add(p);
         this.points.push(p);
       }
-      // 손전등
+      // 손전등 (그림자 캐스터)
       this.flash = new THREE.SpotLight(0xfff3d0, 0, 26, 0.46, 0.55, 1.4);
       this.flashTarget = new THREE.Object3D();
       scene.add(this.flash);
       scene.add(this.flashTarget);
       this.flash.target = this.flashTarget;
+      try {
+        this.flash.castShadow = true;
+        this.flash.shadow.mapSize.set(512, 512);
+        this.flash.shadow.camera.near = 0.28;
+        this.flash.shadow.camera.far = 24;
+        this.flash.shadow.bias = -0.0022;
+        if ('normalBias' in this.flash.shadow) this.flash.shadow.normalBias = 0.035;
+      } catch (e) {}
       // 손 뷰모델 조명
       this.handAmb = new THREE.AmbientLight(0xdfe9f2, 0.34);
       this.handScene.add(this.handAmb);
@@ -550,6 +657,42 @@
       const hf = new THREE.PointLight(0x7fb6ff, 0.28, 2.6, 2);
       hf.position.set(-0.4, -0.2, 0.2);
       this.handScene.add(hf);
+    }
+
+    /* ---------------- [v3] 손전등 볼류메트릭 빛 원뿔 (가산 블렌드) ---------------- */
+    buildVolumetric() {
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 128;
+      const x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 0, 128);
+      g.addColorStop(0, 'rgba(255,246,220,0.34)');
+      g.addColorStop(0.1, 'rgba(255,244,214,0.42)');
+      g.addColorStop(0.45, 'rgba(255,240,205,0.18)');
+      g.addColorStop(1, 'rgba(255,235,200,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 64, 128);
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      const make = (rad, h, opacity, color) => {
+        const geo = new THREE.ConeGeometry(rad, h, 24, 1, true);
+        geo.rotateX(Math.PI / 2);
+        geo.translate(0, 0, -h / 2);
+        const mat = new THREE.MeshBasicMaterial({
+          map: tex, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false,
+          side: THREE.DoubleSide, color, fog: false,
+        });
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(0.16, -0.14, -0.18);
+        m.rotation.x = 0.015;
+        m.renderOrder = 5;
+        m.frustumCulled = false;
+        this.camera.add(m);
+        return m;
+      };
+      this.volCone = make(1.9, 8.6, 0.36, 0xfff0cf);
+      this.volCore = make(0.88, 5.4, 0.44, 0xfff6dc);
+      this.volCore.renderOrder = 6;
+      // 카메라가 씬 그래프에 있어야 자식(빛 원뿔)이 렌더된다
+      this.scene.add(this.camera);
     }
 
     /* ---------------- 그랩팩 뷰모델 ---------------- */
@@ -574,6 +717,9 @@
       this.sparks = PT.Models.sparks(60);
       this.scene.add(this.sparks);
       this.sparkPts = [[4.8, 1.6, 24.0], [9.2, 1.6, 24.0], [35.2, 1.6, 23.4], [41.0, 1.6, 23.4], [27.6, 1.2, 11.2], [22.6, 1.7, 9.3]];
+      if (Wd.parts) for (const pt of Wd.parts) this.sparkPts.push([pt.x, pt.y + 0.05, pt.z + 0.1]);
+      if (Wd.makeLever) this.sparkPts.push([Wd.makeLever.x, Wd.makeLever.y, Wd.makeLever.z + 0.1]);
+      if (Wd.dropCrate) this.sparkPts.push([Wd.dropCrate.x, 1.2, Wd.dropCrate.z]);
       this.sparkT = 0;
     }
 
@@ -624,7 +770,16 @@
       this.clock += dt;
       const cam = this.camera;
       cam.position.set(sc.cam.x, sc.cam.y, sc.cam.z);
-      cam.rotation.set(sc.cam.pitch || 0, -(sc.cam.a || 0), 0);
+      cam.rotation.set(sc.cam.pitch || 0, -(sc.cam.a || 0), sc.cam.roll || 0);
+      // [v3] 손전등 볼류메트릭 빛 원뿔 강도
+      if (this.volCone) {
+        const fl = sc.flash || 0;
+        const on = fl > 0.05 && !G.over;
+        this.volCone.visible = on; if (this.volCore) this.volCore.visible = on;
+        const op = U.clamp(fl / 0.9, 0, 1) * (sc.flicker || 1);
+        this.volCone.material.opacity = (0.36 + Math.sin(t * 23) * 0.03) * op;
+        if (this.volCore) this.volCore.material.opacity = (0.44 + Math.sin(t * 31) * 0.04) * op;
+      }
 
       // 안개 · 색조
       if (!this.scene.fog) this.scene.fog = new THREE.FogExp2(new THREE.Color(sc.fog[0], sc.fog[1], sc.fog[2]), 0.055);
@@ -687,10 +842,13 @@
 
       // 동료
       this.syncWorkers(G, dt, t);
-      // 동상
-      this.syncStatue(t);
+      // 동상 (전원 복구 후 사라짐)
+      this.syncStatue(t, G);
       // 괴물
       this.syncMonster(G, dt, t);
+      // [v3] 엿보는 블루 · 완성 장난감
+      this.syncPeek(G, t);
+      this.syncToy(G, dt, t);
       // 입자
       this.updateParticles(G, dt, t, sc);
       // 램프 밝기
@@ -704,19 +862,80 @@
       this.renderer.render(this.handScene, this.handCam);
     }
 
-    syncStatue(t) {
+    syncStatue(t, G) {
+      G = G || PT.G || {};
       for (const P of this.props) {
         if (P.pr.type !== 'statue') continue;
         const mono = P.api.obj.userData.monster;
         if (!mono) continue;
+        // [고증] 전원 복구 후 동상(블루)은 사라지고 받침대만 남는다
+        mono.visible = !G.statueGone;
         const d = mono.userData;
         if (d.eyes) {
           for (const e of d.eyes) {
             e.glow.material.opacity = 0.18 + Math.abs(Math.sin(t * 0.7)) * 0.1;
           }
         }
-        if (P.api.light) P.api.light.intensity = 0.4 + Math.abs(Math.sin(t * 0.9)) * 0.18;
+        if (P.api.light) P.api.light.intensity = G.statueGone ? 0 : 0.4 + Math.abs(Math.sin(t * 0.9)) * 0.18;
       }
+    }
+
+    /* ---------------- [v3] 엿보는 블루 (붉은 눈 + 긴 팔) ---------------- */
+    syncPeek(G, t) {
+      const pk = G.peek;
+      if (!pk || !pk.active) { if (this.peekGroup) this.peekGroup.visible = false; return; }
+      if (!this.peekGroup) {
+        this.peekGroup = PT.Models.peek();
+        this.setShadow(this.peekGroup, true, true);
+        this.scene.add(this.peekGroup);
+      }
+      const g = this.peekGroup;
+      g.visible = true;
+      g.position.set(pk.x, 0, pk.z);
+      const p = G.player || { x: 0, z: 0 };
+      g.rotation.y = Math.atan2(p.x - pk.x, p.z - pk.z);
+      const live = Math.sin(pk.t * 2.6);
+      const d = g.userData;
+      for (let i = 0; i < d.eyes.length; i++) {
+        const e = d.eyes[i];
+        const blink = (Math.sin(pk.t * 9 + i * 2.2) > 0.96) ? 0.25 : 1;
+        e.glow.material.opacity = (0.75 + live * 0.2) * blink;
+        const sc = 0.5 + Math.sin(pk.t * 5 + i) * 0.06 * blink;
+        e.glow.scale.set(sc, sc * 0.76, 1);
+      }
+      d.arm.rotation.y = Math.sin(pk.t * 1.4) * 0.1;
+      const ext = Math.min(1, pk.t / 1.2);
+      d.arm.position.z = -0.02 + ext * 0.18;
+      d.arm.position.x = 0.28 - ext * 0.1;
+      if (d.elbowG) d.elbowG.rotation.x = -0.18 * ext + Math.sin(pk.t * 2.2) * 0.05;
+      for (let i = 0; i < d.fingers.length; i++) {
+        d.fingers[i].rotation.z = (i - 1.5) * 0.2 + Math.sin(pk.t * 3.6 + i) * 0.14;
+        d.fingers[i].rotation.x = 0.75 + Math.sin(pk.t * 2.4 + i * 0.8) * 0.16;
+      }
+      d.light.intensity = 0.62 + live * 0.22;
+    }
+
+    /* ---------------- [v3] 완성 장난감 ---------------- */
+    syncToy(G, dt, t) {
+      const mk = G.make;
+      if (!this.toyObj) {
+        this.toyObj = PT.Models.prop('toy', {});
+        this.setShadow(this.toyObj.obj, true, false);
+        this.scene.add(this.toyObj.obj);
+      }
+      const toy = mk && mk.toy;
+      const vis = !!(toy && toy.state !== 'idle');
+      this.toyObj.obj.visible = vis;
+      if (!vis) return;
+      const prev = this._toyPrev;
+      if (prev && Math.hypot(toy.x - prev.x, toy.z - prev.z) > 0.002) {
+        this._toyA = Math.atan2(toy.x - prev.x, toy.z - prev.z);
+      }
+      this._toyPrev = { x: toy.x, z: toy.z };
+      if (toy.state !== 'roll') this._toyA = 0.4;
+      this.toyObj.obj.position.set(toy.x, toy.y || 0, toy.z);
+      this.toyObj.obj.rotation.y = this._toyA == null ? 0 : this._toyA;
+      if (this.toyObj.update) this.toyObj.update(dt, t);
     }
 
     syncWorkers(G, dt, t) {
@@ -769,6 +988,7 @@
       const m = G.monster;
       if (!this.monster) {
         this.monster = PT.Models.monster();
+        this.setShadow(this.monster, true, false);
         this.scene.add(this.monster);
       }
       if (!m || m.state === 'dormant') {
@@ -779,7 +999,20 @@
       this.monster.position.set(m.x, 0, m.z);
       this.monster.rotation.y = -(m.a || 0);
       const moving = m.state === 'hunt' || m.state === 'vent' ? 1 : 0.55;
-      PT.Models.animMonster(this.monster, { dt, t, state: m.state, moving });
+      // [v3] 플레이어를 바라보며 고개 갤기
+      const p = G.player;
+      let lookYaw = 0, lookPitch = 0;
+      if (p) {
+        const dx = p.x - m.x, dz = p.z - m.z;
+        let rel = U.angTo(m.x, m.z, p.x, p.z) - (m.a || 0);
+        while (rel > Math.PI) rel -= Math.PI * 2;
+        while (rel < -Math.PI) rel += Math.PI * 2;
+        lookYaw = U.clamp(rel, -1.0, 1.0);
+        const dist = Math.hypot(dx, dz);
+        lookPitch = -U.clamp(Math.atan2(2.1 - 1.65, Math.max(0.7, dist)), -0.45, 0.45);
+      }
+      const tilt = m.state === 'hunt' ? 0.15 + Math.sin(t * 1.1) * 0.06 : (m.state === 'roam' ? Math.sin(t * 0.5) * 0.05 : 0);
+      PT.Models.animMonster(this.monster, { dt, t, state: m.state, moving, lookYaw, lookPitch, tilt });
     }
 
     updateParticles(G, dt, t, sc) {
@@ -815,7 +1048,7 @@
           break;
         }
       };
-      const count = G.ventChase ? 2 : 1;
+      const count = G.ventChase ? 2 : ((G.currentFlow > 0 || (G.make && G.make.leverPulled && G.make.toy.state === 'roll')) ? 2 : 1);
       for (let k = 0; k < count; k++) spawn();
       for (let i = 0; i < life.length; i++) {
         if (life[i] <= 0) continue;
@@ -861,10 +1094,11 @@
         const pl = G.player || {};
         const bob = Math.sin(pl.bob || 0);
         const sway = Math.sin(t * 1.5 + i * 1.9) * 0.005 + bob * 0.012 * (pl.moving || 0);
-        let curl = 0.4;
+        let targetCurl = 0.34;
         let thrust = 0;
         let targetLocal = null;
         let aiming = false;
+        const prevState = hd.prevState;
         if (hs && hs.state !== 'idle' && hs.target) {
           tmp.set(hs.target.x, hs.target.y == null ? 1 : hs.target.y, hs.target.z);
           targetLocal = cam.worldToLocal(tmp.clone());
@@ -872,15 +1106,23 @@
           if (hs.state === 'shoot') {
             const k = U.clamp(hs.t / Math.max(0.02, hs.dur), 0, 1);
             thrust = Math.sin(k * Math.PI * 0.85) * 0.1;
-            curl = 0.05;
+            // 날아가는 동안 손가락이 벌어졌다가 서서히 물체를 감싸 쥔다
+            targetCurl = 0.02 + Math.pow(k, 2.2) * 1.05;
           } else if (hs.state === 'hold') {
             thrust = 0.06;
-            curl = 1;
+            targetCurl = 1.16;
           } else if (hs.state === 'retract') {
             thrust = (1 - U.clamp(hs.t / 0.14, 0, 1)) * 0.08;
-            curl = 0.3;
+            targetCurl = 0.22;
           }
         }
+        if (hs) hd.prevState = hs.state;
+        if (hd.curl == null) hd.curl = 0.34;
+        // 잡는 순간 빠르게 오므라들어 감싸 쥐는 모습
+        const snap = hs && hs.state === 'hold' && prevState !== 'hold';
+        hd.curl += (targetCurl - hd.curl) * Math.min(1, dt * (snap ? 30 : 15));
+        if (snap) hd.curl = Math.min(1.25, hd.curl + 0.12);
+        const curl = U.clamp(hd.curl, 0, 1.28);
         const rest = hd.rest.clone();
         rest.x += s * sway * 0.5;
         rest.y += sway;
@@ -898,6 +1140,11 @@
         }
         PT.Models.animGrabpack(grp, { t, curl });
         this.updateWire(hd, hs, blue, cam, dt, t);
+      }
+      // 전원 기둥을 잡고 있을 때 손 주변 전류 펄스
+      if (this.handKey) {
+        const conducting = hands.some((h) => h && h.state === 'hold' && h.target && h.target.kind === 'pole');
+        this.handKey.intensity = conducting ? 0.55 + Math.abs(Math.sin(t * 22)) * 0.45 : 0.5;
       }
     }
 

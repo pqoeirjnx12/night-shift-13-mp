@@ -35,6 +35,16 @@
       battery: { state: 'world', holder: null },
       socketDone: false,
       scannerDone: false,
+      // ---- v3: Make-a-Friend 색상 코드 퍼즐 · 완성 장난감 · 동상 실종 · 엿보기 · 환기구 클라이맥스 ----
+      make: {
+        seq: U.shuffle(['B', 'Y', 'R']), idx: 0, done: false, wrongT: 0, hitT: 0,
+        leverPulled: false, leverT: 0,
+        toy: { state: 'idle', x: 0, z: 0, y: 0, seg: 0, t: 0, rollT: 0 },
+      },
+      statueGone: false, blackout: 0, _statueRadio: false,
+      peek: { active: false, spot: -1, lastSpot: -1, x: 0, z: 0, t: 0, dur: 3, lookT: 0, cool: U.rand(5.5, 9) },
+      ventClimax: false, crateDropped: false, crateFall: 0, ventStepT: 0,
+      breathT: 0, currentFlow: 0,
       ventGateOpen: false,
       ventEntered: false,
       ventChase: false,
@@ -140,13 +150,13 @@
       return;
     }
     const target = findAimTarget(p);
-    const good = !!(target && target.side === side);
+    const good = !!(target && (target.side === side || target.side === 2));
     hand.state = 'shoot';
     hand.t = 0;
     hand.dur = good ? 0.085 : 0.11;
     hand.good = good;
     hand.wrong = !!(target && !good);
-    hand.target = target ? { id: target.id, kind: target.kind || 'pole', x: target.x, z: target.z, y: target.y, side: target.side, pair: target.pair, name: target.name } : null;
+    hand.target = target ? { id: target.id, kind: target.kind || 'pole', x: target.x, z: target.z, y: target.y, side: target.side, pair: target.pair, name: target.name, anySide: target.side === 2, partId: target.partId } : null;
     hand.latchedId = null;
     hand.optimistic = false;
     hand.cooldown = 0.18;
@@ -165,12 +175,25 @@
       c[side === 0 ? 'blue' : 'red'] = true;
       A.play('zap', 0.62);
       A.play('grab_hold', 0.75);
+      A.play('arc', 0.32, 1.05);
       G.shake = Math.max(G.shake, 0.28);
       if (c.blue && c.red) completeCircuit(target.pair, name);
       else {
         const other = side === 0 ? '빨간 손(R)으로 빨간 기둥' : '파란 손(L)으로 파란 기둥';
-        say(`기둥 ${target.pair} 연결됨 — ${other}을 잡아!`, 2.6);
+        A.play('current', 0.4);
+        say(`기둥 ${target.pair}에 전류가 흐른다 — ${other}을 잡아!`, 2.6);
       }
+    } else if (kind === 'part') {
+      return makeHitPart(target.partId || target.id, side, name);
+    } else if (kind === 'makelever') {
+      if (G.make.leverPulled) return true;
+      if (!G.make.done) { A.play('wrong', 0.7); say('색상 코드를 먼저 맞춰야 레버가 움직인다!', 2.4); return false; }
+      pullMakeLever(name);
+      return true;
+    } else if (kind === 'dropcrate') {
+      if (G.crateDropped) return true;
+      dropCrate(name);
+      return true;
     } else if (kind === 'scanner') {
       if (!G.powered) { A.play('wrong', 0.7); say('스캐너에 전원이 없다 — 회로 2개를 먼저 연결해!', 2.4); return false; }
       if (!G.socketDone) { A.play('wrong', 0.7); say('배터리 셀이 꽂히지 않았다 — 조립실 소켓에 장착해!', 2.6); return false; }
@@ -197,6 +220,133 @@
     return true;
   }
 
+  /* ---------------- Make-a-Friend: 색상 코드 퍼즐 ---------------- */
+  const PART_LABEL = { R: '빨간', Y: '노란', B: '파란' };
+  const PART_HAND = { R: '빨간 손(R)', B: '파란 손(L)', Y: '아무 손(L/R)' };
+  Game.partInfo = { label: PART_LABEL, hand: PART_HAND };
+
+  function makeHitPart(partId, side, byName) {
+    const mk = G.make;
+    if (mk.done) return true;
+    if (typeof partId === 'string' && partId.indexOf('part_') === 0) partId = partId.slice(5);
+    const pt = Wd.parts.find((p) => p.id === partId);
+    if (!pt) return false;
+    if (pt.side !== 2 && pt.side !== side) {
+      A.play('wrong', 0.7);
+      say(`${pt.name}에는 ${PART_HAND[pt.id]}이 필요해!`, 2.2);
+      return false;
+    }
+    const want = mk.seq[mk.idx];
+    if (partId === want) {
+      mk.idx++;
+      mk.hitT = 0.5;
+      A.play('codeok', 0.75);
+      A.play('zap', 0.4, 1.2);
+      G.shake = Math.max(G.shake, 0.22);
+      if (mk.idx >= mk.seq.length) {
+        mk.done = true; mk.idx = mk.seq.length;
+        A.play('poweron', 0.7);
+        A.play('alarm', 0.4, 1.25);
+        G.shake = Math.max(G.shake, 0.6);
+        G.flickerDip = 0.35;
+        const who = byName && byName !== G.player.name ? ` (${byName})` : '';
+        radio('안내 방송', `색상 코드 일치${who} — 조립기 가동 준비 완료. 기계 레버를 당기세요.`, 'good');
+        say('부품 연결 완료! 조립기 레버를 빨간 손(R)으로 당겨!', 3.0);
+      } else {
+        const nxt = mk.seq[mk.idx];
+        say(`부품 연결 ${mk.idx}/3 — 다음: ${PART_LABEL[nxt]} 단자 (${PART_HAND[nxt]})`, 2.4);
+      }
+    } else {
+      mk.idx = 0; mk.wrongT = 0.6;
+      A.play('wrong', 0.8);
+      A.play('codewrong', 0.6);
+      G.shake = Math.max(G.shake, 0.3);
+      say('순서가 틀렸다! 코드 모니터를 보고 처음부터 다시 연결해.', 2.6);
+    }
+    Game.setObjective();
+    return true;
+  }
+  Game.makeHitPart = makeHitPart;
+
+  function completeMakeParts(byName) {
+    const mk = G.make;
+    if (mk.done) return;
+    mk.done = true; mk.idx = mk.seq.length; mk.hitT = 0.5;
+    A.play('codeok', 0.7); A.play('poweron', 0.65); A.play('alarm', 0.35, 1.25);
+    G.shake = Math.max(G.shake, 0.55); G.flickerDip = 0.3;
+    const who = byName && byName !== G.player.name ? ` (${byName})` : '';
+    radio('안내 방송', `색상 코드 일치${who} — 조립기 가동 준비 완료. 기계 레버를 당기세요.`, 'good');
+    Game.setObjective();
+  }
+
+  function pullMakeLever(byName) {
+    const mk = G.make;
+    if (mk.leverPulled) return;
+    mk.leverPulled = true; mk.leverT = 0;
+    A.play('lever', 0.95);
+    A.play('slam', 0.55, 1.15);
+    A.play('poweron', 0.75);
+    G.shake = Math.max(G.shake, 0.75);
+    G.flickerDip = 0.4;
+    // 프레스가 장난감을 찍어내고 컨베이어에서 완성품이 굴러 나온다
+    const toy = mk.toy;
+    toy.state = 'roll'; toy.seg = 0; toy.t = 0; toy.rollT = 0;
+    toy.x = Wd.toyPath[0][0]; toy.z = Wd.toyPath[0][1]; toy.y = 0.72;
+    const who = byName && byName !== G.player.name ? ` (${byName})` : '';
+    radio('안내 방송', `메이크-어-프렌드 가동${who}! 완성된 장난감이 검수 스캐너로 이동합니다.`, 'good');
+    say('프레스가 쾅! 완성된 장난감이 컨베이어에서 굴러 나온다!', 3.2);
+    Game.setObjective();
+  }
+  Game.pullMakeLever = pullMakeLever;
+
+  function arriveToyAtScanner() {
+    const mk = G.make;
+    mk.toy.state = 'scan';
+    mk.toy.x = Wd.toyEnd.x; mk.toy.z = Wd.toyEnd.z; mk.toy.y = 0.02;
+    A.play('scan', 0.85);
+    setTimeout(() => { if (G.running && !G.over && G.make === mk) A.play('scan', 0.7, 1.25); }, 320);
+    G.scannerDone = true;
+    G.ventGateOpen = true;
+    Wd.setBarrier('ventGate', false);
+    G.shake = Math.max(G.shake, 0.6);
+    G.flickerDip = 0.3;
+    A.play('zap', 0.75); A.play('shutter', 0.6);
+    radio('안내 방송', '메이크-어-프렌드 검수 통과. 환기구 잠금 해제 — 통로 안쪽에서 무언가 움직입니다.', 'warn');
+    say('장난감이 스캐너를 통과했다! 환기구가 열렸다 — 들어가면 블루가 쫓아온다!', 3.4);
+    Game.setObjective();
+  }
+
+  function updateMake(dt) {
+    const mk = G.make;
+    if (mk.hitT > 0) mk.hitT -= dt;
+    if (mk.wrongT > 0) mk.wrongT -= dt;
+    if (mk.leverT < 10) mk.leverT += dt;
+    const toy = mk.toy;
+    if (toy.state === 'roll') {
+      toy.t += dt; toy.rollT += dt;
+      // 굴러가는 소리
+      G.toySndT = (G.toySndT || 0) - dt;
+      if (G.toySndT <= 0) { G.toySndT = 0.17; A.play('toyroll', 0.3, U.rand(0.92, 1.1)); }
+      const speed = 2.65;
+      let remain = speed * dt;
+      while (remain > 0 && toy.seg < Wd.toyPath.length - 1) {
+        const a = toy.seg === 0 ? [toy.x, toy.z] : Wd.toyPath[toy.seg];
+        const b = Wd.toyPath[toy.seg + 1];
+        const dx = b[0] - toy.x, dz = b[1] - toy.z;
+        const d = Math.hypot(dx, dz);
+        if (d <= remain || d < 0.001) {
+          toy.x = b[0]; toy.z = b[1]; toy.seg++; remain -= d;
+        } else {
+          toy.x += (dx / d) * remain; toy.z += (dz / d) * remain; remain = 0;
+        }
+      }
+      // 컨베이어 벨트 위에서는 높게, 내려가면 바닥으로
+      toy.y = toy.x > 26.6 && toy.z > 16.4 ? 0.72 : Math.max(0.02, 0.72 - (17.05 - Math.min(toy.z, 17.05)) * 1.6);
+      if (toy.seg >= Wd.toyPath.length - 1) arriveToyAtScanner();
+    }
+  }
+
+
   function completeCircuit(pair, byName) {
     const c = G.circuits[pair];
     if (!c || c.done) return;
@@ -215,10 +365,17 @@
       G.powered = true;
       A.play('socket', 0.85);
       A.play('alarm', 0.55, 0.85);
-      G.shake = Math.max(G.shake, 0.8);
+      A.play('powerdown', 0.8);
+      A.play('poweron', 0.7, 0.82);
+      G.shake = Math.max(G.shake, 1.0);
       G.flickerDip = 0.5;
+      G.currentFlow = 1.6;
+      // [고증] 전원 복구 순간 정전과 함께 로비 중앙 동상(블루)이 사라진다
+      G.blackout = 1.7;
+      G.statueGone = true;
+      G._statueRadio = false;
+      radio('안내 방송', '주 전원 복구. 잠시 전구가 나갑니다…', 'info');
       say('공장 전원이 들어왔다! …어둠 속에서 무언가 깨어났다.', 3.4);
-      radio('무전', '주 전원 복구! 블루가 눈을 떴어 — 조심해!', 'warn');
       provokeMonster('power');
     }
     Game.setObjective();
@@ -238,7 +395,7 @@
     hand.latchedId = null;
     hand.autoRelease = 0;
     hand.cooldown = 0.18;
-    if (!silent) A.play('retract', 0.5);
+    if (!silent) { A.play('retract', 0.5); A.play('reel', 0.42, side === 0 ? 1.0 : 1.12); }
   }
 
   function updateHands(dt) {
@@ -279,6 +436,14 @@
           if (d > 9.6) releaseHand(hand.side, false);
           else if (hand.autoRelease > 0 && hand.holdT >= hand.autoRelease) releaseHand(hand.side, true);
           else if (t.kind === 'pole' && G.circuits[t.pair] && G.circuits[t.pair].done && hand.holdT > 0.9) releaseHand(hand.side, true);
+          // [고증] 전원 기둥을 잡고 있는 동안 전류가 흐르고스파크가 튀는 소리
+          if (t.kind === 'pole') {
+            hand.crackleT = (hand.crackleT == null ? 0.2 : hand.crackleT) - dt;
+            if (hand.crackleT <= 0) {
+              hand.crackleT = U.rand(0.22, 0.46);
+              A.play('arc', 0.24, U.rand(0.9, 1.25));
+            }
+          }
         }
       } else if (hand.state === 'retract') {
         hand.t += dt;
@@ -294,7 +459,19 @@
       if (G.circuits[pole.pair] && G.circuits[pole.pair].done) continue;
       arr.push({ id: pole.id, kind: 'pole', side: pole.side, pair: pole.pair, x: pole.x, z: pole.z, y: pole.y, name: pole.name, range: pole.range });
     }
-    if (!G.scannerDone) arr.push({ id: 'scanner', kind: 'scanner', side: 1, x: Wd.scanner.x, z: Wd.scanner.z, y: Wd.scanner.y, name: '환기구 스캐너', range: Wd.scanner.range });
+    // Make-a-Friend: 색상 코드 부품 단자 · 조립기 레버
+    if (G.powered && G.socketDone && !G.make.done) {
+      for (const pt of Wd.parts) {
+        arr.push({ id: 'part_' + pt.id, kind: 'part', side: pt.side, partId: pt.id, x: pt.x, z: pt.z, y: pt.y, name: pt.name, range: pt.range });
+      }
+    }
+    if (G.powered && G.socketDone && G.make.done && !G.make.leverPulled) {
+      arr.push({ id: 'makelever', kind: 'makelever', side: 1, x: Wd.makeLever.x, z: Wd.makeLever.z, y: Wd.makeLever.y, name: Wd.makeLever.name, range: Wd.makeLever.range });
+    }
+    // 환기구 추격 클라이맥스: 천장에 매달린 철제 상자
+    if (G.ventChase && G.ventClimax && !G.crateDropped) {
+      arr.push({ id: 'dropcrate', kind: 'dropcrate', side: 1, x: Wd.dropCrate.x, z: Wd.dropCrate.z, y: Wd.dropCrate.y, name: '매달린 철제 상자', range: 8.8 });
+    }
     if (!G.leverPulled) arr.push({ id: 'lever', kind: 'lever', side: 1, x: Wd.lever.x, z: Wd.lever.z, y: Wd.lever.y, name: '비상 레버', range: Wd.lever.range });
     return arr;
   }
@@ -336,8 +513,8 @@
     // 조준 중인 그랩팩 대상 안내
     const t = findAimTarget(p);
     if (t) {
-      const need = t.side === 0 ? '파란 손(L)' : '빨간 손(R)';
-      const key = t.side === 0 ? 'L' : 'R';
+      const need = t.side === 0 ? '파란 손(L)' : t.side === 2 ? '아무 손(L/R)' : '빨간 손(R)';
+      const key = t.side === 0 ? 'L' : t.side === 2 ? 'L/R' : 'R';
       return { text: `${need}으로 ${t.name} 발사`, key, act: 'hand', target: t };
     }
     return null;
@@ -530,7 +707,11 @@
     const diff = G.cfg.difficulty === 'nightmare';
     const totalPlayers = Math.max(1, (G.players ? G.players.length : 1) + (G.allies ? G.allies.length : 0));
     const crowd = Math.min(1, (totalPlayers - 1) / 29);
-    const speed = Math.min(diff ? 4.26 : 3.78, (diff ? 4.02 : 3.42) + crowd * 0.2);
+    const climax = !!G.ventClimax && !G.crateDropped;
+    // 클라이맥스에서는 블루가 천천히 다가오며 압박한다 (상자로 막을 시간을 주지만 방심하면 잡힌다)
+    const speed = climax
+      ? (diff ? 1.72 : 1.48)
+      : Math.min(diff ? 4.26 : 3.78, (diff ? 4.02 : 3.42) + crowd * 0.2);
     m.pathT -= dt;
     const pd = U.dist2(m.x, m.z, p.x, p.z);
     if (pd < 0.98) { triggerJumpscare('vent'); return; }
@@ -548,23 +729,74 @@
         m.a = Math.atan2(dx, -dz);
       }
     }
-    if (m.growlT <= 0) { m.growlT = 0.85; A.play('growl', 0.85, 0.92); }
-    if (p.x > 35.0 && p.z > 4 && p.z < 16) endVentChase();
+    // [고증] 뒤에서 쿵쿵 울리는 발소리 + 화면 진동
+    G.ventStepT -= dt;
+    if (G.ventStepT <= 0) {
+      G.ventStepT = climax ? 0.5 : U.clamp(0.2 + pd * 0.035, 0.24, 0.5);
+      A.play('ventstep', U.clamp(0.92 - pd * 0.045, 0.32, 0.95), U.rand(0.88, 1.06));
+      G.shake = Math.max(G.shake, U.clamp(0.42 - pd * 0.03, 0.08, 0.4));
+    }
+    if (m.growlT <= 0) { m.growlT = climax ? 0.6 : 0.85; A.play('growl', 0.85, 0.92); }
+    // 환기구 끝에 다다르면 클라이맥스 시작 (철제 상자를 떨어뜨려 블루를 막아야 한다)
+    if (!G.ventClimax && p.x >= 33.0 && p.z >= 4.6 && p.z <= 10.6) { startVentClimax(); }
   }
+
+  function startVentClimax() {
+    if (G.ventClimax || G.crateDropped) return;
+    G.ventClimax = true;
+    G.shake = Math.max(G.shake, 0.85);
+    G.flickerDip = 0.5;
+    A.play('stinger', 0.85);
+    A.play('alarm', 0.7, 0.8);
+    A.play('ventstep', 0.9, 0.8);
+    radio('무전', '환기구 끝이야! 위에 매달린 철제 상자 — 돌아서서 빨간 손으로 당겨 떨어뜨려!', 'warn');
+    say('뒤돌아서 빨간 손(R)으로 매달린 철제 상자를 당겨!', 3.4);
+    Game.setObjective();
+  }
+  Game.startVentClimax = startVentClimax;
+
+  function dropCrate(byName) {
+    if (G.crateDropped) return;
+    G.crateDropped = true;
+    G.crateFall = 0;
+    A.play('slam', 1.0);
+    A.play('shutter', 0.9);
+    A.play('growl', 0.95, 0.82);
+    G.shake = Math.max(G.shake, 1.35);
+    G.flickerDip = 0.6;
+    const m = G.monster;
+    // 블루는 상자에 길이 막힌다
+    G.ventChase = false;
+    G.ventChaseDone = true;
+    G.ventDoorClosed = true;
+    Wd.setBarrier('ventDoor', true);
+    m.state = 'roam'; m.goal = null; m.pathT = 0; m.wpT = 0; m.huntT = 0; m.loseT = 0;
+    m.x = 23.0; m.z = 29.0; m.a = Math.PI;
+    A.play('growl', 0.7, 0.78);
+    radio('안내 방송', '철제 상자가 통로를 막았습니다. …블루가 상자 뒤에서 울부짖습니다.', 'info');
+    say('굉음과 함께 철제 상자가 떨어졌다! 블루가 막혔다 — 비상 레버를 당겨!', 3.4);
+    Game.setObjective();
+  }
+  Game.dropCrate = dropCrate;
 
   function startVentChase() {
     if (G.ventChase || G.ventChaseDone || G.over) return;
     G.ventEntered = true;
     G.ventChase = true;
+    G.ventClimax = false;
+    G.crateDropped = false;
+    G.crateFall = 0;
     G.stats.chases++;
     const m = G.monster;
     m.state = 'vent';
     m.x = 20.5; m.z = 12.6; m.a = 0; m.goal = null; m.pathT = 0; m.growlT = 0;
     G.stareT = 0;
+    G.ventStepT = 0.2;
     G.shake = Math.max(G.shake, 0.9);
     G.flickerDip = 0.55;
     A.play('growl', 1.0, 0.86);
     A.play('alarm', 0.65, 1.0);
+    A.play('ventstep', 0.8, 0.9);
     radio('무전', '환기구 안이야! 블루가 뒤에서 쫓아온다 — 달려!', 'warn');
     say('뒤에서 블루가 쫓아온다! 달려서 탈출해!', 3.0);
     Game.setObjective();
@@ -646,9 +878,9 @@
         }
       }
     }
-    // 3) 스캐너
-    if (G.powered && G.socketDone && !G.scannerDone && count('scanner') === 0) {
-      ally.task = 'scanner'; ally.prog = 0; ally.goal = { x: 22.6, z: 10.8, arrived: false }; ally.pathT = 0;
+    // 3) Make-a-Friend 조립 (색상 코드 → 기계 레버 → 장난감) 
+    if (G.powered && G.socketDone && !G.ventChaseDone && !G.scannerDone && count('make') === 0) {
+      ally.task = 'make'; ally.prog = 0; ally.goal = { x: 24.8, z: 15.3, arrived: false }; ally.pathT = 0;
       return true;
     }
     return false;
@@ -682,6 +914,7 @@
     if (ally.task === 'battery' && G.battery.state !== 'world') { ally.task = 'idle'; ally.goal = null; }
     if (ally.task === 'power' && (!G.circuits[ally.targetPole ? ally.targetPole.pair : 'A'] || G.circuits[ally.targetPole ? ally.targetPole.pair : 'A'].done)) { ally.task = 'idle'; ally.goal = null; ally.targetPole = null; }
     if (ally.task === 'scanner' && G.scannerDone) { ally.task = 'idle'; ally.goal = null; }
+    if (ally.task === 'make' && G.scannerDone) { ally.task = 'idle'; ally.goal = null; }
 
     if (ally.task === 'idle' || ally.task === 'follow') {
       if (assignAllyTask(ally)) return;
@@ -760,6 +993,19 @@
             }
           }
         }
+      } else if (ally.task === 'make' && !G.scannerDone) {
+        ally.goal = { x: 24.8, z: 15.3, arrived: false };
+        const d = U.dist2(ally.x, ally.z, Wd.makeLever.x, Wd.makeLever.z);
+        if (d < 3.3 && G.powered && G.socketDone) {
+          ally.prog += dt;
+          if (Math.random() < dt * 2.2) A.play('zap', 0.24);
+          if (ally.prog >= 1.3) {
+            ally.prog = 0;
+            if (!G.make.done) { completeMakeParts(ally.name); }
+            else if (!G.make.leverPulled) { pullMakeLever(ally.name); }
+            if (G.make.leverPulled) { ally.task = 'idle'; ally.goal = null; }
+          }
+        }
       } else if (ally.task === 'scanner' && !G.scannerDone) {
         ally.goal = { x: 22.6, z: 10.8, arrived: false };
         const d = U.dist2(ally.x, ally.z, Wd.scanner.x, Wd.scanner.z);
@@ -829,11 +1075,14 @@
     else if (ally.task === 'battery') line = U.choice(['창고에서 배터리 셀 찾는 중이야.', '컨베이어 벨트 위에 뭔가 반짝인다!']);
     else if (ally.task === 'socket') line = '배터리 옮기는 중— 조립실까지 조금만!';
     else if (ally.task === 'power') line = U.choice(['전원 기둥에 파란 손, 빨간 손을 맞춰 잡아야 해.', '회로가 아직 살아 있진 않아… 조심해.']);
-    else if (ally.task === 'scanner') line = '스캐너에 빨간 손을 대 보는 중이야.';
+    else if (ally.task === 'make') line = U.choice(['색상 코드 순서대로 부품을 이어야 해.', '코드 모니터 색을 봐— 그 순서대로야!', '레버를 당기면 완성된 장난감이 굴러 나와.']);
+    else if (ally.task === 'scanner') line = '스캐너 쪽을 살피는 중이야.';
     else if (!G.powered) line = U.choice(['전원이 다 꺼져 있어. 어둡다…', '전원실 기둥부터 연결하자.']);
     else if (!G.socketDone) line = U.choice(['배터리 셀을 소켓에 꽂아야 조립 라인이 돌아가.', '조립실 프레스가 아직 멈춰 있어.']);
-    else if (!G.scannerDone) line = U.choice(['환기구 스캐너에 빨간 손을 쏴!', '환기구 쪽에서 바람 소리가 들려.']);
-    else line = U.choice(['이 공장… 30년 전에도 애들이 여기서 놀았대.', '장난감이 우리를 보고 있는 것 같지 않아?', '블루는 소리와 시선을 따라와. 조심해.']);
+    else if (!G.make.done) line = U.choice(['조립실 코드 모니터 — 색 순서를 맞춰야 해.', '빨간 손·파란 손을 코드에 맞춰 쏴!']);
+    else if (!G.make.leverPulled) line = U.choice(['기계 레버를 당기면 장난감이 나와!', '레버는 빨간 손으로 당겨야 해.']);
+    else if (!G.scannerDone) line = U.choice(['장난감이 검수 스캐너로 굴러가고 있어.', '저 장난감… 우리를 보고 있는 것 같지 않아?']);
+    else line = U.choice(['이 공장… 30년 전에도 애들이 여기서 놀았대.', '블루는 소리와 시선을 따라와. 조심해.', '저 동상은 대체 어디로 간 거야…?']);
     radio(ally.name, line, 'ai');
   }
 
@@ -859,7 +1108,11 @@
     } else if (/(스캐너|환기구)/.test(low)) {
       if (G.scannerDone) reply = '환기구는 이미 열렸어! 들어갈 준비해!';
       else if (!G.powered || !G.socketDone) reply = '아직 전원이나 배터리가 부족해— 먼저 회로랑 소켓을 해결하자.';
-      else { setTask('scanner', { x: 22.6, z: 10.8, arrived: false }); reply = '좋아, 스캐너에 빨간 손을 대 볼게!'; }
+      else { setTask('make', { x: 24.8, z: 15.3, arrived: false }); reply = '조립기부터 돌려야 해 — 코드랑 레버를 내가 볼게!'; }
+    } else if (/(조립|장난감|레버|퍼즐|코드|메이크|친구)/.test(low)) {
+      if (G.scannerDone) reply = '조립 라인은 이미 다 돌았어! 환기구로 가자!';
+      else if (!G.powered || !G.socketDone) reply = '아직 전원이나 배터리가 부족해— 먼저 회로랑 소켓을 해결하자.';
+      else { setTask('make', { x: 24.8, z: 15.3, arrived: false }); reply = G.make.done ? '조립기 레버를 당기러 간다!' : '코드 모니터 보고 부품을 순서대로 이어 볼게!'; }
     } else if (/(따라|이쪽|와|붙어)/.test(low)) {
       setTask('follow'); reply = '응, 네 뒤를 따라갈게.';
     } else if (/(도망|숨|피해|숨바꼭질)/.test(low)) {
@@ -931,6 +1184,7 @@
   Game.setObjective = function () {
     const p = G.player;
     let obj;
+    const mk = G.make;
     if (G.battery.state === 'world') {
       obj = { text: '컨베이어 창고에서 배터리 셀 줍기', target: { x: Wd.batteryPos.x, z: Wd.batteryPos.z, label: '배터리 셀' }, step: 'battery' };
     } else if (!G.powered) {
@@ -946,12 +1200,24 @@
       obj = { text: `그랩팩으로 전원 회로 연결 (${done}/2) — 파란손→파란기둥, 빨간손→빨간기둥`, target: { x: best.x, z: best.z, label: best.room + ' 기둥 ' + best.pair }, step: 'power' };
     } else if (!G.socketDone) {
       obj = { text: '장난감 조립실 소켓에 배터리 셀 장착', target: { x: Wd.socketPos.x, z: Wd.socketPos.z, label: '배터리 소켓' }, step: 'socket' };
+    } else if (!mk.done) {
+      const nxt = mk.seq[mk.idx];
+      const pt = Wd.parts.find((q) => q.id === nxt) || Wd.parts[0];
+      const handTxt = nxt === 'Y' ? '아무 손' : nxt === 'R' ? '빨간 손' : '파란 손';
+      obj = { text: `Make-a-Friend 색상 코드 (${mk.idx}/3) — 코드 순서대로 ${PART_LABEL[nxt]} 단자에 ${handTxt}`, target: { x: pt.x, z: pt.z, label: PART_LABEL[nxt] + ' 부품 단자' }, step: 'parts' };
+    } else if (!mk.leverPulled) {
+      obj = { text: '조립기 레버를 빨간 손(R)으로 당겨 장난감 찍어내기', target: { x: Wd.makeLever.x, z: Wd.makeLever.z, label: '조립기 레버' }, step: 'makelever' };
     } else if (!G.scannerDone) {
-      obj = { text: '환기구 스캐너에 빨간 손 발사', target: { x: Wd.scanner.x, z: Wd.scanner.z, label: '환기구 스캐너' }, step: 'scanner' };
+      const toy = mk.toy;
+      obj = { text: '컨베이어에서 굴러 나온 완성 장난감을 따라가 — 검수 스캐너로!', target: { x: toy.state === 'roll' ? toy.x : Wd.toyEnd.x, z: toy.state === 'roll' ? toy.z : Wd.toyEnd.z, label: '검수 스캐너' }, step: 'toy' };
     } else if (!G.ventChaseDone) {
-      obj = G.ventChase
-        ? { text: '환기구 통로 끝까지 달려서 도망쳐!', target: { x: 33.2, z: 6.5, label: '환기구 출구' }, step: 'vent' }
-        : { text: '환기구 통로로 들어가 탈출구로 향하기', target: { x: Wd.ventEntryPos.x, z: Wd.ventEntryPos.z, label: '환기구 입구' }, step: 'vent' };
+      if (G.ventChase && G.ventClimax && !G.crateDropped) {
+        obj = { text: '뒤돌아서 빨간 손(R)으로 매달린 철제 상자를 당겨 블루를 막아라!', target: { x: Wd.dropCrate.x, z: Wd.dropCrate.z, label: '매달린 철제 상자' }, step: 'climax' };
+      } else {
+        obj = G.ventChase
+          ? { text: '환기구 통로 끝까지 달려서 도망쳐!', target: { x: 33.6, z: 6.5, label: '환기구 출구' }, step: 'vent' }
+          : { text: '환기구 통로로 들어가 탈출구로 향하기', target: { x: Wd.ventEntryPos.x, z: Wd.ventEntryPos.z, label: '환기구 입구' }, step: 'vent' };
+      }
     } else if (!G.leverPulled || !G.exitOpen) {
       obj = { text: '높은 비상 레버를 빨간 손으로 당겨 셔터 열기', target: { x: Wd.lever.x, z: Wd.lever.z, label: '비상 레버' }, step: 'lever' };
     } else {
@@ -1017,6 +1283,14 @@
       }
     } else G.footT = Math.min(G.footT, 0.08);
 
+    // 달리기 · 탈진 호흡 소리
+    G.breathT -= dt;
+    if (G.breathT <= 0) {
+      if (p.sprint) { G.breathT = 0.34; A.play('breath', 0.4, U.rand(1.05, 1.22)); }
+      else if (G.exhausted || G.regenDelay > 0.35) { G.breathT = 0.46; A.play('breath', 0.44, 0.84); }
+      else G.breathT = 0.4;
+    }
+
     // 플레이어 위치를 멀티 목록에도 반영 (호스트는 0번, 게스트는 자기 id)
     if (G.players) {
       if (!G.isGuest) { if (G.players[0]) { G.players[0].x = p.x; G.players[0].z = p.z; G.players[0].a = p.a; } }
@@ -1040,7 +1314,62 @@
     if (G.exitOpen && p.x >= 43.9 && p.z >= 9.5 && p.z <= 12.5) Game.win();
   }
 
+  function updatePeek(dt) {
+    if (G.isGuest) return;
+    const pk = G.peek, p = G.player;
+    if (G.ventChase || G.over || !G.powered) { pk.active = false; return; }
+    if (pk.active) {
+      pk.t += dt;
+      const d = U.dist2(p.x, p.z, pk.x, pk.z);
+      const dot = Math.cos(U.angDiff(U.angTo(p.x, p.z, pk.x, pk.z), p.a));
+      if (dot > 0.9 && d < 16) pk.lookT += dt; else pk.lookT = Math.max(0, pk.lookT - dt * 0.6);
+      if (pk.lookT > 0.55 || pk.t > pk.dur || d < 3.0) {
+        if (pk.lookT > 0.55) { A.play('growl', 0.5, 1.08); A.play('vanish', 0.5); G.flickerDip = Math.max(G.flickerDip, 0.2); }
+        pk.active = false;
+        pk.cool = U.rand(7, 13);
+      }
+      return;
+    }
+    pk.cool -= dt;
+    if (pk.cool > 0) return;
+    if (G.monster.state === 'hunt' || G.monster.state === 'vent') { pk.cool = 2.5; return; }
+    // 2D 폴백은 시야가 좁아서 눈에 띄는 위치(더 정면에 가깝게)에서만 엿보인다
+    const narrow = PT.UI && PT.UI.renderer && !PT.UI.renderer.mode3d;
+    const minDot = narrow ? 0.82 : 0.62;
+    let best = -1, bestScore = -1;
+    for (let i = 0; i < Wd.peekSpots.length; i++) {
+      const sp = Wd.peekSpots[i];
+      if (i === pk.lastSpot) continue;
+      const d = U.dist2(p.x, p.z, sp.x, sp.z);
+      if (d < 5.2 || d > 17.5) continue;
+      if (!Wd.los(p.x, p.z, sp.x, sp.z)) continue;
+      const dot = Math.cos(U.angDiff(U.angTo(p.x, p.z, sp.x, sp.z), p.a));
+      // 시야 가장자리 쪽에 슬쩍 — 정면으로 똑바로 쳐다보고 있으면 안 나온다
+      if (dot < minDot || dot > 0.92) continue;
+      const score = dot + (d < 11 ? 0.45 : 0) + Math.random() * 0.45;
+      if (score > bestScore) { bestScore = score; best = i; }
+    }
+    if (best < 0) { pk.cool = 1.1; return; }
+    const sp = Wd.peekSpots[best];
+    pk.active = true; pk.spot = best; pk.lastSpot = best;
+    pk.x = sp.x; pk.z = sp.z; pk.t = 0; pk.lookT = 0; pk.dur = U.rand(2.8, 4.4);
+    A.play('peek', 0.42);
+  }
+
   function updateGlobal(dt) {
+    // [고증] 동상 실종 순간의 정전 → 서서히 복전
+    if (G.blackout > 0) {
+      G.blackout = Math.max(0, G.blackout - dt);
+      if (G.blackout === 0 && G.statueGone && !G._statueRadio) {
+        G._statueRadio = true;
+        radio('무전', '동상이… 사라졌어! 방금까지 거기 있었는데!', 'warn');
+        A.play('stinger', 0.6, 1.1);
+      }
+    }
+    if (G.currentFlow > 0) G.currentFlow = Math.max(0, G.currentFlow - dt);
+    if (G.crateDropped && G.crateFall < 1) G.crateFall = Math.min(1, G.crateFall + dt * 3.4);
+    updateMake(dt);
+    updatePeek(dt);
     // 깜빡임
     if (G.flickerDip > 0) G.flickerDip = Math.max(0, G.flickerDip - dt * 1.2);
     G.flicker = (G.ventChase ? 0.86 + Math.sin(G.t * 33) * 0.08 : 0.93 + Math.sin(G.t * 19) * 0.035) - G.flickerDip * (Math.sin(G.t * 47) > 0 ? 1 : 0.2);
@@ -1106,6 +1435,10 @@
       if (PT.Net && PT.Net.snapshotTick) PT.Net.snapshotTick(dt);
     } else {
       // 게스트도 타이머/연출 흐름 유지
+      if (G.blackout > 0) G.blackout = Math.max(0, G.blackout - dt);
+      if (G.crateDropped && G.crateFall < 1) G.crateFall = Math.min(1, G.crateFall + dt * 3.4);
+      if (G.peek && G.peek.active) G.peek.t += dt;
+      if (G.currentFlow > 0) G.currentFlow = Math.max(0, G.currentFlow - dt);
       if (G.jumpscare > 0) G.jumpscare -= dt;
       if (G.flickerDip > 0) G.flickerDip = Math.max(0, G.flickerDip - dt * 1.2);
       G.flicker = U.clamp(0.93 + Math.sin(G.t * 19) * 0.035 - G.flickerDip * 0.9, 0.25, 1.08);
@@ -1135,9 +1468,9 @@
       if (!t) return;
       if (msg.targetId && t.id !== msg.targetId) return;
       const side = msg.side | 0;
-      if (t.side !== side) { A.play('wrong', 0.5); return; }
+      if (t.side !== side && t.side !== 2) { A.play('wrong', 0.5); return; }
       const ok = handLatch(side, t, pl.name);
-      if (ok !== false && t.kind !== 'pole' && t.kind !== 'scanner' && t.kind !== 'lever') return;
+      if (ok !== false && t.kind !== 'pole' && t.kind !== 'part' && t.kind !== 'makelever' && t.kind !== 'dropcrate' && t.kind !== 'scanner' && t.kind !== 'lever') return;
       Game.setObjective();
       if (PT.Net && PT.Net.isHost) PT.Net.broadcastSnapshot(false);
     } else if (msg.kind === 'interact') {
@@ -1165,6 +1498,10 @@
       socketDone: G.socketDone, scannerDone: G.scannerDone, ventGateOpen: G.ventGateOpen,
       ventChase: G.ventChase, ventChaseDone: G.ventChaseDone, ventDoorClosed: G.ventDoorClosed,
       leverPulled: G.leverPulled, exitOpen: G.exitOpen,
+      make: { seq: G.make.seq, idx: G.make.idx, done: G.make.done, leverPulled: G.make.leverPulled, toy: G.make.toy },
+      statueGone: G.statueGone, blackout: +G.blackout.toFixed(2),
+      peek: G.peek.active ? { x: G.peek.x, z: G.peek.z, t: +G.peek.t.toFixed(2) } : null,
+      ventClimax: G.ventClimax, crateDropped: G.crateDropped, crateFall: +G.crateFall.toFixed(2),
       monster: { x: +G.monster.x.toFixed(2), z: +G.monster.z.toFixed(2), a: +G.monster.a.toFixed(2), state: G.monster.state },
       players: G.players.map((p) => ({ id: p.id, name: p.name, x: +p.x.toFixed(2), z: +p.z.toFixed(2), a: +(p.a || 0).toFixed(2), guest: !!p.guest })),
       allies: G.allies.map((a) => ({ id: a.id, name: a.name, role: a.role, colorIdx: a.colorIdx, x: +a.x.toFixed(2), z: +a.z.toFixed(2), a: +a.a.toFixed(2), alive: a.alive, carry: a.carry, task: a.task })),
@@ -1182,6 +1519,14 @@
     G.socketDone = !!s.socketDone; G.scannerDone = !!s.scannerDone; G.ventGateOpen = !!s.ventGateOpen;
     G.ventChase = !!s.ventChase; G.ventChaseDone = !!s.ventChaseDone; G.ventDoorClosed = !!s.ventDoorClosed;
     G.leverPulled = !!s.leverPulled; G.exitOpen = !!s.exitOpen;
+    if (s.make) {
+      G.make.seq = s.make.seq || G.make.seq; G.make.idx = s.make.idx || 0; G.make.done = !!s.make.done; G.make.leverPulled = !!s.make.leverPulled;
+      if (s.make.toy) Object.assign(G.make.toy, s.make.toy);
+    }
+    G.statueGone = !!s.statueGone; G.blackout = s.blackout || 0;
+    G.ventClimax = !!s.ventClimax; G.crateDropped = !!s.crateDropped; G.crateFall = s.crateFall || 0;
+    if (s.peek) { if (!G.peek.active || G.peek.x !== s.peek.x) { G.peek.active = true; G.peek.x = s.peek.x; G.peek.z = s.peek.z; G.peek.t = s.peek.t || 0; } }
+    else G.peek.active = false;
     if (s.monster) { G.monster.x = s.monster.x; G.monster.z = s.monster.z; G.monster.a = s.monster.a; G.monster.state = s.monster.state; }
     if (s.obj) G.obj = s.obj;
     Wd.applyState({ ventGateOpen: G.ventGateOpen, ventDoorClosed: G.ventDoorClosed, exitOpen: G.exitOpen });
@@ -1239,22 +1584,31 @@
     let ambient = zone.ambient;
     const bright = G.brightness || 1;
     ambient *= bright;
+    const blackoutMul = G.blackout > 0 ? (G.blackout > 0.95 ? 0.05 : 0.05 + 0.95 * (1 - G.blackout / 0.95)) : 1;
     if (G.powered) ambient *= 1.06; else ambient *= 0.92;
     if (G.ventChase) { tint = [1.0, 0.52, 0.5]; ambient = 0.28 * bright; }
     if (G.over && !G.won) ambient *= 0.8;
-    const bob = Math.sin(p.bob) * 0.03 * p.moving;
+    ambient *= blackoutMul;
+    // 자연스러운 보행 바운스: 상하 2박자 + 좌우 스웨이 + 살짝 기울기(roll) + 호흡
+    const bobA = p.bob || 0;
+    const moveK = p.moving || 0;
+    const sprintK = p.sprint ? 1.45 : 1;
+    const bobY = (Math.sin(bobA * 2) * 0.012 + Math.sin(bobA) * 0.02) * moveK * sprintK;
+    const swayX = Math.cos(bobA) * 0.022 * moveK * sprintK;
+    const breathY = Math.sin(G.t * (G.exhausted ? 3.6 : 1.5)) * (G.exhausted ? 0.014 : 0.006) * (p.sprint ? 1.6 : 1);
     const sh = G.shake;
-    camObj.x = p.x + (Math.random() - 0.5) * sh * 0.06;
-    camObj.y = 1.62 + bob + (Math.random() - 0.5) * sh * 0.045;
-    camObj.z = p.z;
+    camObj.x = p.x + Math.cos(p.a) * swayX + (Math.random() - 0.5) * sh * 0.06;
+    camObj.y = 1.62 + bobY + breathY + (Math.random() - 0.5) * sh * 0.045;
+    camObj.z = p.z + Math.sin(p.a) * swayX;
     camObj.a = p.a + (Math.random() - 0.5) * sh * 0.014;
-    camObj.pitch = p.pitch + Math.sin(p.bob * 0.5) * 0.004 * p.moving;
+    camObj.pitch = p.pitch + Math.sin(bobA * 2) * 0.0035 * moveK + Math.sin(G.t * 1.5) * 0.0025 + (Math.random() - 0.5) * sh * 0.012;
+    const roll = Math.sin(bobA) * 0.009 * moveK * sprintK + (Math.random() - 0.5) * sh * 0.012;
     const fog = G.ventChase ? [0.022, 0.008, 0.008] : (zone.id === 'exit' ? [0.006, 0.014, 0.012] : [0.009, 0.013, 0.018]);
     const scene = {
-      cam: { x: camObj.x, y: camObj.y, z: camObj.z, a: camObj.a, pitch: camObj.pitch },
+      cam: { x: camObj.x, y: camObj.y, z: camObj.z, a: camObj.a, pitch: camObj.pitch, roll },
       fov: 78, fog, tint, ambient,
       flicker: G.flicker,
-      flash: (p.light ? 0.9 : 0) * bright,
+      flash: (p.light ? 0.9 : 0) * bright * (G.blackout > 0.95 ? 0.72 : 1),
       lights: [], sprites: [],
       dt: G.lastDt || 0.016,
       t: G.t,
@@ -1266,7 +1620,7 @@
       if (d > rad + 10) return;
       lightCands.push({ x, y, z, r, g, b, rad, i, d });
     };
-    const lampFactor = G.powered ? 1.28 : 1.0;
+    const lampFactor = (G.powered ? 1.28 : 1.0) * blackoutMul;
     for (const l of Wd.lamps) {
       if (U.dist2(camObj.x, camObj.z, l.x, l.z) > 19) continue;
       let inten = l.i * (l.emergency ? 0.82 : lampFactor);
@@ -1276,7 +1630,7 @@
         const ph = l.x * 3.1 + l.z * 1.7;
         inten *= 0.62 + 0.38 * Math.abs(Math.sin(G.t * 11 + ph)) * (Math.sin(G.t * 2.3 + ph) > -0.86 ? 1 : 0.15);
       }
-      inten *= G.flicker;
+      inten *= G.flicker * blackoutMul;
       addLight(l.x, 2.65, l.z, l.c[0], l.c[1], l.c[2], l.r, inten * 1.55);
     }
     // 전선 기둥/장치 발광
@@ -1285,13 +1639,37 @@
       const latched = (c && c[pole.side === 0 ? 'blue' : 'red']) || (c && c.done);
       if (latched || pole.pair === 'A' || true) {
         const col = pole.side === 0 ? [0.22, 0.5, 1.0] : [1.0, 0.22, 0.3];
-        addLight(pole.x, 1.5, pole.z, col[0], col[1], col[2], latched ? 6.5 : 3.2, latched ? 0.95 : 0.35);
+        addLight(pole.x, 1.5, pole.z, col[0], col[1], col[2], latched ? 6.5 : 3.2, (latched ? 0.95 : 0.35) * blackoutMul);
       }
     }
-    if (G.battery.state === 'world') addLight(Wd.batteryPos.x, 1.0, Wd.batteryPos.z, 0.35, 1.0, 0.5, 4.0, 0.7);
-    if (G.socketDone) addLight(Wd.socketPos.x, 1.2, Wd.socketPos.z, 0.35, 1.0, 0.55, 5.0, 0.7);
-    if (G.scannerDone) addLight(Wd.scanner.x, 1.7, Wd.scanner.z, 0.35, 1.0, 0.55, 4.5, 0.65);
+    // [고증] 회로 완성 → 두 기둥 사이 전류 아크 발광
+    for (const pair of ['A', 'B']) {
+      if (G.circuits[pair] && G.circuits[pair].done) {
+        const pp = Wd.poles.filter((q) => q.pair === pair);
+        if (pp.length === 2) {
+          const mx = (pp[0].x + pp[1].x) / 2, mz = (pp[0].z + pp[1].z) / 2;
+          const pulse = 0.75 + Math.sin(G.t * 26 + pp[0].x) * 0.25;
+          addLight(mx, 1.6, mz, 0.62, 0.82, 1.0, 6.5, 0.85 * pulse);
+        }
+      }
+    }
+    if (G.battery.state === 'world') addLight(Wd.batteryPos.x, 1.0, Wd.batteryPos.z, 0.35, 1.0, 0.5, 4.0, 0.7 * blackoutMul);
+    if (G.socketDone) addLight(Wd.socketPos.x, 1.2, Wd.socketPos.z, 0.35, 1.0, 0.55, 5.0, 0.7 * blackoutMul);
+    if (G.scannerDone) addLight(Wd.scanner.x, 1.7, Wd.scanner.z, 0.35, 1.0, 0.55, 4.5, 0.65 * blackoutMul);
     if (G.exitOpen) addLight(Wd.shutterPos.x - 0.5, 1.5, Wd.shutterPos.z, 0.35, 1.0, 0.55, 7.0, 0.85);
+    // Make-a-Friend 코드 모니터 · 부품 단자 발광
+    if (G.powered && G.socketDone) {
+      addLight(24.8, 1.5, 14.1, 1.0, 0.85, 0.45, 4.2, 0.55 * blackoutMul);
+      if (G.make.leverPulled && G.make.toy.state === 'roll') addLight(G.make.toy.x, 0.8, G.make.toy.z, 0.5, 0.9, 1.0, 3.4, 0.65);
+    }
+    // 엿보는 블루의 붉은 눈빛
+    if (G.peek && G.peek.active) addLight(G.peek.x, 1.7, G.peek.z, 1.0, 0.14, 0.1, 5.5, 0.85);
+    // 환기구 추격: 블루 쪽 붉은 비상등 + 클라이맥스 상자
+    if (G.ventChase) {
+      addLight(G.monster.x, 1.5, G.monster.z, 1.0, 0.16, 0.1, 6.5, 0.9);
+      if (G.ventClimax && !G.crateDropped) addLight(Wd.dropCrate.x, 2.0, Wd.dropCrate.z, 1.0, 0.55, 0.15, 5.2, 0.6 + Math.sin(G.t * 9) * 0.25);
+    }
+    if (G.crateDropped) addLight(Wd.dropCrate.x, 1.0, Wd.dropCrate.z, 1.0, 0.3, 0.15, 4.5, 0.4 * (1 - G.crateFall * 0.7));
 
     lightCands.sort((a, b) => a.d - b.d);
     scene.lights = lightCands.slice(0, 3);
@@ -1331,7 +1709,11 @@
       const d = U.dist2(camObj.x, camObj.z, pr.x, pr.z);
       if (d > 25) continue;
       let imgName = pr.type;
-      if (pr.type === 'ventgate') { if (G.ventGateOpen) continue; imgName = 'ventgate'; }
+      let y0 = pr.y0 || 0;
+      if (pr.type === 'statue') {
+        // [고증] 전원 복구 후 동상은 사라지고 받침대만 남는다
+        if (G.statueGone) imgName = 'pedestal';
+      } else if (pr.type === 'ventgate') { if (G.ventGateOpen) continue; imgName = 'ventgate'; }
       else if (pr.type === 'ventdoor') { if (!G.ventDoorClosed) continue; imgName = 'ventdoor'; }
       else if (pr.type === 'exitshutter') imgName = G.exitOpen ? 'exitshutter:open' : 'exitshutter';
       else if (pr.type === 'powerpole') {
@@ -1344,10 +1726,32 @@
       } else if (pr.type === 'socket') imgName = G.socketDone ? 'socket:on' : 'socket';
       else if (pr.type === 'scanner') imgName = G.scannerDone ? 'scanner:on' : 'scanner';
       else if (pr.type === 'lever') imgName = G.leverPulled ? 'lever:on' : 'lever';
+      else if (pr.type === 'part') {
+        const lit = G.powered && G.socketDone && (G.make.done || G.make.seq.slice(0, G.make.idx).includes(pr.partId));
+        imgName = `part:${pr.partId}:${lit ? 'on' : 'off'}`;
+      } else if (pr.type === 'codemonitor') imgName = `codemonitor:${G.make.seq.join('')}:${G.make.idx}:${G.make.done ? 1 : 0}`;
+      else if (pr.type === 'makelever') imgName = `makelever:${G.make.leverPulled ? 'on' : G.make.done ? 'ready' : 'off'}`;
+      else if (pr.type === 'dropcrate') {
+        if (!G.ventChase && !G.crateDropped) continue;
+        const fall = G.crateDropped ? U.clamp(G.crateFall, 0, 1) : 0;
+        y0 = 1.45 * (1 - fall);
+        imgName = 'dropcrate';
+      }
       const img = Art.prop(imgName);
       const size = Art.propSizes[pr.type] || [1, 1];
       const s = pr.s || 1;
-      addSprite(img, pr.x, pr.z, size[0] * s, size[1] * s, pr.y0 || 0, { special: pr.type === 'powerpole' || pr.type === 'socket' || pr.type === 'scanner' || pr.type === 'lever' ? 1.1 : null, bright: 0.86 });
+      addSprite(img, pr.x, pr.z, size[0] * s, size[1] * s, y0, { special: pr.type === 'powerpole' || pr.type === 'socket' || pr.type === 'scanner' || pr.type === 'lever' || pr.type === 'makelever' ? 1.1 : null, bright: 0.86 });
+    }
+    // Make-a-Friend 완성 장난감
+    if (G.make && G.make.toy.state !== 'idle') {
+      const toy = G.make.toy;
+      if (U.dist2(camObj.x, camObj.z, toy.x, toy.z) < 24) {
+        addSprite(Art.prop('toy'), toy.x, toy.z, 0.52, 0.56, toy.y || 0, { forceBright: 1.1, alpha: 1 });
+      }
+    }
+    // 엿보는 블루 (붉은 눈 + 긴 팔)
+    if (G.peek && G.peek.active) {
+      addSprite(Art.prop('peek'), G.peek.x, G.peek.z, 1.25, 2.05, 0, { forceBright: 1.0, alpha: 0.96 });
     }
 
     // 배터리 셀

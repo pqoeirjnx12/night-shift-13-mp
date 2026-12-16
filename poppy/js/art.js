@@ -908,6 +908,128 @@
       // 아래로 흐르는 자국
       ctx.fillStyle = 'rgba(139,28,23,0.55)'; ctx.fillRect(w * 0.46, h * 0.8, w * 0.05, h * 0.18);
     },
+    pedestal(ctx, w, h) {
+      // [고증] 동상이 사라진 빈 받침대
+      const pg = ctx.createLinearGradient(0, h - 96, 0, h);
+      pg.addColorStop(0, '#5f5644'); pg.addColorStop(1, '#2c271e');
+      ctx.fillStyle = pg; roundRect(ctx, w * 0.14, h - 92, w * 0.72, 86, 8); ctx.fill();
+      ctx.strokeStyle = '#17130e'; ctx.lineWidth = 4; ctx.stroke();
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.ellipse(w * 0.5, h - 92, w * 0.3, 9, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#c9a848'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('PLAYTIME', w * 0.5, h - 40);
+      ctx.fillStyle = '#8d7a42'; ctx.font = '11px sans-serif'; ctx.fillText('SINCE 1930', w * 0.5, h - 20);
+      // 사라진 자리의 흔적
+      ctx.fillStyle = 'rgba(8,12,20,0.5)';
+      ctx.beginPath(); ctx.ellipse(w * 0.4, h - 98, 14, 5, 0.2, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(w * 0.6, h - 103, 14, 5, -0.1, 0, 7); ctx.fill();
+      stain(ctx, w * 0.66, h * 0.55, 20, '#0a1526', 5, 0.25);
+    },
+    part(ctx, w, h, opts) {
+      const pid = opts[1] || 'R';
+      const on = opts[2] === 'on';
+      const col = pid === 'R' ? '#ff3a4e' : pid === 'Y' ? '#ffd23e' : '#3b8bff';
+      const dk = pid === 'R' ? '#640d1a' : pid === 'Y' ? '#6e560c' : '#0d2b6e';
+      ctx.fillStyle = '#20292f'; roundRect(ctx, w * 0.1, h * 0.3, w * 0.8, h * 0.62, 6); ctx.fill();
+      ctx.strokeStyle = '#0a0f12'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = '#6b7a82'; ctx.fillRect(w * 0.16, h * 0.24, w * 0.68, 7);
+      if (on) glow(ctx, w * 0.5, h * 0.56, w * 0.62, col);
+      ctx.fillStyle = dk; ctx.beginPath(); ctx.arc(w * 0.5, h * 0.56, w * 0.25, 0, 7); ctx.fill();
+      ctx.fillStyle = on ? '#ffffff' : col; ctx.beginPath(); ctx.arc(w * 0.5, h * 0.56, w * 0.18, 0, 7); ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(w * 0.5, h * 0.56, w * 0.27, 0, 7); ctx.stroke();
+      ctx.fillStyle = '#f4f0dc'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(pid === 'R' ? 'R' : pid === 'B' ? 'L' : 'L/R', w * 0.5, h * 0.99);
+    },
+    codemonitor(ctx, w, h, opts) {
+      const seq = (opts[1] || 'BYR').split('');
+      const idx = +(opts[2] || 0);
+      const done = opts[3] === '1';
+      const COL = { R: '#ff4a5e', Y: '#ffd23e', B: '#4aa0ff' };
+      ctx.fillStyle = '#0a1016'; roundRect(ctx, 0, 0, w, h, 8); ctx.fill();
+      ctx.strokeStyle = '#c8a12a'; ctx.lineWidth = 4; ctx.strokeRect(3, 3, w - 6, h - 6);
+      ctx.fillStyle = '#e9d9a6'; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('MAKE-A-FRIEND · 색상 코드', w * 0.5, h * 0.2);
+      for (let i = 0; i < 3; i++) {
+        const x = w * (0.26 + i * 0.24), y = h * 0.55, lit = done || i < idx;
+        ctx.beginPath(); ctx.arc(x, y, w * 0.075, 0, 7);
+        ctx.fillStyle = '#16222a'; ctx.fill();
+        ctx.lineWidth = 4; ctx.strokeStyle = COL[seq[i]] || '#888'; ctx.stroke();
+        if (lit) { ctx.fillStyle = COL[seq[i]]; ctx.beginPath(); ctx.arc(x, y, w * 0.075 - 3, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = 'bold 15px sans-serif'; ctx.fillText('✓', x, y + 5); }
+        else if (i === idx) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, w * 0.095, 0, 7); ctx.stroke(); }
+        if (i < 2) { ctx.fillStyle = '#c8a12a'; ctx.font = 'bold 16px sans-serif'; ctx.fillText('→', x + w * 0.12, y + 5); }
+      }
+      ctx.fillStyle = done ? '#7dffb0' : '#8fa6b4'; ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(done ? 'CODE OK — 레버를 당겨라!' : '순서대로 부품을 연결', w * 0.5, h * 0.9);
+    },
+    makelever(ctx, w, h, opts) {
+      const state = opts[1] || 'off';
+      const done = state === 'on', ready = state === 'ready';
+      ctx.fillStyle = '#20292f'; roundRect(ctx, w * 0.22, h * 0.1, w * 0.56, h * 0.86, 6); ctx.fill();
+      ctx.strokeStyle = '#0a0f12'; ctx.lineWidth = 3; ctx.stroke();
+      hazard(ctx, w * 0.22, h * 0.86, w * 0.56, h * 0.12, '#d9ad2b', '#181816', 8);
+      ctx.fillStyle = done ? '#61ff96' : ready ? '#ffb347' : '#ff4a44';
+      if (ready || done) glow(ctx, w * 0.5, h * 0.3, 26, done ? 'rgba(110,255,160,0.4)' : 'rgba(255,190,80,0.4)');
+      ctx.beginPath(); ctx.arc(w * 0.5, h * 0.3, 5, 0, 7); ctx.fill();
+      ctx.save(); ctx.translate(w * 0.5, h * 0.54); ctx.rotate(done ? 0.9 : -0.7);
+      const lg = ctx.createLinearGradient(-5, 0, 5, 0); lg.addColorStop(0, '#565e64'); lg.addColorStop(0.5, '#c3ccd2'); lg.addColorStop(1, '#4a5258');
+      ctx.fillStyle = lg; roundRect(ctx, -5, -h * 0.34, 10, h * 0.34, 5); ctx.fill();
+      const kg = ctx.createRadialGradient(-4, -h * 0.37, 1, 0, -h * 0.34, 14); kg.addColorStop(0, '#ff8d96'); kg.addColorStop(0.5, '#ff3348'); kg.addColorStop(1, '#8e1120');
+      ctx.fillStyle = kg; ctx.beginPath(); ctx.arc(0, -h * 0.34, 13, 0, 7); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#f4f0dc'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('R', w * 0.5, h * 0.84);
+    },
+    dropcrate(ctx, w, h) {
+      // 천장에 매달린 철제 상자 (추격 클라이맥스에서 떨어짐)
+      ctx.fillStyle = '#2b343a'; roundRect(ctx, w * 0.06, h * 0.1, w * 0.88, h * 0.82, 4); ctx.fill();
+      ctx.strokeStyle = '#0a0e11'; ctx.lineWidth = 4; ctx.stroke();
+      for (let i = 0; i < 4; i++) { ctx.fillStyle = '#546169'; ctx.fillRect(w * 0.1, h * (0.2 + i * 0.17), w * 0.8, 5); }
+      hazard(ctx, w * 0.06, h * 0.42, w * 0.88, h * 0.14, '#e0b530', '#181816', 12);
+      ctx.strokeStyle = '#8b979e'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(w * 0.26, 0); ctx.lineTo(w * 0.26, h * 0.12); ctx.moveTo(w * 0.74, 0); ctx.lineTo(w * 0.74, h * 0.12); ctx.stroke();
+      glow(ctx, w * 0.5, h * 0.5, w * 0.5, 'rgba(255,140,70,0.3)');
+      ctx.fillStyle = '#ffb15a'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('중량물', w * 0.5, h * 0.76);
+      noiseOver(ctx, w, h, 16, 133);
+    },
+    toy(ctx, w, h) {
+      glow(ctx, w * 0.5, h * 0.42, w * 0.55, 'rgba(130,200,255,0.42)');
+      ctx.fillStyle = '#d9822a'; roundRect(ctx, w * 0.16, h * 0.52, w * 0.68, h * 0.4, 5); ctx.fill();
+      ctx.strokeStyle = '#5a3410'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = '#ffd23e'; ctx.fillRect(w * 0.16, h * 0.52, w * 0.68, 7);
+      ctx.fillStyle = '#2f6fd6'; ctx.beginPath(); ctx.arc(w * 0.5, h * 0.36, w * 0.24, 0, 7); ctx.fill();
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(w * 0.5 + s * w * 0.19, h * 0.17, w * 0.085, 0, 7); ctx.fill(); }
+      for (const s of [-1, 1]) {
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(w * 0.5 + s * w * 0.085, h * 0.34, w * 0.045, 0, 7); ctx.fill();
+        ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(w * 0.5 + s * w * 0.085, h * 0.34, w * 0.02, 0, 7); ctx.fill();
+      }
+      ctx.fillStyle = '#8fc6ff'; ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.43, w * 0.1, w * 0.07, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#12203a'; ctx.beginPath(); ctx.arc(w * 0.5, h * 0.41, w * 0.03, 0, 7); ctx.fill();
+      ctx.fillStyle = '#f4f0dc'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('FRIEND', w * 0.5, h * 0.86);
+    },
+    peek(ctx, w, h) {
+      // [고증] 어둠 속에서 먼저 빛나는 붉은 눈 + 모퉁이를 감싸 쥔 긴 팔
+      ctx.save();
+      ctx.fillStyle = 'rgba(4,10,24,0.92)';
+      ctx.beginPath(); ctx.ellipse(w * 0.56, h * 0.62, w * 0.26, h * 0.3, 0, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(w * 0.54, h * 0.26, w * 0.22, h * 0.16, 0, 0, 7); ctx.fill();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const s of [-1, 1]) {
+        const ex = w * 0.54 + s * w * 0.09, ey = h * 0.25;
+        const g = ctx.createRadialGradient(ex, ey, 1, ex, ey, w * 0.2);
+        g.addColorStop(0, 'rgba(255,90,60,0.95)'); g.addColorStop(0.35, 'rgba(255,50,30,0.5)'); g.addColorStop(1, 'rgba(255,0,0,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ex, ey, w * 0.2, 0, 7); ctx.fill();
+        ctx.fillStyle = '#ffb090'; ctx.beginPath(); ctx.ellipse(ex, ey, w * 0.035, w * 0.022, 0, 0, 7); ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = '#2f6fd6'; ctx.lineWidth = w * 0.11; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(w * 0.2, h * 0.68); ctx.quadraticCurveTo(w * 0.06, h * 0.52, w * 0.13, h * 0.42); ctx.stroke();
+      ctx.strokeStyle = '#4f8ff0'; ctx.lineWidth = w * 0.055;
+      ctx.beginPath(); ctx.moveTo(w * 0.2, h * 0.68); ctx.quadraticCurveTo(w * 0.06, h * 0.52, w * 0.13, h * 0.42); ctx.stroke();
+      const hx = w * 0.14, hy = h * 0.42;
+      ctx.fillStyle = '#2456b0'; ctx.beginPath(); ctx.arc(hx, hy, w * 0.085, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#1b3f86'; ctx.lineWidth = w * 0.04;
+      for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(hx + i * w * 0.05, hy + w * 0.04); ctx.lineTo(hx + i * w * 0.05 + w * 0.02, hy + w * 0.15); ctx.stroke(); }
+      ctx.restore();
+    },
   };
 
   const propSizes = {
@@ -915,7 +1037,8 @@
     lever: [0.8, 1.05], conveyor: [2.1, 1.0], crate: [1.0, 1.0], shelf: [1.35, 1.9], press: [2.5, 2.5], toyheap: [1.2, 0.72],
     teddy: [1.1, 1.35], barrel: [0.7, 1.05], pallet: [1.15, 0.85], lamp: [1.5, 0.75], fan: [1.0, 1.0],
     ventgate: [2.1, 2.35], exitshutter: [2.2, 2.85], ventdoor: [2.0, 2.15], beacon: [0.55, 0.55], poster: [1.0, 1.35],
-    chains: [1.2, 2.4], handprint: [0.6, 0.7],
+    chains: [1.2, 2.4], handprint: [0.6, 0.7], pedestal: [2.5, 3.0], part: [0.5, 0.5], codemonitor: [1.65, 0.64],
+    makelever: [0.5, 0.95], dropcrate: [1.2, 1.15], toy: [0.52, 0.56], peek: [1.25, 2.05],
   };
   Art.propSizes = propSizes;
 
@@ -929,7 +1052,8 @@
       lever: [150, 200], conveyor: [280, 140], crate: [160, 160], shelf: [220, 300], press: [330, 340], toyheap: [210, 130],
       teddy: [190, 240], barrel: [120, 170], pallet: [190, 140], lamp: [190, 95], fan: [170, 170],
       ventgate: [260, 280], exitshutter: [270, 350], ventdoor: [220, 250], beacon: [110, 110], poster: [170, 230],
-      chains: [160, 300], handprint: [100, 115],
+      chains: [160, 300], handprint: [100, 115], pedestal: [250, 430], part: [90, 100], codemonitor: [280, 120],
+      makelever: [100, 180], dropcrate: [180, 200], toy: [120, 140], peek: [180, 300],
     };
     const sz = sizes[base] || [160, 180];
     const c = cv(sz[0], sz[1]);

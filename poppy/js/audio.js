@@ -27,6 +27,21 @@
     growl: [0.75, (t, d) => { const f = 66 - 20 * (t / d); return (Math.sin(2 * Math.PI * f * t) * 0.5 + (Math.random() * 2 - 1) * 0.15) * Math.sin(Math.PI * t / d) * (0.7 + 0.3 * Math.sin(2 * Math.PI * 17 * t)); }],
     heartbeat: [0.34, (t, d) => { const p = t < d * 0.4 ? 1 : 0; const f = p ? 68 : 52; const tt = p ? t : t - d * 0.4; return Math.sin(2 * Math.PI * f * tt) * Math.exp(-tt * 26) * 0.7; }],
     radio: [0.12, (t, d) => Math.sin(2 * Math.PI * (t < d * 0.5 ? 880 : 660) * t) * 0.2 * Math.pow(1 - t / d, 0.5)],
+    slam: [0.7, (t, d) => { const e = Math.pow(1 - t / d, 1.6); const boom = Math.sin(2 * Math.PI * (72 - 42 * t) * t) * 0.8; const crash = (Math.random() * 2 - 1) * 0.55 * Math.exp(-t * 9); return (boom + crash) * e; }],
+    ventstep: [0.22, (t, d) => { const e = Math.pow(1 - t / d, 2); return (Math.sin(2 * Math.PI * (72 - 26 * t / d) * t) * 0.8 + (Math.random() * 2 - 1) * 0.25 * Math.exp(-t * 20)) * e; }],
+    powerdown: [0.9, (t, d) => { const f = 380 * Math.pow(0.12, t / d); return (Math.sin(2 * Math.PI * f * t) * 0.5 + Math.sin(2 * Math.PI * f * 0.5 * t) * 0.3) * Math.pow(1 - t / d, 0.8); }],
+    poweron: [0.5, (t, d) => { const f = 60 + 300 * (t / d) * (t / d); return (Math.sin(2 * Math.PI * f * t) * 0.4 + (Math.random() * 2 - 1) * 0.1) * Math.pow(1 - t / d, 0.6); }],
+    arc: [0.11, (t, d) => (Math.random() * 2 - 1) * 0.55 * Math.pow(1 - t / d, 1.4) * (Math.sin(2 * Math.PI * 1500 * t) > 0 ? 1 : -1)],
+    codeok: [0.22, (t, d) => { const f = t < d * 0.5 ? 660 : 990; return Math.sin(2 * Math.PI * f * t) * 0.45 * Math.pow(1 - t / d, 0.6); }],
+    codewrong: [0.3, (t, d) => Math.sign(Math.sin(2 * Math.PI * 86 * t)) * 0.35 * Math.pow(1 - t / d, 0.5)],
+    scan: [0.42, (t, d) => { const seq = [740, 988, 1175, 1480]; const f = seq[Math.min(3, Math.floor((t / d) * 4))]; return Math.sin(2 * Math.PI * f * t) * 0.35 * Math.pow(1 - (t / d) * 0.6, 1); }],
+    toyroll: [0.13, (t, d) => { const e = Math.pow(1 - t / d, 1.5); return (Math.sin(2 * Math.PI * 96 * t) * 0.3 + (Math.random() * 2 - 1) * 0.25 * (Math.sin(2 * Math.PI * 23 * t) > 0 ? 1 : 0.2)) * e; }],
+    breath: [0.34, (t, d) => { const x = t / d; const env = Math.sin(Math.PI * x); return (Math.random() * 2 - 1) * 0.35 * env * env; }],
+    stinger: [0.5, (t, d) => { const e = Math.pow(1 - t / d, 1.2); return (Math.sin(2 * Math.PI * 1245 * t) * 0.25 + Math.sin(2 * Math.PI * 1318 * t) * 0.22 + Math.sin(2 * Math.PI * 1661 * t) * 0.18 + (Math.random() * 2 - 1) * 0.15) * e; }],
+    vanish: [0.3, (t, d) => { const e = Math.sin(Math.PI * t / d); return (Math.random() * 2 - 1) * 0.3 * e * (1 - t / d); }],
+    peek: [0.45, (t, d) => { const e = Math.sin(Math.PI * t / d); return (Math.random() * 2 - 1) * 0.22 * e; }],
+    current: [0.5, (t, d) => { const f = 90 + 160 * (t / d); return Math.sin(2 * Math.PI * f * t) * 0.35 * Math.pow(1 - t / d, 0.7) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 24 * t)); }],
+    reel: [0.16, (t, d) => { const f = 900 - 520 * (t / d); return (Math.sin(2 * Math.PI * f * t) * 0.35 + (Math.random() * 2 - 1) * 0.1) * Math.pow(1 - t / d, 1.5); }],
   };
 
   function makeDataUrl(name) {
@@ -91,24 +106,28 @@
       const p = a.play();
       if (p && p.then) p.then(() => { a.pause(); a.muted = false; }).catch(() => { a.muted = false; });
     } catch (e) {}
-    if (A._bgmOn) A.bgm(true);
+    if (A._bgmOn) A.bgm(true, !!A._bgmChase);
   };
 
   A.setMaster = function (v) {
     A.master = U.clamp(v, 0, 1);
     if (A.bgmEl) A.bgmEl.volume = A.muted ? 0 : A.master * A._bgmLv;
+    if (chaseMaster && A.ctx) { try { chaseMaster.gain.value = 0.5 * A.master; } catch (e) {} }
   };
 
   A.toggleMute = function () {
     A.muted = !A.muted;
     A.setMaster(A.master);
-    if (A.muted) { if (A.bgmEl) A.bgmEl.pause(); }
-    else if (A._bgmOn) A.bgm(true);
+    if (A.muted) { if (A.bgmEl) A.bgmEl.pause(); A.chaseMusic(false); }
+    else if (A._bgmOn) A.bgm(true, !!A._bgmChase);
     return A.muted;
   };
 
   A.bgm = function (on, chase) {
     A._bgmOn = !!on;
+    A._bgmChase = !!chase;
+    // [v3] 추격 음악: 긴박한 스트링/퍼커션 시퀀서 (WebAudio가 있을 때만)
+    A.chaseMusic(!!on && !!chase && !A.muted);
     if (!A.bgmEl) return;
     A._bgmLv = chase ? 0.30 : 0.42;
     if (on && !A.muted) {
@@ -123,6 +142,93 @@
       try { A.bgmEl.pause(); } catch (e) {}
     }
   };
+
+  /* ---------- 추격 음악 (절차적 스트링 + 퍼커션) ---------- */
+  let chaseTimer = null, chaseMaster = null, chaseOscs = [], chaseStep = 0;
+  function scheduleChaseStep(ctx, master, step, spb) {
+    if (!master) return;
+    const t0 = ctx.currentTime + 0.03;
+    const bar = step % 16;
+    // 킥
+    if (bar % 4 === 0 || bar === 6 || bar === 11 || bar === 14) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(132, t0); o.frequency.exponentialRampToValueAtTime(42, t0 + 0.15);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.8, t0 + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.17);
+      o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + 0.2);
+    }
+    // 스네어 · 하이햇
+    if ((bar % 4 === 2) || bar === 7 || bar === 15 || bar === 13) {
+      if (noiseBuf) {
+        const s = ctx.createBufferSource(); s.buffer = noiseBuf;
+        const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = bar % 4 === 2 ? 1400 : 3200;
+        const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(bar % 4 === 2 ? 0.32 : 0.15, t0 + 0.005);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + (bar % 4 === 2 ? 0.16 : 0.07));
+        s.connect(f); f.connect(g); g.connect(master); s.start(t0, Math.random() * 0.4, 0.2);
+      }
+    }
+    // 스타카토 스트링 스탭
+    const chords = [[329.6, 392.0, 466.2], [349.2, 415.3, 493.9], [311.1, 370.0, 440.0], [293.7, 349.2, 415.3]];
+    if (bar % 2 === 0) {
+      const ch = chords[(Math.floor(step / 2)) % chords.length];
+      const len = spb * (bar % 4 === 0 ? 1.6 : 0.8);
+      for (const f of ch) {
+        const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f * 2;
+        const fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.setValueAtTime(2600, t0); fl.frequency.exponentialRampToValueAtTime(600, t0 + len);
+        const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.095, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+        o.connect(fl); fl.connect(g); g.connect(master); o.start(t0); o.stop(t0 + len + 0.05);
+      }
+    }
+    // 낮은 금관 펄스
+    if (bar === 0 || bar === 8) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(82.4, t0); o.frequency.linearRampToValueAtTime(65.4, t0 + spb * 4);
+      const fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 340;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.18, t0 + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t0 + spb * 5);
+      o.connect(fl); fl.connect(g); g.connect(master); o.start(t0); o.stop(t0 + spb * 5.2);
+    }
+  }
+  function chaseStart() {
+    if (!A.ctx || chaseTimer) return;
+    try {
+      const ctx = A.ctx;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.0001, ctx.currentTime);
+      master.gain.exponentialRampToValueAtTime(0.5 * A.master, ctx.currentTime + 0.25);
+      master.connect(ctx.destination);
+      chaseMaster = master;
+      // 높은 현악기 트레몰로
+      const trem = ctx.createGain(); trem.gain.value = 0.045;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 11.5;
+      const lfoG = ctx.createGain(); lfoG.gain.value = 0.034;
+      lfo.connect(lfoG); lfoG.connect(trem.gain); lfo.start();
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1600; bp.Q.value = 1.2;
+      trem.connect(bp); bp.connect(master);
+      chaseOscs.push(lfo);
+      for (const f of [987.8, 1046.5]) {
+        const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(trem); o.start();
+        chaseOscs.push(o);
+      }
+      const spb = 60 / 156 / 2;
+      chaseStep = 0;
+      scheduleChaseStep(ctx, master, chaseStep++, spb);
+      chaseTimer = setInterval(() => {
+        if (!A.ctx || A.muted) return;
+        try { scheduleChaseStep(A.ctx, chaseMaster, chaseStep++, spb); } catch (e) {}
+      }, spb * 1000);
+    } catch (e) {}
+  }
+  function chaseStop() {
+    if (chaseTimer) { clearInterval(chaseTimer); chaseTimer = null; }
+    for (const o of chaseOscs) { try { o.stop(); } catch (e) {} }
+    chaseOscs = [];
+    if (chaseMaster) {
+      const m = chaseMaster; chaseMaster = null;
+      try { if (A.ctx) { m.gain.cancelScheduledValues(A.ctx.currentTime); m.gain.setValueAtTime(m.gain.value || 0.3, A.ctx.currentTime); m.gain.exponentialRampToValueAtTime(0.0001, A.ctx.currentTime + 0.22); } } catch (e) {}
+      setTimeout(() => { try { m.disconnect(); } catch (e) {} }, 400);
+    }
+  }
+  A.chaseMusic = function (on) { if (on) chaseStart(); else chaseStop(); };
 
   /* ---------- WebAudio 합성 ---------- */
   function tone(type, f1, f2, dur, vol, delay, dest) {
@@ -187,11 +293,33 @@
       case 'lever': tone('square', 420, 210, 0.2, v * 0.18); tone('triangle', 285, 190, 0.3, v * 0.25, 0.03); noise(0.2, v * 0.28, 0, 1200); break;
       case 'shutter': noise(1.25, v * 0.35, 0, null, 180); tone('sawtooth', 48, 36, 1.25, v * 0.3); tone('square', 220, 190, 0.08, v * 0.14, 0); tone('square', 220, 190, 0.08, v * 0.14, 0.16); break;
       case 'win': [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, 0.22, v * 0.26, i * 0.13)); tone('sine', 262, 262, 0.9, v * 0.2, 0); break;
-      case 'radio': tone('square', 880, 880, 0.05, v * 0.12); tone('square', 660, 660, 0.06, v * 0.12, 0.06); break;
+      case 'radio': noise(0.06, v * 0.3, 0, 1800); tone('square', 880, 880, 0.05, v * 0.12, 0.02); tone('square', 660, 660, 0.06, v * 0.12, 0.08); break;
       case 'heartbeat': tone('sine', 66, 40, 0.12, v * 0.46); tone('sine', 52, 34, 0.14, v * 0.34, 0.14); break;
       case 'alarm': for (let i = 0; i < 2; i++) { tone('sawtooth', 440, 440, 0.28, v * 0.12, i * 0.6); tone('sawtooth', 330, 330, 0.28, v * 0.12, i * 0.6 + 0.3); } break;
       case 'glass': noise(0.18, v * 0.5, 0, 2200); break;
       case 'battery': [392, 523, 659].forEach((f, i) => tone('sine', f, f, 0.1, v * 0.22, i * 0.06)); break;
+      case 'slam':
+        noise(0.55, v * 0.55, 0, null, 180); noise(0.3, v * 0.42, 0, 1100);
+        tone('sine', 78 * r, 30 * r, 0.55, v * 0.72); tone('square', 190 * r, 60 * r, 0.22, v * 0.16);
+        noise(0.25, v * 0.3, 0.12, 1500); noise(0.3, v * 0.26, 0.2, null, 240);
+        break;
+      case 'ventstep': noise(0.11, v * 0.5, 0, null, 240); tone('sine', 72 * r, 34 * r, 0.16, v * 0.72); break;
+      case 'powerdown': tone('sawtooth', 420 * r, 42, 0.9, v * 0.32); tone('square', 210 * r, 30, 0.95, v * 0.22, 0.02); noise(0.4, v * 0.24, 0, null, 400); break;
+      case 'poweron': tone('sine', 60, 320, 0.45, v * 0.3); tone('sawtooth', 110, 220, 0.4, v * 0.14, 0.05); break;
+      case 'arc': noise(0.07, v * 0.55, 0, 1800); tone('square', 1400 * r, 620 * r, 0.06, v * 0.12); break;
+      case 'codeok': tone('sine', 660, 660, 0.08, v * 0.3); tone('sine', 990, 990, 0.12, v * 0.3, 0.08); break;
+      case 'codewrong': tone('square', 96, 80, 0.12, v * 0.28); tone('square', 80, 96, 0.14, v * 0.28, 0.13); break;
+      case 'scan': [740, 988, 1175, 1480].forEach((f, i) => tone('square', f, f, 0.07, v * 0.16, i * 0.085)); noise(0.3, v * 0.08, 0, 2400); break;
+      case 'toyroll': noise(0.1, v * 0.35, 0, null, 900); tone('square', 110 * r, 78 * r, 0.07, v * 0.12); break;
+      case 'breath': noise(0.34, v * 0.34, 0, null, 520 * r); noise(0.2, v * 0.18, 0.02, 700); break;
+      case 'stinger':
+        tone('sawtooth', 1245 * r, 1245 * r, 0.45, v * 0.12); tone('sawtooth', 1318 * r, 1318 * r, 0.45, v * 0.11, 0.01);
+        tone('sawtooth', 1661 * r, 1661 * r, 0.4, v * 0.09, 0.02); noise(0.35, v * 0.22, 0, 1800); tone('sine', 55, 32, 0.5, v * 0.5);
+        break;
+      case 'vanish': noise(0.28, v * 0.3, 0, null, 700); tone('sine', 420, 90, 0.26, v * 0.12); break;
+      case 'peek': noise(0.45, v * 0.22, 0, null, 320); tone('sine', 58, 44, 0.4, v * 0.16, 0.05); break;
+      case 'current': tone('sawtooth', 90, 250, 0.5, v * 0.22); tone('square', 45, 125, 0.5, v * 0.14, 0.03); noise(0.45, v * 0.22, 0, 900); break;
+      case 'reel': tone('triangle', 880 * r, 420 * r, 0.14, v * 0.22); noise(0.1, v * 0.16, 0, 1400); break;
       default: tone('sine', 440, 220, 0.1, v * 0.18); break;
     }
     return true;

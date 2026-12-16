@@ -144,6 +144,11 @@
     UI.autoT = 0;
     if (UI.fpsEma < 26 && UI.autoScale > 0.5) { UI.autoScale = Math.max(0.46, UI.autoScale - 0.1); applyQuality(); }
     else if (UI.fpsEma > 51 && UI.autoScale < 1) { UI.autoScale = Math.min(1, UI.autoScale + 0.06); applyQuality(); }
+    // [v3] 프레임이 낮으면 그림자 → 끔, 충분히 빠르고 해상도가 회복되면 다시 켬
+    if (UI.renderer && UI.renderer.setShadows) {
+      if (UI.fpsEma < 20 && UI.renderer.shadowsOn) UI.renderer.setShadows(false);
+      else if (UI.fpsEma > 54 && !UI.renderer.shadowsOn && UI.autoScale >= 0.86) UI.renderer.setShadows(true);
+    }
   }
 
   /* ================= 루프 ================= */
@@ -456,7 +461,7 @@
     const bstate = G.battery.state;
     const btxt = bstate === 'world' ? '찾기' : bstate === 'carried' ? '운반' : bstate === 'ally' ? '동료 운반' : '장착';
     setChip('#chip-battery', btxt, G.socketDone);
-    const etxt = G.exitOpen ? 'OPEN' : G.leverPulled ? '여는 중' : G.ventChaseDone ? '레버' : G.scannerDone ? '환기구' : '잠김';
+    const etxt = G.exitOpen ? 'OPEN' : G.leverPulled ? '여는 중' : G.ventChaseDone ? '레버' : G.ventChase ? '추격' : G.scannerDone ? '환기구' : (G.make && G.make.leverPulled ? '검수' : G.make && G.make.done ? '레버' : G.socketDone ? '조립' : '잠김');
     setChip('#chip-escape', etxt, G.exitOpen);
     // 스태미나
     const sf = $('#stam-fill');
@@ -480,7 +485,7 @@
     const lb = $('#btn-light');
     if (lb) lb.classList.toggle('off', !p.light);
     // 위험/환기구 오버레이
-    const vd = $('#vfx-danger'); if (vd) vd.style.opacity = U.clamp(G.danger * 0.5 + (G.over && !G.won ? 0.45 : 0), 0, 0.95).toFixed(2);
+    const vd = $('#vfx-danger'); if (vd) vd.style.opacity = U.clamp(G.danger * 0.5 + (G.over && !G.won ? 0.45 : 0) + (G.blackout > 0 ? Math.min(0.82, G.blackout * 0.62) : 0), 0, 0.95).toFixed(2);
     const vv = $('#vfx-vent'); if (vv) vv.style.opacity = G.ventChase ? (0.28 + Math.sin(G.t * 15) * 0.1).toFixed(2) : '0';
     if (G.ventChase) $('#hud').classList.add('danger'); else $('#hud').classList.remove('danger');
   }
@@ -562,7 +567,8 @@
     }
     if (!UI.resultOpen) {
       ctx.save();
-      const col = aim ? (aim.side === 0 ? '#8bc4ff' : '#ff8d9b') : 'rgba(230,245,255,.62)';
+      const aimCol = aim ? (aim.side === 0 ? '#8bc4ff' : aim.side === 2 ? '#ffd76a' : '#ff8d9b') : null;
+      const col = aimCol || 'rgba(230,245,255,.62)';
       ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.arc(cx, cy, 1.7, 0, 7); ctx.fill();
       const g = aim ? 11 : 7;
@@ -574,7 +580,8 @@
       if (aim) {
         ctx.globalAlpha = 0.8;
         ctx.font = '700 11px Pretendard, sans-serif'; ctx.textAlign = 'center';
-        const label = (aim.side === 0 ? 'L' : 'R') + ' · ' + aim.name;
+        const lbl = p ? (aim.side === 0 ? 'L' : aim.side === 1 ? 'R' : 'L/R') : 'L/R';
+        const label = lbl + ' · ' + aim.name;
         const tw = ctx.measureText(label).width;
         ctx.fillStyle = 'rgba(5,10,18,.72)';
         roundRectCtx(ctx, cx - tw / 2 - 7, cy + 23, tw + 14, 19, 7); ctx.fill();
@@ -590,6 +597,58 @@
         }
       }
       ctx.restore();
+    }
+
+    // [v3] 회로 완성 → 두 전원 기둥 사이를 흐르는 전류 아크 (3D·2D 공통)
+    if (p && G.circuits && !UI.paused && !UI.resultOpen && !G.over) {
+      for (const pair of ['A', 'B']) {
+        const c = G.circuits[pair];
+        if (!c || !c.done) continue;
+        const pp = Wd.poles.filter((q) => q.pair === pair);
+        if (pp.length !== 2) continue;
+        const mx = (pp[0].x + pp[1].x) / 2, mz = (pp[0].z + pp[1].z) / 2;
+        const dm = U.dist2(p.x, p.z, mx, mz);
+        if (dm > 17) continue;
+        const a0 = proj(pp[0].x, 1.6, pp[0].z), a1 = proj(pp[1].x, 1.6, pp[1].z);
+        if (a0.depth < 0.35 && a1.depth < 0.35) continue;
+        if (a0.depth < 0.1 || a1.depth < 0.1) continue;
+        const alpha = U.clamp(1.15 - dm / 15, 0.2, 0.95);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        const seed = Math.floor(G.t * 26);
+        for (let k = 0; k < 3; k++) {
+          ctx.strokeStyle = k === 0 ? '#eaf6ff' : (k === 1 ? '#7fc0ff' : '#b8e0ff');
+          ctx.lineWidth = k === 0 ? 2.6 : 1.6;
+          ctx.globalAlpha = alpha * (k === 0 ? 0.95 : 0.65) * (0.65 + 0.35 * Math.sin(G.t * 30 + k));
+          ctx.beginPath();
+          ctx.moveTo(a0.x, a0.y);
+          const segs = 7;
+          for (let i = 1; i < segs; i++) {
+            const f = i / segs;
+            const jx = (hash(seed * 0.31 + i * 7.7 + k * 3.3 + pair.charCodeAt(0)) - 0.5) * 34;
+            const jy = (hash(seed * 0.53 + i * 5.1 + k * 9.9) - 0.5) * 30 - Math.sin(f * Math.PI) * 6;
+            ctx.lineTo(U.lerp(a0.x, a1.x, f) + jx, U.lerp(a0.y, a1.y, f) + jy);
+          }
+          ctx.lineTo(a1.x, a1.y);
+          ctx.stroke();
+        }
+        // 기둥 끝 스파크 글로우
+        ctx.globalAlpha = alpha * 0.8;
+        for (const a of [a0, a1]) {
+          const gr = ctx.createRadialGradient(a.x, a.y, 1, a.x, a.y, 26 + Math.sin(G.t * 22) * 5);
+          gr.addColorStop(0, 'rgba(190,225,255,0.9)'); gr.addColorStop(1, 'rgba(80,150,255,0)');
+          ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(a.x, a.y, 27, 0, 7); ctx.fill();
+        }
+        ctx.restore();
+      }
+      // 전원 기둥을 잡고 있는 동안 손끝 아크
+      for (const hand of G.hands) {
+        if (hand.state !== 'hold' || !hand.target || hand.target.kind !== 'pole') continue;
+        const a = proj(hand.target.x, hand.target.y, hand.target.z);
+        if (a.depth < 0.2) continue;
+        drawSpark(ctx, a.x, a.y, hand.side === 0, G.t * 1.7 + hand.side * 1.3);
+      }
     }
 
     if (!G.hands || UI.resultOpen) return;
