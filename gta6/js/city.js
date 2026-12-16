@@ -467,6 +467,22 @@
     return '다운타운 외곽';
   };
 
+  // ============ 거리 이름 표지판 (교차로 모서리) ============
+  City.streetSigns = [];
+  (function streetSigns() {
+    const names = ['OCEAN DRIVE', 'NEON ST', 'VICE BLVD', 'PALM AVE', 'HARBOR RD', 'LEONIDA WAY'];
+    let k = 0;
+    for (let i = 0; i < RX.length; i += 2) {
+      for (let j = 0; j < RZ.length; j += 2) {
+        const name = names[(k++) % names.length];
+        const x = RX[i] + 7.9, z = RZ[j] + 7.9;
+        const s = { text: name, color: U.hex('#7fe9ff'), x, y: 4.6, z, w: 4.4, h: 1.1, yaw: -Math.PI / 2, street: true };
+        signs.push(s);
+        City.streetSigns.push(s);
+      }
+    }
+  })();
+
   // ============ 색상 팔레트 내보내기 ============
   City.C = C;
 })();

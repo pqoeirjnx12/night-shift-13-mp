@@ -599,6 +599,8 @@
     burst(v.x, 1.6, v.z, 10, [0.2, 0.18, 0.2], 4, 2.2, 'smoke', 1.6);
     burst(v.x, 1.0, v.z, 12, [1, 0.9, 0.4], 14, 0.35, 'glow', 0.5);
     ringFx(v.x, 0.3, v.z, 1.5, 13, [1, 0.6, 0.25], 0.55);
+    ringFx(v.x, 0.25, v.z, 0.8, 7.5, [1, 0.9, 0.6], 0.34);
+    addFx({ x: v.x, y: 1.6, z: v.z, vx: 0, vy: 0, vz: 0, life: 0.16, max: 0.16, size: 4.2, color: [1, 0.82, 0.45], kind: 'glow', grav: 0 });
     const d = Math.hypot(v.x - G.player.x, v.z - G.player.z);
     const vol = U.clamp(1 - d / 110, 0.12, 1);
     Audio.play('explosion', { vol });
@@ -762,7 +764,7 @@
     }
     const hx = hit ? hit.x : ex, hz = hit ? hit.z : ez;
     G.tracers.push({ x0: ox + dx * 0.9, y0: oy - 0.12, z0: oz + dz * 0.9, x1: hx, y1: hit && hit.y ? hit.y : 1.0, z1: hz, life: 0.09, max: 0.09, color: w.tracer });
-    addFx({ x: ox + dx * 1.2, y: oy, z: oz + dz * 1.2, vx: 0, vy: 0, vz: 0, life: 0.06, max: 0.06, size: 1.2, color: [1, 0.85, 0.4], kind: 'glow', grav: 0, muzzle: true });
+    addFx({ x: ox + dx * 1.2, y: oy, z: oz + dz * 1.2, vx: 0, vy: 0, vz: 0, life: 0.07, max: 0.07, size: 1.2, color: [1, 0.85, 0.4], kind: 'glow', grav: 0, muzzle: true, dx, dz });
     if (hit) {
       if (hit.kind === 'person') { applyDamagePerson(hit.ref, w.dmg, 'player'); G.hitMark = 0.16; G.hitMarkEnemy = hit.ref.kind !== 'citizen'; }
       else if (hit.kind === 'vehicle') { damageVehicle(hit.ref, w.dmg, 'player'); sparks(hx, 0.9, hz, [1, 0.75, 0.3]); G.hitMark = 0.14; G.hitMarkEnemy = true; }
@@ -835,7 +837,7 @@
       if (t >= 0 && t / range < maxT) { hitPlayer = 'body'; maxT = t / range; }
     }
     G.tracers.push({ x0: person.x + dx * 0.7, y0: 1.0, z0: person.z + dz * 0.7, x1: person.x + dx * range * maxT, y1: 1.0, z1: person.z + dz * range * maxT, life: 0.09, max: 0.09, color: [1, 0.45, 0.3] });
-    addFx({ x: person.x + dx * 1.1, y: 1.0, z: person.z + dz * 1.1, vx: 0, vy: 0, vz: 0, life: 0.06, max: 0.06, size: 1.0, color: [1, 0.6, 0.3], kind: 'glow', grav: 0 });
+    addFx({ x: person.x + dx * 1.1, y: 1.0, z: person.z + dz * 1.1, vx: 0, vy: 0, vz: 0, life: 0.07, max: 0.07, size: 1.0, color: [1, 0.6, 0.3], kind: 'glow', grav: 0, muzzle: true, dx, dz });
     const d = Math.hypot(person.x - p.x, person.z - p.z);
     Audio.play(sfx || 'pistol', { vol: U.clamp(1 - d / 75, 0.15, 0.85) });
     if (hitPlayer === 'body') applyPlayerDamage(dmg, person.x, person.z);
@@ -899,6 +901,11 @@
           }
           damageVehicle(v, imp * 1.5, 'crash');
           sparks(px - c * sg, 0.8, pz - s * sg, [1, 0.8, 0.5]);
+          if (imp > 5) {
+            burst(px - c * sg, 0.8, pz - s * sg, 6, [1, 0.72, 0.35], 6, 0.3, 'glow', 0.32);
+            addFx({ x: px - c * sg, y: 0.8, z: pz - s * sg, vx: 0, vy: 0, vz: 0, life: 0.12, max: 0.12, size: 1.5, color: [1, 0.85, 0.55], kind: 'glow', grav: 0 });
+          }
+          if (imp > 8) ringFx(px - c * sg, 0.25, pz - s * sg, 0.4, 3.2, [1, 0.82, 0.5], 0.28);
         }
       }
     }
@@ -1108,6 +1115,7 @@
 
   // ---------- 사람 업데이트 ----------
   function updateCitizen(p, dt) {
+    p.moving = true;
     if (p.panicT > 0) {
       p.panicT -= dt;
       const dx = p.x - p.panicX, dz = p.z - p.panicZ, d = Math.hypot(dx, dz) || 1;
@@ -1123,7 +1131,7 @@
     }
     if (!p.route) assignRoute(p, p.x, p.z);
     // 가끔 멈춰서 쉬기
-    if (p.restT > 0) { p.restT -= dt; return; }
+    if (p.restT > 0) { p.restT -= dt; p.moving = false; return; }
     if (Math.random() < dt * 0.05) { p.restT = 1.5 + Math.random() * 2.5; return; }
     const r = p.route;
     const q = citizenPerimeter(r);
@@ -1155,6 +1163,7 @@
 
   function updateHostile(p, dt) {
     const pl = G.player;
+    p.moving = false;
     p.aggroT -= dt;
     const tx = pl.inCar ? pl.inCar.x : pl.x, tz = pl.inCar ? pl.inCar.z : pl.z;
     const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
@@ -1302,7 +1311,22 @@
       p.x = car.x; p.z = car.z; p.h = car.h;
       p.vx = car.vx; p.vz = car.vz;
       p.aimDir = car.h;
-      G.cam.fovKick = U.damp(G.cam.fovKick, U.clamp(Math.hypot(car.vx, car.vz) / VTYPES[car.type].max, 0, 1), 4, dt);
+      p.moving = false;
+      // 드리프트 타이어 연기 + 부스트 배기 불티
+      const csp = Math.hypot(car.vx, car.vz), cfx = Math.cos(car.h), cfz = Math.sin(car.h);
+      const cT = VTYPES[car.type];
+      if ((inp.drift || k['Space']) && csp > 6.5 && G.fx.length < 560) {
+        for (const sg of [-1, 1]) {
+          if (Math.random() < Math.min(1, dt * 48)) {
+            addFx({ x: car.x - cfx * cT.l * 0.3 - cfz * sg * cT.w * 0.4, y: 0.16, z: car.z - cfz * cT.l * 0.3 + cfx * sg * cT.w * 0.4, vx: -cfx * 1.6 + U.rand(-0.9, 0.9), vy: U.rand(0.8, 1.8), vz: -cfz * 1.6 + U.rand(-0.9, 0.9), life: 0.95, max: 0.95, size: 0.8, color: [0.46, 0.44, 0.48], kind: 'smoke', grav: -0.5 });
+          }
+        }
+      }
+      if (car.boosting && Math.random() < Math.min(1, dt * 34) && G.fx.length < 560) {
+        const sg = Math.random() < 0.5 ? -1 : 1;
+        addFx({ x: car.x - cfx * (cT.l / 2 + 0.3) - cfz * sg * cT.w * 0.3, y: 0.36, z: car.z - cfz * (cT.l / 2 + 0.3) + cfx * sg * cT.w * 0.3, vx: -cfx * U.rand(4, 9) + U.rand(-1, 1), vy: U.rand(0.2, 1.4), vz: -cfz * U.rand(4, 9) + U.rand(-1, 1), life: 0.3, max: 0.3, size: 0.4, color: [0.55, 0.82, 1.0], kind: 'glow', grav: -0.4 });
+      }
+      G.cam.fovKick = U.damp(G.cam.fovKick, U.clamp(csp / cT.max, 0, 1), 4, dt);
       return;
     }
     G.cam.fovKick = U.damp(G.cam.fovKick, 0, 5, dt);
@@ -1339,6 +1363,7 @@
     if (hit) { p.x += hit.px; p.z += hit.pz; if (hit.px) p.vx *= 0.2; }
     // 걷기 애니메이션
     const sp = Math.hypot(p.vx, p.vz);
+    p.moving = sp > 0.7;
     p.walkPhase += dt * (1.5 + sp * 1.9);
     // 시점 자동 정렬 (3D만 — 2D는 화면 고정)
     if (G.renderMode !== '2d' && sp > 0.8 && G.t - G.cam.lastManual > 2.2 && !(G.pointer.active && G.t - G.pointer.movedT < 1.2)) {
@@ -1461,6 +1486,11 @@
             damageVehicle(A, imp * 1.4, byA);
             damageVehicle(B, imp * 1.4, byA);
             sparks((A.x + B.x) / 2, 0.8, (A.z + B.z) / 2, [1, 0.85, 0.5]);
+            if (imp > 4) {
+              burst((A.x + B.x) / 2, 0.85, (A.z + B.z) / 2, 8, [1, 0.78, 0.4], 7, 0.32, 'glow', 0.34);
+              addFx({ x: (A.x + B.x) / 2, y: 0.85, z: (A.z + B.z) / 2, vx: 0, vy: 0, vz: 0, life: 0.12, max: 0.12, size: 1.6, color: [1, 0.88, 0.6], kind: 'glow', grav: 0 });
+            }
+            if (imp > 7) ringFx((A.x + B.x) / 2, 0.25, (A.z + B.z) / 2, 0.5, 4.2, [1, 0.85, 0.55], 0.3);
           }
         }
       }
@@ -1647,6 +1677,8 @@
       r.x = U.damp(r.x, r.tx, 10, dt); r.z = U.damp(r.z, r.tz, 10, dt);
       r.h = U.angDamp(r.h, r.th, 10, dt);
       r.walkPhase = (r.walkPhase || 0) + dt * 8;
+      r.moving = Math.hypot(r.x - (r.px == null ? r.x : r.px), r.z - (r.pz == null ? r.z : r.pz)) > 0.015;
+      r.px = r.x; r.pz = r.z;
     }
   }
 
@@ -1757,7 +1789,7 @@
   Game.addRemoteChat = function () {};
   Game.onNetShot = function (from, msg) {
     G.tracers.push({ x0: msg.x, y0: msg.y || 1.05, z0: msg.z, x1: msg.x + msg.dx * 40, y1: msg.y || 1.05, z1: msg.z + msg.dz * 40, life: 0.09, max: 0.09, color: [0.6, 0.95, 1] });
-    addFx({ x: msg.x + msg.dx * 1.2, y: msg.y || 1.0, z: msg.z + msg.dz * 1.2, vx: 0, vy: 0, vz: 0, life: 0.06, max: 0.06, size: 1.1, color: [1, 0.85, 0.4], kind: 'glow', grav: 0 });
+    addFx({ x: msg.x + msg.dx * 1.2, y: msg.y || 1.0, z: msg.z + msg.dz * 1.2, vx: 0, vy: 0, vz: 0, life: 0.07, max: 0.07, size: 1.1, color: [1, 0.85, 0.4], kind: 'glow', grav: 0, muzzle: true, dx: msg.dx, dz: msg.dz });
     const p = G.player;
     const d = Math.hypot(msg.x - p.x, msg.z - p.z);
     Audio.play(WEAPONS[msg.w || 1].sfx, { vol: U.clamp(1 - d / 70, 0.08, 0.7) });
