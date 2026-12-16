@@ -667,8 +667,8 @@
     }
     if (moving) {
       const sa = Math.sin(p.a), ca = Math.cos(p.a);
-      const dx = (mx * ca + mz * sa) * speed * dt;
-      const dz = (mx * sa - mz * ca) * speed * dt;
+      const dx = (mx * ca - mz * sa) * speed * dt;
+      const dz = (mx * sa + mz * ca) * speed * dt;
       G.tryMove(dx, dz);
       // 발소리
       G.stepT = (G.stepT || 0) + dt * (sprint ? 3.4 : 2.1);
