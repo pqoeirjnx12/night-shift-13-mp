@@ -193,6 +193,8 @@
       Game.start();
       updateChatInvite();
       checkRotateHint();
+      UI.toast('🏝 금색 마커에서 스토리 시작 — 해변의 현금 수송차를 노려라', 'mission');
+      if (!isTouchDevice()) setTimeout(() => UI.toast('💡 Q 무기 휠 · B 라디오 · E 탑승/구매', 'info'), 2600);
       if (Net.connected && Net.room) {
         UI.toast('📡 방 코드 ' + Net.room + ' — 💬를 눌러 친구를 초대하세요!', 'mission');
         $('mm-room').textContent = '방 ' + Net.room;
@@ -246,6 +248,7 @@
     Game.stop();
     Net.leave();
     Audio.stopLoops();
+    if (wheelOpen) closeWheel();
     $('pause').classList.add('hidden');
     $('hud').classList.add('hidden');
     $('chat-panel').classList.add('hidden'); chatOpen = false;
@@ -312,9 +315,11 @@
         if (!e.repeat) {
           if (e.code === 'KeyE' || e.code === 'KeyX') Game.tryContext();
           else if (e.code === 'KeyR') Game.startReload();
-          else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4') { const old = G.player.reloading; G.player.weapon = parseInt(e.code.slice(5), 10) - 1; }
-          else if (e.code === 'KeyQ') { cycleWeapon(-1); }
-          else if (e.code === 'Tab') e.preventDefault();
+          else if (/^Digit[1-8]$/.test(e.code)) { selectWeapon(parseInt(e.code.slice(5), 10) - 1); }
+          else if (e.code === 'KeyQ' || e.code === 'Tab') { e.preventDefault(); openWheel(); }
+          else if (e.code === 'KeyB') toggleRadio();
+          else if (e.code === 'KeyN') { const n = Audio.nextStation(); if (Audio.radio.on) UI.toast('📻 스테이션 — ' + n, 'info'); }
+          else if (e.code === 'KeyM') toggleSound();
         }
         if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
         G.keys[e.code] = true;
@@ -322,15 +327,84 @@
         if (e.code === 'Escape') setPaused(false);
       }
     });
-    window.addEventListener('keyup', (e) => { G.keys[e.code] = false; });
+    window.addEventListener('keyup', (e) => {
+      G.keys[e.code] = false;
+      if ((e.code === 'KeyQ' || e.code === 'Tab') && wheelOpen) closeWheel();
+    });
     window.addEventListener('blur', () => { G.keys = {}; G.input.mx = G.input.mz = 0; G.input.gas = G.input.brake = 0; });
   }
   function cycleWeapon(dir) {
     const p = G.player; if (!p) return;
-    p.weapon = (p.weapon + (dir || 1) + 4) % 4;
-    p.reloading = false; p.reloadT = 0;
-    Audio.play('click');
-    UI.toast('무기: ' + VC6.WEAPONS[p.weapon].name, 'info');
+    const n = VC6.WEAPONS.length;
+    selectWeapon((p.weapon + (dir || 1) + n) % n);
+  }
+  function selectWeapon(i) {
+    const p = G.player; if (!p) return;
+    const W = VC6.WEAPONS;
+    if (i < 0 || i >= W.length) return;
+    if (p.weapon === i) return;
+    p.weapon = i; p.reloading = false; p.reloadT = 0;
+    p.emptyToastT = -9;
+    Audio.play('click', { vol: 0.4 });
+    if (wheelOpen) syncWheel();
+  }
+
+  // ================= 무기 휠 =================
+  let wheelOpen = false;
+  function buildWheel() {
+    const wrap = $('ww-items');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    const W = VC6.WEAPONS, n = W.length;
+    W.forEach((w, i) => {
+      const b = document.createElement('button');
+      b.className = 'ww-item';
+      b.dataset.i = String(i);
+      const ang = (-Math.PI / 2) + (i / n) * Math.PI * 2;
+      const R = Math.min(window.innerWidth, window.innerHeight) < 620 ? 98 : 116;
+      b.style.left = (Math.cos(ang) * R).toFixed(1) + 'px';
+      b.style.top = (Math.sin(ang) * R).toFixed(1) + 'px';
+      b.innerHTML = '<span class="ww-key">' + (i + 1) + '</span><span class="ww-ico">' + (w.icon || '🔫') + '</span><span class="ww-nm">' + w.name + '</span>';
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        selectWeapon(i);
+        if (G.input) G.input.fire = false;
+        closeWheel();
+      });
+      wrap.appendChild(b);
+    });
+    syncWheel();
+  }
+  function syncWheel() {
+    const p = G.player; if (!p) return;
+    document.querySelectorAll('#ww-items .ww-item').forEach((b) => {
+      b.classList.toggle('cur', parseInt(b.dataset.i, 10) === p.weapon);
+    });
+    const cur = $('ww-cur');
+    if (cur) cur.textContent = VC6.WEAPONS[p.weapon].name;
+  }
+  function openWheel() {
+    if (!G.started || G.paused || !G.player || G.player.dead) return;
+    wheelOpen = true;
+    buildWheel();
+    $('weapon-wheel').classList.remove('hidden');
+    Audio.play('click', { vol: 0.2 });
+  }
+  function closeWheel() {
+    wheelOpen = false;
+    const el = $('weapon-wheel');
+    if (el) el.classList.add('hidden');
+  }
+
+  // ================= 라디오 =================
+  function toggleRadio() {
+    if (!Audio.ctx) Audio.unlock();
+    const on = !Audio.radio.on;
+    Audio.setRadio(on);
+    document.querySelectorAll('#btn-radio, #btn-radio2').forEach((b) => b.classList.toggle('on', on));
+    $('radio-dot').classList.toggle('hidden', !on);
+    const st = Audio.STATIONS[Audio.radio.station % Audio.STATIONS.length];
+    UI.toast(on ? '📻 라디오 ON — ' + st.name : '📻 라디오 OFF', 'info');
   }
 
   // ================= 캔버스 포인터 (터치 조이스틱/시점, 마우스 조준) =================
@@ -424,10 +498,45 @@
     hold('btn-boost', () => { G.input.boost = true; }, () => { G.input.boost = false; });
     hold('btn-drift', () => { G.input.drift = true; }, () => { G.input.drift = false; });
     hold('btn-fire', () => { G.input.fire = true; }, () => { G.input.fire = false; });
+    hold('btn-fire2', () => { G.input.fire = true; }, () => { G.input.fire = false; });
     hold('btn-jump', () => { G.input.jump = true; }, null);
     hold('btn-ctx', () => { Game.tryContext(); }, null);
     hold('btn-exit', () => { Game.tryContext(); }, null);
-    hold('btn-weapon', () => { cycleWeapon(1); }, null);
+    // 무기 버튼: 짧은 탭 = 다음 무기, 길게 누르면 무기 휠
+    const wbtn = $('btn-weapon');
+    if (wbtn) {
+      let wTimer = 0, wLong = false;
+      const wDown = (e) => {
+        e.preventDefault(); e.stopPropagation();
+        wbtn.classList.add('on');
+        wLong = false;
+        wTimer = setTimeout(() => { wLong = true; openWheel(); }, 300);
+      };
+      const wUp = () => {
+        wbtn.classList.remove('on');
+        if (wTimer) { clearTimeout(wTimer); wTimer = 0; }
+        if (!wLong) cycleWeapon(1);
+      };
+      wbtn.addEventListener('pointerdown', wDown);
+      wbtn.addEventListener('pointerup', wUp);
+      wbtn.addEventListener('pointercancel', wUp);
+      wbtn.addEventListener('lostpointercapture', wUp);
+    }
+    {
+      const rb = $('btn-radio2');
+      if (rb) {
+        let rT = 0, rLong = false;
+        rb.addEventListener('pointerdown', (e) => {
+          e.preventDefault(); e.stopPropagation();
+          rLong = false;
+          rT = setTimeout(() => { rLong = true; const n = Audio.nextStation(); UI.toast('📻 스테이션 — ' + n, 'info'); }, 340);
+        });
+        const rUp = () => { if (rT) { clearTimeout(rT); rT = 0; } if (!rLong) toggleRadio(); };
+        rb.addEventListener('pointerup', rUp);
+        rb.addEventListener('pointercancel', rUp);
+        rb.addEventListener('lostpointercapture', rUp);
+      }
+    }
   }
 
   // ================= HUD =================
@@ -454,7 +563,8 @@
       }
       const evading = stars > 0 && p.evadeT > 0.8;
       $('wanted').classList.toggle('blink', evading);
-      const wl = stars > 0 ? (evading ? '추격 회피 중… ' + Math.max(0, Math.ceil(9 - p.evadeT)) + 's' : '수배 추격 중!') : '';
+      let wl = stars > 0 ? (evading ? '추격 회피 중… ' + Math.max(0, Math.ceil(9 - p.evadeT)) + 's' : '수배 추격 중!') : '';
+      if (VC6.G.heli) wl = (wl ? wl + ' · ' : '') + '🚁 헬기';
       if (lastHud.wl !== wl) { $('wanted-label').textContent = wl; lastHud.wl = wl; }
       // 미션 트래커
       updateMissionTracker(p);
@@ -465,9 +575,35 @@
       wi.style.display = p.dead || inCar ? 'none' : 'flex';
       if (!p.dead && !inCar) {
         $('wi-name').textContent = w.name;
-        $('wi-ammo').textContent = w.melee ? '∞' : (p.reloading ? '재장전…' : p.mag[p.weapon] + ' / ∞');
+        $('wi-ammo').textContent = w.melee ? '∞' : (p.reloading ? '재장전…' : (w.proj ? p.mag[p.weapon] + '개' : p.mag[p.weapon] + ' / ∞'));
         $('t-weapon-name').textContent = w.name;
+        if (wheelOpen) syncWheel();
       }
+      // 체력 바
+      const hpPct = Math.max(0, Math.min(1, p.hp / p.maxHp));
+      const hpBar = $('hp-bar');
+      if (hpBar) {
+        hpBar.style.width = Math.round(hpPct * 100) + '%';
+        $('hp-wrap').classList.toggle('low', hpPct < 0.34);
+        $('hp-num').textContent = String(Math.max(0, Math.round(p.hp)));
+      }
+      // 라디오 표시
+      if (Audio.radio) {
+        const rl = $('radio-label');
+        rl.classList.toggle('hidden', !Audio.radio.on);
+        if (Audio.radio.on) {
+          const stn = Audio.STATIONS[Audio.radio.station % Audio.STATIONS.length];
+          if (rl.textContent !== '📻 ' + stn.name) rl.textContent = '📻 ' + stn.name;
+        }
+      }
+      // 방탄복
+      const armor = Math.round(p.armor || 0);
+      const ai = $('armor-ind');
+      ai.classList.toggle('hidden', armor <= 0 || p.dead);
+      if (armor > 0) $('armor-val').textContent = String(armor);
+      // 픽업 자동 안내(체력 낮을 때)
+      if (p.hp < 35 && !p.dead && !lastHud.lowHp) { lastHud.lowHp = true; UI.toast('💊 체력이 낮다 — 초록 상자에서 회복하세요', 'warn'); }
+      else if (p.hp > 60) lastHud.lowHp = false;
     }
     // 프롬프트 & 모드 전환
     const pr = Game.getPrompt();
@@ -519,11 +655,30 @@
     if (showCh) ch.style.transform = 'translate(' + G.pointer.x + 'px,' + G.pointer.y + 'px)';
     // 미니맵
     drawMinimap();
+    // 스토리 배너
+    if (VC6.Story) {
+      const b = VC6.Story.bannerInfo();
+      const el = $('story-banner');
+      if (b) {
+        el.classList.remove('hidden');
+        const t1 = $('sb-title'), t2 = $('sb-sub');
+        if (t1.textContent !== b.text) t1.textContent = b.text;
+        if (t2.textContent !== b.sub) t2.textContent = b.sub;
+        el.style.opacity = String(Math.min(1, b.t / 0.6));
+      } else el.classList.add('hidden');
+    }
   }
 
   function updateMissionTracker(p) {
-    const m = G.missions.find((x) => x.state === 'active');
     const el = $('mission-tracker');
+    // 스토리 체인이 있으면 우선 표시
+    if (VC6.Story) {
+      const tr = VC6.Story.tracker();
+      el.classList.toggle('active', !!tr.active);
+      setTracker(tr.title, tr.desc, tr.prog);
+      return;
+    }
+    const m = G.missions.find((x) => x.state === 'active');
     if (!m) {
       el.classList.remove('active');
       let title = '자유 모드', desc = '맵의 노란 마커로 가서 미션을 수락하세요', prog = 0;
@@ -621,9 +776,44 @@
       if (Math.abs(x - px) > range || Math.abs(z - pz) > range) continue;
       c.fillStyle = col; c.fillText(t, mx(x), my(z) + 3);
     }
+    // GPS 경로 (도로를 따라 이어지는 시안색 라인)
+    const gpsR = (VC6.G.route || []);
+    if (gpsR.length > 1) {
+      c.save();
+      c.strokeStyle = 'rgba(45,225,255,0.85)'; c.lineWidth = 4; c.lineJoin = 'round'; c.lineCap = 'round';
+      c.shadowColor = 'rgba(45,225,255,0.9)'; c.shadowBlur = 6;
+      c.beginPath();
+      c.moveTo(mx(gpsR[0].x), my(gpsR[0].z));
+      for (let i = 1; i < gpsR.length; i++) c.lineTo(mx(gpsR[i].x), my(gpsR[i].z));
+      c.stroke();
+      c.restore();
+    }
+    // 수배 반경 표시
+    if (p.stars > 0) {
+      c.strokeStyle = 'rgba(255,70,90,' + (0.25 + 0.15 * Math.sin(G.t * 4)) + ')'; c.lineWidth = 2;
+      c.beginPath(); c.arc(S / 2, S / 2, S / 2 * 0.62, 0, Math.PI * 2); c.stroke();
+    }
+    // 경찰 헬기
+    if (VC6.G.heli) {
+      const hx = mx(VC6.G.heli.x), hz = my(VC6.G.heli.z);
+      c.save(); c.translate(hx, hz); c.rotate(G.t * 8);
+      c.strokeStyle = '#dce8ff'; c.lineWidth = 1.6;
+      c.beginPath(); c.moveTo(-6, 0); c.lineTo(6, 0); c.moveTo(0, -6); c.lineTo(0, 6); c.stroke();
+      c.restore();
+      c.fillStyle = '#ffffff'; c.beginPath(); c.arc(hx, hz, 2.2, 0, Math.PI * 2); c.fill();
+    }
+    // 보급품
+    for (const s of G.supplies || []) {
+      if (s.cd > 0) continue;
+      if (Math.abs(s.x - px) > range || Math.abs(s.z - pz) > range) continue;
+      c.fillStyle = s.kind === 'health' ? '#5bff8a' : s.kind === 'armor' ? '#78b4ff' : '#ffd54a';
+      c.fillRect(mx(s.x) - 1.6, my(s.z) - 1.6, 3.2, 3.2);
+    }
     // 픽업
-    c.fillStyle = '#5dff8a';
-    for (const k of G.pickups) { c.fillRect(mx(k.x) - 1.5, my(k.z) - 1.5, 3, 3); }
+    for (const k of G.pickups) {
+      c.fillStyle = k.kind === 'health' ? '#5bff8a' : k.kind === 'armor' ? '#78b4ff' : k.kind === 'ammo' ? '#ffd54a' : '#5dff8a';
+      c.fillRect(mx(k.x) - 1.5, my(k.z) - 1.5, 3, 3);
+    }
     // 경찰/추격
     for (const v of G.vehicles) {
       if (v.dead || v.type !== 'police') continue;
@@ -667,8 +857,8 @@
       c.save();
       c.translate(cxm, cym);
       c.rotate(Math.PI / 4);
-      c.fillStyle = mk.kind === 'enemy' ? '#ff3b55' : mk.kind === 'target' ? '#3df0ff' : '#ffe14a';
-      const sz = mk.kind === 'enemy' ? 4 : 5.5;
+      c.fillStyle = mk.kind === 'enemy' ? '#ff3b55' : mk.kind === 'target' ? '#3df0ff' : mk.kind === 'story' ? '#ffd23f' : mk.kind === 'shop' ? '#7fbfff' : '#ffe14a';
+      const sz = mk.kind === 'enemy' ? 4 : mk.kind === 'story' ? 7 : 5.5;
       c.fillRect(-sz / 2, -sz / 2, sz, sz);
       c.restore();
       if (mk.kind !== 'enemy') { c.strokeStyle = 'rgba(10,4,30,0.8)'; c.lineWidth = 1; c.strokeRect(cxm - 1, cym - 1, 2, 2); }
@@ -745,6 +935,19 @@
     $('chat-send').addEventListener('click', sendChat);
     $('chat-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); sendChat(); } else if (e.key === 'Escape') { e.stopPropagation(); e.target.blur(); toggleChat(false); } });
     $('btn-sound').addEventListener('click', toggleSound);
+    $('btn-radio').addEventListener('click', toggleRadio);
+    // 무기 휠 배경을 탭하면 닫기
+    const wwRing = document.querySelector('#weapon-wheel .ww-ring');
+    if (wwRing) wwRing.addEventListener('pointerdown', (e) => { e.preventDefault(); closeWheel(); });
+    const wwCenter = document.querySelector('#weapon-wheel .ww-center');
+    if (wwCenter) wwCenter.addEventListener('pointerdown', (e) => { e.preventDefault(); closeWheel(); });
+    // 마우스 휠로 무기 교체
+    const stageEl = $('stage');
+    if (stageEl) stageEl.addEventListener('wheel', (e) => {
+      if (!G.started || G.paused || wheelOpen) return;
+      e.preventDefault();
+      cycleWeapon(e.deltaY > 0 ? 1 : -1);
+    }, { passive: false });
     $('btn-full').addEventListener('click', toggleFullscreen);
     $('rotate-full').addEventListener('click', toggleFullscreen);
     $('rotate-close').addEventListener('click', () => { rotateDismissed = true; checkRotateHint(); });
@@ -794,6 +997,7 @@
     bindHUD();
     bindKeys();
     bindTouch();
+    buildWheel();
     applySettings();
     setupRenderer();
     setMode(Net.pending ? 'join' : 'solo');

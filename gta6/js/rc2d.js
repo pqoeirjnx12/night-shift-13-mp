@@ -391,6 +391,38 @@
       ctx.beginPath(); ctx.arc(px, py, Math.max(1.1, ppm * 0.24), 0, Math.PI * 2); ctx.fill();
     }
 
+    // ---------- 스키드마크 / GPS 경로 ----------
+    const skids = VC6.G.skids || [];
+    if (skids.length) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(12,10,14,' + (0.42 - n * 0.12) + ')';
+      ctx.lineCap = 'round';
+      for (const s of skids) {
+        if (s.x < viewL - 4 || s.x > viewR + 4 || s.z < viewT - 4 || s.z > viewB + 4) continue;
+        const k = Math.min(1, s.life / 6);
+        ctx.globalAlpha = k * 0.55;
+        ctx.lineWidth = Math.max(1.4, s.w * ppm);
+        const dx = Math.cos(s.h) * 0.55, dz = Math.sin(s.h) * 0.55;
+        ctx.beginPath();
+        ctx.moveTo(X(s.x - dx), Y(s.z - dz));
+        ctx.lineTo(X(s.x + dx), Y(s.z + dz));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    const route = VC6.G.route || [];
+    if (route.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(60,225,255,' + (0.34 + 0.16 * Math.sin(t * 3)) + ')';
+      ctx.lineWidth = Math.max(2.5, ppm * 0.5);
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(X(route[0].x), Y(route[0].z));
+      for (let i = 1; i < route.length; i++) ctx.lineTo(X(route[i].x), Y(route[i].z));
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // ---------- 차량 ----------
     const shadeCol = (c, f) => [Math.min(1, c[0] * f), Math.min(1, c[1] * f), Math.min(1, c[2] * f)];
     const drawCar2D = (v, isP) => {
@@ -522,6 +554,21 @@
       ctx.fillText(r.name, X(r.x), Y(r.z) - 10);
     }
 
+    // ---------- 보급품 상자 ----------
+    for (const s of G.supplies || []) {
+      if (s.cd > 0) continue;
+      if (s.x < viewL - 6 || s.x > viewR + 6 || s.z < viewT - 6 || s.z > viewB + 6) continue;
+      const col = s.kind === 'health' ? '#5bff8a' : s.kind === 'armor' ? '#78b4ff' : '#ffd54a';
+      const px = X(s.x), py = Y(s.z), r = Math.max(3, ppm * 0.55);
+      ctx.fillStyle = 'rgba(10,6,22,0.75)';
+      ctx.strokeStyle = col; ctx.lineWidth = 1.4;
+      roundRect(px - r, py - r, r * 2, r * 2, 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.font = '700 ' + Math.round(r * 1.7) + 'px Pretendard, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(s.kind === 'health' ? '+' : s.kind === 'armor' ? '▲' : '•', px, py + 0.5);
+    }
+
     // ---------- 야간 틴트 ----------
     if (n > 0.02) {
       ctx.fillStyle = 'rgba(14,8,48,' + (0.42 * n) + ')';
@@ -628,6 +675,41 @@
       } else {
         glowDot(f.x, f.z, f.size * (f.kind === 'smoke' ? 1.6 : 1.1) * (0.5 + (1 - lifeK) * 0.6), f.kind === 'smoke' ? [90, 84, 90] : f.color, Math.min(1, lifeK * (f.kind === 'smoke' ? 0.45 : 1)));
       }
+    }
+    // 화염지대 / 투사체 / 헬기
+    for (const fr of G.fires || []) {
+      if (fr.x < viewL - 10 || fr.x > viewR + 10 || fr.z < viewT - 10 || fr.z > viewB + 10) continue;
+      const kk = Math.min(1, fr.life / 2.5);
+      glowDot(fr.x, fr.z, fr.r * 1.1, [255, 96, 32], 0.3 * kk);
+      glowDot(fr.x, fr.z, fr.r * 0.5, [255, 180, 80], 0.28 * kk);
+      for (let i = 0; i < 6; i++) {
+        const a = fr.seed + i * 1.7 + t * (1.8 + (i % 3) * 0.4);
+        const rr = fr.r * (0.15 + 0.6 * ((i * 37) % 10) / 10);
+        const fx2 = fr.x + Math.cos(a) * rr, fz2 = fr.z + Math.sin(a) * rr;
+        const hh = 0.5 + 0.5 * Math.sin(t * 8 + i * 2.1);
+        glowDot(fx2, fz2, (0.5 + hh * 0.5) * 1.1, [255, 160 + hh * 70, 50], 0.5 * kk);
+      }
+    }
+    for (const pr of G.projectiles || []) {
+      glowDot(pr.x, pr.z, 0.7, pr.kind === 'molotov' ? [255, 140, 50] : [180, 200, 130], 0.95);
+    }
+    const heli = G.heli;
+    if (heli) {
+      const hx = X(heli.x), hz = Y(heli.z);
+      const shadowOx = heli.x, shadowOz = heli.z;
+      const lx = p ? X(p.inCar ? p.inCar.x : p.x) : hx, lz = p ? Y(p.inCar ? p.inCar.z : p.z) : hz;
+      // 탐조등
+      ctx.save();
+      ctx.strokeStyle = 'rgba(220,235,255,0.55)';
+      ctx.lineWidth = Math.max(4, ppm * 0.9);
+      ctx.beginPath(); ctx.moveTo(hx, hz); ctx.lineTo(lx, lz); ctx.stroke();
+      glowDot(p ? (p.inCar ? p.inCar.x : p.x) : heli.x, p ? (p.inCar ? p.inCar.z : p.z) : heli.z, 5, [210, 230, 255], 0.4);
+      ctx.restore();
+      ctx.fillStyle = '#0c0e18';
+      ctx.beginPath(); ctx.arc(hx, hz, Math.max(4, ppm * 0.9), 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(hx - ppm * 1.6, hz - ppm * 0.8); ctx.lineTo(hx + ppm * 1.6, hz + ppm * 0.8); ctx.stroke();
+      glowDot(heli.x, heli.z, 1.6, Math.floor(t * 6) % 2 ? [255, 60, 60] : [80, 140, 255], 0.9);
     }
     // 트레이서
     ctx.lineCap = 'round';

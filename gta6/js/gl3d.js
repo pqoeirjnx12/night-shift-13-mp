@@ -8,7 +8,7 @@
   const VTYPES = VC6.VTYPE;
   const R3 = (VC6.Renderer3D = { kind: '3d' });
   let gl = null, canvas = null, CW = 0, CH = 0, scale = 1;
-  let progs = {}, cityBuf, cityCount = 0, dynBuf, dynOff = {}, skyBuf, waterBuf, glowBuf, signBuf;
+  let progs = {}, cityBuf, cityCount = 0, dynBuf, dynOff = {}, skyBuf, waterBuf, glowBuf, signBuf, skidBuf;
   let glowTex, ringTex, signTex = {}, labelTex = {}, texList = [];
   let boosted = false;
   const M = {};
@@ -45,6 +45,19 @@
   function m4transS(x, y, z, ry, sx, sy, sz) {
     const c = Math.cos(ry || 0) * sx, s = Math.sin(ry || 0) * sx;
     return new Float32Array([c, 0, -s, 0, 0, sy, 0, 0, s, 0, c, 0, x, y, z, 1]);
+  }
+  // 차체 자세(요·피치·롤) 행렬: T(x,y,z) * Ry(-h) * Rz(pitch) * Rx(roll)
+  function m4car(x, y, z, h, pitch, roll) {
+    const ca = Math.cos(-(h || 0)), sa = Math.sin(-(h || 0));
+    const cp = Math.cos(pitch || 0), sp = Math.sin(pitch || 0);
+    const cr = Math.cos(roll || 0), sr = Math.sin(roll || 0);
+    // col0 = R*e_x
+    let x0 = ca * cp, y0 = sp, z0 = sa * cp;
+    // col1 = R*e_y
+    let x1 = -ca * sp * cr - sa * sr, y1 = cp * cr, z1 = -sa * sp * cr + ca * sr;
+    // col2 = R*e_z
+    let x2 = ca * sp * sr - sa * cr, y2 = -cp * sr, z2 = sa * sp * sr + ca * cr;
+    return new Float32Array([x0, y0, z0, 0, x1, y1, z1, 0, x2, y2, z2, 0, x, y, z, 1]);
   }
   // base * T(px,py,pz) * Ry(ry) * Rz(rz) * S(sx,sy,sz)  — 한 번에 계산
   function xform(base, px, py, pz, ry, rz, sx, sy, sz) {
@@ -1425,6 +1438,57 @@
     }
     add('gondola', g);
 
+    // ---- door (차 문짝: 원점 = 경첩, 뒤쪽(-x)으로 문체, +z가 바깥면) ----
+    g = new Geo();
+    {
+      g.box(-1.18, 0, 0.06, 1.0, -0.05, 0.05, white, 0, 1);
+      // 유리창 (상단)
+      g.box(-1.02, -0.14, 0.5, 0.9, -0.062, 0.062, glass, 0.06);
+      // 손잡이 / 몰딩
+      g.box(-0.28, -0.12, 0.36, 0.44, 0.05, 0.09, chrome, 0.2);
+      g.box(-1.18, 0, 0.06, 0.14, -0.056, 0.056, trim, 0);
+    }
+    add('door', g);
+
+    // ---- 경찰 헬기 (원점 = 기체 중심, +x 전방) ----
+    g = new Geo();
+    {
+      const body = [0.9, 0.92, 0.98], trimH = [0.1, 0.12, 0.16];
+      g.hexa([[-1.7, 0.25, -0.75], [1.5, 0.25, -0.75], [1.5, 0.25, 0.75], [-1.7, 0.25, 0.75]],
+        [[-1.5, 1.0, -0.6], [1.7, 0.9, -0.6], [1.7, 0.9, 0.6], [-1.5, 1.0, 0.6]], body, 0.04);
+      // 조종석 유리
+      g.hexa([[0.9, 0.55, -0.55], [1.75, 0.5, -0.5], [1.75, 0.5, 0.5], [0.9, 0.55, 0.55]],
+        [[1.2, 0.95, -0.45], [1.62, 0.88, -0.42], [1.62, 0.88, 0.42], [1.2, 0.95, 0.45]], glass, 0.1);
+      // 꼬리짐 + 꼬리 회전날
+      g.beam([-1.6, 0.62, 0], [-4.6, 0.72, 0], 0.2, 0.1, body, 0.03);
+      g.box(-4.85, -4.55, 0.35, 1.25, -0.06, 0.06, body, 0.05);
+      // 스키드
+      g.box(-1.1, 1.2, 0.1, 0.25, -0.9, -0.72, trimH, 0);
+      g.box(-1.1, 1.2, 0.1, 0.25, 0.72, 0.9, trimH, 0);
+      // 사이렌 + 탐조등
+      g.box(0.9, 1.15, 1.0, 1.14, -0.2, 0.2, redSiren, 1);
+      g.box(-0.35, 0.05, 1.0, 1.14, -0.18, 0.18, blueSiren, 1);
+      g.cyl('x', 1.62, 0.42, 0, 0.2, 0.24, 0.16, 10, [1, 0.98, 0.85], 1);
+      // 루터 기둥
+      g.cyl('y', 0.1, 1.15, 0, 0.12, 0.1, 0.22, 8, trimH, 0);
+      // 경찰 마킹
+      g.box(-1.2, 0.6, 0.26, 0.4, -0.78, -0.72, [0.15, 0.3, 0.85], 0.25);
+      g.box(-1.2, 0.6, 0.26, 0.4, 0.72, 0.78, [0.15, 0.3, 0.85], 0.25);
+    }
+    add('heli', g);
+
+    // ---- 헬기 로터 (원점=축, x-z 평면 4엽) ----
+    g = new Geo();
+    {
+      for (let k = 0; k < 2; k++) {
+        const a = k * Math.PI / 2;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        g.beam([-3.6 * ca, 0, -3.6 * sa], [3.6 * ca, 0, 3.6 * sa], 0.11, 0.11, [0.16, 0.17, 0.2], 0);
+      }
+      g.cyl('y', 0, 0, 0, 0.16, 0.16, 0.1, 8, [0.2, 0.2, 0.24], 0);
+    }
+    add('heli_rotor', g);
+
     return { all, off };
   }
 
@@ -1561,6 +1625,7 @@
 
     glowBuf = gl.createBuffer();
     signBuf = gl.createBuffer();
+    skidBuf = gl.createBuffer();
 
     glowTex = makeGlowTexture(false);
     ringTex = makeGlowTexture(true);
@@ -1592,8 +1657,8 @@
     { p: 0.56, top: [0.13, 0.42, 0.88], hor: [0.66, 0.86, 0.98], sun: [1, 0.96, 0.88], sunI: 1.05, amb: [0.46, 0.56, 0.7], ambI: 0.7, fog: [0.64, 0.82, 0.96], night: 0.0, glowH: [0.0, 0.0, 0.0], elev: 62 },
     { p: 0.69, top: [0.24, 0.16, 0.54], hor: [1.0, 0.55, 0.36], sun: [1.0, 0.58, 0.28], sunI: 1.3, amb: [0.62, 0.42, 0.46], ambI: 0.82, fog: [0.64, 0.32, 0.34], night: 0.15, glowH: [0.55, 0.18, 0.18], elev: 20 },
     { p: 0.77, top: [0.09, 0.04, 0.26], hor: [0.85, 0.28, 0.45], sun: [1.0, 0.36, 0.22], sunI: 0.9, amb: [0.42, 0.28, 0.48], ambI: 0.78, fog: [0.3, 0.12, 0.3], night: 0.62, glowH: [0.5, 0.12, 0.32], elev: 5 },
-    { p: 0.84, top: [0.012, 0.012, 0.075], hor: [0.15, 0.05, 0.3], sun: [0.5, 0.42, 0.85], sunI: 0.22, amb: [0.24, 0.21, 0.44], ambI: 0.78, fog: [0.055, 0.03, 0.12], night: 1.0, glowH: [0.28, 0.07, 0.32], elev: 40 },
-    { p: 0.98, top: [0.012, 0.012, 0.075], hor: [0.15, 0.05, 0.3], sun: [0.5, 0.42, 0.85], sunI: 0.22, amb: [0.24, 0.21, 0.44], ambI: 0.78, fog: [0.055, 0.03, 0.12], night: 1.0, glowH: [0.28, 0.07, 0.32], elev: 40 },
+    { p: 0.84, top: [0.014, 0.014, 0.085], hor: [0.17, 0.06, 0.32], sun: [0.5, 0.42, 0.85], sunI: 0.22, amb: [0.29, 0.26, 0.52], ambI: 0.92, fog: [0.055, 0.03, 0.12], night: 1.0, glowH: [0.28, 0.07, 0.32], elev: 40 },
+    { p: 0.98, top: [0.014, 0.014, 0.085], hor: [0.17, 0.06, 0.32], sun: [0.5, 0.42, 0.85], sunI: 0.22, amb: [0.29, 0.26, 0.52], ambI: 0.92, fog: [0.055, 0.03, 0.12], night: 1.0, glowH: [0.28, 0.07, 0.32], elev: 40 },
     { p: 1.24, top: [0.1, 0.08, 0.3], hor: [0.95, 0.48, 0.52], sun: [1, 0.62, 0.45], sunI: 0.85, amb: [0.36, 0.32, 0.48], ambI: 0.62, fog: [0.42, 0.28, 0.42], night: 0.5, glowH: [0.3, 0.12, 0.2], elev: 8 }
   ];
   function mix3(a, b, t) { return [U.lerp(a[0], b[0], t), U.lerp(a[1], b[1], t), U.lerp(a[2], b[2], t)]; }
@@ -1842,6 +1907,54 @@
     setMainAttribs(progs.main, 11);
     gl.drawArrays(gl.TRIANGLES, 0, cityCount);
 
+    // --- 타이어 스키드마크 (지면 검은 자국, 일반 알파 블렌딩) ---
+    const skids = VC6.G.skids;
+    if (skids && skids.length) {
+      const arr = [];
+      const sc = night > 0.45 ? [0.15, 0.14, 0.16] : [0.05, 0.045, 0.055];
+      for (const s of skids) {
+        const a = Math.min(1, s.life / 6) * (s.a || 0.5) * (night > 0.45 ? 0.9 : 1);
+        if (a <= 0.01) continue;
+        const fx2 = Math.cos(s.h), fz2 = Math.sin(s.h);
+        const rx2 = -fz2, rz2 = fx2;
+        const hl = 0.55, hw = (s.w || 0.26) * 0.5;
+        const x0 = s.x - fx2 * hl, z0 = s.z - fz2 * hl;
+        const x1 = s.x + fx2 * hl, z1 = s.z + fz2 * hl;
+        const P = (px2, pz2, u, v) => [px2, 0.035, pz2, u, v, sc[0], sc[1], sc[2], a];
+        const A = P(x0 + rx2 * hw, z0 + rz2 * hw, 0, 0), B = P(x0 - rx2 * hw, z0 - rz2 * hw, 0, 1);
+        const C = P(x1 - rx2 * hw, z1 - rz2 * hw, 1, 1), D = P(x1 + rx2 * hw, z1 + rz2 * hw, 1, 0);
+        arr.push(...A, ...B, ...C, ...A, ...C, ...D);
+      }
+      if (arr.length) {
+        gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+        gl.useProgram(progs.bill.p);
+        gl.uniformMatrix4fv(progs.bill.u.uProj, false, proj);
+        gl.uniformMatrix4fv(progs.bill.u.uView, false, view);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, glowTex);
+        gl.uniform1i(progs.bill.u.uTex, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, skidBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(progs.bill.a.aPos); gl.vertexAttribPointer(progs.bill.a.aPos, 3, gl.FLOAT, false, 36, 0);
+        gl.enableVertexAttribArray(progs.bill.a.aUV); gl.vertexAttribPointer(progs.bill.a.aUV, 2, gl.FLOAT, false, 36, 12);
+        gl.enableVertexAttribArray(progs.bill.a.aCol); gl.vertexAttribPointer(progs.bill.a.aCol, 4, gl.FLOAT, false, 36, 20);
+        gl.drawArrays(gl.TRIANGLES, 0, arr.length / 9);
+        gl.depthMask(true); gl.disable(gl.BLEND);
+        gl.useProgram(progs.main.p);
+        u = progs.main.u;
+        gl.uniformMatrix4fv(u.uProj, false, proj);
+        gl.uniformMatrix4fv(u.uView, false, view);
+        gl.uniform3fv(u.uCam, eye);
+        gl.uniform3fv(u.uAmbient, amb);
+        gl.uniform3fv(u.uSunCol, sunCol);
+        gl.uniform3fv(u.uLightDir, lightDir);
+        gl.uniform3fv(u.uFogCol, fogC);
+        gl.uniform3fv(u.uSkyCol, skyCol);
+        gl.uniform1f(u.uGlow, glowU);
+        gl.uniform1f(u.uSunInt, sunI);
+        gl.uniform1f(u.uFogNear, fogNear); gl.uniform1f(u.uFogFar, fogFar);
+      }
+    }
+
     // 물
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(progs.water.p);
@@ -1879,7 +1992,7 @@
       const tp = type || v.type;
       const T = VTYPES[tp];
       const col = color || v.color || [1, 1, 1];
-      const base = m4trans(x, 0, z, -h);
+      const base = m4car(x, 0, z, h, v.pitch || 0, v.roll || 0);
       const isPlayerCar = G.player && G.player.inCar === v;
       // 바퀴 굴림 누적
       const wc = WHEEL_CFG[tp];
@@ -1901,6 +2014,15 @@
           const s = w.r / 0.36;
           const m = xform(base, w.x, w.r, w.z, w.front ? st : 0, -spin, s, s, s * (w.wm || 1));
           drawModel('wheel', m, col);
+        }
+      }
+      // 차 문 열림 애니메이션 (탑승/하차 순간 문이 열렸다 닫힌다)
+      if (v.doorT > 0) {
+        const k = 1 - v.doorT;
+        const ang = Math.sin(k * Math.PI) * 1.3;
+        if (k > 0.02 && k < 0.98) {
+          const hx = T.l * 0.3, hz = -T.w * 0.5;
+          drawModel('door', xform(base, hx, 0.04, hz, -ang, 0, 1, 1, 1), col);
         }
       }
       const fwdx = Math.cos(h), fwdz = Math.sin(h), rvx = -fwdz, rvz = fwdx;
@@ -1991,11 +2113,16 @@
       const legA = sw * 0.68, legB = -sw * 0.68;
       drawModel('leg', xform(base, 0, 0.86, -0.105, 0, opts.dead ? 0.12 : legA), tint, skin);
       drawModel('leg', xform(base, 0, 0.86, 0.105, 0, opts.dead ? -0.1 : legB), tint, skin);
-      // 팔
+      // 팔 (flee = 두 손 번쩍 든 비명 상태)
       const gun = opts.gun && !opts.dead;
-      const armL = -sw * 0.55, armR = gun ? 1.18 + sw * 0.12 : sw * 0.55;
-      drawModel('arm', xform(base, 0, 1.37, -0.295, 0, opts.dead ? -0.5 : armL), tint, skin);
-      drawModel(gun ? 'arm_gun' : 'arm', xform(base, 0, 1.37, 0.295, 0, opts.dead ? 0.35 : armR), tint, skin);
+      if (opts.flee && !opts.dead) {
+        drawModel('arm', xform(base, 0, 1.37, -0.295, 0, 2.55 + sw * 0.1), tint, skin);
+        drawModel('arm', xform(base, 0, 1.37, 0.295, 0, -2.55 - sw * 0.1), tint, skin);
+      } else {
+        const armL = -sw * 0.55, armR = gun ? 1.18 + sw * 0.12 : sw * 0.55;
+        drawModel('arm', xform(base, 0, 1.37, -0.295, 0, opts.dead ? -0.5 : armL), tint, skin);
+        drawModel(gun ? 'arm_gun' : 'arm', xform(base, 0, 1.37, 0.295, 0, opts.dead ? 0.35 : armR), tint, skin);
+      }
       // 장비/모자
       if (opts.gear) drawModel(opts.gear, base, tint, skin);
       if (opts.name) pushLabel(opts.name, x, y + 2.15, z);
@@ -2074,8 +2201,30 @@
       if (q.kind === 'cop') { gear = 'gear_cop'; gun = true; }
       else if (q.kind === 'gang') { gun = true; gear = q.role === 'boss' ? 'gear_boss' : (q.role === 'guard' ? 'gear_guard' : 'gear_gang'); }
       drawPerson(q.shirt, q.x, 0, q.z, q.h, q.walkPhase, q.kind === 'gang' && q.role === 'boss' ? 1.06 : 1, {
-        gun, gear: near ? gear : null, ref: q, moving: !!q.moving, far: !near, skin: q.skin || 0
+        gun, gear: near ? gear : null, ref: q, moving: !!q.moving, far: !near, skin: q.skin || 0,
+        flee: q.kind === 'citizen' && q.panicT > 0
       });
+    }
+
+    // ---- 경찰 헬기 (수배 ★5) ----
+    const heli = G2.heli;
+    if (heli) {
+      const hm = m4trans(heli.x, heli.y, heli.z, -heli.ang);
+      drawModel('heli', hm, [0.92, 0.94, 1]);
+      drawModel('heli_rotor', m4trans(heli.x, heli.y + 1.35, heli.z, heli.rotor), [0.3, 0.3, 0.34]);
+      // 꼬리 회전날 (고속 회전 — 얇은 판 두장 교차)
+      pushTracer(heli.x - 4.6 * Math.cos(heli.ang), heli.y + 0.8, heli.z - 4.6 * Math.sin(heli.ang),
+        heli.x - 4.6 * Math.cos(heli.ang), heli.y + 1.5, heli.z - 4.6 * Math.sin(heli.ang), 0.12, [0.35, 0.35, 0.4], 0.7);
+      // 사이렌
+      const ph2 = Math.floor(t * 7) % 2;
+      pushGlow(heli.x + 1.0 * Math.cos(heli.ang), heli.y + 1.08, heli.z + 1.0 * Math.sin(heli.ang), 1.3, 1.0, ph2 ? [1, 0.2, 0.2] : [0.2, 0.4, 1], 0.85);
+      // 탐조등 → 플레이어
+      const lx = G2.player ? (G2.player.inCar ? G2.player.inCar.x : G2.player.x) : heli.x;
+      const lz = G2.player ? (G2.player.inCar ? G2.player.inCar.z : G2.player.z) : heli.z;
+      const bm = heli.beam || 0.6;
+      pushSearchBeam(heli.x + Math.cos(heli.ang) * 1.4, heli.y + 0.3, heli.z + Math.sin(heli.ang) * 1.4, lx, 0.2, lz, 0.5, 5.5, [0.92, 0.96, 1], 0.20 * bm);
+      pushGroundGlow(lx, 0.12, lz, 7.5, [0.85, 0.92, 1], 0.28 * bm);
+      pushGlow(heli.x + Math.cos(heli.ang) * 1.7, heli.y + 0.4, heli.z + Math.sin(heli.ang) * 1.7, 0.7, 0.6, [1, 0.98, 0.9], 0.95);
     }
 
     // ---- 관람차 (회전) ----
@@ -2106,9 +2255,72 @@
 
     // 픽업
     for (const k of G2.pickups) {
-      pushGroundGlow(k.x, 0.09, k.z, 1.1, [0.3, 1, 0.5], 0.55 + 0.2 * Math.sin(k.phase * 2));
-      pushBeam(k.x, 0, 1.2, k.z, 0.28, [0.35, 1, 0.5], 0.8);
-      pushGlow(k.x, 0.75 + Math.sin(k.phase) * 0.15, k.z, 0.4, 0.4, [0.5, 1, 0.6], 0.95);
+      const pc = k.color || (k.kind === 'health' ? [0.4, 1, 0.55] : k.kind === 'armor' ? [0.45, 0.72, 1] : k.kind === 'ammo' ? [1, 0.86, 0.35] : [0.3, 1, 0.5]);
+      pushGroundGlow(k.x, 0.09, k.z, 1.1, pc, 0.55 + 0.2 * Math.sin(k.phase * 2));
+      pushBeam(k.x, 0, 1.2, k.z, 0.28, pc, 0.8);
+      pushGlow(k.x, 0.75 + Math.sin(k.phase) * 0.15, k.z, 0.4, 0.4, pc, 0.95);
+    }
+    // 보급품 상자 (체력/방탄복/탄약)
+    for (const s of G2.supplies || []) {
+      if (s.cd > 0) continue;
+      if (!inView(s.x, s.z, 120)) continue;
+      const sc = s.kind === 'health' ? [0.35, 1, 0.5] : s.kind === 'armor' ? [0.4, 0.65, 1] : [1, 0.85, 0.3];
+      pushGroundGlow(s.x, 0.1, s.z, 1.6, sc, 0.5 + 0.18 * Math.sin(s.phase * 2));
+      pushBeam(s.x, 0, 2.2, s.z, 0.22, sc, 0.55);
+      pushGlow(s.x, 0.55 + Math.sin(s.phase) * 0.1, s.z, 0.5, 0.5, sc, 0.9);
+    }
+    // 화염지대 (화염병)
+    for (const fr of G2.fires || []) {
+      if (!inView(fr.x, fr.z, 140)) continue;
+      const kk = Math.min(1, fr.life / 2.5);
+      const flick = 0.85 + 0.15 * Math.sin(t * 11 + fr.seed);
+      pushGroundGlow(fr.x, 0.11, fr.z, fr.r * 1.1, [1, 0.38, 0.1], 0.34 * kk * flick);
+      pushGroundGlow(fr.x, 0.13, fr.z, fr.r * 0.5, [1, 0.68, 0.26], 0.3 * kk);
+      // 불꽃 다발: 낮게 타오르는 작은 불꽃 여러 개 + 가끔 큰 불티
+      for (let i = 0; i < 9; i++) {
+        const a = fr.seed + i * 1.7 + t * (1.6 + (i % 3) * 0.5);
+        const rr = fr.r * (0.15 + 0.62 * ((i * 37) % 10) / 10);
+        const fx2 = fr.x + Math.cos(a) * rr, fz2 = fr.z + Math.sin(a) * rr;
+        const hh = 0.5 + 0.5 * Math.sin(t * (7 + i % 4) + i * 2.1);
+        const hgt = 0.28 + hh * (0.75 + (i % 3) * 0.25);
+        pushGlow(fx2, hgt, fz2, 0.5 + hh * 0.35, 0.95 + hh * 0.9, [1, 0.5 + hh * 0.18, 0.12], 0.62 * kk);
+        if (i % 3 === 0) pushGlow(fx2, hgt + 0.55, fz2, 0.34, 0.7, [1, 0.78, 0.35], 0.4 * kk);
+      }
+      // 검은 연기 기둥
+      for (let i = 0; i < 3; i++) {
+        const a = fr.seed * 2 + i * 2.1 + t * 0.9;
+        pushGlow(fr.x + Math.cos(a) * fr.r * 0.35, 1.5 + i * 0.5, fr.z + Math.sin(a) * fr.r * 0.35,
+          1.3 + i * 0.5, 1.6 + i * 0.7, [0.24, 0.21, 0.22], 0.22 * kk);
+      }
+    }
+    // 투사체 (수류탄 / 화염병)
+    for (const pr of G2.projectiles || []) {
+      if (!inView(pr.x, pr.z, 140)) continue;
+      if (pr.kind === 'molotov') {
+        pushGlow(pr.x, pr.y, pr.z, 0.6, 0.6, [1, 0.6, 0.2], 0.95);
+        pushTracer(pr.x, pr.y, pr.z, pr.x - pr.vx * 0.05, pr.y - pr.vy * 0.05, pr.z - pr.vz * 0.05, 0.28, [1, 0.5, 0.15], 0.8);
+      } else {
+        pushGlow(pr.x, pr.y, pr.z, 0.38, 0.38, [0.65, 0.78, 0.5], 0.9);
+        const blink = Math.sin(t * 20) > 0 ? 1 : 0.2;
+        pushGlow(pr.x, pr.y + 0.12, pr.z, 0.24 * blink, 0.24 * blink, [1, 0.25, 0.2], 0.95);
+      }
+    }
+    // GPS 경로 점멸선
+    if (G2.route && G2.route.length > 1) {
+      let acc = 0;
+      for (let i = 0; i < G2.route.length - 1; i++) {
+        const a0 = G2.route[i], a1 = G2.route[i + 1];
+        const dx = a1.x - a0.x, dz = a1.z - a0.z, len = Math.hypot(dx, dz);
+        if (len < 0.01) continue;
+        const ux = dx / len, uz = dz / len;
+        for (let d = acc % 9; d < len; d += 9) {
+          const gx = a0.x + ux * d, gz = a0.z + uz * d;
+          if (!inView(gx, gz, 130)) continue;
+          const pulse = 0.34 + 0.18 * Math.sin(t * 3.4 - (d + i * 9) * 0.06);
+          pushGroundGlow(gx, 0.088, gz, 3.1, [0.22, 0.85, 1], pulse);
+        }
+        acc += len;
+      }
     }
 
     // ---- 정적 발광/글로우 (거리 컷) ----

@@ -479,3 +479,108 @@ body.touch-on #btn-fire, body.touch-on #btn-ctx, body.touch-on #btn-jump, body.t
 body.in-car.touch-on #foot-btns { display: none; }
 body:not(.in-car) .car-btns { display: none !important; }
 body.in-car #btn-fire, body.in-car #btn-jump, body.in-car #btn-weapon { display: none; }
+
+/* ============ 스토리 배너 / 방탄복 / 무기 휠 / 라디오 (v3) ============ */
+.story-banner {
+  position: absolute; top: calc(124px + var(--sat)); left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none;
+  padding: 10px 22px; border-radius: 12px; text-align: center; max-width: min(86vw, 520px);
+  background: linear-gradient(180deg, rgba(18,6,40,0.82), rgba(30,8,60,0.55));
+  border: 1px solid rgba(255, 214, 90, 0.55); box-shadow: 0 0 26px rgba(255, 190, 60, 0.28), inset 0 0 24px rgba(255, 170, 60, 0.12);
+  animation: sbIn 0.42s cubic-bezier(.16,1.2,.3,1) both;
+}
+.story-banner b { font-family: Jua, Pretendard, sans-serif; font-size: clamp(15px, 2.1vw, 21px); color: #ffe27a; letter-spacing: 0.4px; text-shadow: 0 0 14px rgba(255, 190, 60, 0.6); }
+.story-banner span { font-size: clamp(10.5px, 1.3vw, 13px); color: #ffe9b8; opacity: 0.88; }
+.story-banner.hidden { display: none; }
+@keyframes sbIn { from { opacity: 0; transform: translate(-50%, -12px) scale(0.96); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+body.touch-on .story-banner { top: calc(112px + var(--sat)); }
+
+.armor-ind {
+  position: absolute; bottom: calc(8px + var(--sab)); right: calc(150px + var(--sar));
+  display: flex; align-items: center; gap: 4px; padding: 4px 9px 4px 7px;
+  background: rgba(8, 18, 44, 0.62); border: 1px solid rgba(90, 160, 255, 0.5); border-radius: 999px;
+  backdrop-filter: blur(6px);
+}
+.armor-ind svg { width: 15px; height: 15px; stroke: #7fc0ff; fill: rgba(70, 140, 255, 0.28); stroke-width: 1.7; }
+.armor-ind b { font-size: 12.5px; color: #cfe4ff; font-variant-numeric: tabular-nums; }
+.armor-ind.hidden { display: none; }
+body.touch-on .armor-ind { top: calc(140px + var(--sat)); bottom: auto; right: calc(12px + var(--sar)); }
+
+.hbtn.radio.on { border-color: rgba(120, 255, 180, 0.7); box-shadow: 0 0 14px rgba(60, 240, 150, 0.45); }
+#radio-dot {
+  position: absolute; right: 4px; top: 4px; width: 5px; height: 5px; border-radius: 50%;
+  background: #4dffa1; box-shadow: 0 0 6px #4dffa1; animation: radPulse 1.6s ease-in-out infinite;
+}
+@keyframes radPulse { 0%,100% { opacity: 0.4; } 50% { opacity: 1; } }
+
+.weapon-wheel {
+  position: absolute; left: 50%; top: 50%; width: 340px; height: 340px; margin: -170px 0 0 -170px;
+  border-radius: 50%; pointer-events: none; z-index: 24; animation: wwIn 0.16s ease-out both;
+}
+.weapon-wheel.hidden { display: none; }
+.weapon-wheel .ww-ring {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, rgba(24,8,52,0.72) 30%, rgba(10,4,26,0.5) 62%, rgba(8,3,22,0.12) 75%);
+  border: 1px solid rgba(120, 220, 255, 0.28); box-shadow: 0 0 40px rgba(60, 120, 255, 0.22), inset 0 0 40px rgba(90, 20, 160, 0.3);
+  backdrop-filter: blur(3px);
+}
+.weapon-wheel .ww-center {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center;
+  display: flex; flex-direction: column; gap: 1px; pointer-events: none;
+}
+.weapon-wheel .ww-center b { font-family: Jua, Pretendard, sans-serif; font-size: 17px; color: #fff; text-shadow: 0 0 12px rgba(120, 220, 255, 0.6); }
+.weapon-wheel .ww-center span { font-size: 9.5px; letter-spacing: 1.4px; color: rgba(180, 210, 255, 0.6); }
+.ww-items { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.ww-item {
+  position: absolute; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  background: rgba(20, 8, 44, 0.82); border: 1px solid rgba(140, 180, 255, 0.35); color: #dfe9ff;
+  pointer-events: auto; cursor: pointer; transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+.ww-item .ww-ico { font-size: 19px; line-height: 1; }
+.ww-item .ww-nm { font-size: 8.5px; letter-spacing: -0.2px; opacity: 0.85; white-space: nowrap; }
+.ww-item .ww-key { position: absolute; top: -3px; right: -1px; font-size: 8.5px; color: #9fd8ff; background: rgba(8,4,22,0.9); border-radius: 6px; padding: 0 3px; }
+.ww-item.cur { background: rgba(60, 30, 110, 0.95); border-color: #7ee9ff; box-shadow: 0 0 18px rgba(110, 230, 255, 0.55); }
+.ww-item.cur .ww-nm { opacity: 1; color: #bff3ff; }
+.ww-item:active { transform: scale(0.94); }
+@keyframes wwIn { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+@media (max-width: 700px) {
+  .weapon-wheel { width: 280px; height: 280px; margin: -140px 0 0 -140px; }
+  .ww-item { width: 54px; height: 54px; margin: -27px 0 0 -27px; }
+  .ww-item .ww-ico { font-size: 16px; }
+  .ww-item .ww-nm { font-size: 7.5px; }
+}
+/* 드라이브바이 사격 버튼 (차량 탑승 중 우측 상단) */
+#btn-fire2 { right: calc(14px + var(--sar)); bottom: calc(306px + var(--sab)); width: 66px; height: 66px; }
+#btn-fire2 svg { width: 24px; height: 24px; }
+#btn-fire2 .tlbl { font-size: 8px; }
+body:not(.in-car) #btn-fire2 { display: none !important; }
+@media (max-height: 520px) {
+  #btn-fire2 { width: 58px; height: 58px; bottom: calc(280px + var(--sab)); }
+  #btn-exit { bottom: calc(200px + var(--sab)); }
+}
+
+/* 체력 바 / 라디오 표시 (v3) */
+.hp-wrap {
+  position: relative; margin-top: 5px; width: 132px; height: 8px; border-radius: 5px;
+  background: rgba(8, 4, 22, 0.62); border: 1px solid rgba(120, 255, 170, 0.32); overflow: hidden;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+.hp-wrap i {
+  display: block; height: 100%; width: 100%; border-radius: 4px;
+  background: linear-gradient(90deg, #2fe08a, #7dff9d 60%, #d9ff7a);
+  box-shadow: 0 0 10px rgba(70, 255, 150, 0.55); transition: width 0.16s linear;
+}
+.hp-wrap.low i { background: linear-gradient(90deg, #ff3b55, #ff8a4a); box-shadow: 0 0 10px rgba(255, 70, 90, 0.6); }
+.hp-wrap b {
+  position: absolute; right: 3px; top: -1px; font-size: 7.5px; color: rgba(235, 255, 240, 0.85);
+  font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+.radio-label {
+  margin-top: 3px; font-size: 10px; letter-spacing: 0.4px; color: #86ffc0;
+  text-shadow: 0 0 8px rgba(60, 255, 160, 0.6); text-align: right;
+}
+.radio-label.hidden { display: none; }
+@media (max-width: 480px) {
+  .hp-wrap { width: 108px; height: 7px; }
+}

@@ -192,6 +192,55 @@
           tone(t, 'square', 392, 392, 0.3, 0.16 * v);
           tone(t, 'square', 494, 494, 0.3, 0.14 * v);
           break;
+        case 'shotgun':
+          if (!ok(name, 0.1)) return;
+          noise(t, 0.34, 'lowpass', 2600, 220, 0.85 * v);
+          tone(t, 'sawtooth', 150, 38, 0.26, 0.5 * v);
+          noise(t, 0.1, 'highpass', 1600, 900, 0.25 * v);
+          break;
+        case 'bat':
+          if (!ok(name, 0.08)) return;
+          noise(t, 0.09, 'bandpass', 1200, 420, 0.42 * v);
+          tone(t, 'sine', 220, 90, 0.12, 0.4 * v);
+          break;
+        case 'throw':
+          if (!ok(name, 0.1)) return;
+          noise(t, 0.16, 'bandpass', 700, 2200, 0.18 * v);
+          break;
+        case 'bounce':
+          noise(t, 0.06, 'bandpass', 900, 500, 0.22 * v);
+          tone(t, 'triangle', 180, 120, 0.05, 0.12 * v);
+          break;
+        case 'door':
+          if (!ok(name, 0.15)) return;
+          noise(t, 0.09, 'lowpass', 700, 240, 0.34 * v);
+          tone(t, 'square', 120, 70, 0.07, 0.16 * v);
+          break;
+        case 'backfire':
+          if (!ok(name, 0.05)) return;
+          noise(t, 0.07, 'bandpass', 420, 180, 0.4 * v);
+          tone(t, 'square', 90, 55, 0.06, 0.2 * v);
+          break;
+        case 'grenade':
+          if (!ok(name, 0.09)) return;
+          noise(t, 1.25, 'lowpass', 700, 45, 1.0 * v);
+          tone(t, 'sine', 78, 22, 1.0, 0.85 * v);
+          tone(t, 'sawtooth', 46, 18, 0.6, 0.5 * v);
+          noise(t, 0.2, 'highpass', 2400, 800, 0.4 * v);
+          break;
+        case 'scream':
+          if (!ok(name, 0.5)) return;
+          tone(t, 'sawtooth', 620 + Math.random() * 160, 380, 0.42, 0.1 * v);
+          tone(t, 'triangle', 900, 520, 0.35, 0.06 * v, 0.04);
+          break;
+        case 'step':
+          if (!ok(name, 0.16)) return;
+          noise(t, 0.06, 'lowpass', 520, 180, 0.12 * v);
+          break;
+        case 'hitmark':
+          if (!ok(name, 0.03)) return;
+          tone(t, 'triangle', 1500, 1200, 0.05, 0.12 * v);
+          break;
       }
     } catch (e) {}
   };
@@ -216,11 +265,16 @@
       const c = A.ctx;
       const tt = c.currentTime;
       const target = active ? (0.035 + 0.05 * Math.min(1, speed01 + throttle * 0.3)) * (boost ? 1.3 : 1) : 0.0001;
-      const fq = 48 + speed01 * 130 + throttle * 26 + (boost ? 40 : 0);
+      // 기어 변속 모델: 속도 구간마다 RPM이 올라갔다 꺾이며 변속감을 준다
+      const gears = 5;
+      const gp = U.clamp(speed01, 0, 1) * gears;
+      const gear = Math.min(gears - 1, Math.floor(gp));
+      const rpm01 = 0.32 + (gp - gear) * 0.68;
+      const fq = 46 + rpm01 * 128 + throttle * 18 + (boost ? 36 : 0);
       engine.g.gain.setTargetAtTime(target * A.sfxVol, tt, 0.08);
-      engine.o1.frequency.setTargetAtTime(fq, tt, 0.06);
-      engine.o2.frequency.setTargetAtTime(fq * 0.5, tt, 0.06);
-      engine.f.frequency.setTargetAtTime(260 + speed01 * 760 + throttle * 200, tt, 0.08);
+      engine.o1.frequency.setTargetAtTime(fq, tt, 0.05);
+      engine.o2.frequency.setTargetAtTime(fq * 0.5, tt, 0.05);
+      engine.f.frequency.setTargetAtTime(240 + rpm01 * 820 + throttle * 200, tt, 0.07);
     } catch (e) {}
   };
 
@@ -249,8 +303,162 @@
     } catch (e) {}
   };
 
+  // ---- 타이어 스키드음 루프 ----
+  let skid = null;
+  A.skidUpdate = function (active, intensity) {
+    if (!A.ctx || !A.sfxOn || !active) {
+      if (skid) { try { skid.g.gain.setTargetAtTime(0.0001, A.ctx.currentTime, 0.08); } catch (e) {} }
+      return;
+    }
+    if (!skid) {
+      try {
+        const c = A.ctx;
+        const src = c.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+        const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 1.6;
+        const f2 = c.createBiquadFilter(); f2.type = 'highpass'; f2.frequency.value = 700;
+        const g = c.createGain(); g.gain.value = 0.0001;
+        src.connect(f); f.connect(f2); f2.connect(g); g.connect(c.destination);
+        src.start();
+        skid = { src, f, g };
+      } catch (e) { skid = null; return; }
+    }
+    try {
+      const tt = A.ctx.currentTime;
+      const k = U.clamp(intensity == null ? 0.6 : intensity, 0, 1);
+      skid.g.gain.setTargetAtTime((0.02 + 0.075 * k) * A.sfxVol, tt, 0.07);
+      skid.f.frequency.setTargetAtTime(1100 + k * 1500, tt, 0.1);
+    } catch (e) {}
+  };
+
+  // ---- 경찰 헬기 로터 루프 ----
+  let heli = null;
+  A.heliUpdate = function (prox, on) {
+    if (!A.ctx || !A.sfxOn || !on || prox <= 0.01) {
+      if (heli) { try { heli.g.gain.setTargetAtTime(0.0001, A.ctx.currentTime, 0.15); } catch (e) {} }
+      return;
+    }
+    if (!heli) {
+      try {
+        const c = A.ctx;
+        const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 46;
+        const o2 = c.createOscillator(); o2.type = 'square'; o2.frequency.value = 23;
+        const lfo = c.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 13.5;
+        const lg = c.createGain(); lg.gain.value = 0.5;
+        const g = c.createGain(); g.gain.value = 0.0001;
+        const mod = c.createGain(); mod.gain.value = 1;
+        o.connect(g); o2.connect(g);
+        lfo.connect(lg); lg.connect(mod.gain);
+        g.connect(mod); mod.connect(c.destination);
+        o.start(); o2.start(); lfo.start();
+        heli = { o, o2, lfo, g, mod };
+      } catch (e) { heli = null; return; }
+    }
+    try {
+      const tt = A.ctx.currentTime;
+      heli.g.gain.setTargetAtTime(Math.min(0.11, 0.02 + prox * 0.09) * A.sfxVol, tt, 0.2);
+      heli.o.frequency.setTargetAtTime(44 + prox * 18, tt, 0.3);
+      heli.lfo.frequency.setTargetAtTime(12 + prox * 5, tt, 0.4);
+    } catch (e) {}
+  };
+
+  // ---- GTA 스타일 신스웨이브 라디오 (절차 합성 BGM) ----
+  const R = (A.radio = { on: false, vol: 0.3, step: 0, nextT: 0, timer: null, bus: null, station: 0 });
+  const STATIONS = (A.STATIONS = [
+    { name: 'WAVE 103 · 신스웨이브', bpm: 104, root: 45, chord: [0, 7, 12, 15], lead: [0, 3, 7, 10, 12, 15], vibe: 'warm' },
+    { name: 'NEON FM · 다크 신스', bpm: 118, root: 41, chord: [0, 3, 10, 12], lead: [0, 3, 5, 7, 10], vibe: 'dark' }
+  ]);
+  function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function radioNote(t, freq, dur, vol, type, filt) {
+    const c = A.ctx;
+    const o = c.createOscillator(); o.type = type || 'sawtooth';
+    o.frequency.setValueAtTime(freq, t);
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = filt || 1800; f.Q.value = 3;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f); f.connect(g); g.connect(R.bus);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function radioDrum(t, kind, vol) {
+    const c = A.ctx;
+    if (kind === 'kick') {
+      const o = c.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(120, t);
+      o.frequency.exponentialRampToValueAtTime(42, t + 0.13);
+      const g = c.createGain();
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+      o.connect(g); g.connect(R.bus); o.start(t); o.stop(t + 0.26);
+    } else {
+      const src = c.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+      const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = kind === 'hat' ? 7000 : 2600;
+      const g = c.createGain();
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'hat' ? 0.045 : 0.2));
+      src.connect(f); f.connect(g); g.connect(R.bus);
+      src.start(t); src.stop(t + 0.25);
+    }
+  }
+  function radioSchedule() {
+    if (!R.on || !A.ctx || !R.bus) return;
+    const S2 = STATIONS[R.station % STATIONS.length];
+    const spb = 60 / S2.bpm / 4; // 16분음표
+    const now = A.ctx.currentTime;
+    if (R.nextT < now) R.nextT = now + 0.06;
+    while (R.nextT < now + 0.5) {
+      const t = R.nextT, s = R.step % 32, bar = Math.floor(R.step / 32) % 4;
+      // 베이스
+      if (s % 2 === 0) {
+        const n = S2.root + (s % 8 === 6 ? 12 : 0) + S2.chord[(s / 8 | 0) % S2.chord.length] * 0;
+        radioNote(t, mtof(n), spb * 1.7, 0.11, 'sawtooth', 420);
+      }
+      // 아르프 리드
+      if (s % 2 === 1) {
+        const li = (R.step * 3 + bar) % S2.lead.length;
+        const n = S2.root + 24 + S2.lead[li];
+        radioNote(t, mtof(n), spb * 0.9, 0.035, 'square', 2600);
+      }
+      // 패드 (4마디 코드)
+      if (s === 0) {
+        for (const iv of S2.chord) radioNote(t, mtof(S2.root + 12 + iv), spb * 15, 0.028, 'triangle', 900);
+      }
+      // 드럼
+      if (s % 8 === 0) radioDrum(t, 'kick', 0.16);
+      if (s % 8 === 4) radioDrum(t, 'snare', 0.09);
+      if (s % 2 === 0) radioDrum(t, 'hat', 0.022);
+      R.nextT += spb;
+      R.step++;
+    }
+  }
+  A.setRadio = function (on) {
+    R.on = !!on;
+    if (!A.ctx) return R.on;
+    if (R.on) {
+      if (!R.bus) {
+        try {
+          R.bus = A.ctx.createGain();
+          R.bus.gain.value = R.vol * 0.5;
+          R.bus.connect(A.ctx.destination);
+        } catch (e) { R.bus = null; return false; }
+      }
+      R.bus.gain.setTargetAtTime(R.vol * 0.5, A.ctx.currentTime, 0.3);
+      R.step = 0; R.nextT = A.ctx.currentTime + 0.1;
+      if (!R.timer) R.timer = setInterval(radioSchedule, 180);
+    } else if (R.bus) {
+      try { R.bus.gain.setTargetAtTime(0.0001, A.ctx.currentTime, 0.2); } catch (e) {}
+      if (R.timer) { clearInterval(R.timer); R.timer = null; }
+    }
+    return R.on;
+  };
+  A.nextStation = function () {
+    R.station = (R.station + 1) % STATIONS.length;
+    R.step = 0;
+    return STATIONS[R.station].name;
+  };
+
   A.stopLoops = function () {
     A.engineUpdate(false, 0, 0, false);
     A.sirenUpdate(0);
+    if (A.skidUpdate) A.skidUpdate(false, 0);
+    if (A.heliUpdate) A.heliUpdate(0, false);
   };
 })();
