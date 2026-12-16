@@ -702,14 +702,23 @@
     $('#lobby-status').textContent = UI.renderer.name;
     $('#lobby-notes').textContent = G.notes.length;
     const rs = $('#seg-resume');
+    const one = $$('#seg-start button').find(function (b) { return b.dataset.start === '1'; });
     if (rs) {
-      const s = U.store.get('save', null);
-      const at = s && s.ch ? s.ch : 1;
-      rs.textContent = G.unlocked > 1 ? '이어하기 (' + G.unlocked + '장)' : '1장부터';
+      const unlocked = G.unlocked || 1;
+      if (unlocked > 1) {
+        rs.textContent = '이어하기 (' + unlocked + '장)';
+        rs.classList.remove('hidden');
+        if (one) one.classList.add('hidden');
+      } else {
+        rs.textContent = '1장부터 시작';
+        rs.classList.remove('hidden');
+        if (one) one.classList.add('hidden');
+      }
     }
   }
 
   function bindLobby() {
+    $('#row-room').classList.add('hidden');
     $$('.mtab').forEach(function (b) { b.addEventListener('click', function () { setMode(b.dataset.mode); }); });
     $$('#seg-ai button').forEach(function (b) {
       b.addEventListener('click', function () {
