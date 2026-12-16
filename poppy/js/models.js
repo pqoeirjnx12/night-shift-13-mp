@@ -653,14 +653,10 @@
     const glowM = isBlue ? mt.blueLight : mt.redLight;
 
     // 소매 (카메라 쪽으로 이어져 화면 밖으로)
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.07, 0.3, 14), mt.metalDark);
-    sleeve.rotation.x = Math.PI * 0.5;
-    sleeve.position.set(0, -0.015, 0.2);
-    root.add(sleeve);
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.05, 14), lam(0x2a3339));
-    cuff.rotation.x = Math.PI * 0.5;
-    cuff.position.set(0, -0.015, 0.055);
-    root.add(cuff);
+    // 손목 밴드 (얇은 고리만 — 카메라 쪽이 막히지 않게)
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.012, 8, 20), lam(0x2a3339));
+    band.position.set(0, -0.015, 0.02);
+    root.add(band);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.01, 6, 18), glowM);
     ring.position.set(0, -0.015, 0.09);
     root.add(ring);

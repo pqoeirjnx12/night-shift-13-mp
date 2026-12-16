@@ -599,10 +599,11 @@
       const halfH = Math.tan((cam.fov * Math.PI) / 360) * dist;
       const halfW = halfH * cam.aspect;
       const aspect = cam.aspect;
-      const portrait = aspect < 1;
-      const ndcX = portrait ? 0.6 : 0.74;
-      const ndcY = portrait ? -0.52 : -0.92;
-      const sizeK = portrait ? 0.5 : 0.7;
+      // 화면 비율에 따라 손 크기·위치를 조정 (세로에서는 하단 버튼 위로)
+      let ndcX, ndcY, sizeK;
+      if (aspect < 0.85) { ndcX = 0.62; ndcY = -0.34; sizeK = 0.4; }
+      else if (aspect < 1.35) { ndcX = 0.68; ndcY = -0.62; sizeK = 0.55; }
+      else { ndcX = 0.74; ndcY = -0.86; sizeK = 0.68; }
       for (const hd of this.hands) {
         const s = hd.side === 0 ? -1 : 1;
         hd.rest = new THREE.Vector3(s * ndcX * halfW, ndcY * halfH, -dist);
