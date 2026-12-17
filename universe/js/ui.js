@@ -745,9 +745,23 @@
     b2.className = 'go';
     b2.style.cssText = 'margin-top:8px;background:rgba(255,255,255,.08);color:#c9d6ec;box-shadow:none;border:1px solid rgba(255,255,255,.12)';
     b2.textContent = '새 우주 창조 (처음부터)';
+    var armed = false;
     b2.addEventListener('click', function () {
-      if (!confirm) { }
-      localStorage.removeItem(SKEY);
+      if (!armed) {
+        armed = true;
+        b2.textContent = '정말 지우고 새로 시작할까요? 한 번 더 누르세요';
+        b2.style.borderColor = 'rgba(255,140,110,.7)';
+        b2.style.color = '#ffc9b8';
+        setTimeout(function () {
+          if (!armed) return;
+          armed = false;
+          b2.textContent = '새 우주 창조 (처음부터)';
+          b2.style.borderColor = '';
+          b2.style.color = '#c9d6ec';
+        }, 4000);
+        return;
+      }
+      try { localStorage.removeItem(SKEY); } catch (e) { }
       location.reload();
     });
     box.appendChild(b2);
