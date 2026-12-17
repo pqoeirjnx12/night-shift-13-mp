@@ -673,6 +673,18 @@
       gp.addColorStop(1, 'rgba(' + col2 + ',0)');
       ctx.fillStyle = gp;
       ctx.beginPath(); ctx.arc(pp.x, pp.y, 8, 0, TAU); ctx.fill();
+      if (sh.mode === 'war' && Math.random() < 0.5) {
+        for (var lz = 0; lz < 2; lz++) {
+          var tgt = proj(c, bx, by, bz);
+          if (!tgt) continue;
+          ctx.strokeStyle = 'rgba(255,120,80,' + (0.35 + Math.random() * 0.5) + ')';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(pp.x, pp.y);
+          ctx.lineTo(tgt.x + (Math.random() - 0.5) * 8, tgt.y + (Math.random() - 0.5) * 8);
+          ctx.stroke();
+        }
+      }
       ctx.restore();
     }
   }
