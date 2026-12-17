@@ -3,33 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#070c14">
+<meta name="theme-color" content="#0a0b0f">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>플레이타임 : 블루 핸드</title>
 <link rel="stylesheet" href="css/game.css">
 </head>
 <body>
 <div id="app">
   <canvas id="view"></canvas>
-  <canvas id="fx"></canvas>
-  <div id="vfx">
-    <div class="vfx-scan"></div>
-    <div class="vfx-vignette"></div>
-    <div id="vfx-danger"></div>
-    <div id="vfx-vent"></div>
+  <div id="fxlayer">
+    <div class="fx-grain"></div>
+    <div class="fx-scan"></div>
+    <div class="fx-vignette"></div>
+    <div id="fx-danger"></div>
+    <div id="fx-vent"></div>
+    <div id="fx-flash"></div>
+    <div id="fx-black"></div>
   </div>
 
-  <!-- ============ HUD ============ -->
+  <!-- ================= HUD ================= -->
   <div id="hud" class="hidden">
     <div class="hud-top">
       <div class="hud-left">
-        <div class="hud-row">
-          <div class="chip room-chip hidden" id="room-chip" title="눌러서 초대 링크"><i>방</i><b>----</b></div>
-          <div class="chip" id="chip-survivors"><i>생존</i><b>4/4</b></div>
-          <div class="chip" id="chip-power"><i>전원</i><b>0/3</b></div>
-          <div class="chip" id="chip-escape"><i>진행</i><b>입구</b></div>
-        </div>
-        <div id="radio-panel"></div>
+        <div class="chip room" id="room-chip"><i>구역</i><b id="room-name">리셉션</b></div>
+        <div class="chip" id="chip-survivors"><i>동료</i><b>4</b></div>
+        <div class="chip" id="chip-step"><i>단계</i><b>1/20</b></div>
       </div>
       <div class="hud-center">
         <div id="objective">
@@ -38,7 +37,7 @@
         </div>
       </div>
       <div class="hud-right">
-        <button id="btn-chat" class="mini" title="무전/채팅">💬</button>
+        <button id="btn-chat" class="mini" aria-label="무전">💬</button>
         <button id="btn-quality" class="mini" title="화질">자동</button>
         <button id="btn-sound" class="mini" title="소리">🔊</button>
         <button id="btn-full" class="mini" title="전체화면">⛶</button>
@@ -47,126 +46,200 @@
     </div>
 
     <div id="msg"></div>
-    <div id="prompt" class="hidden"><kbd id="prompt-key">F</kbd><span id="prompt-text"></span></div>
 
-    <div class="gauges">
-      <div class="gauge"><span>스태미나</span><div class="gbar stam"><div id="stam-fill"></div></div></div>
+    <div id="prompt" class="hidden">
+      <kbd id="prompt-key">F</kbd><span id="prompt-text"></span>
     </div>
 
-    <!-- 터치 조이스틱 -->
-    <div id="joy-zone" class="touch-only">
-      <div class="joy-base" id="joy">
-        <div class="joy-ring"></div>
-        <div class="joy-knob" id="joy-knob"></div>
-        <span class="joy-arrow up">▲</span><span class="joy-arrow dn">▼</span>
-        <span class="joy-arrow lf">◀</span><span class="joy-arrow rt">▶</span>
+    <div id="progress" class="hidden">
+      <svg viewBox="0 0 44 44">
+        <circle class="track" cx="22" cy="22" r="18"></circle>
+        <circle id="prog-circle" class="bar" cx="22" cy="22" r="18"></circle>
+      </svg>
+      <span id="prog-label">당기는 중</span>
+    </div>
+
+    <div class="gauges">
+      <div class="gauge"><span>스태미나</span><div class="gbar"><div id="stam-fill"></div></div></div>
+      <div class="hands">
+        <div class="hand-chip" id="hand-l"><b>L</b><span>파란 손</span></div>
+        <div class="hand-chip" id="hand-r"><b>R</b><span>빨간 손</span></div>
       </div>
     </div>
 
-    <!-- 터치 액션 버튼 -->
+    <div id="joy-zone" class="touch-only">
+      <div class="joy-base hidden" id="joy">
+        <div class="joy-ring"></div>
+        <div class="joy-knob" id="joy-knob"></div>
+      </div>
+      <div class="joy-hint">왼쪽 화면 아무 곳이나 드래그 = 이동</div>
+    </div>
+
     <div id="touch-actions" class="touch-only">
-      <button class="hand-btn l" id="btn-hand-l" aria-label="파란 왼손"><span class="hb-key">L</span><span class="hb-lbl">왼손</span></button>
-      <button class="hand-btn r" id="btn-hand-r" aria-label="빨간 오른손"><span class="hb-key">R</span><span class="hb-lbl">오른손</span></button>
-      <button class="act-btn use" id="btn-use" aria-label="사용">F<span>사용</span></button>
+      <button class="hand-btn l" id="btn-hand-l" aria-label="파란 왼손"><b>L</b><span>왼손</span></button>
+      <button class="hand-btn r" id="btn-hand-r" aria-label="빨간 오른손"><b>R</b><span>오른손</span></button>
+      <button class="act-btn use" id="btn-use" aria-label="사용"><b>F</b><span>사용</span></button>
       <button class="act-btn run" id="btn-run" aria-label="달리기">🏃<span>달리기</span></button>
       <button class="act-btn light" id="btn-light" aria-label="손전등">🔦<span>라이트</span></button>
     </div>
 
-    <div id="hint-pc">WASD 이동 · Shift 달리기 · 마우스 시점(클릭 고정) · 좌클릭/Q 파란손 · 우클릭/E 빨간손 · F 사용 · R 라이트 · P 일시정지</div>
-    <div id="hint-touch" class="touch-only">왼쪽 조이스틱 이동 · 오른쪽 화면 드래그 시점 · L/R 그랩팩 · 🏃 달리기</div>
+    <div id="hint-pc">WASD 이동 · Shift 달리기 · 마우스 시점(클릭 고정) · 좌클릭/Q 파란손 · 우클릭/E 빨간손 · F 사용 · R 라이트 · Tab 목표 · P 일시정지</div>
+    <div id="hint-touch" class="touch-only">왼쪽 드래그 이동 · 오른쪽 드래그 시점 · L/R 그랩팩 · F 사용 · 🏃 달리기</div>
 
-    <!-- 무전/채팅 드로어 -->
     <div id="chat-drawer" class="hidden">
       <div class="chat-head">
-        <b>📻 무전 / 채팅</b>
+        <b>📻 무전 / 동료 대화</b>
         <button id="chat-close">닫기 ✕</button>
       </div>
       <div id="chat-log"></div>
-      <div class="chat-target-row">
-        <label>대상</label>
-        <select id="chat-target"></select>
-      </div>
       <div class="chat-input-row">
-        <input id="chat-input" type="text" maxlength="90" placeholder="동료에게 명령·대화 (예: 배터리 가져와, 따라와)">
+        <input id="chat-input" type="text" maxlength="80" placeholder="동료에게 말 걸기 (예: 따라와, 조심해)">
         <button id="chat-send">송신</button>
       </div>
-      <div class="chat-tip">1:1로 선택하면 그 동료/플레이어에게만 무전이 간다. “전체”는 모두에게.</div>
+      <div class="chat-tip">AI 동료도 이 대화를 듣고 반응합니다.</div>
+    </div>
+
+    <div id="objectives" class="hidden">
+      <div class="obj-head"><b>챕터 1 · A Tight Squeeze</b><button id="obj-close">닫기 ✕</button></div>
+      <ol id="obj-list"></ol>
     </div>
   </div>
 
-  <!-- ============ 일시정지 ============ -->
+  <!-- ================= 일시정지 ================= -->
   <div id="pause" class="overlay hidden">
-    <div class="panel pause-panel">
+    <div class="panel">
       <div class="panel-tag">PAUSED · 잠시 멈춤</div>
       <h2>일시정지</h2>
       <div class="setting">
         <label for="set-sens">시점 감도 <b id="val-sens">1.00</b></label>
-        <input id="set-sens" type="range" min="0.4" max="2" step="0.05">
+        <input id="set-sens" type="range" min="0.4" max="2" step="0.05" value="1">
       </div>
       <div class="setting">
         <label for="set-bright">화면 밝기 <b id="val-bright">1.00</b></label>
-        <input id="set-bright" type="range" min="0.6" max="1.7" step="0.05">
+        <input id="set-bright" type="range" min="0.6" max="1.7" step="0.05" value="1">
       </div>
       <div class="setting row">
-        <label>화질</label>
-        <button id="set-quality" class="pill">자동</button>
-        <label>소리</label>
-        <button id="set-sound" class="pill">🔊 켜짐</button>
+        <label>화질</label><button id="set-quality" class="pill">자동</button>
+        <label>소리</label><button id="set-sound" class="pill">🔊 켜짐</button>
+      </div>
+      <div class="setting row">
+        <label>터치 버튼</label>
+        <div class="seg small" id="seg-touch">
+          <button data-t="auto" class="on">자동</button><button data-t="big">크게</button><button data-t="small">작게</button>
+        </div>
       </div>
       <div class="pause-btns">
         <button id="btn-resume" class="start small">계속하기 ▶</button>
-        <button id="btn-restart" class="ghost-btn">다시 시작</button>
-        <button id="btn-invite" class="ghost-btn hidden">초대 링크</button>
-        <button id="btn-to-lobby" class="ghost-btn">로비로</button>
+        <button id="btn-restart" class="ghost">다시 시작</button>
+        <button id="btn-to-lobby" class="ghost">로비로</button>
       </div>
-      <div class="help mini-help">
-        <b>PC</b> WASD · Shift 달리기 · 클릭으로 마우스 고정 · 좌클릭/Q 파란손 · 우클릭/E 빨간손 · F 사용 · R 라이트<br>
-        <b>모바일</b> 왼쪽 조이스틱 · 화면 드래그 시점 · L/R 그랩팩 · 🏃 달리기 · F 사용
+      <div class="mini-help">
+        <b>PC</b> WASD · Shift 달리기 · 클릭으로 시점 고정 · 좌클릭/Q 파란손 · 우클릭/E 빨간손 · F 사용 · R 라이트<br>
+        <b>모바일</b> 왼쪽 아무 곳이나 드래그(플로팅 스틱) · 오른쪽 드래그 시점 · L/R 손 · F 사용
       </div>
     </div>
   </div>
 
-  <!-- ============ 점프스케어 ============ -->
+  <!-- ================= 키패드 ================= -->
+  <div id="keypad" class="overlay hidden">
+    <div class="panel keypad-panel">
+      <div class="panel-tag">SECURITY DOOR · 색상 코드</div>
+      <h2>보안실 문</h2>
+      <p class="kp-note">기프트 샵의 장난감 기차 칸 색을 기억해. 순서는 상관없어.</p>
+      <div class="kp-display">
+        <div id="kp-dots"><i></i><i></i><i></i><i></i></div>
+        <span id="kp-status">대기 중</span>
+      </div>
+      <div class="kp-grid">
+        <button data-color="green" style="--c:#2fa85a">초록</button>
+        <button data-color="pink" style="--c:#e560a6">분홍</button>
+        <button data-color="yellow" style="--c:#e8c945">노랑</button>
+        <button data-color="red" style="--c:#d1333f">빨강</button>
+      </div>
+      <button id="keypad-close" class="ghost">닫기 (ESC)</button>
+    </div>
+  </div>
+
+  <!-- ================= VHS 테이프 ================= -->
+  <div id="tape" class="overlay hidden">
+    <div class="tape-frame">
+      <div class="tape-head">
+        <span id="tape-label">PLAYTIME VHS</span>
+        <button id="tape-skip">건너뛰기 ▶▶</button>
+      </div>
+      <canvas id="tape-screen" width="640" height="400"></canvas>
+      <div id="tape-text"></div>
+      <div class="tape-foot">TRACKING ▮▮▮▮▯ · SP · 00:0<span id="tape-sec">0</span></div>
+    </div>
+  </div>
+
+  <!-- ================= 대사 ================= -->
+  <div id="dialogue" class="hidden"><div class="dlg-box"><span id="dlg-who"></span><p id="dlg-text"></p><span class="dlg-next">▼</span></div></div>
+
+  <!-- ================= 점프스케어 ================= -->
   <div id="jumpscare" class="hidden">
     <img id="js-img" src="assets/img/scare.webp" alt="">
     <div class="js-bars"></div>
     <div class="js-flash"></div>
-    <div class="js-text">BLUE FOUND YOU</div>
+    <div class="js-text">HUGGY FOUND YOU</div>
   </div>
 
-  <!-- ============ 결과 ============ -->
+  <!-- ================= 결과 ================= -->
   <div id="result" class="overlay hidden">
     <div class="panel result-panel">
-      <div class="panel-tag" id="res-tag">MISSION FAILED</div>
-      <h2 id="res-title">블루에게 붙잡혔다</h2>
+      <div class="panel-tag" id="res-tag">YOU DIED</div>
+      <h2 id="res-title">허기에게 붙잡혔다</h2>
       <p id="res-desc" class="res-desc"></p>
       <div class="result-stats">
+        <div><span>진행 단계</span><b id="res-step" class="mono">1/20</b></div>
         <div><span>생존 시간</span><b id="res-time" class="mono">0:00</b></div>
-        <div><span>전원 복구</span><b id="res-power" class="mono">0/3</b></div>
-        <div><span>AI 동료 피해</span><b id="res-caught" class="mono">0</b></div>
-        <div><span>추격전</span><b id="res-chases" class="mono">0</b></div>
+        <div><span>동료 피해</span><b id="res-caught" class="mono">0</b></div>
+        <div><span>재도전</span><b id="res-tries" class="mono">1</b></div>
       </div>
       <div class="result-btns">
-        <button id="btn-retry" class="start small">다시 도전 ↻</button>
-        <button id="btn-result-lobby" class="ghost-btn">로비로</button>
+        <button id="btn-retry" class="start small">체크포인트에서 다시 ↻</button>
+        <button id="btn-result-lobby" class="ghost">로비로</button>
       </div>
-      <div class="result-share" id="res-share"></div>
     </div>
   </div>
 
-  <!-- ============ 로비 ============ -->
+  <!-- ================= 엔딩 ================= -->
+  <div id="ending" class="overlay hidden">
+    <div class="end-inner">
+      <div class="end-tag">CHAPTER 1 · A TIGHT SQUEEZE</div>
+      <h2 class="end-title">“네가 내 케이스를 열었구나.”</h2>
+      <p class="end-text" id="end-text">
+        유리 진열장이 열리자 방의 불빛이 파도처럼 꺼졌다.<br>
+        마지막 불빛 아래, 인형의 눈이 천천히 떠졌다.<br><br>
+        <b>— CHAPTER 1 END —</b><br>
+        <span class="dim">다음 장에서 계속</span>
+      </p>
+      <div class="end-stats" id="end-stats"></div>
+      <div class="end-btns">
+        <button id="btn-end-again" class="start small">처음부터 다시</button>
+        <button id="btn-end-lobby" class="ghost">로비로</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 로비 ================= -->
   <div id="lobby">
     <div class="lobby-bg"></div>
     <div class="lobby-shade"></div>
     <div class="lobby-inner">
       <div class="brand">
-        <div class="brand-top">PLAYTIME TOY FACTORY · 폐쇄 30년 · 생존 기록</div>
+        <div class="brand-top">PLAYTIME TOY FACTORY · 1995년 폐쇄 · CHAPTER 1 REMAKE</div>
         <h1 class="logo">
           <span class="logo-small">플레이타임</span>
           <span class="logo-big">블루 핸드</span>
-          <span class="logo-en">PLAYTIME : BLUE HAND</span>
+          <span class="logo-en">A TIGHT SQUEEZE</span>
         </h1>
-        <p class="sub">원작 챕터 1 「A Tight Squeeze」 재현 — <b>보안실 색상 코드</b> → <b>동상 손의 열쇠</b> → <b>전원실 전선</b> → <b>사라진 동상</b> → <b>빨간 손</b> → <b>Make-a-Friend</b> → <b>환기구 추격 · 상자 추락</b> → <b>양귀비 꽃 엔딩</b>.<br><span class="sub-3d">AI 동료도 플레이어와 똑같이 쫓긴다 · 동료가 잡히면 비명과 함께 쓰러진다 · 입체 3D · 30인 협동 · 2D 폴백</span></p>
+        <p class="sub">
+          <b>원작 챕터 1 전개 그대로</b> — 리셉션 → 기프트 샵 기차 색 → 보안실 색상 키패드 → 파란 손 →
+          로비 동상 석고 → <b>동상 손의 노란 열쇠</b> → 전원실 전선 → 사라진 동상 → 창고 퓨즈 4개 →
+          빨간 손 → 벨트 회로 → Make-A-Friend 전원 퍼즐 → 캣비 검수 → <b>환기구 추격</b> →
+          노란 상자 → 양귀비 꽃 → <b>포피의 유리 진열장</b>.
+        </p>
       </div>
 
       <div class="lobby-card">
@@ -189,55 +262,58 @@
               <button data-d="normal" class="on">보통</button><button data-d="nightmare">악몽</button>
             </div>
           </div>
+          <div class="opt-row" id="row-quality">
+            <label>화질</label>
+            <div class="seg" id="seg-quality">
+              <button data-q="auto" class="on">자동</button><button data-q="high">높음</button><button data-q="low">낮음</button>
+            </div>
+          </div>
           <div class="opt-row hidden" id="row-room">
             <label>방 코드</label>
             <div class="room-row">
               <input id="room-code" type="text" placeholder="4자리 코드" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false">
-              <button id="btn-room-go" class="go">새로고침</button>
+              <button id="btn-room-go" class="go">접속</button>
             </div>
             <div class="mini-note" id="room-note"></div>
           </div>
         </div>
 
-        <button id="btn-start" class="start">혼자 시작하기 <span>▶</span></button>
+        <button id="btn-start" class="start">시작하기 <span>▶</span></button>
         <div class="lobby-foot">
-          <button id="btn-help">조작 안내</button>
+          <button id="btn-help">조작 · 공략</button>
           <span class="sep">·</span>
-          <span id="lobby-status">렌더러 확인 중…</span>
+          <span class="lobby-status" id="lobby-status">렌더러 확인 중…</span>
         </div>
         <div class="help hidden" id="help">
-          <div><b>PC</b> WASD 이동 · Shift 달리기 · 클릭으로 마우스 고정(또는 드래그) · 좌클릭/Q 파란 왼손 · 우클릭/E 빨간 오른손 · F 사용 · R 손전등 · P 일시정지</div>
-          <div><b>모바일</b> 왼쪽 조이스틱 이동 · 화면 드래그 시점 · L 파란손 / R 빨간손 · F 사용 · 🏃 달리기 · ⛶ 전체화면</div>
-          <div><b>공략(챕터 1)</b> ① 보관실에서 <b>파란 그랩팩(왼손)</b> 장착 → ② 보안실에서 <b>기차 칸 색 순서</b>를 확인하고 색상 패널에 그 순서대로 파란 손을 쏘아 문을 연다 → ③ 로비 거대 동상이 내민 손의 <b>전원실 열쇠</b>를 파란 손으로 낚아챈다 → ④ 전원실 기둥 3개의 전선을 파란 손으로 감으면 <b>정전과 함께 동상이 사라진다</b> → ⑤ 열린 2층 작업실 통로에서 <b>빨간 그랩팩(오른손)</b> 장착 → ⑥ Make-a-Friend 조립실에서 코드 순서대로 부품을 잇고 레버를 당겨 장난감을 스캐너에 통과시켜 환기구를 연다 → ⑦ 환기구 추격전, 다리 끝에서 뒤돌아 <b>빨간 손으로 매달린 상자</b>를 당기면 다리가 무너지며 블루가 심연으로 추락 → ⑧ 양귀비 꽃 복도 끝 <b>유리 케이스 속 인형</b>을 열면 클리어.</div>
-          <div><b>블루</b> 전원이 복구되고 동상이 사라진 뒤부터 움직인다. <b>플레이어와 AI 동료를 똑같이</b> 거리·시야로 판단하고, 가까이 있거나 뛰는 소리를 낸 쪽을 먼저 쫓는다. 동료가 잡히면 비명과 함께 그 자리에 쓰러지고 생존자가 줄어든다. 시야에서 벗어나면 잠시 길을 잃는다.</div>
+          <div><b>PC</b> WASD 이동 · Shift 달리기 · 클릭 후 마우스 시점 · 좌클릭/Q 파란손 · 우클릭/E 빨간손 · F 사용 · R 손전등 · Tab 목표 · P 일시정지</div>
+          <div><b>모바일</b> 화면 왼쪽 아무 곳이나 드래그(손가락 위치에 조이스틱 생성) · 오른쪽 드래그 시점 · 오른쪽 아래 L/R/F/🏃/🔦</div>
+          <div><b>그랩팩</b> 손은 최대 14m까지 늘어난다. <b>버튼을 누르고 있으면</b> 당긴다. 소켓에 붙인 손은 그대로 두고, 기둥에 전선을 감으면 전류가 흐른다. 문에 붙은 손 센서는 <b>계속 잡고 있어야</b> 열린다.</div>
+          <div><b>공략</b> ① 기프트 샵 기차 색(초록·분홍·노랑·빨강) → 색상 키패드 ② 보안실 파란 테이프 → 파란 손 ③ 로비 문 손 센서 ④ 동상 왼쪽 센서 → 정전 → 동상 손의 열쇠 ⑤ 전원실: 소켓 + 기둥 2개 ⑥ 창고 캣워크 퓨즈 4개 → 크레인 → 빨간 손 ⑦ 컨베이어 끝 양손 센서 ⑧ 벨트 회로 ⑨ MAF 위층 전원 퍼즐 → 콘솔 → 레버 3개 → 캣비 → 스캐너 ⑩ 환기구에서 도망 → 노란 상자 → 양귀비 문 → 진열장</div>
+          <div><b>허기</b> 스캐너 문이 열리는 순간부터 움직인다. 플레이어와 AI 동료를 똑같이 노린다. 동료가 잡히면 비명과 함께 쓰러진다.</div>
         </div>
       </div>
-      <div class="lobby-ver">THREE.JS 3D · CHAPTER 1 REMAKE · GRABPACK L→R · MAKE-A-FRIEND · HUGGY FALLS · 30-PLAYER CO-OP · 2D FALLBACK</div>
+      <div class="lobby-ver">CHAPTER 1 · ORIGINAL ROUTE · GRABPACK L→R · HUGGY CHASE · 30P CO-OP · 2D FALLBACK</div>
     </div>
   </div>
 
-  <!-- 초대 링크 모달 -->
+  <!-- 초대 -->
   <div id="invite-modal" class="overlay hidden">
-    <div class="panel invite-panel">
-      <div class="panel-tag">FRIEND INVITE</div>
-      <h2>친구 초대하기</h2>
-      <p class="invite-note" id="invite-note">이 링크를 친구에게 보내면 같은 방 화면이 열려요.</p>
+    <div class="panel">
+      <div class="panel-tag">MULTIPLAYER</div>
+      <h2>친구 초대</h2>
+      <p class="invite-note" id="invite-note">이 링크를 친구에게 보내면 같은 방으로 들어옵니다.</p>
       <div class="invite-row">
         <input id="invite-link" type="text" readonly>
         <button id="btn-copy-link" class="start small">복사</button>
       </div>
-      <div class="invite-tip">복사 버튼이 동작하지 않으면 링크를 길게 눌러 직접 복사해 주세요.</div>
-      <div class="invite-mode" id="invite-mode"></div>
-      <div class="result-btns">
-        <button id="btn-invite-close" class="ghost-btn">닫기</button>
-      </div>
+      <div class="result-btns"><button id="btn-invite-close" class="ghost">닫기</button></div>
     </div>
   </div>
 
   <div id="boot">
     <div class="boot-logo">🧸 PLAYTIME TOY FACTORY</div>
     <div class="boot-bar"><i></i></div>
-    <div class="boot-line dim">그랩팩 · 공장 전원 · 블루를 불러오는 중…</div>
+    <div class="boot-line" id="boot-line">공장 전원을 켜는 중…</div>
   </div>
 </div>
 
