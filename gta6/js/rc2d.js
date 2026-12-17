@@ -648,6 +648,7 @@
     const shadeCol = (c, f) => [Math.min(1, c[0] * f), Math.min(1, c[1] * f), Math.min(1, c[2] * f)];
     const drawCar2D = (v, isP) => {
       const T = VTYPES[v.type];
+      if (!T || !isFinite(v.x) || !isFinite(v.z)) return;
       const x = X(v.x), y = Y(v.z);
       const hw = (T.w / 2) * ppm, hl = (T.l / 2) * ppm;
       if (x < -60 || y < -60 || x > W + 60 || y > H + 60) return;
@@ -777,6 +778,8 @@
     };
     const drawBody2D = (x, z, h, colArr, radius, isPlayer) => {
       const px = X(x), py = Y(z);
+      h = isFinite(h) ? h : 0;
+      if (!isFinite(px) || !isFinite(py) || !isFinite(radius)) return;
       if (px < -20 || py < -20 || px > W + 20 || py > H + 20) return;
       const r = Math.max(2.2, radius * ppm);
       if (isPlayer) {

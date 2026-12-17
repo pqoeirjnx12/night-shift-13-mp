@@ -202,6 +202,8 @@ body.touch-on .weapon-ind { bottom: auto; top: calc(132px + var(--sat)); right: 
 #btn-ctx { left: 0; bottom: 0; }
 #btn-jump { right: 6px; bottom: 98px; }
 #btn-weapon { left: 2px; bottom: 86px; }
+#btn-roll { left: 66px; bottom: 44px; }
+#btn-cover { left: 2px; bottom: 8px; }
 
 .car-btns { position: absolute; inset: 0; pointer-events: none; }
 .car-btns .tbtn { position: absolute; }
@@ -387,6 +389,8 @@ body.touch-on .prompt { padding: 8px 16px; }
   .foot-btns { width: 174px; height: 174px; }
   #btn-jump { bottom: 86px; right: 4px; }
   #btn-weapon { bottom: 78px; left: 2px; }
+  #btn-roll { left: 60px; bottom: 40px; }
+  #btn-cover { left: 2px; bottom: 6px; }
   .car-btns .pedals { width: 174px; height: 174px; }
   #btn-drift { bottom: 74px; left: 4px; }
   #btn-boost { bottom: 88px; right: 2px; }

@@ -1088,7 +1088,7 @@
     // 3) 조향: 저속에서 크게, 고속에서 작게 (아커만 근사)
     const wheelbase = Math.max(2.0, T.l * 0.60);
     const spK = U.clamp(Math.abs(vf) / (T.max || 1), 0, 1);
-    const maxSteer = U.lerp(0.62, 0.17, Math.pow(spK, 0.7)) * (handbrake ? 1.15 : 1) * (1 + 0.12 * ((G.weather && G.weather.wet) || 0));
+    const maxSteer = 0.60 * Math.exp(-Math.abs(vf) / 12) * (handbrake ? 1.15 : 1) * (1 + 0.12 * ((G.weather && G.weather.wet) || 0));
     const steerTarget = (steer || 0) * maxSteer;
     const cur = v.steerAng || 0;
     const rate = (Math.abs(steerTarget) > Math.abs(cur) ? 5.5 : 9.0) * (handbrake ? 1.4 : 1);
@@ -2950,6 +2950,11 @@
     setWanted(n) { G.player.stars = U.clamp(n, 0, 5); G.player.evadeT = 0; },
     mission(id) { return getMission(id); },
     enforce() { enforceBudget(); return Game.countPeople(); },
+    step(v, dt, n, gas, brake, steer, hb) {
+      v.vx = v.vx || 0; v.vz = v.vz || 0;
+      for (let i = 0; i < (n || 1); i++) vehiclePhys(v, dt || 0.016, gas || 0, brake || 0, steer || 0, !!hb, false);
+      return { h: v.h, vx: v.vx, vz: v.vz, steer: v.steerAng, yaw: v.yawRate, sp: Math.hypot(v.vx, v.vz) };
+    },
     frame() { return G.frame; },
     accept(id) { const m = getMission(id); if (m) { m.cd = 0; acceptMission(m); } },
     nearestVehicle() { return findNearestVehicleTo(G.player.x, G.player.z, 9999); },

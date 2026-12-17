@@ -514,6 +514,24 @@
   SB.robStore = robStore;
 
   // ---------------------------------------------------------------- 세이프하우스
+  // 부동산 구매 (세이프하우스 패널)
+  function buyProperty(id) {
+    const p = G.player;
+    G.properties = G.properties || { safehouse: true, loft: false, garage: false };
+    const PRICES = { loft: 2500, garage: 4000 };
+    const NAMES = { loft: '피어 로프트', garage: '네온 차고' };
+    if (G.properties[id]) { toast('이미 보유한 부동산이다', 'info'); return; }
+    const c = PRICES[id];
+    if (p.money < c) { toast('💸 현금이 부족하다 — $' + c + ' 필요', 'warn'); return; }
+    Game.addMoney(-c, true);
+    G.properties[id] = true;
+    if (Game.saveGame) Game.saveGame();
+    Audio.play('cash');
+    toast('🏠 ' + NAMES[id] + ' 구매 완료 — 이제 내 세이프하우스다', 'good');
+    openSafe();
+  }
+  SB.buyProperty = buyProperty;
+
   function openSafe() {
     const p = G.player;
     const times = [['morning', '🌅 아침', 0.34], ['sunset', '🌇 노을', 0.74], ['night', '🌙 밤', 0.9], ['dawn', '🌄 새벽', 0.2]];
@@ -525,6 +543,13 @@
       + '<div class="sb-label">옷 갈아입기</div><div class="sb-chips">' + cRows + '</div>'
       + '<div class="sb-label">모자 / 스타일</div><div class="sb-chips">'
       + ['🧢 없음', '🧢 시안 캡', '🧢 핑크 캡', '🧢 골드 캡'].map((nm, i) => '<button class="sb-chip' + ((p.clothes && (p.clothes.style || 0) === i) ? ' on' : '') + '" data-hat="' + i + '">' + nm + '</button>').join('')
+      + '</div>'
+      + '<div class="sb-label">부동산 구매</div><div class="sb-chips">'
+      + ['loft:🏚 피어 로프트:$2,500', 'garage:🏭 네온 차고:$4,000'].map((it) => {
+        const [id, nm, pr] = it.split(':');
+        const owned = G.properties && G.properties[id];
+        return '<button class="sb-chip' + (owned ? ' on' : '') + '" data-prop="' + id + '">' + nm + (owned ? ' · 보유' : '') + (!owned ? ' ' + pr : '') + '</button>';
+      }).join('')
       + '</div>'
       + '<div class="sb-btnrow"><button class="sb-btn" id="sb-save">💾 저장하기</button></div>'
       + '<div class="sb-note">현금 $' + Math.round(p.money) + ' · 체력 ' + Math.round(p.hp) + ' · 입고 있는 옷: ' + (p.clothes && p.clothes.shirt < 9 ? cloths[p.clothes.shirt].replace(/^\S+\s/, '') : '화이트') + '</div></div>');
@@ -676,6 +701,7 @@
       if (b.dataset.act === 'withdraw') atmWithdraw();
       else if (b.dataset.act === 'hack') startHack();
     }));
+    card.querySelectorAll('[data-prop]').forEach((b) => b.addEventListener('click', () => buyProperty(b.dataset.prop)));
     const sv = document.getElementById('sb-save');
     if (sv) sv.addEventListener('click', () => { saveNow(); toast('💾 저장했다', 'good'); Audio.play('pickup'); });
   }
