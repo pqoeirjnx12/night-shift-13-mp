@@ -825,6 +825,38 @@
       ctx.fillStyle = 'rgba(255,225,240,0.72)'; ctx.font = '600 19px ' + FONT_READ;
       ctx.fillText('A KISS FOR EVERYONE', W / 2, 476);
       torn(ctx, W, H, 29);
+    } else if (kind === 'catbee') {
+      posterBase(ctx, W, H);
+      ctx.fillStyle = '#f2c33a'; ctx.fillRect(10, 10, W - 20, H - 20);
+      ctx.save(); ctx.translate(W / 2, 300);
+      // 날개
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      for (let s = -1; s <= 1; s += 2) {
+        ctx.beginPath(); ctx.ellipse(s * 74, -34, 40, 62, s * 0.4, 0, 6.2832); ctx.fill();
+      }
+      // 몸통 줄무니
+      ctx.fillStyle = '#e8a300';
+      ctx.beginPath(); ctx.ellipse(0, 30, 78, 66, 0, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = '#2b2b32';
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(0, 8 + i * 26, 66, 10, 0, 0, 6.2832); ctx.fill(); }
+      // 머리 · 눈
+      ctx.fillStyle = '#e8a300';
+      ctx.beginPath(); ctx.arc(0, -52, 50, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = '#fff';
+      for (let s = -1; s <= 1; s += 2) { ctx.beginPath(); ctx.arc(s * 20, -58, 16, 0, 6.2832); ctx.fill(); }
+      ctx.fillStyle = '#16161c';
+      for (let s = -1; s <= 1; s += 2) { ctx.beginPath(); ctx.arc(s * 20, -58, 7, 0, 6.2832); ctx.fill(); }
+      // 더듬이
+      ctx.strokeStyle = '#2b2b32'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(-14, -94); ctx.quadraticCurveTo(-34, -128, -50, -118); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(14, -94); ctx.quadraticCurveTo(34, -128, 50, -118); ctx.stroke();
+      ctx.restore();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#4a2a00'; ctx.font = '900 46px ' + FONT_DISPLAY;
+      ctx.fillText('CAT-BEE', W / 2, 78);
+      ctx.fillStyle = 'rgba(70,40,0,0.72)'; ctx.font = '600 19px ' + FONT_READ;
+      ctx.fillText('SWAP-IMALS · AGES 3+', W / 2, 478);
+      torn(ctx, W, H, 37);
     } else if (kind === 'poppy') {
       posterBase(ctx, W, H);
       ctx.fillStyle = '#2a0f16'; ctx.fillRect(10, 10, W - 20, H - 20);
