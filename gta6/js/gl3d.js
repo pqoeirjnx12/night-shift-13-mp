@@ -937,6 +937,7 @@
   function buildSandboxStructures(g) {
     const SB = VC6.Sandbox;
     if (!SB || !SB.structures) return;
+    const TX = VC6.TexAtlas.ID;
     const wallC = [0.32, 0.3, 0.38], wallD = [0.2, 0.19, 0.25], roofC = [0.14, 0.13, 0.18];
     const concrete = [0.42, 0.42, 0.46], metal = [0.55, 0.57, 0.62], dark = [0.09, 0.09, 0.12];
     for (const s of SB.structures) {
