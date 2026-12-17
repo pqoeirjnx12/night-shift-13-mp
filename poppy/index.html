@@ -13,6 +13,21 @@
 <body>
 <div id="app">
   <canvas id="view"></canvas>
+
+  <!-- ================= 오프닝 (편지 · 빈티지 광고 테이프) ================= -->
+  <div id="opening" class="hidden">
+    <div class="open-stage">
+      <canvas id="open-canvas" width="720" height="920"></canvas>
+      <div class="open-caption" id="open-caption"></div>
+      <div class="open-line" id="open-line"></div>
+      <div class="open-src" id="open-src"></div>
+    </div>
+    <div class="open-top">
+      <span class="open-tag" id="open-tag">PLAYTIME CO. · 2005</span>
+      <button id="opening-skip">건너뛰기 ▶▶</button>
+    </div>
+    <div class="open-foot">아무 곳이나 누르면 다음으로</div>
+  </div>
   <div id="fxlayer">
     <div class="fx-grain"></div>
     <div class="fx-scan"></div>
@@ -169,13 +184,15 @@
         <button id="tape-skip">건너뛰기 ▶▶</button>
       </div>
       <canvas id="tape-screen" width="640" height="400"></canvas>
+      <div id="tape-who"></div>
       <div id="tape-text"></div>
-      <div class="tape-foot">TRACKING ▮▮▮▮▯ · SP · 00:0<span id="tape-sec">0</span></div>
+      <div id="tape-en"></div>
+      <div class="tape-foot">TRACKING ▮▮▮▮▯ · SP · 00:0<span id="tape-sec">0</span>:12</div>
     </div>
   </div>
 
   <!-- ================= 대사 ================= -->
-  <div id="dialogue" class="hidden"><div class="dlg-box"><span id="dlg-who"></span><p id="dlg-text"></p><span class="dlg-next">▼</span></div></div>
+  <div id="dialogue" class="hidden"><div class="dlg-box"><span id="dlg-who"></span><p id="dlg-text"></p><span id="dlg-en"></span><span class="dlg-next">▼</span></div></div>
 
   <!-- ================= 점프스케어 ================= -->
   <div id="jumpscare" class="hidden">
@@ -210,8 +227,9 @@
       <div class="end-tag">CHAPTER 1 · A TIGHT SQUEEZE</div>
       <h2 class="end-title">“네가 내 케이스를 열었구나.”</h2>
       <p class="end-text" id="end-text">
-        유리 진열장이 열리자 방의 불빛이 파도처럼 꺼졌다.<br>
-        마지막 불빛 아래, 인형의 눈이 천천히 떠졌다.<br><br>
+        유리 진열장의 문이 열리자 방의 불빛이 파도처럼 꺼졌다.<br>
+        마지막 불빛 아래, 인형의 눈이 천천히 떠졌다.<br>
+        <span class="dim">“You opened my case.”</span><br><br>
         <b>— CHAPTER 1 END —</b><br>
         <span class="dim">다음 장에서 계속</span>
       </p>
@@ -236,10 +254,13 @@
           <span class="logo-en">A TIGHT SQUEEZE</span>
         </h1>
         <p class="sub">
-          <b>원작 챕터 1 전개 그대로</b> — 리셉션 → 기프트 샵 기차 색 → 보안실 색상 키패드 → 파란 손 →
-          로비 동상 석고 → <b>동상 손의 노란 열쇠</b> → 전원실 전선 → 사라진 동상 → 창고 퓨즈 4개 →
-          빨간 손 → 벨트 회로 → Make-A-Friend 전원 퍼즐 → 캣비 검수 → <b>환기구 추격</b> →
-          노란 상자 → 양귀비 꽃 → <b>포피의 유리 진열장</b>.
+          <b>원작 챕터 1 전개 그대로</b> — 2005년, 10년 전 직원들이 사라진 <b>플레이타임 Co.</b> 공장.
+          편지 한 장("FIND THE FLOWER")과 빈티지 VHS를 들고 돌아온 당신은
+          리셉션 → 기프트 샵 기차 색 → 보안실 색상 키패드 → <b>그랩팩 파란 손</b> →
+          로비의 18피트 <b>허기 워기</b> 동상 → 동상 손의 노란 열쇠 → 전원실 → 사라진 동상 →
+          창고 퓨즈 4개 → 빨간 손 → 벨트 회로 → Make-A-Friend 전원 퍼즐 → 캣비 검수 →
+          <b>환기구 추격</b> → 노란 상자 → 양귀비 꽃 문 → <b>포피의 유리 진열장</b>까지,
+          원작의 다섯 VHS 테이프와 대사까지 그대로 따라갑니다.
         </p>
       </div>
 

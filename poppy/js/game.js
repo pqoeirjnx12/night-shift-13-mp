@@ -11,44 +11,59 @@
     '문준서', '양예린', '손재민', '배하은', '백도현', '허유진', '남기훈', '심채원', '노아름', '표세진'];
   const ALLY_COLORS = ['#8a3a3a', '#3a5a8a', '#3a7a5a', '#7a5a2a', '#5a3a7a', '#2a6a6a', '#8a6a3a', '#6a2a4a'];
   const TAPE_LINES = {
+    // 원작 「Leith Pierre Closing」 — 리셉션 초록 테이프
     green: [
-      { t: '··· 1989년 8월 · 플레이타임 사옥 · 홍보용 테이프', d: 2.2 },
-      { t: '모든 어린이에게 친구를! — PLAYTIME CO.', d: 2.0 },
-      { t: '플레이타임은 60년 넘게 아이들의 가장 친한 친구를 만들어 왔습니다.', d: 2.6 },
-      { t: '포피, 허기, 캣비… 우리의 친구들은 언제나 당신 곁에 있습니다.', d: 2.6 },
-      { t: '직원 여러분, 폐쇄 이후에도 시설 점검을 부탁드립니다.', d: 2.4 },
-      { t: '— 그리고, 꽃을 찾으세요. —', d: 2.6 },
+      { who: 'LEITH PIERRE', t: '안녕하세요. 저는 플레이타임 Co. 장난감 공장의 혁신 담당 책임자, 레이스 피에르입니다.', en: 'Hi, my name is Leith Pierre, and I’m the head of innovation here at the Playtime Co. Toy Factory.', d: 5.0, scene: 0 },
+      { who: 'LEITH PIERRE', t: '이걸 보고 있다면, 당신은 무단 침입자입니다. 저희는 공장을 닫을 때마다 이 테이프를 반복 재생합니다.', en: 'If you’re seeing this, then you’re trespassing. We play this tape on loop whenever we close the factory for the day.', d: 5.4, scene: 1 },
+      { who: 'LEITH PIERRE', t: '저희는 좋은 장난감과 훌륭한 보육으로 이름났지만, 보안에도 자부심이 있습니다.', en: 'While we pride ourselves primarily on our high quality toys and excellent childcare, we also pride ourselves on our security.', d: 5.0, scene: 2 },
+      { who: 'LEITH PIERRE', t: '예를 들어, 이 시설에는 숨겨진 모션 센서가 가득합니다. 한 번 작동하면 공장 비상 경보가 울리고, 경찰에 직접 연락이 갑니다.', en: 'This facility is full of hidden motion triggers which, once set off, will turn on the factory’s emergency alarms and directly contact the authorities!', d: 5.8, scene: 2 },
+      { who: 'LEITH PIERRE', t: '그건 저희 보안 시스템에서 가장 온순한 축에 속합니다. 스포일러는 하지 않겠습니다.', en: 'And that’s one of the more tame aspects of our security system. No spoilers…', d: 4.6, scene: 3 },
+      { who: 'LEITH PIERRE', t: '그러니 경고했습니다. 돌아가기엔 아직 늦지 않았습니다. 지금 하려는 일이 그만한 가치가 있기를 바랍니다.', en: 'So, you’ve got my warning. It’s not too late to turn around. I just hope you’re certain whatever you’re doing is worth it.', d: 5.4, scene: 3 },
     ],
+    // 원작 「Grab Pack Training」 — 보안실 파란 테이프
     blue: [
-      { t: '그랩팩 안전 교육 · 직원 전용', d: 2.0 },
-      { t: '그랩팩은 두 개의 손으로 최대 12미터까지 늘어납니다.', d: 2.8 },
-      { t: '파란 손은 왼손, 빨간 손은 오른손입니다. 각각 다른 센서에 반응합니다.', d: 2.8 },
-      { t: '손을 쏘고, 버티고, 당기세요. 전선을 기둥에 감으면 전류가 흐릅니다.', d: 2.8 },
-      { t: '주의: 팩을 착용하지 않은 맨손으로 발전기에 접근하지 마십시오.', d: 2.8 },
-      { t: '교육 수료 후 실습 보관함에서 팩을 수령하세요.', d: 2.4 },
+      { who: 'PLAYTIME CO. · 직원 교육', t: '그랩팩 입문 — 두 개의 손으로 공장의 모든 것을 다루는 방법.', en: 'Introduction to the GrabPack.', d: 4.2, scene: 0 },
+      { who: 'PLAYTIME CO. · 직원 교육', t: '스트랩을 단단히 조이십시오.', en: 'Tighten the straps!', d: 3.4, scene: 1 },
+      { who: 'PLAYTIME CO. · 직원 교육', t: '두 캐논을 모두 잡으십시오. 방아쇠를 당겨 발사하고, 다시 당겨 회수하십시오.', en: 'Hold both cannons. Pull trigger to fire. Pull again to retract.', d: 4.6, scene: 1 },
+      { who: 'PLAYTIME CO. · 직원 교육', t: '잡으려면 버튼을 계속 누르고 있으십시오. 작은 물체나 손잡이에만 발사하십시오.', en: 'Hold to grip onto object. Only fire at small objects/handles.', d: 4.6, scene: 2 },
+      { who: 'PLAYTIME CO. · 직원 교육', t: '동료에게 발사하지 마십시오. 부상 위험이 있습니다.', en: 'Do NOT fire at a coworker. This may cause injury.', d: 4.4, scene: 3 },
+      { who: 'PLAYTIME CO. · 직원 교육', t: '전선은 전도성입니다! 배선 작업에 사용하십시오.', en: 'Wire is conductive! Use for rewiring!', d: 4.2, scene: 2 },
+      { who: 'PLAYTIME CO. · 직원 교육', t: '감사합니다. 그랩팩을 책임 있게 사용하십시오. — 지금 몇 시죠? 플레이타임입니다.', en: 'Thank you. Use your GrabPack responsibly. — What’s the time? Playtime.', d: 5.0, scene: 0 },
     ],
+    // 원작 「Security Camera: Rich + Avery」 — 창고 노란 테이프
     yellow: [
-      { t: '보관 창고 안전 지침', d: 2.0 },
-      { t: '크레인은 퓨즈 4개를 모두 장전해야 작동합니다.', d: 2.6 },
-      { t: '적재물 위에 올라가지 마십시오. 캣워크 난간을 넘지 마십시오.', d: 2.8 },
-      { t: '— 작업 중 소음이 들리면 즉시 작업을 중단하십시오. —', d: 2.8 },
-      { t: '··· (뒤편에 누군가의 필체로) 걔는 아직 여기 있어.', d: 2.8 },
+      { who: 'AVERY', t: '(상자를 옮기는 소리) …리치, 허기 상자들은 대체 어디에 두는 거야?', en: 'Avery: Ugh, Rich, where are they keeping the Huggy boxes?', d: 4.6, scene: 0 },
+      { who: 'RICH', t: '몰라, 나도 몰라! 정비팀이 마지막으로 이 구역 점검한 게 언제였는지 기억나?', en: 'Rich: I don’t know, I couldn’t tell you! Remember when Maintenance last did a sweep of this place?', d: 5.0, scene: 0 },
+      { who: 'AVERY', t: '아니.', en: 'Avery: No.', d: 2.6, scene: 1 },
+      { who: 'RICH', t: '바로 그거야! 이 회사에선 아무도 자기 일을 모른다고. 고아원 짐이 창고에 쏟아진 뒤로, 상자가 제자리에 있던 걸 한 번도 못 봤어.', en: 'Rich: Exactly! Nobody in this stupid company knows what they’re doing. I haven’t seen a single box in its place since they started flooding the storehouse with orphanage junk.', d: 6.2, scene: 1 },
+      { who: 'AVERY', t: '그래…', en: 'Avery: Right…', d: 2.6, scene: 2 },
+      { who: 'RICH', t: '좋은 프로그램이고 회사 이미지에도 맞아. 그런데 제조팀이 목을 조르는데, 허기 상자 하나 못 찾아서 우리가 어떻게 행복하겠어.', en: 'Rich: I get it, it’s a nice program and all, on-brand, but it’s just hard to be happy when Manufacturing is on our necks about it, ’cause we can’t find stupid Huggy boxes!', d: 6.4, scene: 2 },
+      { who: 'AVERY', t: '리치…', en: 'Avery: Rich…', d: 2.6, scene: 3 },
+      { who: 'RICH', t: '…그래, 네 말이 맞아. 고아들을 위한 일이지. 그냥 상자가 조금만 적었으면 좋겠어. 그럼 더… “어바이더블”해질 텐데. 어바이더블, 그게 말이 되나?', en: 'Rich: You’re right… It’s for the orphans… I just wish there were less boxes. Anything less would be more abidable. I-is that even a word? Abidable.', d: 6.6, scene: 3 },
     ],
+    // 원작 「Stella Greyber Interview」 — Make-A-Friend 분홍 테이프
     pink: [
-      { t: 'Make-A-Friend · 제조 라인 교육', d: 2.0 },
-      { t: '레버 3개를 순서대로 당기면 캣비가 조립됩니다.', d: 2.6 },
-      { t: '완성된 장난감은 반드시 검수 스캐너를 통과해야 합니다.', d: 2.6 },
-      { t: '규정: 장난감 없이는 아무도 나갈 수 없습니다.', d: 2.6 },
-      { t: '··· 영상 속 누군가가 카메라를 향해 고개를 돌린다.', d: 2.8 },
+      { who: 'INTERVIEWER', t: '스텔라, 왜 플레이타임 Co. 공장에서 일하고 싶었나요?', en: 'So, Stella, what made you want to work at the Playtime Co. factory?', d: 4.4, scene: 0 },
+      { who: 'STELLA GREYBER', t: '어릴 때 장난감을 갖고 노는 건 정말 마법 같았어요. 침실 바닥에서 곧바로 세계 어디로든 갈 수 있었거든요. 정말 멋진 기분이었죠.', en: 'Stella: Playing with toys when I was young was so magical. I could go straight from my bedroom floor to anywhere in the world. It was such a great feeling.', d: 6.0, scene: 1 },
+      { who: 'STELLA GREYBER', t: '그리고… 아이들에게 같은 경험을 주는 장난감 공장에서 일할 수 있다는 것도, 정말 멋진 일이에요.', en: 'Stella: And being able to work at a toy factory, somewhere that can provide kids with that same experience — that’s a pretty great feeling too!', d: 5.4, scene: 1 },
+      { who: 'STELLA GREYBER', t: '가끔은… 정말, 정말 어린아이로 돌아가고 싶어요. 이상하죠? 어른은 그냥… 나이만 더 든 아이일 뿐이니까요. 아무도 진짜 어른이라고 느끼지 못할 거예요. 그런데 몸은 점점 더 늙고, 또 늙고… 그러다 죽는 거죠. 픽!', en: 'Stella: Sometimes I really wish I could go back. To being a kid, I mean. And it’s weird, ’cause adults are just kids, but older! But your body just gets older… and older… and then you die. Poof!', d: 7.0, scene: 2 },
+      { who: 'STELLA GREYBER', t: '인간의 몸은 영원히 젊을 수 없어요. 그런데 어떤 나무는 사람보다 훨씬 오래 살아 있잖아요. 그러니까… 모든 사람은 뭔가에 비하면 언제나 어린 셈이죠? 그렇죠?', en: 'Stella: Human bodies just can’t stay young forever. There’s things though, like some trees that can stay alive even while being way older than a person! So I guess everyone is always young relative to something… Right?', d: 7.2, scene: 2 },
+      { who: 'INTERVIEWER', t: '…알겠습니다. 조금 이야기가 다른 쪽으로 샜네요. (테이프 끊김)', en: 'Interviewer: Alright, I think we’re getting a little off-track.', d: 4.4, scene: 3 },
     ],
+    // 원작 「Final Log」 (실험체 1006 / 프로토타입) — 캣워크 회색 테이프
     gray: [
-      { t: '연구 기록 #1006 · 재생', d: 2.0 },
-      { t: '실험체 1006은 우리가 만든 것 중 가장 완벽합니다.', d: 2.8 },
-      { t: '문제는 그가 우리를 ' + "'친구'" + '로 생각한다는 것입니다.', d: 2.8 },
-      { t: '그를 가두지 마십시오. 그는 벽을 통과합니다.', d: 2.8 },
-      { t: '이 테이프를 발견한 사람이 있다면 — 도망치십시오.', d: 3.0 },
+      { who: 'SCIENTIST', t: '최종 기록. 대상: 1-0-0-6. “프로토타입”.', en: 'Final log. In relation: 1-0-0-6. The Prototype.', d: 4.4, scene: 0 },
+      { who: 'SCIENTIST', t: '그의 협응력과 협조성은 확실히 그의 능력 범주 안에 있습니다. 같은 유형의 다른 실험체들도 마찬가지입니다.', en: 'Coordination and cooperation is evidently within his skillset, as well as the skillset of all other experiments of his type.', d: 5.6, scene: 0 },
+      { who: 'SCIENTIST', t: '아직 행방을 모르지만, 오늘의 사건이 그와 무관하지 않음은 분명합니다.', en: 'Though still missing, today’s events are no doubt in relation to him.', d: 5.0, scene: 1 },
+      { who: 'SCIENTIST', t: '그의 부재는 과학적 과정의 결함이었습니다. 어떤 경우에도 방치되어선 안 되었습니다.', en: 'His absence was a flaw in the scientific process, which should have under no circumstances been left unaccounted for.', d: 5.4, scene: 1 },
+      { who: 'SCIENTIST', t: '그래서 이 기록을 남깁니다. 같은 실수를 두 번 반복하지 않기 위해서요.', en: 'That’s why I’m making this log: So that the same mistake won’t be made twice.', d: 5.0, scene: 2 },
+      { who: '—', t: '(멀리서 비명. 문을 두드리는 소리)', en: '(Screams and pounding in the background)', d: 4.0, scene: 3 },
+      { who: 'SCIENTIST', t: '앞으로의 실험체는 안전한 장소에 격리하고 처리해야 합니다.', en: 'Any future experiments will need to be contained and disposed of in a secure location.', d: 5.0, scene: 3 },
+      { who: 'SCIENTIST', t: '내 걱정은 하지 마십시오. 한 번의 돌파구만 있으면 다시 돌아옵니다. 우리는 과학의 이름으로 나아가야 합니다. 우리보다 못한 자들이 이해하든 말든. 기록 끝—', en: 'I’m not worried about myself. One breakthrough and I’ll be back. We must forge onwards in the name of science. Whether those who are beneath us understand it or not. End of—', d: 6.8, scene: 4 },
+      { who: '—', t: '(문이 부서지는 소리. …기록 중단)', en: '(The door breaks open. End of tape.)', d: 4.2, scene: 5 },
     ],
   };
+  Game.TAPE_LINES = TAPE_LINES;
   const TAPE_COLOR = { green: '#2fa85a', blue: '#2f74d8', yellow: '#e8c945', pink: '#e560a6', gray: '#8a8f96' };
 
   Game.DEFAULTS = { aiCount: 3, difficulty: 'normal', mode: 'solo', room: '', playerName: '나', quality: 'auto' };
@@ -614,13 +629,26 @@
     }
     A.switchClick();
     A.tapeOn();
+    // 원작 엔딩: 케이스를 열자 전등이 파도처럼 꺼지고, 인형의 눈이 뜬다.
     setTimeout(() => {
       G.poppyAwake = true;
       G.poppyAwakeT = G.t;
-      if (PT.UI) PT.UI.ending();
-      Game.win();
+      const seq = () => {
+        Game.playCut([
+          { t: '…네가 내 케이스를 열었구나.', en: '…You opened my case.' },
+          { t: '정말, 오래 있었다고.', en: 'I’ve been in there for so long.' },
+          { t: '이제… 내가 나갈 차례네.', en: 'Now it’s my turn to leave.' },
+        ], 3.6, () => {
+          if (PT.UI) PT.UI.clearBlack();
+          Game.win();
+        });
+      };
+      if (PT.UI && PT.UI.poppyEnding) PT.UI.poppyEnding(seq);
+      else seq();
     }, 1400);
   }
+
+  Game.openPoppyCase = openCase;
 
   Game.win = function () {
     if (G.won) return;
@@ -740,10 +768,16 @@
       const gp = Wd.node('grabpack_blue');
       if (gp) gp.hidden = false;
       A.powerOn();
-      Game.msg('보관함이 열렸다! 그랩팩을 획득하자.');
+      Game.msg('그랩팩 보관함이 열렸다! 파란 손을 획득하자.', 4);
       setStep(3);
     } else if (color === 'green') {
-      Game.msg('회사 홍보 테이프였다. …마지막에 "꽃을 찾으세요"라고 나온다.');
+      Game.msg('레이스 피에르의 경고 테이프였다. …공장을 닫을 때마다 틀어 두던 테이프.', 4.6);
+    } else if (color === 'yellow') {
+      Game.msg('창고 보안 카메라 기록. 리치와 에이버리… 허기 상자 이야기뿐이다.', 4.4);
+    } else if (color === 'pink') {
+      Game.msg('스텔라 그레이버 인터뷰. …목소리가 어딘가, 포피와 닮았다.', 4.6);
+    } else if (color === 'gray') {
+      Game.msg('실험체 1006 — “프로토타입”. …테이프를 남긴 과학자는 말을 마치지 못했다.', 5);
     }
     if (PT.Net) PT.Net.pushState();
   }

@@ -36,7 +36,7 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     if (THREE.sRGBEncoding !== undefined) renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.92;
+    renderer.toneMappingExposure = 0.98;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setClearColor(0x05070a, 1);
@@ -47,9 +47,9 @@
     camera = new THREE.PerspectiveCamera(74, 1, 0.08, 160);
     camera.rotation.order = 'YXZ';
 
-    hemi = new THREE.HemisphereLight(0x9cb8e0, 0x140f0c, 0.4);
+    hemi = new THREE.HemisphereLight(0x9cb8e0, 0x1a1410, 0.55);
     scene.add(hemi);
-    ambLight = new THREE.AmbientLight(0x3a4452, 0.34);
+    ambLight = new THREE.AmbientLight(0x3a4452, 0.42);
     scene.add(ambLight);
 
     for (let i = 0; i < 4; i++) {
@@ -70,6 +70,16 @@
     stLight.target.position.set(48, 5, 44);
     scene.add(stLight); scene.add(stLight.target);
     GL.statueLight = stLight;
+    // 원작 로비: 전원 복구 후 켜지는 두 기의 스포트라이트
+    GL.statueSpots = [];
+    for (let i = -1; i <= 1; i += 2) {
+      const sp = new THREE.SpotLight(0xfff0cc, 0, 34, 0.30, 0.42, 1.1);
+      sp.position.set(48 + i * 5.2, 13.2, 47.6);
+      sp.target.position.set(48, 4.2, 44);
+      sp.castShadow = false;
+      scene.add(sp); scene.add(sp.target);
+      GL.statueSpots.push(sp);
+    }
 
     scene.add(statics);
     scene.add(dynamic);
@@ -100,7 +110,7 @@
     if (renderer) {
       renderer.setPixelRatio(pixelRatio);
       renderer.shadowMap.enabled = shadowOn;
-      renderer.toneMappingExposure = 1.02;
+      renderer.toneMappingExposure = 1.1;
     }
     GL.resize();
   };
@@ -118,7 +128,7 @@
 
   GL.setBrightness = function (b) {
     brightness = b;
-    if (renderer) renderer.toneMappingExposure = (0.86 + b * 0.34) * 0.92;
+    if (renderer) renderer.toneMappingExposure = (0.94 + b * 0.34) * 0.95;
   };
 
   /* ================= 월드 지오메트리 ================= */
@@ -224,7 +234,8 @@
     W.rooms.forEach((r) => {
       if (r.ceil === 0) return;   // 외부 캣워크는 따로
       const w = r.x1 - r.x0 + 1, d = r.z1 - r.z0 + 1;
-      const t = Art.tex(Art.floorKey(r.mat), Math.max(1, w / 3), Math.max(1, d / 3));
+      const fdiv = (r.mat === 'lobby' || r.mat === 'maf') ? 7 : 3;
+      const t = Art.tex(Art.floorKey(r.mat), Math.max(1, Math.round(w / fdiv)), Math.max(1, Math.round(d / fdiv)));
       const m = new THREE.MeshLambertMaterial({ map: t });
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m);
       mesh.rotation.x = -Math.PI / 2;
@@ -306,7 +317,7 @@
       for (let i = 1; i <= arr.length; i++) {
         if (i < arr.length && arr[i].z === arr[i - 1].z + 1) { len++; continue; }
         const r = arr[i - 1];
-        addWallQuad(r.x, start, r.x, start + len, r.h, r.dir, getMat(r.mat), 'x');
+        addWallQuad(r.x, start, r.x, start + len, r.h, r.dir, getMat(r.mat), 'x', r.mat);
         if (i < arr.length) { start = arr[i].z; len = 1; }
       }
     });
@@ -321,13 +332,13 @@
       for (let i = 1; i <= arr.length; i++) {
         if (i < arr.length && arr[i].x === arr[i - 1].x + 1) { len++; continue; }
         const r = arr[i - 1];
-        addWallQuad(start, r.z, start + len, r.z, r.h, r.dir, getMat(r.mat), 'z');
+        addWallQuad(start, r.z, start + len, r.z, r.h, r.dir, getMat(r.mat), 'z', r.mat);
         if (i < arr.length) { start = arr[i].x; len = 1; }
       }
     });
   }
 
-  function addWallQuad(a, b, c, d, h, dir, mat, axis) {
+  function addWallQuad(a, b, c, d, h, dir, mat, axis, matName) {
     // axis 'x': 벽은 x=상수, z를 따라 b..d / axis 'z': z=상수, x를 따라 a..c
     const len = axis === 'x' ? (d - b) : (c - a);
     if (len <= 0) return;
@@ -337,7 +348,9 @@
       const t2 = tex.clone();
       t2.needsUpdate = true;
       t2.wrapS = t2.wrapT = THREE.RepeatWrapping;
-      t2.repeat.set(Math.max(1, len / 3.6), Math.max(1, h / 3.2));
+      const bigRoom = { lobby: 1, reception: 1, gift: 1, maf: 1 };
+      const tw = bigRoom[matName] ? 9.0 : 3.6, th = bigRoom[matName] ? 4.2 : 3.2;
+      t2.repeat.set(Math.max(1, Math.round(len / tw)), Math.max(1, Math.round(h / th)));
       if (THREE.sRGBEncoding) t2.encoding = THREE.sRGBEncoding;
       const m2 = mat.clone();
       m2.map = t2;
@@ -355,26 +368,37 @@
     }
     statics.add(mesh);
     // ---- 하단 어두운 패널 (웨인스코트) ----
-    const lower = 1.05;
-    const lm = M.mat('wainscot', { color: 0x2a2620, roughness: 0.94 });
-    const low = new THREE.Mesh(new THREE.PlaneGeometry(len, lower), lm);
-    low.position.copy(mesh.position);
-    low.rotation.copy(mesh.rotation);
-    low.position.y = lower / 2;
-    // 법선 방향으로 살짝 앞으로
     const nx2 = axis === 'x' ? dir : 0, nz2 = axis === 'x' ? 0 : dir;
-    low.position.x += nx2 * 0.04;
-    low.position.z += nz2 * 0.04;
-    statics.add(low);
-    // 걸레받이
-    const bm = M.mat('baseboard', { color: 0x141210, roughness: 0.9 });
-    const base = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.24), bm);
-    base.position.copy(mesh.position);
-    base.rotation.copy(mesh.rotation);
-    base.position.y = 0.12;
-    base.position.x += nx2 * 0.05;
-    base.position.z += nz2 * 0.05;
-    statics.add(base);
+    const toyRoom = { lobby: 1, reception: 1, gift: 1, maf: 1 };
+    if (toyRoom[matName]) {
+      // 장난감 구역은 벽지 텍스처가 자체 걸레받이를 가진다 — 얇은 먹선만
+      const bm2 = M.mat('baseboard2', { color: 0x141210, roughness: 0.9 });
+      const base2 = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.2), bm2);
+      base2.position.copy(mesh.position);
+      base2.rotation.copy(mesh.rotation);
+      base2.position.y = 0.1;
+      base2.position.x += nx2 * 0.05;
+      base2.position.z += nz2 * 0.05;
+      statics.add(base2);
+    } else {
+      const lower = 1.05;
+      const lm = M.mat('wainscot', { color: 0x2a2620, roughness: 0.94 });
+      const low = new THREE.Mesh(new THREE.PlaneGeometry(len, lower), lm);
+      low.position.copy(mesh.position);
+      low.rotation.copy(mesh.rotation);
+      low.position.y = lower / 2;
+      low.position.x += nx2 * 0.04;
+      low.position.z += nz2 * 0.04;
+      statics.add(low);
+      const bm = M.mat('baseboard', { color: 0x141210, roughness: 0.9 });
+      const base = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.24), bm);
+      base.position.copy(mesh.position);
+      base.rotation.copy(mesh.rotation);
+      base.position.y = 0.12;
+      base.position.x += nx2 * 0.05;
+      base.position.z += nz2 * 0.05;
+      statics.add(base);
+    }
     // 상단 몰딩
     const tm = M.mat('trim', { color: 0x3e3830, roughness: 0.85 });
     const trim = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.16), tm);
@@ -406,11 +430,18 @@
   }
 
   function buildCeilings() {
+    const toyCeil = { lobby: 1, reception: 1, gift: 1, maf: 1 };
     W.rooms.forEach((r) => {
       if (!r.ceil || r.ceil <= 0) return;
       const w = r.x1 - r.x0 + 1, d = r.z1 - r.z0 + 1;
-      const t = Art.tex('wall.' + r.mat, Math.max(1, w / 4), Math.max(1, d / 4));
-      const m = new THREE.MeshLambertMaterial({ map: t, color: 0x9a9a9a, side: THREE.DoubleSide });
+      let m;
+      if (toyCeil[r.mat]) {
+        const t = Art.tex('prop.tile', Math.max(1, Math.round(w / 6)), Math.max(1, Math.round(d / 6)));
+        m = new THREE.MeshLambertMaterial({ map: t, color: 0xb8b09c, side: THREE.DoubleSide });
+      } else {
+        const t = Art.tex('wall.' + r.mat, Math.max(1, w / 4), Math.max(1, d / 4));
+        m = new THREE.MeshLambertMaterial({ map: t, color: 0x9a9a9a, side: THREE.DoubleSide });
+      }
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m);
       mesh.rotation.x = Math.PI / 2;
       mesh.position.set(r.x0 + w / 2, r.ceil, r.z0 + d / 2);
@@ -548,13 +579,20 @@
 
   function buildHuggy() {
     statueObj = M.buildHuggy({ statue: true, height: 8.4 });
-    statueObj.position.set(48, 1.08, 44);
+    statueObj.position.set(48, 1.06, 44);
     statueObj.rotation.y = Math.PI;
     statueObj.userData.keep = true;
     statics.add(statueObj);
     huggyObj = M.buildHuggy({ statue: false, height: 6.2 });
     huggyObj.visible = false;
+    // 추격 시 입에서 빛나는 붉은 기운
+    const maw = new THREE.PointLight(0xff2a22, 0, 9, 2);
+    maw.position.set(0, 4.7, 1.0);
+    huggyObj.add(maw);
+    huggyObj.userData.mawLight = maw;
     dynamic.add(huggyObj);
+    GL.statueObj = statueObj;
+    GL.huggyObj = huggyObj;
   }
 
   /* ================= 동료 ================= */
@@ -705,11 +743,11 @@
     }
     if (dynamic.userData.poppyObj) {
       const d = dynamic.userData.poppyObj;
-      d.rotation.y = Math.PI + Math.sin(time * 0.4) * 0.05;
+      d.rotation.y = -Math.PI / 2 + Math.sin(time * 0.4) * 0.04;
       if (G.poppyAwake) {
         const t = U.clamp((G.t - G.poppyAwakeT) / 1.2, 0, 1);
-        d.position.y = 0.1 + t * 0.25;
-        d.rotation.y = Math.PI - t * 0.4;
+        d.position.y = 0.95 + t * 0.2;
+        d.rotation.y = -Math.PI / 2 + t * 0.4;
       }
     }
     if (dynamic.userData.caseObj) {
@@ -766,11 +804,36 @@
         huggyObj.visible = true;
         huggyObj.position.set(h.x, h.y || 0, h.z);
         huggyObj.rotation.y = h.yaw || 0;
+        // 천장이 낮은 곳(환기구·복도)에서는 몸을 숙여 기어오도록
+        const ceil = (W && W.ceilAt) ? W.ceilAt(h.x, h.z) : 4;
+        const fit = U.clamp((ceil - 0.3) / 6.2, 0.32, 1);
+        huggyObj.scale.setScalar(fit);
         huggyObj.userData.anim(dt, h.speed || 0, h.mode === 'idle' ? 'idle' : 'walk');
         if (h.mode === 'chase') huggyObj.userData.anim(dt, 2.4, 'chase');
+        if (h.mode !== 'chase') huggyObj.userData.setRage(false);
+        if (fit < 0.98) {
+          const ud = huggyObj.userData;
+          ud.torso.rotation.x = 0.55 * (1 - fit) + 0.1;
+          ud.head.rotation.x = 0.45 * (1 - fit);
+          ud.arms.forEach((a) => {
+            a.shoulder.rotation.x = -0.9 * (1 - fit);
+            a.elbow.rotation.x = -1.2 * (1 - fit);
+          });
+        }
       } else huggyObj.visible = false;
     }
     if (statueObj) statueObj.visible = !G.statueGone;
+    // 로비 스포트라이트: 전원 복구 후에만 켜진다 (원작과 동일)
+    if (GL.statueSpots) {
+      const on = !!G.powered && !G.statueGone;
+      const flick = on ? (0.9 + Math.sin(time * 9) * 0.04) : 0;
+      GL.statueSpots.forEach((sp, i) => { sp.intensity = on ? 3.0 * flick : 0; });
+      if (GL.statueLight) GL.statueLight.intensity = G.powered ? 2.4 : 1.1;
+    }
+    if (huggyObj && huggyObj.userData.mawLight) {
+      const raging = huggyObj.visible && G.huggy && G.huggy.mode === 'chase';
+      huggyObj.userData.mawLight.intensity = raging ? 1.6 : 0;
+    }
 
     // 플레이어 손
     updateHands(G, dt);

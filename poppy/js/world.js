@@ -220,7 +220,7 @@
     node({ id: 'grabpack_blue', kind: 'grabpack', hand: 'blue', x: 37.6, z: 66.4, y: 1.15, label: '그랩팩 · 파란 손', range: 2.9, hidden: true });
 
     node({ id: 'powerSensor', kind: 'sensor', hand: 'L', x: 38.2, z: 52.2, y: 1.55, label: '파란 손 센서', range: 9.5, hold: 1.6, powerCut: true });
-    node({ id: 'huggyKey', kind: 'key', hand: 'L', x: 48.85, z: 44.75, y: 4.0, label: '동상 손의 노란 열쇠', range: 13.0, pull: 1.1 });
+    node({ id: 'huggyKey', kind: 'key', hand: 'L', x: 49.55, z: 43.55, y: 1.75, label: '동상 손의 노란 열쇠', range: 13.0, pull: 1.1 });
     node({ id: 'powerDoorLock', kind: 'keylock', x: 28.4, z: 47.5, y: 1.3, label: '전원실 문', range: 2.8 });
     node({ id: 'lobbyExitSensor', kind: 'sensor', hand: 'L', x: 45.6, z: 36.4, y: 2.4, label: '전원 센서', range: 9.5, hold: 1.3, needPower: true });
 
@@ -278,6 +278,8 @@
     prop('sign', 48, 61.04, { y: 3.6, w: 7.2, h: 1.6, text: 'PLAYTIME CO.', sub: 'TOY FACTORY · EST. 1930', bg: '#123a6e', fg: '#ffd94a' });
     prop('poster', 43.0, 61.04, { y: 2.0, w: 1.5, h: 2.0, kind: 'playtime' });
     prop('poster', 53.2, 61.04, { y: 2.0, w: 1.5, h: 2.0, kind: 'huggy' });
+    prop('postersRow', 41.6, 71.94, { y: 2.3, w: 1.4, h: 1.9, gap: 1.7, kinds: ['poppy', 'boogie', 'candycat'], rot: Math.PI });
+    prop('postersRow', 54.6, 71.94, { y: 2.3, w: 1.4, h: 1.9, gap: 1.7, kinds: ['catbee', 'kissy', 'huggy'], rot: Math.PI });
     prop('poster', 41.04, 68.6, { y: 2.0, w: 1.4, h: 1.9, kind: 'safety', rot: Math.PI / 2 });
     prop('poster', 41.04, 70.6, { y: 2.0, w: 1.3, h: 1.7, kind: 'map', rot: Math.PI / 2 });
     prop('bench', 44.0, 70.2, { w: 3.2, d: 0.7 });
@@ -304,6 +306,8 @@
     prop('toyHeap', 67.4, 68.0, { r: 1.2 });
     prop('poster', 64.0, 61.05, { y: 2.2, w: 1.7, h: 2.2, kind: 'makefriend' });
     prop('poster', 57.05, 67.0, { y: 2.1, w: 1.5, h: 2.0, kind: 'poppy', rot: Math.PI / 2 });
+    prop('postersRow', 60.5, 61.05, { y: 2.2, w: 1.5, h: 2.0, gap: 1.9, kinds: ['boogie', 'candycat'] });
+    prop('postersRow', 67.5, 61.05, { y: 2.2, w: 1.5, h: 2.0, gap: 1.9, kinds: ['kissy', 'catbee'] });
     prop('trainTrack', 64.0, 66.6, { rx: 5.4, rz: 3.4, y: 4.4 });
     prop('priceSign', 62.0, 69.6, { text: 'HUGGY · 19.99', y: 1.6 });
     prop('hangingLamp', 60.0, 65.0, { y: 5.4 });
@@ -325,15 +329,41 @@
     prop('hangingLamp', 31.0, 66.4, { y: 3.2, col: [0.75, 0.95, 1.0] });
 
     // 로비
-    prop('statuePlinth', 48, 44, { w: 6.4, d: 4.6, h: 0.75 });
+    prop('statuePlinth', 48, 44, { w: 6.4, d: 4.6, h: 1.0 });
     prop('statue', 48, 44, { h: 8.4 });
+    // 원작의 노란 Playtime Co. 간판 (천장에 매달림)
+    prop('hangingSign', 48, 47.6, { y: 10.3, w: 12, h: 3.75 });
+    // 마스코트 아치 컷아웃 (남쪽 벽 · 동서 벽)
+    prop('archPanel', 33.5, 59.94, { rot: Math.PI, w: 3.6, h: 4.4, text: 'INNOVATION', kind: 1, col: '#c8342f' });
+    prop('archPanel', 40.0, 59.94, { rot: Math.PI, w: 3.4, h: 4.2, text: 'TESTING', kind: 2, col: '#2f9a5a' });
+    prop('archPanel', 56.0, 59.94, { rot: Math.PI, w: 3.4, h: 4.2, text: 'THEATER', kind: 0, col: '#2f6fd0' });
+    prop('archPanel', 62.5, 59.94, { rot: Math.PI, w: 3.6, h: 4.4, text: 'CAFETERIA', kind: 1, col: '#e8a020' });
+    prop('archPanel', 28.94, 41.0, { rot: Math.PI / 2, w: 3.4, h: 4.2, text: 'POWER', kind: 0, col: '#c8342f' });
+    prop('archPanel', 67.06, 41.0, { rot: -Math.PI / 2, w: 3.4, h: 4.2, text: 'GIFT SHOP', kind: 2, col: '#2f6fd0' });
+    prop('archPanel', 28.94, 53.0, { rot: Math.PI / 2, w: 3.4, h: 4.2, text: 'MAKE-A-FRIEND', kind: 1, col: '#2f9a5a' });
+    prop('archPanel', 67.06, 53.0, { rot: -Math.PI / 2, w: 3.4, h: 4.2, text: 'STAFF ONLY', kind: 0, col: '#8a2530' });
+    // 원작 로비의 나무 알파벳 블록
+    prop('blockLetter', 44.4, 42.2, { letter: 'G', s: 1.25, rot: 0.25 });
+    prop('blockLetter', 45.9, 41.3, { letter: 'H', s: 1.0, rot: -0.4 });
+    prop('blockLetter', 52.0, 41.4, { letter: 'P', s: 1.1, rot: 0.6 });
+    prop('blockLetter', 53.4, 42.6, { letter: 'Y', s: 0.9, rot: 0.1 });
+    // 허기 인형 상자 (하나는 눈이 새까맣고 이빨을 드러낸 채 앉아 있다)
+    prop('huggyBox', 42.6, 39.4, { rot: 0.2, w: 1.05, h: 1.0, d: 0.85 });
+    prop('huggyBox', 41.3, 40.4, { rot: -0.3, evil: true, w: 0.95, h: 0.9, d: 0.8 });
+    prop('huggyBox', 54.8, 39.6, { rot: -0.18, w: 1.05, h: 1.0, d: 0.85 });
+    prop('huggyBox', 55.9, 40.8, { rot: 0.34, evil: true, w: 0.9, h: 0.86, d: 0.78 });
+    prop('huggyBox', 51.0, 39.2, { rot: 0.5, w: 0.9, h: 0.85, d: 0.75 });
     prop('muralWall', 38.5, 37.03, { w: 12, h: 7.5, y: 7.2, kind: 'left' });
     prop('muralWall', 57.5, 37.03, { w: 12, h: 7.5, y: 7.2, kind: 'right' });
     prop('sign', 48, 37.02, { y: 11.6, w: 16, h: 2.0, text: 'PLAYTIME CO.', sub: 'EVERYONE IS WAITING FOR YOU', bg: '#0d2a52', fg: '#ffd94a' });
-    prop('poster', 33.0, 37.06, { y: 3.2, w: 2.2, h: 3.0, kind: 'huggy' });
-    prop('poster', 63.0, 37.06, { y: 3.2, w: 2.2, h: 3.0, kind: 'poppy' });
+    prop('postersRow', 33.0, 37.06, { y: 3.2, w: 1.9, h: 2.5, gap: 2.2, kinds: ['huggy', 'poppy', 'boogie'] });
+    prop('postersRow', 63.0, 37.06, { y: 3.2, w: 1.9, h: 2.5, gap: 2.2, kinds: ['candycat', 'kissy', 'catbee'] });
     prop('poster', 29.06, 44.0, { y: 3.0, w: 2.0, h: 2.7, kind: 'playtime', rot: Math.PI / 2 });
     prop('poster', 66.94, 44.0, { y: 3.0, w: 2.0, h: 2.7, kind: 'makefriend', rot: -Math.PI / 2 });
+    prop('poster', 29.06, 47.5, { y: 2.6, w: 1.7, h: 2.3, kind: 'huggy', rot: Math.PI / 2 });
+    prop('poster', 66.94, 47.5, { y: 2.6, w: 1.7, h: 2.3, kind: 'poppy', rot: -Math.PI / 2 });
+    prop('poster', 29.06, 56.0, { y: 2.6, w: 1.7, h: 2.3, kind: 'boogie', rot: Math.PI / 2 });
+    prop('poster', 66.94, 56.0, { y: 2.6, w: 1.7, h: 2.3, kind: 'candycat', rot: -Math.PI / 2 });
     prop('sensorPanel', 38.2, 52.2, { rot: Math.PI / 2, y: 1.5 });
     prop('sensorPanel', 45.6, 36.4, { rot: 0, y: 2.35 });
     prop('doorSign', 28.4, 47.5, { text: 'POWER', rot: Math.PI / 2, y: 2.7 });
@@ -441,6 +471,8 @@
     prop('signNBM', 103.4, 16.6, { y: 2.6 });
     prop('poster', 76.06, 26.0, { y: 2.4, w: 2.0, h: 2.6, kind: 'makefriend', rot: Math.PI / 2 });
     prop('poster', 92.0, 0.06, { y: 3.0, w: 2.4, h: 3.2, kind: 'playtime' });
+    prop('postersRow', 88.0, 32.94, { y: 2.3, w: 1.6, h: 2.1, gap: 2.0, kinds: ['catbee', 'boogie', 'candycat'], rot: Math.PI });
+    prop('archPanel', 104.0, 0.06, { w: 3.4, h: 4.0, text: 'MAKE-A-FRIEND', kind: 2, col: '#2f9a5a' });
     prop('hangingLamp', 84.0, 12.0, { y: 8.4, col: [1.0, 0.95, 0.82] });
     prop('hangingLamp', 96.0, 12.0, { y: 8.4, col: [1.0, 0.95, 0.82] });
     prop('hangingLamp', 90.0, 26.0, { y: 8.4, col: [0.9, 1.0, 0.9] });
@@ -473,6 +505,13 @@
     prop('hangingToy', 141.0, 50.4, { y: 2.0 });
     prop('hangingToy', 141.0, 45.6, { y: 1.9 });
     prop('sign', 133.0, 44.06, { y: 2.2, w: 3.0, h: 1.0, text: 'POPPY', sub: 'DO NOT ENTER', bg: '#1a0c10', fg: '#ff9aa8' });
+    // 원작의 낙서 — RUN / GO BACK / STOP / DANGER / TURN AROUND
+    prop('graffiti', 138.0, 44.06, { y: 2.3, w: 2.4, h: 1.2, text: 'RUN', col: 'rgba(230,220,200,0.85)' });
+    prop('graffiti', 131.0, 51.94, { y: 2.0, w: 3.0, h: 1.5, text: 'GO BACK', col: 'rgba(220,60,60,0.9)', rot: Math.PI });
+    prop('graffiti', 137.0, 51.94, { y: 1.9, w: 2.6, h: 1.3, text: 'STOP', col: 'rgba(230,220,200,0.8)', rot: Math.PI });
+    prop('graffiti', 126.0, 43.06, { y: 2.4, w: 3.2, h: 1.6, text: 'TURN AROUND', col: 'rgba(220,60,60,0.85)' });
+    prop('graffiti', 140.0, 52.06, { y: 2.2, w: 2.8, h: 1.4, text: 'DANGER', col: 'rgba(220,60,60,0.9)', rot: Math.PI });
+    prop('graffiti', 128.0, 44.06, { y: 1.6, w: 2.2, h: 1.1, text: 'RUN', col: 'rgba(230,220,200,0.75)' });
 
     // 포피의 방
     prop('stairsDown', 146.6, 48.0, { rot: Math.PI / 2 });
@@ -483,7 +522,7 @@
     prop('pillow', 159.0, 44.2, {});
     prop('pillow', 154.0, 52.0, {});
     prop('glassCase', 160.0, 48.0, {});
-    prop('poppyDoll', 160.0, 48.0, {});
+    prop('poppyDoll', 160.0, 48.0, { y: 0.95 });
     prop('candle', 156.0, 42.6, {});
     prop('candle', 161.4, 54.0, {});
     prop('pinkLight', 160.0, 48.0, { y: 3.6 });
@@ -503,6 +542,10 @@
       { x: 48, z: 40, y: 10.6, c: [0.8, 0.9, 1.0], i: 1.1, r: 18, room: 'lobby' },
       { x: 30.4, z: 44, y: 12.0, c: [1.0, 0.55, 0.4], i: 0.7, r: 12, room: 'lobby', flick: true },
       { x: 66, z: 52, y: 12.0, c: [0.5, 0.75, 1.0], i: 0.7, r: 12, room: 'lobby', flick: true },
+      // 동상 스포트라이트 주변 보조광
+      { x: 44.2, z: 45.6, y: 12.6, c: [1.0, 0.94, 0.84], i: 1.5, r: 10, room: 'lobby' },
+      { x: 51.8, z: 45.6, y: 12.6, c: [1.0, 0.94, 0.84], i: 1.4, r: 10, room: 'lobby' },
+      { x: 48, z: 41.0, y: 9.6, c: [0.92, 0.96, 1.0], i: 1.0, r: 9, room: 'lobby' },
       { x: 16, z: 46, y: 4.6, c: [1.0, 0.7, 0.34], i: 0.95, r: 10, room: 'power', flick: true },
       { x: 24, z: 50, y: 4.6, c: [1.0, 0.66, 0.3], i: 0.75, r: 9, room: 'power' },
       { x: 48, z: 33, y: 3.0, c: [0.8, 0.9, 1.0], i: 0.6, r: 7, room: 'corridor1', flick: true },
@@ -532,6 +575,8 @@
       { x: 142, z: 48, y: 4.4, c: [1.0, 0.42, 0.5], i: 0.9, r: 14, room: 'poppywalk' },
       { x: 148, z: 48, y: 3.6, c: [1.0, 0.6, 0.62], i: 0.8, r: 10, room: 'poppyroom' },
       { x: 160, z: 48, y: 3.6, c: [1.0, 0.55, 0.68], i: 1.1, r: 12, room: 'poppyroom' },
+      { x: 160, z: 48, y: 4.0, c: [1.0, 0.86, 0.92], i: 1.3, r: 7, room: 'poppyroom' },
+      { x: 154, z: 46, y: 3.9, c: [1.0, 0.78, 0.86], i: 0.8, r: 9, room: 'poppyroom' },
     ];
 
     /* ---------- 체크포인트 ---------- */
@@ -601,6 +646,8 @@
         return [(p.w || 3) / 2, (p.d || 1.4) / 2];
       case 'statuePlinth': return [3.2, 2.3];
       case 'statue': return [1.4, 1.2];
+      case 'blockLetter': return [(p.s || 1.1) * 0.5, (p.s || 1.1) * 0.5];
+      case 'huggyBox': return [(p.w || 1) / 2, (p.d || 0.8) / 2];
       case 'mafMachine': return [4.0, 2.1];
       case 'conveyorBelt': case 'mafBelt': return [(p.w || 6) / 2, (p.d || 1.6) / 2];
       case 'crateStack': case 'palletStack': return [1.05, 1.05];

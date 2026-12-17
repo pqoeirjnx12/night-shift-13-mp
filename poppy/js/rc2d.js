@@ -183,7 +183,7 @@
       const t3 = roomNow.tint;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(' + Math.round(t3[0] * 40) + ',' + Math.round(t3[1] * 34) + ',' + Math.round(t3[2] * 26) + ',0.34)';
+      ctx.fillStyle = 'rgba(' + Math.round(t3[0] * 34) + ',' + Math.round(t3[1] * 28) + ',' + Math.round(t3[2] * 22) + ',0.22)';
       ctx.fillRect(x0, z0, (x1 - x0) + 1, (z1 - z0) + 1);
       ctx.restore();
     }
@@ -308,17 +308,17 @@
 
   function colourFor(mat) {
     return ({
-      reception: '#4c4840', gift: '#4a3833', security: '#35474a', lobby: '#4a483f', power: '#4a4234',
-      corridor: '#42474a', storage: '#464c48', convey: '#454b52', maf: '#4c5344', vent: '#414547',
-      catwalk: '#3b4144', poppy: '#463c40', poppyroom: '#4a3c3c',
-    })[mat] || '#2e3134';
+      reception: '#8a8274', gift: '#7a5a50', security: '#587274', lobby: '#8f8a7a', power: '#7a6b52',
+      corridor: '#70777a', storage: '#747b74', convey: '#6f757c', maf: '#8f9a76', vent: '#6a7073',
+      catwalk: '#5c6366', poppy: '#6a5a60', poppyroom: '#7a5c5c',
+    })[mat] || '#4a4d50';
   }
   function wallColour(mat) {
     return ({
-      reception: '#7a6e58', gift: '#785c48', security: '#527074', lobby: '#726a54', power: '#6a5c48',
-      corridor: '#565c60', storage: '#596260', convey: '#5c666c', maf: '#66705a', vent: '#585e62',
-      catwalk: '#4a5054', poppy: '#5c4440', poppyroom: '#634c48',
-    })[mat] || '#3e4244';
+      reception: '#d8cba8', gift: '#e0c898', security: '#7fa2a8', lobby: '#d8cca8', power: '#a8946e',
+      corridor: '#8a9194', storage: '#8f9790', convey: '#939aa0', maf: '#bcc99a', vent: '#868d92',
+      catwalk: '#767d81', poppy: '#96684c', poppyroom: '#c9a0a4',
+    })[mat] || '#6a7074';
   }
 
   function drawProp(p, G) {
@@ -326,16 +326,61 @@
     const t = p.t;
     const rot = p.rot || 0;
     if (t === 'poster' || t === 'sign' || t === 'signNBM' || t === 'doorSign') {
-      // 벽에 붙은 것은 2D에서 생략하되 작은 표식만
+      // 2D에서도 벽 포스터를 작은 색면으로 보여 준다 (밋밋한 벽 방지)
+      if (t === 'poster') {
+        const cols = { huggy: '#2f6fd0', poppy: '#8d1a22', boogie: '#2f9a5a', candycat: '#e560a6', kissy: '#f08fc0', playtime: '#1d4f92', makefriend: '#2f9a5a', grabpack: '#7ff0c8', safety: '#e8c526', map: '#0f2a2c', missing: '#e0d6bc' };
+        ctx.save();
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = cols[p.kind] || '#c8b898';
+        const w = (p.w || 1.5) * 0.5, h = 0.26;
+        ctx.fillRect(p.x - w / 2, p.z - h / 2, w, h);
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.03;
+        ctx.strokeRect(p.x - w / 2, p.z - h / 2, w, h);
+        ctx.restore();
+      }
+      ctx.restore(); return;
+    }
+    if (t === 'postersRow') {
+      const kinds = p.kinds || [];
+      const cols = { huggy: '#2f6fd0', poppy: '#8d1a22', boogie: '#2f9a5a', candycat: '#e560a6', kissy: '#f08fc0', catbee: '#e8c33a', playtime: '#1d4f92', makefriend: '#2f9a5a' };
+      ctx.save();
+      ctx.globalAlpha = 0.9;
+      kinds.forEach((k, i) => {
+        const x = p.x + (i - (kinds.length - 1) / 2) * (p.gap || 1.8);
+        ctx.fillStyle = cols[k] || '#c8b898';
+        ctx.fillRect(x - 0.32, p.z - 0.13, 0.64, 0.26);
+      });
+      ctx.restore();
+      ctx.restore(); return;
+    }
+    if (t === 'archPanel' || t === 'graffiti') {
+      ctx.save();
+      ctx.globalAlpha = t === 'graffiti' ? 0.7 : 0.85;
+      ctx.fillStyle = t === 'graffiti' ? '#e8e0cc' : (p.col || '#c8342f');
+      ctx.fillRect(p.x - 0.5, p.z - 0.07, 1.0, 0.14);
+      ctx.restore();
+      ctx.restore(); return;
+    }
+    if (t === 'blockLetter') {
+      const s2 = (p.s || 1.1) * 0.6;
+      ctx.fillStyle = ['#e8c33a', '#2f6fd0', '#c8342f', '#2fa85a'][(p.letter || 'G').charCodeAt(0) % 4];
+      U.roundRect(ctx, p.x - s2, p.z - s2, s2 * 2, s2 * 2, 0.1); ctx.fill();
+      ctx.restore(); return;
+    }
+    if (t === 'huggyBox') {
+      ctx.fillStyle = '#c8a878';
+      U.roundRect(ctx, p.x - 0.5, p.z - 0.4, 1.0, 0.8, 0.08); ctx.fill();
+      ctx.fillStyle = '#2f6fd0';
+      ctx.beginPath(); ctx.arc(p.x, p.z, 0.2, 0, 6.2832); ctx.fill();
       ctx.restore(); return;
     }
     if (t === 'statue' || t === 'statuePlinth') {
       if (t === 'statuePlinth') {
-        ctx.fillStyle = '#6a665e';
+        ctx.fillStyle = '#e8e2d4';
         U.roundRect(ctx, p.x - 3.2, p.z - 2.3, 6.4, 4.6, 0.3); ctx.fill();
-        ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 0.08; ctx.stroke();
+        ctx.strokeStyle = 'rgba(120,100,60,0.6)'; ctx.lineWidth = 0.1; ctx.stroke();
       } else if (!G.statueGone) {
-        // 거대 동상 (위에서 본 형태)
+        // 거대 동상 (위에서 본 형태 · 코발트 블루 털, 빨간 입술, 노란 손발)
         ctx.save();
         ctx.translate(p.x, p.z);
         // 그림자
@@ -343,18 +388,26 @@
         sg.addColorStop(0, 'rgba(0,0,0,0.55)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(0, 0.4, 5.5, 0, 6.2832); ctx.fill();
         // 팔
-        ctx.strokeStyle = '#8c8880'; ctx.lineWidth = 0.9; ctx.lineCap = 'round';
+        ctx.strokeStyle = '#1e5ec4'; ctx.lineWidth = 0.9; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(-1.2, 0.2); ctx.lineTo(-3.4, -2.2); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(1.2, 0.2); ctx.lineTo(3.0, 1.6); ctx.stroke();
+        // 노란 손
+        ctx.fillStyle = '#f0c020';
+        ctx.beginPath(); ctx.arc(-3.4, -2.2, 0.42, 0, 6.2832); ctx.fill();
+        ctx.beginPath(); ctx.arc(3.0, 1.6, 0.42, 0, 6.2832); ctx.fill();
         // 몸통
-        ctx.fillStyle = '#9a968c';
+        ctx.fillStyle = '#2a72de';
         ctx.beginPath(); ctx.ellipse(0, 0, 1.5, 1.1, 0, 0, 6.2832); ctx.fill();
         // 머리
-        ctx.fillStyle = '#a8a49a';
+        ctx.fillStyle = '#5aa0ff';
         ctx.beginPath(); ctx.arc(0, -0.2, 0.95, 0, 6.2832); ctx.fill();
-        ctx.fillStyle = '#2a2a2a';
-        ctx.beginPath(); ctx.arc(-0.3, -0.35, 0.1, 0, 6.2832); ctx.fill();
-        ctx.beginPath(); ctx.arc(0.3, -0.35, 0.1, 0, 6.2832); ctx.fill();
+        // 빨간 입술
+        ctx.strokeStyle = '#c81420'; ctx.lineWidth = 0.16;
+        ctx.beginPath(); ctx.ellipse(0, -0.45, 0.55, 0.28, 0, 0.2, Math.PI - 0.2); ctx.stroke();
+        // 눈
+        ctx.fillStyle = '#0a0a12';
+        ctx.beginPath(); ctx.arc(-0.34, -0.75, 0.12, 0, 6.2832); ctx.fill();
+        ctx.beginPath(); ctx.arc(0.34, -0.75, 0.12, 0, 6.2832); ctx.fill();
         // 열쇠
         ctx.fillStyle = '#e8c33a';
         ctx.save(); ctx.translate(3.0, 1.6); ctx.rotate(0.4);
@@ -642,26 +695,33 @@
     ctx.rotate(h.yaw || 0);
     const w = Math.sin(time * 14) * 0.5;
     // 긴 팔
-    ctx.strokeStyle = '#2f6fd0'; ctx.lineWidth = 0.42; ctx.lineCap = 'round';
+    ctx.strokeStyle = '#1e5ec4'; ctx.lineWidth = 0.42; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(-0.6, 0); ctx.lineTo(-1.5, -1.4 + w * 0.3); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0.6, 0); ctx.lineTo(1.5, -1.4 - w * 0.3); ctx.stroke();
+    // 노란 손
+    ctx.fillStyle = '#f0c020';
+    ctx.beginPath(); ctx.arc(-1.5, -1.4 + w * 0.3, 0.24, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.arc(1.5, -1.4 - w * 0.3, 0.24, 0, 6.2832); ctx.fill();
     // 다리
-    ctx.strokeStyle = '#275aa8'; ctx.lineWidth = 0.34;
+    ctx.strokeStyle = '#1852b0'; ctx.lineWidth = 0.34;
     ctx.beginPath(); ctx.moveTo(-0.3, 0.5); ctx.lineTo(-0.3, 1.4 + w * 0.2); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0.3, 0.5); ctx.lineTo(0.3, 1.4 - w * 0.2); ctx.stroke();
     // 몸통
-    ctx.fillStyle = '#3a7ee0';
-    ctx.beginPath(); ctx.ellipse(0, 0.2, 0.85, 0.95, 0, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = '#2a72de';
+    ctx.beginPath(); ctx.ellipse(0, 0.2, 0.7, 0.85, 0, 0, 6.2832); ctx.fill();
     // 머리
     ctx.fillStyle = '#4a8ef0';
     ctx.beginPath(); ctx.arc(0, -0.5, 0.8, 0, 6.2832); ctx.fill();
+    // 빨간 입술
+    ctx.strokeStyle = '#c81420'; ctx.lineWidth = 0.2;
+    ctx.beginPath(); ctx.ellipse(0, -0.42, 0.46, 0.3, 0, 0.15, Math.PI - 0.15); ctx.stroke();
     // 눈
     ctx.fillStyle = '#fff';
     ctx.beginPath(); ctx.arc(-0.28, -0.62, 0.2, 0, 6.2832); ctx.fill();
     ctx.beginPath(); ctx.arc(0.28, -0.62, 0.2, 0, 6.2832); ctx.fill();
     ctx.fillStyle = '#0a0a12';
-    ctx.beginPath(); ctx.arc(-0.26, -0.6, 0.09, 0, 6.2832); ctx.fill();
-    ctx.beginPath(); ctx.arc(0.30, -0.6, 0.09, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.arc(-0.26, -0.6, 0.1, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.arc(0.30, -0.6, 0.1, 0, 6.2832); ctx.fill();
     // 입 · 이빨
     ctx.fillStyle = '#0d0e14';
     ctx.beginPath(); ctx.ellipse(0, -0.2, 0.38, 0.24, 0, 0, 6.2832); ctx.fill();
@@ -680,7 +740,7 @@
     // 어둠 오버레이 + 손전등
     const p = G.player;
     const dark = ctx.createRadialGradient(w / 2, h / 2, zoom * 0.8, w / 2, h / 2, zoom * 13);
-    const amb = G.powerOut ? 0.84 : 0.36;
+    const amb = G.powerOut ? 0.78 : 0.30;
     dark.addColorStop(0, 'rgba(0,0,0,0)');
     dark.addColorStop(0.3, 'rgba(0,0,0,' + (amb * 0.25) + ')');
     dark.addColorStop(0.65, 'rgba(0,0,0,' + (amb * 0.62) + ')');
