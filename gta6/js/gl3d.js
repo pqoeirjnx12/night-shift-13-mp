@@ -3245,6 +3245,10 @@
       const d = VC6.CAMDBG;
       cam._eye = [d.ex, d.ey, d.ez]; cam._at = [d.ax, d.ay, d.az];
     }
+    // 실내에서는 카메라를 방 안에 가둔다 (문 밖으로 빠지지 않게)
+    if (VC6.Interior && VC6.Interior.isInside && VC6.Interior.isInside() && VC6.Interior.camClamp) {
+      VC6.Interior.camClamp(cam._eye);
+    }
     const ex = cam._eye[0], ey = Math.max(0.62, cam._eye[1]), ez = cam._eye[2];
     const at = cam._at;
     const eye = [ex, ey, ez];

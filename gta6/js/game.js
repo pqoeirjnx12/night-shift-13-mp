@@ -3146,8 +3146,9 @@
         cam.elev = U.damp(cam.elev, 0.195, 3, dt);
       }
     } else {
-      cam.dist = U.damp(cam.dist, p.swim ? 4.8 : (p.aiming ? 4.4 : 5.2), 4, dt);
-      cam.elev = U.damp(cam.elev, p.swim ? 0.28 : 0.235, 3, dt);
+      const indoorCam = !!(VC6.Interior && VC6.Interior.isInside && VC6.Interior.isInside());
+      cam.dist = U.damp(cam.dist, p.swim ? 4.8 : (p.aiming ? 4.4 : (indoorCam ? 3.9 : 5.2)), 4, dt);
+      cam.elev = U.damp(cam.elev, p.swim ? 0.28 : (indoorCam ? 0.2 : 0.235), 3, dt);
     }
     cam.shake = Math.max(0, cam.shake - dt * 2.6);
     G.hurtFlash = Math.max(0, G.hurtFlash - dt * 2.2);

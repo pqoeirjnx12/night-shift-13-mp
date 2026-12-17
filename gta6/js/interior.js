@@ -602,8 +602,14 @@
       it.oz = it.door.z - dm[1];
       it.doorW = [it.door.x, it.door.z];
       // 복도(문 안쪽) 위치 · 나갈 때 위치
-      const inside = rot(0, it.d / 2 - 2.2, k);
+      const inside = rot(0, it.d / 2 - 3.0, k);
       it.spawn = [it.ox + inside[0], it.oz + inside[1]];
+      // 실내 경계 상자 (카메라 가둠 · 2D)
+      const c1 = rot(-it.w / 2, -it.d / 2, k), c2 = rot(it.w / 2, it.d / 2, k);
+      it.aabb = {
+        x0: it.ox + Math.min(c1[0], c2[0]), x1: it.ox + Math.max(c1[0], c2[0]),
+        z0: it.oz + Math.min(c1[1], c2[1]), z1: it.oz + Math.max(c1[1], c2[1])
+      };
       it.outPos = [it.door.x + (it.door.ox || 0) * 2.0, it.door.z + (it.door.oz || 1) * 2.0];
       it.outH = Math.atan2(it.door.oz || 1, it.door.ox || 0);
       it.inH = it.outH + PI;
@@ -631,6 +637,16 @@
   }
 
   // ───────────────────────────── 조회
+  I.camClamp = function (eye) {
+    const it = I.active();
+    if (!it || !it.aabb) return null;
+    const a = it.aabb, m = 0.75;
+    eye[0] = U.clamp(eye[0], a.x0 + m, a.x1 - m);
+    eye[2] = U.clamp(eye[2], a.z0 + m, a.z1 - m);
+    eye[1] = U.clamp(eye[1], 0.7, it.h - 0.45);
+    return eye;
+  };
+
   function byId(id) {
     for (let i = 0; i < LIST.length; i++) if (LIST[i].id === id) return LIST[i];
     return null;
