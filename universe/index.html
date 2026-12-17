@@ -86,7 +86,9 @@
   .obj.done{opacity:.55;}
 
   /* ---------- 행성 이름 ---------- */
-  .plabel{position:absolute;left:0;right:0;top:calc(var(--sat) + 74px);text-align:center;pointer-events:none;}
+  .plabel{position:absolute;left:0;right:0;top:calc(var(--sat) + 70px);text-align:center;pointer-events:none;}
+  .plabel .box{display:inline-block;padding:5px 16px 6px;border-radius:13px;background:rgba(6,9,20,.5);
+    border:1px solid rgba(233,197,131,.16);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);}
   .plabel .nm{font-family:Hahmlet,serif;font-size:16px;color:#eef4ff;letter-spacing:.1em;
     text-shadow:0 0 18px rgba(120,180,255,.5),0 2px 8px rgba(0,0,0,.9);}
   .plabel .sub{font-size:9px;color:#9fb0cc;margin-top:2px;letter-spacing:.05em;}
@@ -278,7 +280,7 @@
     <button class="zb" id="zOut">−</button>
   </div>
 
-  <div class="plabel hide" id="plabel"><div class="nm" id="pname"></div><div class="sub" id="psub"></div><div class="go2" id="pgoal"></div></div>
+  <div class="plabel hide" id="plabel"><div class="box"><div class="nm" id="pname"></div><div class="sub" id="psub"></div><div class="go2" id="pgoal"></div></div></div>
 
   <div class="palw" id="palw">
     <div class="paltitle"><span id="palTitle">신의 권능</span><span class="hint" id="palHint"></span></div>
