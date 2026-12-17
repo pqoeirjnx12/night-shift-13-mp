@@ -779,6 +779,53 @@
     const px = p.inCar ? p.inCar.x : p.x, pz = p.inCar ? p.inCar.z : p.z;
     const range = 95, sc = (S / 2 - 4) / range;
     const mx = (x) => S / 2 + (x - px) * sc, my = (z) => S / 2 + (z - pz) * sc;
+    // ---- 건물 실내: 방 평면도 미니맵 ----
+    if (VC6.Interior && VC6.Interior.isInside && VC6.Interior.isInside()) {
+      const it = VC6.Interior.active();
+      try {
+        const a = it.aabb;
+        const rng = Math.max(a.x1 - a.x0, a.z1 - a.z0) * 0.62;
+        const sc2 = (S / 2 - 7) / rng;
+        const cxr = (a.x0 + a.x1) / 2, czr = (a.z0 + a.z1) / 2;
+        const IX = (x) => S / 2 + (x - cxr) * sc2, IY = (z) => S / 2 + (z - czr) * sc2;
+        c.save();
+        c.beginPath(); c.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); c.clip();
+        c.fillStyle = '#140b24'; c.fillRect(0, 0, S, S);
+        c.fillStyle = '#2b2547';
+        c.fillRect(IX(a.x0), IY(a.z0), (a.x1 - a.x0) * sc2, (a.z1 - a.z0) * sc2);
+        for (const pr of it.prims) {
+          if (pr.t !== 'box' || pr.y0 > 2.3 || pr.y1 <= 0.15) continue;
+          c.fillStyle = pr.e > 0.6 ? 'rgba(120,235,255,0.6)' : 'rgba(126,114,186,0.9)';
+          c.fillRect(IX(pr.x0), IY(pr.z0), Math.max(1, (pr.x1 - pr.x0) * sc2), Math.max(1, (pr.z1 - pr.z0) * sc2));
+        }
+        for (const zn of it.zones) {
+          c.strokeStyle = 'rgba(255,225,90,0.6)'; c.lineWidth = 1;
+          c.beginPath(); c.arc(IX(zn.x), IY(zn.z), 3.2, 0, Math.PI * 2); c.stroke();
+        }
+        for (const q of it.npcs) {
+          c.fillStyle = '#ffa6e0';
+          c.beginPath(); c.arc(IX(q.x), IY(q.z), 1.9, 0, Math.PI * 2); c.fill();
+        }
+        if (it.doorIn) {
+          c.fillStyle = '#5bff8a';
+          c.beginPath(); c.arc(IX(it.doorIn[0]), IY(it.doorIn[1]), 3.4, 0, Math.PI * 2); c.fill();
+        }
+        c.save();
+        c.translate(IX(px), IY(pz));
+        c.rotate(p.h);
+        c.fillStyle = '#ffffff'; c.strokeStyle = '#0b0320'; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(8, 0); c.lineTo(-5, -5); c.lineTo(-2, 0); c.lineTo(-5, 5); c.closePath();
+        c.fill(); c.stroke();
+        c.restore();
+        c.restore();
+        c.strokeStyle = 'rgba(25,227,255,0.55)'; c.lineWidth = 2;
+        c.beginPath(); c.arc(S / 2, S / 2, S / 2 - 1, 0, Math.PI * 2); c.stroke();
+        const rm = $('mm-room');
+        if (rm) { rm.textContent = (it.icon || '') + ' ' + it.name; rm.classList.remove('hidden'); }
+        return;
+      } catch (e) { /* 실내 미니맵 실패 시 기본 미니맵으로 */ }
+    }
+    { const rm2 = $('mm-room'); if (rm2) rm2.classList.add('hidden'); }
     c.save();
     c.beginPath(); c.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); c.clip();
     c.fillStyle = '#1d1238'; c.fillRect(0, 0, S, S);

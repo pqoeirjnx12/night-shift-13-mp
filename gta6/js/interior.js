@@ -597,13 +597,15 @@
       it.idx = i;
       const k = it.door.k || 0;
       it.k = k;
-      const dm = rot(0, it.d / 2, k);
-      it.ox = it.door.x - dm[0];
-      it.oz = it.door.z - dm[1];
+      // 실내는 도시 밖 빈 땅에 지어 둔다 (도시 건물과 겹치지 않게)
+      it.ox = 336 + i * 66;
+      it.oz = 336;
       it.doorW = [it.door.x, it.door.z];
       // 복도(문 안쪽) 위치 · 나갈 때 위치
       const inside = rot(0, it.d / 2 - 3.0, k);
       it.spawn = [it.ox + inside[0], it.oz + inside[1]];
+      const dIn = rot(0, it.d / 2 - 0.6, k);
+      it.doorIn = [it.ox + dIn[0], it.oz + dIn[1]];
       // 실내 경계 상자 (카메라 가둠 · 2D)
       const c1 = rot(-it.w / 2, -it.d / 2, k), c2 = rot(it.w / 2, it.d / 2, k);
       it.aabb = {
@@ -614,7 +616,7 @@
       it.outH = Math.atan2(it.door.oz || 1, it.door.ox || 0);
       it.inH = it.outH + PI;
       const h = new Builder(it);
-      it.h = h;
+      it.builder = h;
       it.build(h);
       // 경계 클램프용 반경
       it.bw = it.w / 2 - 0.6;
@@ -1029,7 +1031,17 @@
     S.t += dt;
     if (S.cool > 0) S.cool -= dt;
     const it = I.active();
-    if (!it || !p) return;
+    if (!p) return;
+    if (!it) {
+      // 도시: 건물 문 앞으로 걸어 들어가면 자동 입장
+      if (S.cool <= 0 && !p.inCar && !p.dead) {
+        for (let i = 0; i < LIST.length; i++) {
+          const q = LIST[i];
+          if (U.dist(p.x, p.z, q.door.x, q.door.z) < 1.05) { I.enter(q.id); break; }
+        }
+      }
+      return;
+    }
     // 훈련/춤 자세 유지
     if (p.danceT > 0) { p.danceT -= dt; p.poseDebug = p.danceT > 0 ? 'punch' : null; }
     // 금고 드릴
@@ -1048,15 +1060,8 @@
         toast('💥 금고 개방! 현금 ' + U.money(amt) + ' — 수배 ★' + p.stars, 'warn');
       }
     }
-    // 문 앞으로 걸어 들어가면 자동 입장 (도시)
-    if (!it && S.cool <= 0 && !p.inCar) {
-      for (let i = 0; i < LIST.length; i++) {
-        const q = LIST[i];
-        if (U.dist(p.x, p.z, q.door.x, q.door.z) < 1.05) { I.enter(q.id); break; }
-      }
-    }
     // 출구 쪽으로 걸어가면 자동 퇴장
-    if (it && S.cool <= 0) {
+    if (S.cool <= 0) {
       const dm = rot(0, it.d / 2 - 0.5, it.k);
       if (U.dist(p.x, p.z, it.ox + dm[0], it.oz + dm[1]) < 0.95) I.exit(true);
     }
