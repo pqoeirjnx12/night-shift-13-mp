@@ -197,7 +197,9 @@
       const p = a.play();
       if (p && p.then) p.then(function () { a.pause(); a.muted = false; }).catch(function () { a.muted = false; });
     } catch (e) {}
-    if (A._bgmOn) A.bgm(true);
+    if (A._bgmOn && A.bgmEl && A.bgmEl.paused && !A.muted) {
+      try { const p = A.bgmEl.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+    }
   };
 
   A.setMaster = function (v) {
@@ -218,6 +220,13 @@
     A._bgmOn = !!on;
     if (!on) { A.tension = 0; A._drone(0); }
     if (!A.bgmEl) return;
+    if (ch == null) {
+      // 재개 호출: 곡을 처음으로 되돌리지 않고 이어 재생만 한다
+      if (on && !A.muted) {
+        try { const p = A.bgmEl.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+      } else if (!on) { try { A.bgmEl.pause(); } catch (e) {} }
+      return;
+    }
     A._bgmLv = ch === 6 ? 0.36 : ch === 3 || ch === 5 ? 0.4 : 0.42;
     A._bgmRate = ch === 6 ? 0.9 : ch === 3 || ch === 5 ? 0.96 : 1;
     if (on && !A.muted) {
