@@ -12,7 +12,7 @@
   City.SW = 3; // 인도 폭
   City.SAND_X0 = 96;
   City.OCEAN_X = 114;
-  City.SPAWN = { x: 97.6, z: 21, h: 0 };
+  City.SPAWN = { x: 97.4, z: 16.5, h: Math.PI / 2 };
   City.PIER = { x0: 112, x1: 192, z0: 96, z1: 104, deckY: 0.55 };
   City.HARBOR = { x0: -156, x1: 60, z0: 126, z1: 178 };
   City.PARK = { i: 4, j: 2 };
@@ -429,7 +429,7 @@
 
   // ============ 주차된 차량(초기 스폰) ============
   City.parked = [
-    { type: 'sports', color: [0.1, 0.85, 1.0], x: 94.6, z: 21, h: -Math.PI / 2, tag: 'spawn' }, // 스폰 바로 옆(북쪽 방향)
+    { type: 'sports', color: [0.1, 0.85, 1.0], x: 97.2, z: 21.2, h: Math.PI / 2, tag: 'spawn' }, // 스폰 앞(해변 방향)
     { type: 'muscle', color: [1.0, 0.82, 0.15], x: 85.4, z: 11, h: Math.PI / 2 },
     { type: 'sports', color: [1.0, 0.2, 0.6], x: 85.4, z: 58, h: Math.PI / 2 },
     { type: 'motorcycle', color: [0.95, 0.3, 0.1], x: 94.4, z: 51, h: 0 },

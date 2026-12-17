@@ -7,6 +7,7 @@
   const R2 = (VC6.Renderer2D = { kind: '2d' });
   let canvas = null, ctx = null, W = 0, H = 0, dpr = 1;
   let ppm = 7, camX = 0, camZ = 0, viewL = 0, viewT = 0;
+  let pats = null, patCanvases = {};
 
   R2.init = function (cv) {
     canvas = cv;
@@ -58,11 +59,57 @@
     ctx.closePath();
   }
 
+  // ---- 3D 아틀라스에서 탑다운용 텍스처 타일을 떼어 패턴으로 ----
+  function buildPats() {
+    const AT = VC6.TexAtlas;
+    if (!AT || !AT.build) { pats = {}; return; }
+    const atlas = AT.build();
+    const ID = AT.ID;
+    const list = {
+      asphalt: [ID.ASPHALT, 0.30], sidewalk: [ID.SIDEWALK, 0.30], sand: [ID.SAND, 0.26],
+      grass: [ID.GRASS, 0.34], lot: [ID.ASPHALT_LOT, 0.32], wood: [ID.WOOD, 0.32],
+      concrete: [ID.CONCRETE, 0.30], roof: [ID.ROOF, 0.34], tile: [ID.TILE, 0.30],
+      glassA: [ID.GLASS_A, 0.30], hedge: [ID.HEDGE, 0.30], stone: [ID.STONE, 0.30]
+    };
+    pats = {};
+    for (const k in list) {
+      const id = list[k][0];
+      const tx = (id % 8) * 256, ty = Math.floor(id / 8) * 256;
+      const c = document.createElement('canvas');
+      c.width = c.height = 256;
+      const cc = c.getContext('2d');
+      // 탑다운에서는 확대되어 얼룩이 커지므로 대비를 낮춰 부드럽게
+      cc.fillStyle = '#8e8e8e';
+      cc.fillRect(0, 0, 256, 256);
+      cc.globalAlpha = 0.52;
+      cc.drawImage(atlas, tx, ty, 256, 256, 0, 0, 256, 256);
+      cc.globalAlpha = 1;
+      patCanvases[k] = c;
+      pats[k] = ctx.createPattern(c, 'repeat');
+    }
+  }
+
+  // 월드 좌표 기준 패턴 채우기 (타일 = tileWorld 미터)
+  function fillTex(name, tileWorld, x0, z0, w, h, tint) {
+    const p = pats && pats[name];
+    const px = X(x0), py = Y(z0), pw = w * ppm, ph = h * ppm;
+    if (!p) { ctx.fillStyle = tint || '#888'; ctx.fillRect(px, py, pw, ph); return; }
+    const tw = Math.max(1, tileWorld * ppm);
+    const s = tw / 256;
+    try {
+      p.setTransform(new DOMMatrix([s, 0, 0, s, X(0) % tw, Y(0) % tw]));
+    } catch (e) {}
+    ctx.fillStyle = p;
+    ctx.fillRect(px, py, pw, ph);
+    if (tint) { ctx.fillStyle = tint; ctx.fillRect(px, py, pw, ph); }
+  }
+
   R2.render = function (dt) {
     const G = VC6.G;
     if (!ctx) return;
     R2.resize();
     const t = G.t;
+    if (!pats) buildPats();
     const pal = palette(G.phase);
     const n = pal.night;
     const ct = G.camTarget || { x: G.player ? G.player.x : 0, z: G.player ? G.player.z : 0 };
@@ -101,24 +148,24 @@
     }
     ctx.restore();
 
-    // ---------- 모래 / 지면 ----------
-    ctx.fillStyle = U.css(pal.ground.map((v) => v / 255));
-    ctx.fillRect(0, 0, Math.min(W, X(City.SAND_X0)), H);
-    ctx.fillStyle = U.css(pal.sand.map((v) => v / 255));
-    if (X(City.OCEAN_X) > 0 && X(96) < W) ctx.fillRect(Math.max(0, X(96)), 0, Math.min(W, X(City.OCEAN_X)) - Math.max(0, X(96)), H);
+    // ---------- 모래 / 지면 (텍스처) ----------
+    const nightT = 'rgba(10,10,26,' + (n * 0.62).toFixed(3) + ')';
+    if (X(City.SAND_X0) > 0) fillTex('concrete', 10, viewL, viewT, Math.min(City.SAND_X0, viewR + 4) - viewL, viewB - viewT, 'rgba(24,26,30,0.55)');
+    if (X(City.OCEAN_X) > 0 && X(96) < W) {
+      fillTex('sand', 8, Math.max(96, viewL), viewT, Math.min(City.OCEAN_X, viewR + 4) - Math.max(96, viewL), viewB - viewT, 'rgba(255,240,210,0.10)');
+      if (n > 0.05) { ctx.fillStyle = nightT; ctx.fillRect(Math.max(0, X(96)), 0, Math.min(W, X(City.OCEAN_X)) - Math.max(0, X(96)), H); }
+    }
     // 물가 젖은 모래
-    ctx.fillStyle = 'rgba(90,70,40,' + (0.25 + n * 0.1) + ')';
+    ctx.fillStyle = 'rgba(120,96,58,' + (0.30 + n * 0.1) + ')';
     ctx.fillRect(X(110), 0, Math.min(W - X(110), X(City.OCEAN_X) - X(110)), H);
 
     // ---------- 항구 콘크리트 / 피어 ----------
     const hb = City.HARBOR, P = City.PIER;
     if (vis(hb.x0, hb.z0, hb.x1, hb.z1)) {
-      ctx.fillStyle = U.css(pal.harbor.map((v) => v / 255));
-      ctx.fillRect(X(hb.x0), Y(hb.z0), (hb.x1 - hb.x0) * ppm, (hb.z1 - hb.z0) * ppm);
+      fillTex('concrete', 10, hb.x0, hb.z0, hb.x1 - hb.x0, hb.z1 - hb.z0, 'rgba(24,26,34,' + (0.14 + n * 0.44).toFixed(3) + ')');
     }
     if (vis(P.x0, P.z0, P.x1, P.z1)) {
-      ctx.fillStyle = n > 0.5 ? '#4a3524' : '#7a5a38';
-      ctx.fillRect(X(P.x0), Y(P.z0), (P.x1 - P.x0) * ppm, (P.z1 - P.z0) * ppm);
+      fillTex('wood', 6, P.x0, P.z0, P.x1 - P.x0, P.z1 - P.z0, 'rgba(24,18,12,' + (0.10 + n * 0.46).toFixed(3) + ')');
       ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 1;
       for (let x = P.x0 + 1.6; x < P.x1; x += 1.6) {
         if (x < viewL || x > viewR) continue;
@@ -128,14 +175,14 @@
 
     // ---------- 도로 ----------
     const RX = City.RX, RZ = City.RZ;
-    ctx.fillStyle = U.css(pal.road.map((v) => v / 255));
+    const roadTint = 'rgba(16,16,30,' + (0.30 + n * 0.30).toFixed(3) + ')';
     for (const rx of RX) {
       if (rx + 6 < viewL || rx - 6 > viewR) continue;
-      ctx.fillRect(X(rx - 6), Math.max(0, Y(-132)), 12 * ppm, Math.min(H, Y(132)) - Math.max(0, Y(-132)));
+      fillTex('asphalt', 13, rx - 6, Math.max(-132, viewT), 12, Math.min(132, viewB) - Math.max(-132, viewT), roadTint);
     }
     for (const rz of RZ) {
       if (rz + 6 < viewT || rz - 6 > viewB) continue;
-      ctx.fillRect(Math.max(0, X(-156)), Y(rz - 6), Math.min(W, X(96)) - Math.max(0, X(-156)), 12 * ppm);
+      fillTex('asphalt', 13, Math.max(-156, viewL), rz - 6, Math.min(96, viewR) - Math.max(-156, viewL), 12, roadTint);
     }
     // 도로 가장자리 네온 라인
     if (ppm > 4.4) {
@@ -200,11 +247,9 @@
       for (let j = 0; j < RZ.length - 1; j++) {
         const o = City.outer(i, j), l = City.lot(i, j);
         if (!vis(o.x0, o.z0, o.x1, o.z1)) continue;
-        ctx.fillStyle = U.css(pal.walk.map((v) => v / 255));
-        ctx.fillRect(X(o.x0), Y(o.z0), 28 * ppm, 28 * ppm);
+        fillTex('sidewalk', 6, o.x0, o.z0, 28, 28, 'rgba(40,42,54,' + (0.34 + n * 0.36).toFixed(3) + ')');
         const isPark = i === 4 && j === 2;
-        ctx.fillStyle = U.css((isPark ? pal.grass : pal.lot).map((v) => v / 255));
-        ctx.fillRect(X(l.x0), Y(l.z0), 22 * ppm, 22 * ppm);
+        fillTex(isPark ? 'grass' : 'lot', 11, l.x0, l.z0, 22, 22, isPark ? 'rgba(0,20,10,' + (n * 0.4).toFixed(3) + ')' : 'rgba(20,20,34,' + (0.18 + n * 0.40).toFixed(3) + ')');
         if (isPark) {
           ctx.fillStyle = n > 0.5 ? '#5a5468' : '#b9a98e';
           const cx = (l.x0 + l.x1) / 2, cz = (l.z0 + l.z1) / 2;
@@ -214,7 +259,17 @@
       }
     }
 
-    // ---------- 건물 ----------
+    // ---------- 건물 (그림자 → 지붕 텍스처 → 디테일) ----------
+    // 태양 반대 방향 그림자
+    const sunAng2 = (() => { const g = VC6.Game.todInfo ? VC6.Game.todInfo(G.phase) : null; return g && g.sunDir ? Math.atan2(g.sunDir[2], g.sunDir[0]) : -2.2; })();
+    for (const b of City.buildings) {
+      if (!vis(b.x0, b.z0, b.x1, b.z1)) continue;
+      const shx = Math.cos(sunAng2 + Math.PI) * (2.6 + n * 1.2), shz = Math.sin(sunAng2 + Math.PI) * (2.6 + n * 1.2);
+      ctx.fillStyle = 'rgba(4,4,14,' + (0.26 - n * 0.08).toFixed(3) + ')';
+      ctx.fillRect(X(b.x0 + shx * 0.5), Y(b.z0 + shz * 0.5), (b.x1 - b.x0) * ppm, (b.z1 - b.z0) * ppm);
+      ctx.fillStyle = 'rgba(4,4,14,' + (0.16 - n * 0.05).toFixed(3) + ')';
+      ctx.fillRect(X(b.x0 + shx), Y(b.z0 + shz), (b.x1 - b.x0) * ppm, (b.z1 - b.z0) * ppm);
+    }
     for (const b of City.buildings) {
       if (!vis(b.x0, b.z0, b.x1, b.z1)) continue;
       const bx = X(b.x0), bz = Y(b.z0), bw = (b.x1 - b.x0) * ppm, bh = (b.z1 - b.z0) * ppm;
@@ -222,11 +277,40 @@
       // 밤에는 살짝 어둡게
       const k = 1 - n * 0.34;
       const R = Math.round(base[0] * 255 * k), Gc = Math.round(base[1] * 255 * k), B = Math.round(base[2] * 255 * k);
+      // 건물 벽면(탑다운 사선 느낌) — 지붕을 살짝 띄워 입체감
+      const wOff = b.h > 5 ? Math.min(34, (b.h / 26) * 20 * (ppm / 7)) : 0;
+      if (wOff > 1.5) {
+        const wr = Math.round(R * 0.62), wg = Math.round(Gc * 0.62), wb = Math.round(B * 0.70);
+        ctx.fillStyle = 'rgb(' + wr + ',' + wg + ',' + wb + ')';
+        ctx.fillRect(bx + wOff * 0.10, bz + wOff * 0.16, bw, bh + wOff);
+        // 벽면 창문 불빛
+        if (wOff > 8 && n > 0.25) {
+          const rows = Math.max(1, Math.round(wOff / 5));
+          for (let ri = 0; ri < rows; ri++) {
+            const wy = bz + bh + 2 + ri * (wOff - 2) / rows;
+            for (let ci = 0; ci < Math.max(1, Math.floor(bw / 9)); ci++) {
+              const hsh = (b.id * 13 + ri * 7 + ci * 11) % 5;
+              if (hsh > 1) continue;
+              ctx.fillStyle = (hsh === 0 ? 'rgba(255,220,130,' : 'rgba(150,225,255,') + (0.30 + 0.4 * n).toFixed(2) + ')';
+              ctx.fillRect(bx + 3 + ci * 9, wy, 4.5, Math.max(1.6, (wOff - 4) / rows * 0.55));
+            }
+          }
+        }
+        // 벽 하단 어둠
+        const wg2 = ctx.createLinearGradient(0, bz + bh, 0, bz + bh + wOff);
+        wg2.addColorStop(0, 'rgba(0,0,0,0)');
+        wg2.addColorStop(1, 'rgba(0,0,10,' + (0.45 + n * 0.2).toFixed(2) + ')');
+        ctx.fillStyle = wg2;
+        ctx.fillRect(bx + wOff * 0.10, bz + bh, bw, wOff);
+      }
       // 지붕 입체 그라데이션
+      // 지붕 표면: 타워는 유리/금속, 나머지는 아스팔트 루프 텍스처
+      const dR = Math.round((R + Gc + B) / 3 * 0.55 + R * 0.12), dG = Math.round((R + Gc + B) / 3 * 0.55 + Gc * 0.12), dB = Math.round((R + Gc + B) / 3 * 0.55 + B * 0.12);
+      fillTex(b.kind === 'tower' ? 'glassA' : (b.kind === 'warehouse' ? 'concrete' : 'roof'), b.kind === 'tower' ? 14 : 10, b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0, 'rgba(' + dR + ',' + dG + ',' + dB + ',0.28)');
       const bg = ctx.createLinearGradient(bx, bz, bx + bw, bz + bh);
-      bg.addColorStop(0, 'rgb(' + Math.min(255, Math.round(R * 1.16 + 8)) + ',' + Math.min(255, Math.round(Gc * 1.16 + 8)) + ',' + Math.min(255, Math.round(B * 1.16 + 12)) + ')');
-      bg.addColorStop(0.55, 'rgb(' + R + ',' + Gc + ',' + B + ')');
-      bg.addColorStop(1, 'rgb(' + Math.round(R * 0.76) + ',' + Math.round(Gc * 0.78) + ',' + Math.round(B * 0.84) + ')');
+      bg.addColorStop(0, 'rgba(255,255,255,' + (0.10 - n * 0.06).toFixed(3) + ')');
+      bg.addColorStop(0.55, 'rgba(255,255,255,0)');
+      bg.addColorStop(1, 'rgba(0,0,10,' + (0.18 + n * 0.12).toFixed(3) + ')');
       ctx.fillStyle = bg;
       ctx.fillRect(bx, bz, bw, bh);
       // 지붕 내부 패널
@@ -269,6 +353,27 @@
         ctx.strokeStyle = 'rgba(190,215,255,' + (0.1 + 0.12 * n).toFixed(3) + ')';
         ctx.lineWidth = 1;
         ctx.strokeRect(bx + 1, bz + 1, bw - 2, bh - 2);
+      }
+      // 파라펫(옥상 담장) — 안쪽 그림자 + 바깥 하이라이트
+      const pw2 = Math.max(2, ppm * 0.30);
+      ctx.strokeStyle = 'rgba(0,0,8,' + (0.34 + n * 0.16).toFixed(3) + ')';
+      ctx.lineWidth = pw2;
+      ctx.strokeRect(bx + pw2 * 0.5, bz + pw2 * 0.5, bw - pw2, bh - pw2);
+      ctx.strokeStyle = 'rgba(255,255,255,' + (0.16 - n * 0.08).toFixed(3) + ')';
+      ctx.lineWidth = Math.max(1, pw2 * 0.45);
+      ctx.strokeRect(bx + 1, bz + 1, bw - 2, bh - 2);
+      // 옥상 설비: 환기구 · 물탱크 · 계단실
+      if (bw > 30 && bh > 24 && b.kind !== 'tower') {
+        const rr = Math.max(2, bw * 0.045);
+        ctx.fillStyle = 'rgba(40,44,56,' + (0.55 + n * 0.2).toFixed(2) + ')';
+        ctx.fillRect(bx + bw * 0.16, bz + bh * 0.2, Math.max(4, bw * 0.10), Math.max(3, bh * 0.10));
+        ctx.fillRect(bx + bw * 0.62, bz + bh * 0.58, Math.max(3, bw * 0.07), Math.max(3, bh * 0.08));
+        ctx.beginPath(); ctx.arc(bx + bw * 0.74, bz + bh * 0.28, rr, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(120,124,136,' + (0.5 + n * 0.2).toFixed(2) + ')'; ctx.fill();
+        ctx.strokeStyle = 'rgba(30,32,40,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+        // 계단실
+        ctx.fillStyle = 'rgba(24,26,34,' + (0.5 + n * 0.2).toFixed(2) + ')';
+        ctx.fillRect(bx + bw * 0.30, bz + bh * 0.64, Math.max(5, bw * 0.14), Math.max(4, bh * 0.16));
       }
       // 상단 하이라이트
       ctx.fillStyle = 'rgba(255,255,255,' + (0.12 - n * 0.07).toFixed(3) + ')';
