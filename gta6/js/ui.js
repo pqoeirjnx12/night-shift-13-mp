@@ -820,12 +820,9 @@
         c.restore();
         c.strokeStyle = 'rgba(25,227,255,0.55)'; c.lineWidth = 2;
         c.beginPath(); c.arc(S / 2, S / 2, S / 2 - 1, 0, Math.PI * 2); c.stroke();
-        const rm = $('mm-room');
-        if (rm) { rm.textContent = (it.icon || '') + ' ' + it.name; rm.classList.remove('hidden'); }
         return;
       } catch (e) { /* 실내 미니맵 실패 시 기본 미니맵으로 */ }
     }
-    { const rm2 = $('mm-room'); if (rm2) rm2.classList.add('hidden'); }
     c.save();
     c.beginPath(); c.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); c.clip();
     c.fillStyle = '#1d1238'; c.fillRect(0, 0, S, S);
