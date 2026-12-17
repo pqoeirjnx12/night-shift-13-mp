@@ -522,6 +522,9 @@
     hold('btn-fire', () => { G.input.fire = true; }, () => { G.input.fire = false; });
     hold('btn-fire2', () => { G.input.fire = true; }, () => { G.input.fire = false; });
     hold('btn-jump', () => { G.input.jump = true; }, null);
+    hold('btn-roll', () => { G.input.roll = true; }, null);
+    hold('btn-cover', () => { G.input.cover = true; }, () => { G.input.cover = false; });
+    if ($('btn-hero')) $('btn-hero').addEventListener('click', (e) => { e.preventDefault(); Game.switchHero(); });
     hold('btn-ctx', () => { Game.tryContext(); }, null);
     hold('btn-exit', () => { Game.tryContext(); }, null);
     // 무기 버튼: 짧은 탭 = 다음 무기, 길게 누르면 무기 휠
@@ -571,9 +574,11 @@
       const money = U.money(p.money);
       if (lastHud.money !== money) { $('hud-money').textContent = money; lastHud.money = money; }
       const tod = Game.todInfo(G.phase);
-      const todTxt = tod.icon + ' ' + tod.name;
+      const wx = (G.weather && G.weather.rain) || 0;
+      const todTxt = tod.icon + ' ' + tod.name + (wx > 0.55 ? ' · 🌧 폭우' : wx > 0.2 ? ' · 🌧 비' : '');
       if (lastHud.tod !== todTxt) { $('hud-tod').textContent = todTxt; lastHud.tod = todTxt; }
-      const zone = City.zoneAt(p.inCar ? p.inCar.x : p.x, p.inCar ? p.inCar.z : p.z);
+      const heroName = (VC6.HEROES && VC6.HEROES[G.activeHero]) ? VC6.HEROES[G.activeHero].name : '';
+      const zone = City.zoneAt(p.inCar ? p.inCar.x : p.x, p.inCar ? p.inCar.z : p.z) + (heroName ? ' · ' + heroName : '');
       if (lastHud.zone !== zone) { $('hud-zone').textContent = zone; lastHud.zone = zone; }
       const people = '👥 ' + Math.min(30, Game.countPeople()) + '명';
       if (lastHud.people !== people) { $('hud-people').textContent = people; lastHud.people = people; }
@@ -587,6 +592,8 @@
       $('wanted').classList.toggle('blink', evading);
       let wl = stars > 0 ? (evading ? '추격 회피 중… ' + Math.max(0, Math.ceil(9 - p.evadeT)) + 's' : '수배 추격 중!') : '';
       if (VC6.G.heli) wl = (wl ? wl + ' · ' : '') + '🚁 헬기';
+      if (G.witnessCalling > 0) wl = (wl ? wl + ' · ' : '') + '📞 신고 중 ' + G.witnessCalling;
+      else if (G.witness > 0) wl = (wl ? wl + ' · ' : '') + '👁 목격자 ' + G.witness;
       if (lastHud.wl !== wl) { $('wanted-label').textContent = wl; lastHud.wl = wl; }
       // 미션 트래커
       updateMissionTracker(p);

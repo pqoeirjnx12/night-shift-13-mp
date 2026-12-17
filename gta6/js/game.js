@@ -16,7 +16,8 @@
     ambulance: { w: 2.4, l: 5.4, h: 2.5, max: 30, acc: 12.5, brake: 22, grip: 7.8, turn: 2.05, hp: 240, name: '구급차' },
     speedboat: { w: 2.5, l: 6.2, h: 1.5, max: 40, acc: 13, brake: 15, grip: 2.6, turn: 1.5, hp: 210, name: '스피드보트', water: 1 },
     jetski: { w: 1.15, l: 2.9, h: 1.0, max: 34, acc: 17, brake: 17, grip: 3.2, turn: 2.5, hp: 90, name: '제트스키', water: 1 },
-    heli: { w: 2.5, l: 8.6, h: 3.0, max: 46, acc: 12, brake: 14, grip: 4, turn: 1.2, hp: 280, name: '헬리콥터', air: 1 }
+    heli: { w: 2.5, l: 8.6, h: 3.0, max: 46, acc: 12, brake: 14, grip: 4, turn: 1.2, hp: 280, name: '헬리콥터', air: 1 },
+    plane: { w: 11.0, l: 8.4, h: 2.6, max: 82, acc: 17, brake: 22, grip: 6, turn: 1.35, hp: 240, name: '경비행기', air: 1, plane: 1 }
   };
   VC6.VTYPE = VTYPES;
 
@@ -39,10 +40,12 @@
   const G = (VC6.G = {
     t: 0, phase: 0.712, dayLen: 300, started: false, paused: false, renderMode: '3d',
     cam: { yaw: Math.PI / 2, elev: 0.26, dist: 7, shake: 0, lastManual: -9, fovKick: 0 },
-    input: { mx: 0, mz: 0, gas: 0, brake: 0, steer: 0, boost: false, drift: false, fire: false, jump: false, sprint: false },
+    input: { mx: 0, mz: 0, gas: 0, brake: 0, steer: 0, boost: false, drift: false, fire: false, jump: false, sprint: false, roll: false, cover: false, heroSwitch: false },
     keys: {},
     pointer: { active: false, x: 0, y: 0, down: false, movedT: -9 },
     player: null, vehicles: [], people: [], remote: [], fx: [], tracers: [], pickups: [], markers: [], missions: [],
+    weather: { rain: 0, target: 0, wet: 0, nextT: U.rand(30, 70), wind: 0.3, flash: 0 },
+    heroes: null, activeHero: 'lucia', reportT: 0, lastKnown: null, eventT: 30,
     nextId: 1, humans: 1, wantedCd: 0, hurtFlash: 0, hitMark: 0, hitMarkEnemy: false,
     chaserSpawnT: 1.5, toastFn: null, citReplaceT: 5, godMode: false, playerId: 'host'
   });
@@ -91,13 +94,101 @@
   };
 
   // ---------- 플레이어 ----------
+  // ---------- 두 주인공 · 자동 저장 ----------
+  const SAVE_KEY = 'vc6_save_v3';
+  const HEROES = {
+    lucia: { name: '루시아', shirt: 98, style: 3, start: { x: City.SPAWN.x, z: City.SPAWN.z, h: Math.PI / 2 }, blurb: '오션 비치 출신' },
+    jason: { name: '제이슨', shirt: 98, style: 1, start: { x: -22, z: 8, h: 0 }, blurb: '다운타운 출신' }
+  };
+  VC6.HEROES = HEROES;
+
+  function defaultHeroState(key) {
+    const H = HEROES[key];
+    return { x: H.start.x, z: H.start.z, h: H.start.h, money: key === 'lucia' ? 750 : 500, weapon: 1, clothes: { shirt: 98, style: H.style }, stars: 0 };
+  }
+
+  function ensureHeroes() {
+    if (G.heroes) return;
+    G.heroes = { lucia: defaultHeroState('lucia'), jason: defaultHeroState('jason') };
+    G.properties = { safehouse: true, loft: false, garage: false };
+  }
+
+  function saveGame() {
+    try {
+      ensureHeroes();
+      const p = G.player;
+      const st = G.heroes[G.activeHero] || defaultHeroState(G.activeHero);
+      st.x = p.x; st.z = p.z; st.h = p.h; st.money = p.money; st.weapon = p.weapon;
+      st.clothes = p.clothes || st.clothes; st.stars = p.stars;
+      const data = {
+        v: 3, hero: G.activeHero, heroes: G.heroes, props: G.properties,
+        upgrades: G.upgrades || {}, ts: Date.now()
+      };
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      return true;
+    } catch (e) { return false; }
+  }
+  Game.saveGame = saveGame;
+
+  function loadGame() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return false;
+      const d = JSON.parse(raw);
+      if (!d || d.v !== 3) return false;
+      G.heroes = d.heroes || { lucia: defaultHeroState('lucia'), jason: defaultHeroState('jason') };
+      G.properties = d.props || { safehouse: true, loft: false, garage: false };
+      G.upgrades = d.upgrades || {};
+      G.activeHero = d.hero || 'lucia';
+      return true;
+    } catch (e) { return false; }
+  }
+  Game.loadGame = loadGame;
+
+  function applyHeroState(key, keepPos) {
+    ensureHeroes();
+    const H = HEROES[key], st = G.heroes[key] || defaultHeroState(key);
+    const p = G.player;
+    p.name = H.name;
+    p.money = st.money != null ? st.money : p.money;
+    p.weapon = st.weapon || 1;
+    p.clothes = st.clothes || { shirt: 98, style: H.style };
+    p.stars = 0; p.evadeT = 0;
+    if (!keepPos) { p.x = st.x; p.z = st.z; p.h = st.h; p.y = 0; p.vx = 0; p.vz = 0; }
+    p.inCar = null;
+    p.hp = p.maxHp;
+    G.activeHero = key;
+    saveMoney();
+    try { localStorage.setItem('vc6_clothes', JSON.stringify(p.clothes)); } catch (e) {}
+    G.cam.lastManual = -9;
+  }
+
+  function switchHero() {
+    ensureHeroes();
+    const p = G.player;
+    if (p.dead) return;
+    if (p.inCar) { toast('🚗 차에서 내린 뒤 주인공을 바꿀 수 있다', 'warn'); return; }
+    // 현재 상태 저장
+    const cur = G.heroes[G.activeHero] || defaultHeroState(G.activeHero);
+    cur.x = p.x; cur.z = p.z; cur.h = p.h; cur.money = p.money; cur.weapon = p.weapon; cur.clothes = p.clothes; cur.stars = p.stars;
+    G.heroes[G.activeHero] = cur;
+    const next = G.activeHero === 'lucia' ? 'jason' : 'lucia';
+    applyHeroState(next, false);
+    saveGame();
+    Audio.play('click');
+    toast('👤 ' + HEROES[next].name + '(으)로 전환 — 소지금 $' + Math.round(p.money), 'good');
+    if (VC6.UI && VC6.UI.flashHero) VC6.UI.flashHero(next);
+  }
+  Game.switchHero = switchHero;
+
   function makePlayer() {
     return {
       x: City.SPAWN.x, z: City.SPAWN.z, y: 0, vy: 0, h: 0, vx: 0, vz: 0, hp: 100, maxHp: 100, armor: 0,
       money: loadMoney(), stars: 0, evadeT: 0, weapon: 1, mag: WEAPONS.map((w) => w.mag || 0), reloadT: 0, reloading: false,
       fireCd: 0, inCar: null, dead: false, deadT: 0, hurtT: 0, regenT: 0, aimDir: 0, punchT: 0,
       name: '나', netId: 'host', walkPhase: 0, lastShotT: -9, kills: 0,
-      swim: false, stamina: 100, maxStamina: 100, drownT: 0, onRoof: 0, fallFrom: 0, clothes: loadClothes()
+      swim: false, stamina: 100, maxStamina: 100, drownT: 0, onRoof: 0, fallFrom: 0, clothes: loadClothes(),
+      poseDebug: null, invuln: 0, coverMode: false, rollT: 0, rollCd: 0, hero: 'lucia'
     };
   }
 
@@ -460,8 +551,13 @@
           const side = sideSpot(v, 1);
           drv.x = side.x; drv.z = side.z; drv.aggroT = 60;
         } else {
-          drv.kind = 'citizen'; drv.car = null; drv.state = 'flee'; drv.panicT = 8; drv.panicX = v.x; drv.panicZ = v.z; drv.hp = 40; drv.maxHp = 40;
+          drv.kind = 'citizen'; drv.car = null; drv.state = 'flee'; drv.panicT = 8 + Math.random() * 3; drv.panicX = v.x; drv.panicZ = v.z; drv.hp = 40; drv.maxHp = 40;
           drv.x = v.x + 2; drv.z = v.z; assignRoute(drv, v.x, v.z);
+          // 운전자는 놀라 문 옆에 서서 소리치다 도망간다
+          drv.cowering = Math.random() < 0.5;
+          drv.act = 'think'; drv.actT = 0; drv.pose = drv.cowering ? 'cower' : 'talk';
+          drv.panicT = drv.cowering ? 1.6 : drv.panicT;
+          drv.facing = v.x;
         }
       }
       if (v.ai && v.ai.kind === 'traffic' && v.patrol) addWanted(1, '경찰차 탈취');
@@ -515,6 +611,7 @@
     const p = G.player; if (!p || p.dead) return;
     if (!force && G.wantedCd > 0) return;
     const before = p.stars;
+    G.timeSinceCrime = 0;
     p.stars = Math.min(5, p.stars + n);
     G.wantedCd = 1.1; p.evadeT = 0;
     if (p.stars > before) {
@@ -527,6 +624,8 @@
 
   function applyPlayerDamage(dmg, srcX, srcZ) {
     const p = G.player;
+    if (p.invuln > 0.05) dmg *= 0.35;
+    else if (p.coverMode) dmg *= 0.5;
     if (!p || p.dead || G.godMode) return;
     // 방탄복: 피해의 70%를 먼저 흡수
     if (p.armor > 0) {
@@ -620,8 +719,15 @@
       if (!p.alive || p.kind !== 'citizen') continue;
       if (U.dist2(p.x, p.z, x, z) < radius * radius) {
         if (p.panicT <= 0) screamed = true;
-        p.panicT = 6; p.panicX = tx; p.panicZ = tz; p.state = 'flee';
+        p.panicT = 6 + Math.random() * 4; p.panicX = tx; p.panicZ = tz; p.state = 'flee';
         p.armsUp = true;
+        // 가까이 있으면 웅크리고, 조금 멀면 도망 — 상황에 따라 다르게 반응
+        const near2 = U.dist(p.x, p.z, x, z) < radius * 0.45;
+        p.cowering = near2 && Math.random() < 0.55;
+        if (p.cowering) { p.pose = 'cower'; p.panicT = 2.6 + Math.random() * 2.4; }
+        p.act = 'walk'; p.actT = 0;
+        if (p.partner) { const o = p.partner; if (o && o.partner === p) { o.partner = null; o.act = 'walk'; } p.partner = null; }
+        if (p.act === 'sit' && p.bench) { p.bench.takenBy = null; }
       }
     }
     // 군중 비명 (가까운 한 명만)
@@ -951,38 +1057,74 @@
   }
 
   // ---------- 차량 물리 ----------
+  // 아커만 조향 + 타이어 슬립 기반 주행 물리 (제자리 회전 제거)
   function vehiclePhys(v, dt, throttle, brake, steer, handbrake, boost) {
     const T = VTYPES[v.type];
-    const fx = Math.cos(v.h), fz = Math.sin(v.h), rx = -fz, rz = fx;
-    let long = v.vx * fx + v.vz * fz;
-    const long0 = long;
-    let lat = v.vx * rx + v.vz * rz;
     const boosting = boost && v.boostMeter > 0 && throttle > 0;
     const maxSp = T.max * (boosting ? 1.42 : 1);
-    if (throttle > 0) long += T.acc * throttle * dt * (long < 0 ? 1.8 : 1) * (boosting ? 1.65 : 1);
-    if (brake > 0) {
-      if (long > 0.4) long -= T.brake * brake * dt;
-      else long -= T.acc * 0.72 * brake * dt;
+    // 1) 현재 차체 기준 속도 성분
+    const f0x = Math.cos(v.h), f0z = Math.sin(v.h);
+    let vf = v.vx * f0x + v.vz * f0z;          // 종방향
+    let vs = v.vx * (-f0z) + v.vz * f0x;       // 횡방향(미끄러짐)
+    const vf0 = vf;
+    // 2) 구동력 / 제동력 (속도가 오르면 엔진 힘 감소)
+    const tune = v.tune || null;
+    const engK = 1 + 0.10 * ((tune && tune.engine) || 0);
+    const powerK = (1 - 0.72 * U.clamp(Math.abs(vf) / Math.max(6, maxSp), 0, 1)) * engK;
+    if (throttle > 0) {
+      if (vf < -0.4) vf += T.brake * 0.62 * throttle * dt;
+      else vf += T.acc * powerK * throttle * dt * (boosting ? 1.75 : 1);
     }
-    if (throttle <= 0 && brake <= 0) long *= Math.exp(-dt * (0.5 + (handbrake ? 2.4 : 0)));
-    long = U.clamp(long, -T.max * 0.32, maxSp);
-    const absL = Math.abs(long);
-    const steerFactor = U.clamp(absL / 6.5, 0, 1) * (1 - 0.42 * Math.min(1, absL / T.max));
-    const sign = long < -0.05 ? -1 : 1;
-    v.h += steer * T.turn * steerFactor * sign * dt * (handbrake ? 1.3 : 1);
-    const grip = handbrake ? 1.5 : T.grip;
-    lat *= Math.exp(-dt * grip);
-    v.vx = fx * long + rx * lat;
-    v.vz = fz * long + rz * lat;
-    v.rpm = absL / T.max;
+    if (brake > 0) {
+      if (vf > 0.5) vf -= T.brake * brake * dt * (1 - 0.28 * ((G.weather && G.weather.wet) || 0));
+      else vf -= T.acc * 0.55 * brake * dt;     // 후진
+    }
+    // 주행 저항 (공기저항 + 구름저항)
+    vf -= (0.0018 * vf * Math.abs(vf) + 0.42 * Math.sign(vf)) * dt;
+    if (throttle <= 0 && brake <= 0) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 1.9 * dt);
+    if (handbrake) vf *= Math.exp(-dt * 1.15);
+    vf = U.clamp(vf, -T.max * 0.34, maxSp);
+    if (Math.abs(vf) < 0.05) vf = 0;
+    // 3) 조향: 저속에서 크게, 고속에서 작게 (아커만 근사)
+    const wheelbase = Math.max(2.0, T.l * 0.60);
+    const spK = U.clamp(Math.abs(vf) / (T.max || 1), 0, 1);
+    const maxSteer = U.lerp(0.62, 0.17, Math.pow(spK, 0.7)) * (handbrake ? 1.15 : 1) * (1 + 0.12 * ((G.weather && G.weather.wet) || 0));
+    const steerTarget = (steer || 0) * maxSteer;
+    const cur = v.steerAng || 0;
+    const rate = (Math.abs(steerTarget) > Math.abs(cur) ? 5.5 : 9.0) * (handbrake ? 1.4 : 1);
+    v.steerAng = U.damp(cur, steerTarget, rate, dt);
+    if (Math.abs(v.steerAng) < 0.004) v.steerAng = 0;
+    // 4) 요 각속도 = v/L * tan(조향각) → 정지 상태에서는 회전 없음
+    const gripUse = handbrake ? 0.55 : (Math.abs(vs) > 4 ? 0.85 : 1);
+    const yawRate = (vf / wheelbase) * Math.tan(v.steerAng) * gripUse;
+    v.yawRate = yawRate;
+    v.h += yawRate * dt;
+    // 5) 헤딩 회전 후 속도 벡터를 새 축으로 분해 → 관성 때문에 옆미끄러짐 발생
+    const f1x = Math.cos(v.h), f1z = Math.sin(v.h);
+    const cs = f0x * f1x + f0z * f1z, sn = f0z * f1x - f0x * f1z;
+    let vfN = vf * cs + vs * sn;
+    let vsN = -vf * sn + vs * cs;
+    // 6) 타이어 횡그립: 옆미끄러짐을 지운다 (드리프트 시 그립 감소)
+    const wetK = 1 - 0.42 * ((G.weather && G.weather.wet) || 0);
+    const gripRate = (handbrake ? 1.35 : (T.grip * 1.5)) * wetK;
+    vsN *= Math.exp(-dt * gripRate);
+    if (Math.abs(vfN) < 0.4 && Math.abs(vsN) < 0.2) vsN *= 0.5;
+    // 7) 재조립
+    v.vx = f1x * vfN + (-f1z) * vsN;
+    v.vz = f1z * vfN + f1x * vsN;
+    v.rpm = Math.abs(vfN) / (T.max || 1);
     // 차체 자세: 코너링 롤 + 가감속 피치 (서스펜션 느낌)
-    const latAcc = lat * (handbrake ? 1.6 : 1);
-    const longAcc = (long - long0) / Math.max(dt, 0.001);
-    v.roll = U.damp(v.roll || 0, U.clamp(-latAcc * 0.028, -0.12, 0.12), 7, dt);
-    v.pitch = U.damp(v.pitch || 0, U.clamp(longAcc * 0.0055, -0.09, 0.09), 6, dt);
-    v.latV = lat; v.longAcc = longAcc;
-    v.slipping = Math.abs(lat) > 2.4;
-    if (boosting) { v.boostMeter = Math.max(0, v.boostMeter - 30 * dt); } else { v.boostMeter = Math.min(100, v.boostMeter + 8 * dt); }
+    const latAcc = yawRate * vfN;
+    const longAcc = (vfN - vf0) / Math.max(dt, 0.001);
+    v.roll = U.damp(v.roll || 0, U.clamp(latAcc * 0.020, -0.14, 0.14), 8, dt);
+    v.pitch = U.damp(v.pitch || 0, U.clamp(-longAcc * 0.0045, -0.10, 0.10), 6, dt);
+    v.latV = vsN; v.longAcc = longAcc;
+    v.slipping = Math.abs(vsN) > 2.2;
+    v.slipAng = Math.atan2(vsN, Math.max(1, Math.abs(vfN)));
+    v.braking = brake > 0.05 || handbrake;
+    v.steerVis = v.steerAng;
+    const boostDrain = 30 * (1 - 0.16 * ((tune && tune.boost) || 0));
+    if (boosting) { v.boostMeter = Math.max(0, v.boostMeter - boostDrain * dt); } else { v.boostMeter = Math.min(100, v.boostMeter + 8 * dt); }
     v.boosting = boosting;
   }
 
@@ -1141,7 +1283,10 @@
     if (!pl.dead) checkBlock(pl.inCar ? pl.inCar.x : pl.x, pl.inCar ? pl.inCar.z : pl.z, 0.6);
     for (const q of G.people) if (q.alive && q.kind !== 'driver' && Math.abs(q.x - v.x) < 8 && Math.abs(q.z - v.z) < 8) checkBlock(q.x, q.z, 0.3);
     const acc = target > ai.speed ? 6.5 : 15;
+    const prevSpeed = ai.speed;
     ai.speed += U.clamp(target - ai.speed, -acc * dt, acc * dt);
+    v.braking = ai.speed < prevSpeed - 0.02;
+    v.steerVis = U.damp(v.steerVis || 0, 0, 6, dt);
     ai.s += ai.dir * ai.speed * dt;
     const lp = lanePointAt(ai.axis, ai.road, ai.dir, ai.s);
     v.x = lp.x; v.z = lp.z;
@@ -1224,31 +1369,398 @@
   }
 
   // ---------- 사람 업데이트 ----------
-  function updateCitizen(p, dt) {
-    p.moving = true;
-    if (p.panicT > 0) {
-      p.panicT -= dt;
-      const dx = p.x - p.panicX, dz = p.z - p.panicZ, d = Math.hypot(dx, dz) || 1;
-      const sp = 4.3;
-      p.x += (dx / d) * sp * dt + (Math.sin(G.t * 2 + p.id) * 0.4) * dt;
-      p.z += (dz / d) * sp * dt;
-      p.h = Math.atan2(dz, dx);
-      const hit = collideWorldCircle(p.x, p.z, 0.42);
-      if (hit) { p.x += hit.px; p.z += hit.pz; }
-      p.walkPhase += dt * 13;
-      if (p.panicT <= 0) { p.state = 'walk'; assignRoute(p, p.x, p.z); }
+  // ---------- 도시 생활 AI: 보행자 상태 머신 ----------
+  // 걷기 · 신호 지켜 횡단 · 벤치에 앉기 · 스마트폰 · 두 명이 대화 · 해변 일광욕/수영 ·
+  // 차량 회피 다이브 · 총성에 웅크리기/도주 · 자연스러운 쓰러짐
+  const BENCH_C = (function () {
+    const bs = City.benches || [];
+    if (!bs.length) return { x: 0, z: 0 };
+    let sx = 0, sz = 0;
+    for (const b of bs) { sx += b.x; sz += b.z; }
+    return { x: sx / bs.length, z: sz / bs.length };
+  })();
+
+  function movePed(p, vx, vz, dt, opt) {
+    opt = opt || {};
+    const sp = Math.hypot(vx, vz);
+    p.x += vx * dt; p.z += vz * dt;
+    if (sp > 0.02) {
+      p.h = U.angDamp(p.h, Math.atan2(vz, vx), opt.turn || 8, dt);
+      p.walkPhase += dt * sp * (opt.phaseK || 3.4);
+    }
+    const hit = collideWorldCircle(p.x, p.z, 0.4, { allowWater: !!opt.water });
+    if (hit) { p.x += hit.px; p.z += hit.pz; return true; }
+    return false;
+  }
+
+  function faceTo(p, tx, tz, dt, rate) {
+    const dh = Math.atan2(tz - p.z, tx - p.x);
+    p.h = U.angDamp(p.h, dh, rate || 6, dt);
+    // 고개는 목표 쪽을 살짝 본다
+    let rel = ((dh - p.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    p.lookYaw = U.clamp(rel, -0.8, 0.8);
+  }
+
+  function nearestBench(x, z, maxD) {
+    let best = null, bd = (maxD || 24) * (maxD || 24);
+    for (const b of (City.benches || [])) {
+      if (b.takenBy && b.takenBy.alive && b.takenBy.act === 'sit') continue;
+      const d = U.dist2(b.x, b.z, x, z);
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
+
+  // 블록 인덱스 계산 (route에서)
+  function blockOf(p) {
+    const r = p.route;
+    if (!r) return null;
+    return r;
+  }
+
+  // 횡단보도 건너기 시작 (가장 가까운 도로변)
+  function startCrossing(p) {
+    const r = p.route; if (!r) return false;
+    const x0 = City.RX[r.i] + 7.5, x1 = City.RX[r.i + 1] - 7.5;
+    const z0 = City.RZ[r.j] + 7.5, z1 = City.RZ[r.j + 1] - 7.5;
+    const cands = [];
+    if (r.i > 0) cands.push({ axis: 'x', dir: -1, d: Math.abs(p.x - x0), road: City.RX[r.i], edge: x0 });
+    if (r.i < City.RX.length - 2) cands.push({ axis: 'x', dir: 1, d: Math.abs(x1 - p.x), road: City.RX[r.i + 1], edge: x1 });
+    if (r.j > 0) cands.push({ axis: 'z', dir: -1, d: Math.abs(p.z - z0), road: City.RZ[r.j], edge: z0 });
+    if (r.j < City.RZ.length - 2) cands.push({ axis: 'z', dir: 1, d: Math.abs(z1 - p.z), road: City.RZ[r.j + 1], edge: z1 });
+    if (!cands.length) return false;
+    cands.sort((a, b) => a.d - b.d);
+    const c = cands[0];
+    const seg = c.axis === 'x' ? City.RX : City.RZ;
+    const cross = c.axis === 'x' ? p.z : p.x;
+    // 가장 가까운 교차로 인덱스 (신호 판정)
+    let ci = 0, cdd = 1e9;
+    for (let k = 0; k < seg.length; k++) { const d = Math.abs(seg[k] - cross); if (d < cdd) { cdd = d; ci = k; } }
+    const ix = c.axis === 'x' ? (c.dir < 0 ? r.i : r.i + 1) : ci;
+    const iz = c.axis === 'z' ? (c.dir < 0 ? r.j : r.j + 1) : ci;
+    const approach = c.axis === 'x'
+      ? { x: c.edge + c.dir * 0.55, z: cross }
+      : { x: cross, z: c.edge + c.dir * 0.55 };
+    const target = c.axis === 'x'
+      ? { x: c.edge + c.dir * 16.0, z: cross }
+      : { x: cross, z: c.edge + c.dir * 16.0 };
+    p.cross = {
+      axis: c.axis, dir: c.dir, ix: ix, iz: iz, phase: 'approach',
+      approach: approach, target: target, t: 0,
+      ni: c.axis === 'x' ? r.i + c.dir : r.i, nj: c.axis === 'z' ? r.j + c.dir : r.j
+    };
+    p.act = 'cross'; p.actT = 0;
+    return true;
+  }
+
+  function updateCrossing(p, dt) {
+    const c = p.cross;
+    if (!c) { p.act = 'walk'; return; }
+    c.t += dt;
+    if (c.phase === 'approach') {
+      p.pose = 'walk'; p.running = false;
+      const d = Math.hypot(c.approach.x - p.x, c.approach.z - p.z);
+      if (d > 0.5) {
+        const sp = Math.min(1.55, 0.6 + d * 0.5);
+        movePed(p, ((c.approach.x - p.x) / d) * sp, ((c.approach.z - p.z) / d) * sp, dt);
+        p.moving = true;
+      } else {
+        faceTo(p, c.target.x, c.target.z, dt, 7);
+        // 신호 대기: 건너려는 도로의 차량 신호가 정지일 때만
+        const st = City.signalState(c.ix, c.iz, c.axis);
+        if (st === 'r' || c.t > 14) { c.phase = 'walk'; c.t = 0; }
+        else { p.pose = 'idle'; p.lookYaw = Math.sin(G.t * 1.6 + p.id) * 0.5; }
+      }
+      if (c.t > 40) { p.cross = null; p.act = 'walk'; }
       return;
     }
+    // 건너는 중
+    p.pose = 'walk'; p.moving = true; p.running = false;
+    const dx = c.target.x - p.x, dz = c.target.z - p.z, d = Math.hypot(dx, dz);
+    if (d < 0.8) {
+      // 새 블록으로 이동
+      const ni = U.clamp(c.ni, 0, City.RX.length - 2), nj = U.clamp(c.nj, 0, City.RZ.length - 2);
+      p.route = { i: ni, j: nj, s: Math.random(), dir: Math.random() < 0.5 ? 1 : -1 };
+      const q = citizenPerimeter(p.route);
+      // 현재 위치를 새 블록 둘레의 가장 가까운 지점으로
+      const per = [[p.x, q.z0], [q.x1, p.z], [p.x, q.z1], [q.x0, p.z]];
+      let bestD = 1e9, bestS = 0;
+      for (const pp of per) {
+        const dd = U.dist2(pp[0], pp[1], p.x, p.z);
+        if (dd < bestD) {
+          bestD = dd;
+          bestS = pp[1] === q.z0 ? (pp[0] - q.x0) / q.per
+            : pp[0] === q.x1 ? (q.W + (pp[1] - q.z0)) / q.per
+              : pp[1] === q.z1 ? (q.W + q.H + (q.x1 - pp[0])) / q.per
+                : (q.W * 2 + q.H + (q.z1 - pp[1])) / q.per;
+        }
+      }
+      p.route.s = U.clamp(bestS, 0, 0.999);
+      p.cross = null; p.act = 'walk'; p.actT = 0;
+      return;
+    }
+    movePed(p, (dx / d) * 1.75, (dz / d) * 1.75, dt);
+    // 신호가 바뀌어도 이미 건너는 중이면 계속 (현실적)
+  }
+
+  // 사람이 서 있는 곳이 해변인지
+  function isBeach(x, z) {
+    return x > (City.SAND_X0 || 92) && x < (City.OCEAN_X || 118) && !City.inPier(x, z);
+  }
+
+  function updateCitizen(p, dt) {
+    p.moving = false;
+    p.running = false;
+    p.diveT = Math.max(0, (p.diveT || 0) - dt);
+    p.actT = (p.actT || 0) - dt;
+
+    // ---- 점원은 카운터를 지킨다 ----
+    if (p.role === 'clerk') {
+      p.pose = 'idle';
+      const pl = G.player;
+      const d = U.dist(p.x, p.z, pl.inCar ? pl.inCar.x : pl.x, pl.inCar ? pl.inCar.z : pl.z);
+      faceTo(p, pl.inCar ? pl.inCar.x : pl.x, pl.inCar ? pl.inCar.z : pl.z, dt, 4);
+      p.lookPitch = d < 6 ? -0.05 : 0;
+      if (p.armsUp) { p.pose = 'cower'; p.cowering = true; }
+      return;
+    }
+
+    // ---- 비 오는 날: 우산을 쓰거나 처마 밑으로 대피 ----
+    const rainNow = (VC6.Sandbox && VC6.Sandbox.rainAmount) ? VC6.Sandbox.rainAmount() : 0;
+    if (rainNow > 0.3 && p.panicT <= 0) {
+      if (p.umbrella == null) p.umbrella = Math.random() < 0.58;
+      if (!p.umbrella && !p.rainShelter) {
+        const sh = shelterSpot(p.x, p.z);
+        if (sh) { p.rainShelter = sh; p.act = 'shelter'; p.actT = 0; }
+        else p.umbrella = true;
+      }
+    } else if (rainNow < 0.14) {
+      if (p.umbrella || p.rainShelter || p.act === 'shelter') { p.umbrella = false; p.rainShelter = null; if (p.act === 'shelter') p.act = 'walk'; }
+    }
+    if (p.act === 'shelter' && p.rainShelter && rainNow > 0.2) {
+      const sh = p.rainShelter;
+      const dxs = sh.x - p.x, dzs = sh.z - p.z, dsh = Math.hypot(dxs, dzs);
+      if (dsh > 0.9) {
+        p.pose = 'walk'; p.moving = true; p.running = dsh > 8;
+        movePed(p, (dxs / dsh) * (dsh > 8 ? 3.2 : 1.8), (dzs / dsh) * (dsh > 8 ? 3.2 : 1.8), dt);
+      } else {
+        p.pose = 'idle'; p.moving = false;
+        p.h = U.angDamp(p.h, Math.atan2(-dzs, -dxs), 4, dt);
+        p.lookYaw = Math.sin(G.t * 0.8 + p.id) * 0.3;
+        p.lookPitch = 0.12;
+      }
+      return;
+    }
+
+    // ---- 차량 회피 다이브 ----
+    if (p.diveT > 0) {
+      p.pose = 'dive';
+      movePed(p, p.diveVx || 0, p.diveVz || 0, dt);
+      p.diveVx *= 0.9; p.diveVz *= 0.9;
+      return;
+    }
+    p.dodgeCd = Math.max(0, (p.dodgeCd || 0) - dt);
+    if (!p.swimming && p.dodgeCd <= 0) {
+      for (const v of G.vehicles) {
+        if (v.dead || VTYPES[v.type].air) continue;
+        const sp2 = Math.hypot(v.vx || 0, v.vz || 0);
+        if (sp2 < 4.2) continue;
+        const dx = p.x - v.x, dz = p.z - v.z, d = Math.hypot(dx, dz);
+        const T2 = VTYPES[v.type];
+        if (d > T2.l * 0.55 + 3.0 || d < 0.3) continue;
+        const fxv = v.vx / sp2, fzv = v.vz / sp2;
+        const along = dx * fxv + dz * fzv;
+        const lateral = dx * -fzv + dz * fxv;
+        if (along < 0.4) continue;                                  // 차 앞쪽만
+        if (Math.abs(lateral) > T2.w * 0.5 + 0.7) continue;          // 진행 경로 안에 있을 때만
+        const sideSign = lateral > 0 ? 1 : -1;
+        p.diveT = 0.55; p.diveDir = sideSign; p.dodgeCd = 2.6;
+        p.diveVx = -fzv * sideSign * 5.6 + fxv * 1.2;
+        p.diveVz = fxv * sideSign * 5.6 + fzv * 1.2;
+        p.panicT = Math.max(p.panicT || 0, 2.2);
+        p.panicX = v.x + fxv * 4; p.panicZ = v.z + fzv * 4;
+        if (G.t - (p.screamT || -99) > 6) { p.screamT = G.t; Audio.play('scream', { vol: 0.26 }); }
+        return;
+      }
+    }
+
+    // ---- 공포 반응 (총성/폭발/사고) ----
+    if (p.panicT > 0) {
+      p.panicT -= dt;
+      if (p.cowering) {
+        p.pose = 'cower';
+        p.cowering = p.panicT > 0.8;
+        if (!p.cowering) { p.panicT = Math.max(p.panicT, 2.2); }
+        return;
+      }
+      // 도망 (달리기)
+      const sp = p.panicSpeed || 4.9;
+      const dx = p.x - p.panicX, dz = p.z - p.panicZ, d = Math.hypot(dx, dz) || 1;
+      const wob = Math.sin(G.t * 5 + p.id) * 0.4;
+      const c = Math.cos(wob), s = Math.sin(wob);
+      const ux = dx / d, uz = dz / d;
+      const hx = (ux * c - uz * s), hz = (ux * s + uz * c);
+      p.pose = 'walk'; p.running = true; p.moving = true;
+      movePed(p, hx * sp, hz * sp, dt, { turn: 9, phaseK: 4.6 });
+      if (p.panicT <= 0) {
+        p.act = 'walk'; p.actT = 0; assignRoute(p, p.x, p.z);
+        p.running = false;
+      }
+      return;
+    }
+    p.cowering = false;
+
+    // ---- 상태별 행동 ----
+    const act = p.act || (p.act = 'walk');
+
+    if (act === 'cross') { updateCrossing(p, dt); return; }
+
+    if (act === 'sit') {
+      const b = p.bench;
+      if (!b || p.actT <= 0) {
+        if (b) b.takenBy = null;
+        p.bench = null; p.act = 'walk'; p.actT = 0; p.seatY = 0;
+        p.pose = 'idle';
+        return;
+      }
+      const fx = b.x - BENCH_C.x, fz = b.z - BENCH_C.z, fl = Math.hypot(fx, fz) || 1;
+      p.h = Math.atan2(fz / fl, fx / fl);
+      p.x = b.x; p.z = b.z; p.seatY = 0.47;
+      p.pose = 'sit'; p.moving = false;
+      p.lookYaw = Math.sin(G.t * 0.7 + p.id) * 0.5;
+      // 가끔 스마트폰
+      if (p.actT < p.actDur * 0.45 && Math.random() < dt * 0.25) p.phone = !p.phone;
+      return;
+    }
+
+    if (act === 'think' || act === 'phone') {
+      p.pose = act === 'phone' ? 'idle' : 'idle';
+      if (act === 'phone') { p.phone = true; p.lookPitch = 0.34; }
+      p.lookYaw = Math.sin(G.t * 0.9 + p.id * 2) * 0.7;
+      if (p.actT <= 0) { p.phone = false; p.lookPitch = 0; p.act = 'walk'; p.actT = 0; }
+      return;
+    }
+
+    if (act === 'talk') {
+      const o = p.partner;
+      if (!o || !o.alive || o.partner !== p) { p.partner = null; p.act = 'walk'; p.actT = 0; return; }
+      const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz) || 1;
+      if (d > 1.6) {
+        p.pose = 'walk';
+        movePed(p, (dx / d) * 1.35, (dz / d) * 1.35, dt);
+        p.moving = true;
+      } else {
+        p.pose = 'talk';
+        p.h = Math.atan2(dz, dx);
+        p.lookYaw = U.clamp(((Math.atan2(dz, dx) - p.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -0.5, 0.5);
+        p.headPitchNow = 0.03 + Math.sin(G.t * 2 + p.id) * 0.05;
+      }
+      if (p.actT <= 0) {
+        if (o.partner === p) { o.partner = null; o.act = 'walk'; o.actT = U.rand(0.2, 1.5); }
+        p.partner = null; p.act = 'walk'; p.actT = 0;
+      }
+      return;
+    }
+
+    if (act === 'swim') {
+      p.pose = 'swim'; p.swimming = true;
+      if (p.actT <= 0) { p.swimming = false; p.act = 'walk'; p.actT = 0; p.y = 0; return; }
+      // 해안선 근처에서 헤엄
+      const ox = City.OCEAN_X || 118;
+      const tx = ox + 3 + Math.sin(G.t * 0.5 + p.id) * 2.5;
+      const dx = tx - p.x, dz = Math.sin(G.t * 0.7 + p.id * 2) * 1.2;
+      p.y = -0.5;
+      movePed(p, dx * 0.35, dz * 0.35, dt, { water: true, phaseK: 2.2 });
+      p.moving = true;
+      return;
+    }
+
+    if (act === 'beach') {
+      // 일광욕 (모래 위에 앉아/눕기)
+      p.pose = 'sit'; p.seatY = 0.22;
+      p.lookPitch = -0.12;
+      p.lookYaw = Math.sin(G.t * 0.5 + p.id) * 0.4;
+      p.skin = p.skin;
+      if (p.actT <= 0) { p.act = 'walk'; p.actT = 0; }
+      return;
+    }
+
+    if (act === 'benchwalk') {
+      const b = p.bench;
+      if (!b) { p.act = 'walk'; return; }
+      const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz);
+      if (d < 0.75) {
+        b.takenBy = p;
+        p.act = 'sit'; p.actT = p.actDur = U.rand(9, 26); p.seatY = 0.47;
+        return;
+      }
+      p.pose = 'walk'; p.moving = true;
+      movePed(p, (dx / d) * 1.5, (dz / d) * 1.5, dt);
+      if (p.actT < -18) { p.bench = null; p.act = 'walk'; }
+      return;
+    }
+
+    // ---- 기본: 인도 걷기 ----
     if (!p.route) assignRoute(p, p.x, p.z);
-    // 가끔 멈춰서 쉬기
-    if (p.restT > 0) { p.restT -= dt; p.moving = false; return; }
-    if (Math.random() < dt * 0.05) { p.restT = 1.5 + Math.random() * 2.5; return; }
     const r = p.route;
     const q = citizenPerimeter(r);
-    r.s = (r.s + (r.dir * p.speed * dt) / q.per + 1) % 1;
+    const speed = p.speed || 1.5;
+    r.s = (r.s + (r.dir * speed * dt) / q.per + 1) % 1;
     const pt = routePoint(r);
     p.x = pt.x; p.z = pt.z; p.h = pt.h;
-    p.walkPhase += dt * p.speed * 3.8;
+    p.pose = 'walk'; p.moving = true;
+    p.walkPhase += dt * speed * 3.6;
+    p.y = 0;
+    // 고개 돌리기 (주변을 살핀다)
+    p.lookYaw = Math.sin(G.t * 0.8 + p.id * 1.7) * 0.55;
+    p.lookPitch = 0;
+    // 플레이어가 가까이 지나가면 쳐다본다
+    const pl = G.player;
+    const px = pl.inCar ? pl.inCar.x : pl.x, pz = pl.inCar ? pl.inCar.z : pl.z;
+    const pd = U.dist(p.x, p.z, px, pz);
+    if (pd < 7) {
+      let rel = ((Math.atan2(pz - p.z, px - p.x) - p.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      p.lookYaw = U.clamp(rel, -0.9, 0.9);
+    }
+    // 다음 행동 결정
+    if (p.actT <= 0 && Math.random() < dt * 0.22) {
+      const roll = Math.random();
+      const beach = isBeach(p.x, p.z);
+      if (beach && roll < 0.5) {
+        if (roll < 0.22 && p.x < (City.OCEAN_X || 118) - 9) {
+          p.act = 'swim'; p.actT = U.rand(8, 18);
+        } else {
+          p.act = 'beach'; p.actT = U.rand(12, 26);
+          p.x += U.rand(-1.5, 1.5); p.z += U.rand(-1.5, 1.5);
+        }
+      } else if (roll < 0.34) {
+        const b = nearestBench(p.x, p.z, 26);
+        if (b) { p.bench = b; p.act = 'benchwalk'; p.actT = 0; }
+        else { p.act = 'think'; p.actT = U.rand(1.5, 3.5); }
+      } else if (roll < 0.52) {
+        p.act = 'phone'; p.actT = U.rand(3, 7);
+      } else if (roll < 0.70) {
+        // 대화 상대 찾기
+        let mate = null, md = 9;
+        for (const o of G.people) {
+          if (o === p || !o.alive || o.kind !== 'citizen' || o.partner || o.role === 'clerk') continue;
+          if (o.panicT > 0 || o.act === 'sit' || o.act === 'swim') continue;
+          const d2 = U.dist(p.x, p.z, o.x, o.z);
+          if (d2 < md) { md = d2; mate = o; }
+        }
+        if (mate) {
+          p.partner = mate; mate.partner = p;
+          p.act = 'talk'; p.actT = U.rand(7, 15);
+          mate.act = 'talk'; mate.actT = p.actT + U.rand(0.5, 2);
+        } else { p.act = 'think'; p.actT = U.rand(1.5, 3); }
+      } else if (roll < 0.80) {
+        if (!startCrossing(p)) { p.act = 'think'; p.actT = 2; }
+      } else {
+        p.act = 'think'; p.actT = U.rand(0.8, 2.2);
+      }
+      p.actDur = p.actT;
+      return;
+    }
     // 블록 바꾸기
     if (!r.hold && Math.random() < dt * 0.12) {
       r.i = U.clamp(r.i + U.randInt(-1, 1), 0, City.RX.length - 2);
@@ -1256,7 +1768,6 @@
       if (r.i === 4 && r.j === 2 && Math.random() < 0.6) { r.i = 3; }
     }
   }
-
   function moveTowardPoint(p, tx, tz, speed, dt, stopDist) {
     const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
     if (d > (stopDist || 0.3)) {
@@ -1282,6 +1793,38 @@
     p.strafeT -= dt;
     if (p.strafeT <= 0) { p.strafeT = U.rand(1.2, 2.8); p.strafe = Math.random() < 0.5 ? 1 : -1; }
     const ideal = p.role === 'boss' ? 9 : 11;
+    // 경찰: 체력이 줄거나 사거리 밖이면 근처 엄폐물로 이동해 엄폐 사격
+    if (p.kind === 'cop') {
+      p.coverT = (p.coverT || 0) - dt;
+      if (!p.cover && p.coverT <= 0 && (p.hp < p.maxHp * 0.65 || d > 26)) {
+        let best = null, bd = 100;
+        for (const rc of City.colliders) {
+          const cx = (rc.x0 + rc.x1) / 2, cz = (rc.z0 + rc.z1) / 2;
+          const dd = U.dist(p.x, p.z, cx, cz);
+          if (dd > 14 || dd < 2) continue;
+          const pl2 = U.dist(tx, tz, cx, cz);
+          if (pl2 < 6) continue;
+          if (dd < bd) { bd = dd; best = rc; }
+        }
+        if (best) {
+          // 적 반대편에 몸을 숨긴다
+          const cx = (best.x0 + best.x1) / 2, cz = (best.z0 + best.z1) / 2;
+          const ux = cx - tx, uz = cz - tz, ul = Math.hypot(ux, uz) || 1;
+          const ox = cx + (ux / ul) * ((best.x1 - best.x0) * 0.5 + 0.7), oz = cz + (uz / ul) * ((best.z1 - best.z0) * 0.5 + 0.7);
+          p.cover = { x: ox, z: oz, t: U.rand(3, 6) };
+          p.coverT = U.rand(4, 8);
+        } else p.coverT = 3;
+      }
+      if (p.cover) {
+        p.cover.t -= dt;
+        if (p.cover.t > 0 && U.dist(p.x, p.z, p.cover.x, p.cover.z) > 0.6) {
+          moveTowardPoint(p, p.cover.x, p.cover.z, 4.2, dt, 0.5);
+          p.h = U.angDamp(p.h, Math.atan2(tz - p.z, tx - p.x), 6, dt);
+          return;
+        }
+        if (p.cover.t <= 0) { p.cover = null; }
+      }
+    }
     if (d > ideal + 4) moveTowardPoint(p, tx, tz, p.kind === 'cop' ? 4.5 : 3.8, dt, 0.4);
     else if (d < ideal - 4.5) {
       // 뒤로 물러나며 사격
@@ -1312,6 +1855,37 @@
     }
   }
 
+  // 두 무리끼리 총격전 (거리 이벤트)
+  function updateDuel(p, dt) {
+    const foes = p.duel.filter((q) => q && q.alive);
+    if (!foes.length) { p.duel = null; p.aggroT = 0; p.state = 'idle'; return; }
+    let best = null, bd = 1e9;
+    for (const q of foes) { const d = U.dist2(p.x, p.z, q.x, q.z); if (d < bd) { bd = d; best = q; } }
+    const d = Math.sqrt(bd);
+    p.h = U.angDamp(p.h, Math.atan2(best.z - p.z, best.x - p.x), 7, dt);
+    p.pose = 'idle'; p.gun = true;
+    p.shootT = (p.shootT || 0) - dt;
+    if (d > 16) {
+      moveTowardPoint(p, best.x, best.z, 3.4, dt, 0.6);
+      p.moving = true;
+    } else if (d < 7) {
+      const ux = (p.x - best.x) / (d || 1), uz = (p.z - best.z) / (d || 1);
+      movePedStep(p, ux * 2.2 * dt, uz * 2.2 * dt);
+      p.moving = true;
+    }
+    if (p.shootT <= 0 && d < 26 && losClear(p.x, p.z, best.x, best.z)) {
+      p.shootT = U.rand(0.7, 1.5);
+      npcShoot(p, p.dmg || 7, 0.12, 'pistol');
+      if (Math.random() < 0.42) applyDamagePerson(best, (p.dmg || 7) * 0.7, p.kind === 'cop' ? 'cop' : 'gang');
+    }
+    if (Math.random() < dt * 0.5) panicNear(p.x, p.z, 18, p.x, p.z);
+  }
+  function movePedStep(p, dx, dz) {
+    p.x += dx; p.z += dz;
+    const hit = collideWorldCircle(p.x, p.z, 0.42);
+    if (hit) { p.x += hit.px; p.z += hit.pz; }
+  }
+
   function updatePeople(dt) {
     const pl = G.player;
     for (let i = 0; i < G.people.length; i++) {
@@ -1325,6 +1899,7 @@
       p.hitFlash = Math.max(0, (p.hitFlash || 0) - dt);
       if (p.kind === 'citizen') { updateCitizen(p, dt); }
       else if (p.kind === 'cop') {
+        if (p.duel && p.duel.length) { updateDuel(p, dt); continue; }
         if (G.player.stars > 0 && p.aggroT <= 0 && p.state === 'idle') {
           const d = Math.hypot(p.x - pl.x, p.z - pl.z);
           if (d < 70) { p.state = 'chase'; p.aggroT = 80; }
@@ -1346,6 +1921,11 @@
           if (p.wander) moveTowardPoint(p, p.wander.x, p.wander.z, 1.5, dt, 0.5);
         }
       } else if (p.kind === 'gang') {
+        // 거리 총격전: 상대 무리와 교전
+        if (p.duel && p.duel.length) {
+          updateDuel(p, dt);
+          continue;
+        }
         if (p.aggroT > 0 && p.state !== 'leave') { updateHostile(p, dt); }
         else if (p.state === 'leave') {
           p.leaveT -= dt;
@@ -1416,8 +1996,55 @@
   }
 
   // 헬리콥터 비행 (수직 상승/하강 + 전후진 + 요 회전)
+  // 경비행기: 활주 → 이륙 → 선회. 속도가 없으면 고도를 못 올린다.
+  function planePhys(v, dt, throttle, brake, steer, up, down) {
+    const T = VTYPES[v.type];
+    let sp = v.airspeed || 0;
+    if (throttle > 0) sp += T.acc * 1.5 * throttle * dt;
+    if (brake > 0) sp -= T.acc * 1.3 * brake * dt;
+    if (throttle <= 0 && brake <= 0) sp -= 1.6 * dt;
+    // 활주로가 아닌 곳(잔디/모래)은 가속이 느리다
+    const onRunway = v.x > City.AIRPORT.runway.x - 16 && v.x < City.AIRPORT.runway.x + 16 && v.z > City.AIRPORT.runway.z0 - 6 && v.z < City.AIRPORT.runway.z1 + 6;
+    if (!onRunway && v.y < 0.6) sp -= 2.4 * dt;
+    sp = U.clamp(sp, -4, T.max * 1.15);
+    v.airspeed = sp;
+    const liftSpeed = 34;                       // 이륙 속도
+    const canFly = sp > liftSpeed;
+    v.h += steer * T.turn * (0.35 + 0.65 * Math.min(1, sp / 40)) * dt;
+    // 상승/하강: 이륙 속도 이상에서만
+    const lift = (up ? 1 : 0) - (down ? 1 : 0);
+    let targetVy = 0;
+    if (canFly) targetVy = lift * 8.5 + 0.7;
+    else if (v.y > 0.4) targetVy = -3.2;
+    v.vy = U.damp(v.vy || 0, targetVy, 2.2, dt);
+    v.y = Math.max(0, (v.y || 0) + v.vy * dt);
+    const fx = Math.cos(v.h), fz = Math.sin(v.h);
+    v.vx = fx * sp; v.vz = fz * sp;
+    const nx = v.x + v.vx * dt, nz = v.z + v.vz * dt;
+    if (v.y > 2.2) { v.x = nx; v.z = nz; }
+    else {
+      const hit = collideWorldCircle(nx, nz, T.w * 0.42, { feetY: v.y, allowWater: true });
+      if (hit) {
+        v.x += hit.px; v.z += hit.pz; v.vx *= 0.2; v.vz *= 0.2; v.airspeed *= 0.3;
+        if (G.t - (v.lastSfx || 0) > 0.5) { v.lastSfx = G.t; Audio.play('crash', { vol: 0.4 }); damageVehicle(v, 8, 'crash'); }
+      } else { v.x = nx; v.z = nz; }
+    }
+    const gnd = (VC6.Sandbox && VC6.Sandbox.groundAt) ? VC6.Sandbox.groundAt(v.x, v.z, v.y + 0.7) : 0;
+    if (v.y <= gnd) {
+      if (v.vy < -4) damageVehicle(v, Math.min(60, Math.abs(v.vy) * 3), 'crash');
+      v.y = gnd; v.vy = 0;
+    }
+    v.roll = U.damp(v.roll || 0, -steer * 0.35 * Math.min(1, sp / 40), 3, dt);
+    v.pitch = U.damp(v.pitch || 0, U.clamp(v.vy * 0.06, -0.25, 0.3), 3, dt);
+    v.rotor = ((v.rotor || 0) + dt * (6 + Math.abs(sp) * 0.9)) % (Math.PI * 2);
+    v.boosting = false;
+    v.braking = brake > 0.05;
+  }
+  Game.planePhys = planePhys;
+
   function airPhys(v, dt, throttle, brake, steer, up, down) {
     const T = VTYPES[v.type];
+    if (T.plane) { planePhys(v, dt, throttle, brake, steer, up, down); return; }
     const lift = (up ? 1 : 0) - (down ? 1 : 0);
     const sp01 = Math.min(1, Math.abs(v.airspeed || 0) / 16);
     v.h += steer * T.turn * (0.55 + 0.45 * sp01) * dt;
@@ -1573,6 +2200,37 @@
         p.y = ground; p.vy = 0;
       }
     }
+    // 구르기 회피 (C / 모바일 ROLL)
+    p.rollCd = Math.max(0, (p.rollCd || 0) - dt);
+    if ((inp.roll || k['KeyC']) && p.rollCd <= 0 && !swimming) {
+      p.rollT = 0.42; p.rollCd = 0.95;
+      const dirA = moving ? Math.atan2(wz, wx) : p.h;
+      p.rollX = Math.cos(dirA); p.rollZ = Math.sin(dirA); p.rollDir = dirA;
+      p.h = dirA;
+      Audio.play('jump', { vol: 0.35 });
+      inp.roll = false;
+    }
+    if (p.rollT > 0) {
+      p.rollT -= dt;
+      const rk = Math.max(0.25, p.rollT / 0.42);
+      p.x += p.rollX * 12 * rk * dt; p.z += p.rollZ * 12 * rk * dt;
+      p.vx = p.rollX * 6 * rk; p.vz = p.rollZ * 6 * rk;
+      p.h = p.rollDir;
+      p.invuln = 0.3;
+      p.poseDebug = 'dive';
+      p.diveDir = 1;
+    } else if (p.poseDebug === 'dive' && !p.inCar) {
+      p.poseDebug = null;
+    }
+    // 엄폐 (Q 길게/모바일 COVER) — 벽에 붙어 앉으면 피해 감소
+    {
+      const nearWall = !!collideWorldCircle(p.x + Math.cos(p.h) * 0.7, p.z + Math.sin(p.h) * 0.7, 0.42);
+      p.coverMode = !!(inp.cover || k['KeyX']) && nearWall && !swimming;
+      p.crouch = p.coverMode;
+      if (p.coverMode) { p.poseDebug = 'cover'; p.invuln = Math.max(p.invuln || 0, 0.001); }
+      else if (p.poseDebug === 'cover') p.poseDebug = null;
+    }
+    p.invuln = Math.max(0, (p.invuln || 0) - dt);
     p.onRoof = p.y > 1.5 ? 1 : 0;
     p.x += p.vx * dt; p.z += p.vz * dt;
     const hit = collideWorldCircle(p.x, p.z, 0.42, { feetY: p.y, allowWater: true });
@@ -1588,9 +2246,18 @@
         Audio.play('step', { vol: sprint ? 0.5 : 0.32 });
       }
     }
+    p.sprintAnim = sprint && sp > 3.4;
+    // 어깨 너머 조준: 발사/조준 중에는 카메라를 살짝 옆으로
+    p.aiming = !!(inp.fire || k['KeyF'] || G.pointer.down || G.aimHold);
     // 시점 자동 정렬 (3D만 — 2D는 화면 고정)
     if (G.renderMode !== '2d' && sp > 0.8 && G.t - G.cam.lastManual > 2.2 && !(G.pointer.active && G.t - G.pointer.movedT < 1.2)) {
       G.cam.yaw = U.angDamp(G.cam.yaw, Math.atan2(wz, wx), 1.5, dt);
+    }
+    // 고개: 조준 방향을 살짝 따라간다
+    {
+      let rel = ((p.aimDir - p.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      p.headYaw = U.damp(p.headYaw || 0, U.clamp(rel, -0.7, 0.7), 8, dt);
+      p.headPitch = U.damp(p.headPitch || 0, (G.pointer.active && !p.inCar) ? 0.12 : 0, 6, dt);
     }
     // 조준 방향
     updateAim(dt, moveAng);
@@ -1728,6 +2395,18 @@
       if (v.dead) { v.wreckT -= dt; continue; }
       v.hitFlash = Math.max(0, (v.hitFlash || 0) - dt);
       if (v.doorT > 0) v.doorT = Math.max(0, v.doorT - dt * 2.4);
+      // 파손 연기 (체력 45% 이하)
+      if (v.hp < v.maxHp * 0.45 && G.fx.length < 520) {
+        const hk = 1 - v.hp / v.maxHp;
+        if (Math.random() < dt * (6 + hk * 22)) {
+          addFx({ x: v.x + U.rand(-0.5, 0.5) + Math.cos(v.h) * 1.2, y: 0.9, z: v.z + U.rand(-0.5, 0.5) + Math.sin(v.h) * 1.2,
+            vx: U.rand(-0.3, 0.3), vy: U.rand(1.4, 2.6), vz: U.rand(-0.3, 0.3), life: 0.9, max: 0.9, size: 0.55 + hk * 0.5,
+            color: hk > 0.7 ? [0.18, 0.17, 0.18] : [0.35, 0.34, 0.36], kind: 'smoke', grav: -0.8 });
+        }
+        if (hk > 0.75 && Math.random() < dt * 9) {
+          addFx({ x: v.x + Math.cos(v.h) * 1.0, y: 0.8, z: v.z + Math.sin(v.h) * 1.0, vx: 0, vy: 1.6, vz: 0, life: 0.32, max: 0.32, size: 0.6, color: [1, 0.5, 0.14], kind: 'glow', grav: -0.4 });
+        }
+      }
       if (v.controlled) continue;
       if (v.ai) {
         if (v.ai.kind === 'traffic') updateTrafficCar(v, dt);
@@ -1929,9 +2608,199 @@
   }
 
   // ---------- 카메라 ----------
+  // ---------- 날씨 연동 (샌드박스 날씨 → 노면 젖음/마찰) ----------
+  function updateWeather(dt) {
+    const W = G.weather;
+    const amt = (VC6.Sandbox && VC6.Sandbox.rainAmount) ? VC6.Sandbox.rainAmount() : 0;
+    W.rain = amt;
+    W.wet = U.damp(W.wet, amt > 0.12 ? Math.min(1, amt * 1.25) : 0, amt > W.wet ? 0.10 : 0.03, dt);
+    W.wind = 0.2 + amt * 0.9;
+    W.flash = Math.max(0, (W.flash || 0) - dt * 2.2);
+  }
+  Game.updateWeather = updateWeather;
+
+  // ---------- 목격자 신고 시스템 (911) ----------
+  // 플레이어가 범죄를 저지르면 주변 시민이 놀라고, 일부는 전화로 신고한다.
+  // 신고가 완료되면 경찰이 출동하고, 마지막 목격 위치를 중심으로 수색한다.
+  function updateWitnesses(dt) {
+    const p = G.player;
+    if (!p || p.dead) { G.witness = 0; return; }
+    const px = p.inCar ? p.inCar.x : p.x, pz = p.inCar ? p.inCar.z : p.z;
+    let watchers = 0, calling = 0;
+    const wantReport = p.stars > 0 || G.timeSinceCrime < 14;
+    for (const q of G.people) {
+      if (!q.alive || q.kind !== 'citizen' || q.role === 'clerk' || q.kind === 'driver') continue;
+      const d = U.dist(px, pz, q.x, q.z);
+      if (d > 30 || !wantReport) { q.reporting = false; continue; }
+      if (q.panicT <= 0 && !q.reporting) continue;
+      if (!losClear(q.x, q.z, px, pz)) { q.reporting = false; continue; }
+      watchers++;
+      // 겁이 많은 시민만 실제로 신고한다
+      if (q.reporting || (q.brave == null ? (q.brave = Math.random() < 0.55) : q.brave)) {
+        q.reporting = true;
+        q.reportT = (q.reportT || 0) + dt;
+        q.pose = 'idle'; q.phone = true;
+        calling++;
+        if (q.reportT > 3.6 && !q.reported) {
+          q.reported = true;
+          G.lastKnown = { x: px, z: pz, t: G.t };
+          if (p.stars > 0) {
+            p.evadeT = 0;
+            for (const cop of G.people) if (cop.kind === 'cop' && cop.alive) { cop.aggroT = Math.max(cop.aggroT, 20); cop.state = 'chase'; cop.lastSeen = { x: px, z: pz }; }
+            toast('📞 목격자가 경찰에 위치를 알렸다', 'warn');
+          } else {
+            addWanted(2, '목격자 911 신고', true);
+          }
+          Audio.play('star', { vol: 0.4 });
+        }
+      }
+    }
+    G.witness = watchers;
+    G.witnessCalling = calling;
+    // 신고가 끝난 사람은 진정
+    for (const q of G.people) {
+      if (q.reported && q.panicT <= 0) { q.reported = false; q.reportT = 0; q.reporting = false; q.phone = false; }
+    }
+  }
+  Game.updateWitnesses = updateWitnesses;
+
+  // ---------- 무작위 거리 이벤트 ----------
+  function eventSpot(minD, maxD) {
+    const p = G.player;
+    const px = p.inCar ? p.inCar.x : p.x, pz = p.inCar ? p.inCar.z : p.z;
+    for (let k = 0; k < 26; k++) {
+      const a = Math.random() * Math.PI * 2, d = U.rand(minD, maxD);
+      const x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d;
+      if (x > City.SAND_X0 - 6 || x < -150 || Math.abs(z) > 120) continue;
+      if (City.isWater(x, z) || City.inPier(x, z)) continue;
+      if (collideWorldCircle(x, z, 2.2)) continue;
+      return { x, z };
+    }
+    return null;
+  }
+
+  function startStreetEvent() {
+    const kinds = ['accident', 'shootout', 'race', 'heist'];
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    const spot = eventSpot(26, 70);
+    if (!spot) return;
+    const { x, z } = spot;
+    if (kind === 'accident') {
+      const a = Math.random() * Math.PI;
+      const v1 = makeVehicle('sedan', [0.9, 0.75, 0.2], x, z, a);
+      const v2 = makeVehicle('muscle', [0.7, 0.2, 0.2], x + 3.2, z + 1.2, a + 1.9);
+      for (const v of [v1, v2]) { v.hp = v.maxHp * 0.35; v.ai = null; v.driver = null; v.braking = true; }
+      burst(x + 1.5, 1.0, z + 0.6, 14, [1, 0.7, 0.35], 4, 0.3, 'glow', 0.5);
+      for (let k = 0; k < 3; k++) {
+        const q = addPerson('citizen', x + U.rand(-3, 3), z + U.rand(-3, 3), { hp: 40 });
+        q.panicT = 7; q.panicX = x; q.panicZ = z; q.act = 'think'; q.actT = 2.5; q.pose = 'talk';
+      }
+      toast('🚗 교통사고 발생 — 현장에 사람들이 몰려든다', 'info');
+    } else if (kind === 'shootout') {
+      const gangSide = Math.random() < 0.5 ? 'cop' : 'gang';
+      const n1 = 3, n2 = 2;
+      const g1 = [], g2 = [];
+      for (let k = 0; k < n1; k++) {
+        const q = addPerson(gangSide, x + U.rand(-6, 6), z + U.rand(-6, 6), { hp: 90, hasGun: true, dmg: 8 });
+        q.aggroT = 999; q.state = 'chase'; q.role = gangSide === 'gang' ? 'soldier' : ''; q.duelSide = 1;
+        g1.push(q);
+      }
+      const other = gangSide === 'cop' ? 'gang' : 'cop';
+      for (let k = 0; k < n2; k++) {
+        const q = addPerson(other, x + U.rand(-8, 8), z + U.rand(-8, 8), { hp: 90, hasGun: true, dmg: 8 });
+        q.aggroT = 999; q.state = 'chase'; q.duelSide = 2;
+        g2.push(q);
+      }
+      for (const q of g1) q.duel = g2;
+      for (const q of g2) q.duel = g1;
+      toast('💥 갱단 총격전 — 근처를 지나가지 마라', 'warn');
+      panicNear(x, z, 26, x, z);
+    } else if (kind === 'race') {
+      const a = Math.random() * Math.PI * 2;
+      const r1 = makeVehicle('sports', [1, 0.3, 0.6], x, z, a);
+      const r2 = makeVehicle('muscle', [0.3, 0.8, 1], x - Math.cos(a) * 4, z - Math.sin(a) * 4, a);
+      for (const v of [r1, r2]) { v.ai = { kind: 'speed', t: 0, dir: a }; v.raceT = 26; }
+      G.eventMarker = { x: x + Math.cos(a) * 90, z: z + Math.sin(a) * 90, r: 5.5, color: [1, 0.35, 0.75], label: '길거리 레이싱 결승', reward: 900, kind: 'race' };
+      G.markers.push({ x: G.eventMarker.x, z: G.eventMarker.z, r: 5.5, color: [1, 0.35, 0.75], label: '레이싱 결승', kind: 'event' });
+      toast('🏁 길거리 레이싱 시작 — 결승 지점까지 먼저 도착하면 $900', 'good');
+    } else {
+      const v = makeVehicle('van', [0.5, 0.6, 0.7], x, z, Math.random() * Math.PI * 2);
+      v.tag = 'heist';
+      G.eventMarker = { x: v.x, z: v.z, r: 4, color: [1, 0.8, 0.25], label: '현금 수송차', reward: 1400, kind: 'heist', carId: v.id };
+      G.markers.push({ x: v.x, z: v.z, r: 4, color: [1, 0.8, 0.25], label: '현금 수송차 습격', kind: 'event', follow: v });
+      toast('💰 현금 수송차가 근처에 멈췄다 — 탈취하면 $1,400', 'good');
+    }
+  }
+
+  function updateStreetEvents(dt) {
+    const p = G.player;
+    G.timeSinceCrime = (G.timeSinceCrime || 0) + dt;
+    G.eventT = (G.eventT == null ? 26 : G.eventT) - dt;
+    if (G.eventT <= 0 && !G.eventMarker) {
+      G.eventT = U.rand(50, 105);
+      startStreetEvent();
+    }
+    // 레이싱 카 AI (직선 질주)
+    for (const v of G.vehicles) {
+      if (!v.ai || v.ai.kind !== 'speed') continue;
+      v.raceT = (v.raceT || 0) - dt;
+      const a = v.ai.dir;
+      v.vx = Math.cos(a) * 26; v.vz = Math.sin(a) * 26;
+      v.x += v.vx * dt; v.z += v.vz * dt;
+      v.h = a;
+      v._spin = ((v._spin || 0) + 26 * dt / 0.35) % (Math.PI * 200);
+      vehicleWorldCollide(v, dt);
+      if (v.raceT <= 0) { v.ai = null; }
+    }
+    // 이벤트 마커 판정
+    const em = G.eventMarker;
+    if (em) {
+      const px = p.inCar ? p.inCar.x : p.x, pz = p.inCar ? p.inCar.z : p.z;
+      if (em.kind === 'heist') {
+        const car = G.vehicles.find((v) => v.id === em.carId);
+        if (car) { em.x = car.x; em.z = car.z; }
+        if (!car || car.dead) { G.eventMarker = null; toast('💰 수송차가 파괴됐다', 'warn'); }
+        else if (p.inCar === car) {
+          addMoney(em.reward);
+          toast('💰 현금 수송차 습격 성공 +$' + em.reward, 'good');
+          addWanted(2, '현금 수송차 강탈');
+          G.eventMarker = null;
+          Audio.play('cash');
+        }
+      } else if (em.kind === 'race') {
+        if (U.dist(px, pz, em.x, em.z) < em.r) {
+          addMoney(em.reward);
+          toast('🏁 결승 도착! +$' + em.reward, 'good');
+          G.eventMarker = null;
+          Audio.play('cash');
+        }
+      }
+    }
+    // 끝난 이벤트 마커 정리
+    G.markers = G.markers.filter((m) => m.kind !== 'event' || (m.follow && !m.follow.dead) || Math.hypot(m.x - (p.inCar ? p.inCar.x : p.x), m.z - (p.inCar ? p.inCar.z : p.z)) < 200);
+  }
+  Game.updateStreetEvents = updateStreetEvents;
+
+  // 비를 피할 곳(건물 처마 밑) 찾기
+  function shelterSpot(x, z) {
+    let best = null, bd = 1e9;
+    for (const b of City.buildings) {
+      const cx = Math.max(b.x0, Math.min(b.x1, x)), cz = Math.max(b.z0, Math.min(b.z1, z));
+      const d = U.dist2(x, z, cx, cz);
+      if (d < bd && d > 9) { bd = d; best = { x: cx, z: cz, b: b }; }
+    }
+    if (!best) return null;
+    const b = best.b;
+    const dx = best.x - (b.x0 + b.x1) / 2, dz = best.z - (b.z0 + b.z1) / 2;
+    const l = Math.hypot(dx, dz) || 1;
+    return { x: best.x + (dx / l) * 1.6, z: best.z + (dz / l) * 1.6 };
+  }
+
   function updateCamera(dt) {
     const p = G.player, cam = G.cam;
     const inCar = !!p.inCar;
+    cam.shoulder = (!inCar && (p.aiming || G.aimHold)) ? 1 : 0;
+    cam.shoulderX = 0.46;
     const tx = inCar ? p.inCar.x : p.x, tz = inCar ? p.inCar.z : p.z;
     if (inCar) {
       const car = p.inCar, cT = VTYPES[car.type];
@@ -1943,15 +2812,15 @@
         cam.dist = U.damp(cam.dist, 13.5, 3, dt);
         cam.elev = U.damp(cam.elev, 0.24, 3, dt);
       } else if (cT.water) {
-        cam.dist = U.damp(cam.dist, 12.5 + Math.min(3, sp * 0.08), 3, dt);
-        cam.elev = U.damp(cam.elev, 0.22, 3, dt);
+        cam.dist = U.damp(cam.dist, 11.0 + Math.min(3, sp * 0.07), 3, dt);
+        cam.elev = U.damp(cam.elev, 0.21, 3, dt);
       } else {
-        cam.dist = U.damp(cam.dist, 10.2 + Math.min(4, sp * 0.09), 3, dt);
-        cam.elev = U.damp(cam.elev, 0.245, 3, dt);
+        cam.dist = U.damp(cam.dist, 8.6 + Math.min(3.6, sp * 0.085), 3, dt);
+        cam.elev = U.damp(cam.elev, 0.195, 3, dt);
       }
     } else {
-      cam.dist = U.damp(cam.dist, p.swim ? 5.4 : 6.8, 4, dt);
-      cam.elev = U.damp(cam.elev, p.swim ? 0.3 : 0.27, 3, dt);
+      cam.dist = U.damp(cam.dist, p.swim ? 4.8 : (p.aiming ? 4.4 : 5.2), 4, dt);
+      cam.elev = U.damp(cam.elev, p.swim ? 0.28 : 0.235, 3, dt);
     }
     cam.shake = Math.max(0, cam.shake - dt * 2.6);
     G.hurtFlash = Math.max(0, G.hurtFlash - dt * 2.2);
@@ -1974,6 +2843,12 @@
     updateMissions(dt);
     updateFx(dt);
     updateCitizenSpawner(dt);
+    updateWeather(dt);
+    if (G.keys['KeyH'] || G.input.heroSwitch) { G.input.heroSwitch = false; G.keys['KeyH'] = false; switchHero(); }
+    G.saveT = (G.saveT || 0) + dt;
+    if (G.saveT > 12) { G.saveT = 0; saveGame(); }
+    updateWitnesses(dt);
+    updateStreetEvents(dt);
     updateCamera(dt);
     if ((G.frame = (G.frame || 0) + 1) % 15 === 0) enforceBudget();
     if (VC6.Net) VC6.Net.tick(dt);
@@ -2046,8 +2921,14 @@
 
   Game.start = function () {
     G.started = true; G.paused = false;
+    const hadSave = !G.player ? loadGame() : false;
     if (!G.player) Game.initWorld();
     G.t = 0;
+    if (hadSave) {
+      applyHeroState(G.activeHero || 'lucia', true);
+      G.player.money = G.heroes[G.activeHero].money;
+      toast('💾 저장된 진행을 불러왔다 — ' + HEROES[G.activeHero].name + ' · $' + Math.round(G.player.money), 'info');
+    }
     updateCamera(0.016);
   };
   Game.stop = function () {
@@ -2056,7 +2937,9 @@
   };
   Game.resetRun = function () {
     const money = G.player ? G.player.money : 0;
+    const hero = G.activeHero, heroes = G.heroes, props = G.properties;
     Game.initWorld();
+    G.activeHero = hero; G.heroes = heroes; G.properties = props;
     G.player.money = money;
     G.started = false; G.paused = false;
   };

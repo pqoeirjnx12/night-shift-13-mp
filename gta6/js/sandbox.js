@@ -90,6 +90,7 @@
     { id: 'store', kind: 'store', label: '24시 마트 — 계산대', x: -50, z: 98.8, r: 3.6 },
     { id: 'safe', kind: 'safe', label: '세이프하우스 — 잠자기/옷', x: 102.4, z: 42.8, r: 3.6, inside: { x0: 99.6, x1: 105.4, z0: 40.4, z1: 45.4 } },
     { id: 'spray', kind: 'spray', label: "Pay 'n' Spray — 도색/수리", x0: -59.6, x1: -50.5, z0: 101, z1: 108.2, car: true },
+    { id: 'tune', kind: 'tune', label: "Pay 'n' Spray — 튜닝", x: -55, z: 99.4, r: 3.4 },
     { id: 'atm1', kind: 'atm', label: 'ATM — 인출/해킹', x: -86, z: -90.1, r: 2.8 },
     { id: 'atm2', kind: 'atm', label: 'ATM — 인출/해킹', x: -42.6, z: 100.6, r: 2.8 },
     { id: 'atm3', kind: 'atm', label: 'ATM — 인출/해킹', x: 152, z: 103.3, r: 2.8 }
@@ -366,8 +367,73 @@
     if (zn.kind === 'store') { openStore(); return true; }
     if (zn.kind === 'safe') { openSafe(); return true; }
     if (zn.kind === 'atm') { openATM(zn.id); return true; }
+    if (zn.kind === 'tune') { tunePanel(); return true; }
     return false;
   };
+
+  // ---------------------------------------------------------------- 튜닝샵 (도색 · 엔진 · 부스트 · 방탄)
+  function tuneTarget() {
+    const p = G.player;
+    if (p.inCar) return p.inCar;
+    if (p.lastCar && !p.lastCar.dead) return p.lastCar;
+    // 가장 가까운 차량
+    let best = null, bd = 36;
+    for (const v of G.vehicles) {
+      if (v.dead) continue;
+      const d = U.dist2(v.x, v.z, p.x, p.z);
+      if (d < bd) { bd = d; best = v; }
+    }
+    return best;
+  }
+  function tunePanel() {
+    const p = G.player;
+    const v = tuneTarget();
+    const cash = Math.round(p.money);
+    const carName = v ? (VTYPES[v.type] ? VTYPES[v.type].name : v.type) : '차량 없음';
+    const tn = (v && v.tune) || { engine: 0, boost: 0, armor: 0 };
+    const lv = (n) => '●'.repeat(n) + '○'.repeat(3 - n);
+    const rows = v ? ''
+      + '<button class="sb-row" data-tune="engine"><span>🔧 엔진 튜닝 <i>' + lv(tn.engine) + ' · 가속/최고속 ↑</i></span><em>$' + (tn.engine >= 3 ? 'MAX' : 400) + '</em></button>'
+      + '<button class="sb-row" data-tune="boost"><span>🔥 부스트 <i>' + lv(tn.boost) + ' · 니트로 지속 ↑</i></span><em>$' + (tn.boost >= 3 ? 'MAX' : 300) + '</em></button>'
+      + '<button class="sb-row" data-tune="armor"><span>🛡 방탄 패널 <i>' + lv(tn.armor) + ' · 차체 내구 ↑</i></span><em>$' + (tn.armor >= 3 ? 'MAX' : 500) + '</em></button>'
+      : '<div class="sb-warn">가까이에 차량이 없다 — 차를 가져오거나 근처에 세워라</div>';
+    const cols = SPRAY_COLORS.map((c, i) => '<button class="sb-swatch" data-tunecolor="' + i + '" style="background:' + U.css(c) + '"></button>').join('');
+    openPanel('tune', '<div class="sb-head"><b>Pay \'n\' Spray · 튜닝</b><span class="sb-sub">' + carName + '</span><button class="sb-x">✕</button></div>'
+      + '<div class="sb-body">' + rows
+      + '<div class="sb-note">도색</div><div class="sb-colors">' + cols + '</div>'
+      + '<div class="sb-note">주인공 전환은 <b>H</b> 키 · 진행은 자동 저장된다</div>'
+      + '<div class="sb-foot">현금 $' + cash + '</div></div>');
+  }
+  function buyTune(kind) {
+    const p = G.player;
+    const v = tuneTarget();
+    if (!v) { toast('🚗 차량이 필요하다', 'warn'); return; }
+    v.tune = v.tune || { engine: 0, boost: 0, armor: 0 };
+    const cost = kind === 'engine' ? 400 : kind === 'boost' ? 300 : 500;
+    if (v.tune[kind] >= 3) { toast('이미 최대 단계다', 'warn'); return; }
+    if (p.money < cost) { toast('💸 현금이 부족하다', 'warn'); return; }
+    Game.addMoney(-cost, true);
+    v.tune[kind]++;
+    if (kind === 'armor') { v.maxHp = Math.round(VTYPES[v.type].hp * (1 + 0.16 * v.tune.armor)); v.hp = v.maxHp; }
+    Audio.play('cash');
+    toast('🔧 ' + (kind === 'engine' ? '엔진' : kind === 'boost' ? '부스트' : '방탄') + ' ' + v.tune[kind] + '단계 완료', 'good');
+    burst(v.x, 1.0, v.z, 8, [0.6, 0.9, 1], 3, 0.3, 'glow', 0.4);
+    tunePanel();
+  }
+  function tuneColor(i) {
+    const v = tuneTarget();
+    if (!v) return;
+    const p = G.player;
+    if (p.money < 120) { toast('💸 현금이 부족하다', 'warn'); return; }
+    Game.addMoney(-120, true);
+    v.color = SPRAY_COLORS[i % SPRAY_COLORS.length];
+    v.neon = [Math.min(1, v.color[0] * 0.6 + 0.4), Math.min(1, v.color[1] * 0.6 + 0.4), Math.min(1, v.color[2] * 0.6 + 0.4)];
+    Audio.play('cash');
+    toast('🎨 도색 완료', 'good');
+    tunePanel();
+  }
+  SB.tunePanel = tunePanel;
+  SB.buyTune = buyTune;
 
   // ---------------------------------------------------------------- 도색/수리샵
   const SPRAY_COLORS = [
@@ -604,6 +670,8 @@
       toast('👕 옷을 갈아입었다', 'good');
       Audio.play('door', { vol: 0.3 });
     }));
+    card.querySelectorAll('[data-tune]').forEach((b) => b.addEventListener('click', () => buyTune(b.dataset.tune)));
+    card.querySelectorAll('[data-tunecolor]').forEach((b) => b.addEventListener('click', () => tuneColor(parseInt(b.dataset.tunecolor, 10))));
     card.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => {
       if (b.dataset.act === 'withdraw') atmWithdraw();
       else if (b.dataset.act === 'hack') startHack();

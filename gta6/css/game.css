@@ -741,3 +741,13 @@ body:not(.in-car) #btn-fire2 { display: none !important; }
   .sb-card { width: min(380px, 96vw); }
   .sb-head b { font-size: 18px; }
 }
+
+/* ---- 튜닝 패널 ---- */
+.sb-colors { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.sb-swatch {
+  width: 42px; height: 42px; border-radius: 10px; border: 2px solid rgba(255,255,255,.35);
+  box-shadow: 0 2px 10px rgba(0,0,0,.35); cursor: pointer; transition: transform .12s ease, border-color .12s;
+}
+.sb-swatch:active { transform: scale(.93); }
+.sb-row em { font-style: normal; }
+.sb-tune-lv { letter-spacing: 1px; color: #9bffcf; }

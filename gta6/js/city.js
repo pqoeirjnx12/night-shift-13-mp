@@ -13,6 +13,9 @@
   City.SAND_X0 = 96;
   City.OCEAN_X = 114;
   City.SPAWN = { x: 97.4, z: 16.5, h: Math.PI / 2 };
+  // ---- 신규 구역: 공항 / 늪지대 ----
+  City.AIRPORT = { x0: -232, x1: -118, z0: 118, z1: 228, runway: { x: -176, hw: 11, z0: 126, z1: 218 }, apron: { x0: -158, x1: -122, z0: 126, z1: 158 } };
+  City.SWAMP = { x0: -112, x1: 44, z0: -230, z1: -148 };
   City.PIER = { x0: 112, x1: 192, z0: 96, z1: 104, deckY: 0.55 };
   City.HARBOR = { x0: -156, x1: 60, z0: 126, z1: 178 };
   City.PARK = { i: 4, j: 2 };
@@ -439,6 +442,11 @@
     { type: 'sports', color: [0.65, 1.0, 0.2], x: -46, z: 104, h: 0 }, // 24H 주차장
     { type: 'muscle', color: [1.0, 0.35, 0.15], x: -44.5, z: 106.5, h: 0 },
     { type: 'sedan', color: [0.95, 0.95, 0.95], x: -14, z: 4.4, h: Math.PI },
+    // ---- 레오니다 국제공항 ----
+    { type: 'plane', color: [0.95, 0.96, 1.0], x: -140, z: 140, h: 0, tag: 'plane' },
+    { type: 'heli', color: [0.25, 0.3, 0.38], x: -126, z: 168, h: Math.PI / 2, tag: 'heli' },
+    { type: 'sports', color: [0.95, 0.35, 0.2], x: -160, z: 152, h: Math.PI / 2 },
+    { type: 'van', color: [0.6, 0.62, 0.68], x: -120, z: 132, h: 0 },
     { type: 'van', color: [0.55, 0.6, 0.66], x: -130, z: 4.4, h: 0 },
     { type: 'motorcycle', color: [0.2, 0.9, 0.9], x: 47.6, z: 57, h: Math.PI / 2 }
   ];
@@ -456,6 +464,9 @@
     return x > City.OCEAN_X && !City.inPier(x, z);
   };
   City.zoneAt = function (x, z) {
+    const A = City.AIRPORT, SW = City.SWAMP;
+    if (x >= A.x0 && x <= A.x1 && z >= A.z0 && z <= A.z1) return '레오니다 국제공항';
+    if (x >= SW.x0 && x <= SW.x1 && z >= SW.z0 && z <= SW.z1) return '그래스리버 늪';
     if (City.isWater(x, z)) return '바다';
     if (City.inPier(x, z)) return '바이스 피어';
     if (x > City.SAND_X0) return '오션 비치';

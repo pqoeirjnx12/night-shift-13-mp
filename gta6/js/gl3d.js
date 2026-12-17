@@ -83,6 +83,30 @@
     return o;
   }
 
+  // 관절 파츠용: base * T(pos) * Ry*Rz*Rx
+  function m4part(base, px, py, pz, rx, ry, rz, sc) {
+    const cx = Math.cos(rx || 0), sx = Math.sin(rx || 0);
+    const cy = Math.cos(ry || 0), sy = Math.sin(ry || 0);
+    const cz = Math.cos(rz || 0), sz = Math.sin(rz || 0);
+    const r00 = cy * cz, r01 = -cy * sz * cx + sy * sx, r02 = cy * sz * sx + sy * cx;
+    const r10 = sz, r11 = cz * cx, r12 = -cz * sx;
+    const r20 = -sy * cz, r21 = sy * sz * cx + cy * sx, r22 = -sy * sz * sx + cy * cx;
+    const s = sc == null ? 1 : sc;
+    const b0x = base[0], b0y = base[1], b0z = base[2];
+    const b1x = base[4], b1y = base[5], b1z = base[6];
+    const b2x = base[8], b2y = base[9], b2z = base[10];
+    const o = new Float32Array(16);
+    o[0] = (b0x * r00 + b1x * r10 + b2x * r20) * s; o[1] = (b0y * r00 + b1y * r10 + b2y * r20) * s; o[2] = (b0z * r00 + b1z * r10 + b2z * r20) * s; o[3] = 0;
+    o[4] = (b0x * r01 + b1x * r11 + b2x * r21) * s; o[5] = (b0y * r01 + b1y * r11 + b2y * r21) * s; o[6] = (b0z * r01 + b1z * r11 + b2z * r21) * s; o[7] = 0;
+    o[8] = (b0x * r02 + b1x * r12 + b2x * r22) * s; o[9] = (b0y * r02 + b1y * r12 + b2y * r22) * s; o[10] = (b0z * r02 + b1z * r12 + b2z * r22) * s; o[11] = 0;
+    o[12] = base[12] + b0x * px + b1x * py + b2x * pz;
+    o[13] = base[13] + b0y * px + b1y * py + b2y * pz;
+    o[14] = base[14] + b0z * px + b1z * py + b2z * pz;
+    o[15] = 1;
+    return o;
+  }
+  const rotXY = (ang, x, y) => [x * Math.cos(ang) - y * Math.sin(ang), x * Math.sin(ang) + y * Math.cos(ang)];
+
   // ================= 셰이더 =================
   function compile(type, src) {
     const sh = gl.createShader(type);
@@ -109,7 +133,7 @@
     varying vec3 vCol; varying float vFog; varying float vShine;
     varying vec2 vTexUV; varying float vTexAmt; varying float vTexFade;
     uniform vec3 uAmbient, uSunCol, uLightDir, uFogCol, uTint, uTint2, uSkyCol;
-    uniform float uGlow, uSunInt, uFogNear, uFogFar, uTileN;
+    uniform float uGlow, uSunInt, uFogNear, uFogFar, uTileN, uWet;
     void main(){
       vec4 wp = uModel * vec4(aPos, 1.0);
       vec3 n = normalize(mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz) * aNrm);
@@ -125,6 +149,9 @@
       float spec = pow(max(dot(n, hvec), 0.0), 46.0) * (0.08 + 1.05 * isPaint);
       float fres = pow(1.0 - max(dot(n, vd), 0.0), 3.0) * (0.04 + 0.22 * isPaint);
       lit += uSunCol * uSunInt * spec * 1.15 + (uSkyCol * 0.35 + uSunCol * 0.2) * fres;
+      // 젖은 노면: 하늘 반사 + 어두운 아스팔트 + 젖은 광택
+      float groundK = uWet * smoothstep(0.55, 0.95, n.y);
+      lit = mix(lit, lit * 0.42 + uSkyCol * 1.05 + uSunCol * 0.16, groundK * 0.72);
       float em = clamp(aEmis * uGlow, 0.0, 1.0);
       vec3 emc = base * 1.45 + vec3(0.07) * aEmis;
       vec3 col = mix(lit, emc, em);
@@ -772,6 +799,137 @@
     // ---- 샌드박스 구조물 (도색샵 · 세이프하우스 · 주유소 캐노피 · 헬리패드 · 마트 카운터) ----
     buildSandboxStructures(g);
 
+    // 구역 충돌체 등록 도우미
+    function col(x0, x1, z0, z1, tag, h) { City.colliders.push({ x0, x1, z0, z1, tag, h }); }
+    // ---- 레오니다 국제공항 (활주로 · 계류장 · 격납고 · 관제탑) ----
+    (function buildAirport() {
+      const A = City.AIRPORT, R = A.runway;
+      const asphalt = [0.30, 0.30, 0.33], taxiC = [0.34, 0.34, 0.37], grassC = [0.42, 0.55, 0.32];
+      const white = [0.92, 0.92, 0.95], yellow = [0.95, 0.82, 0.24], steel = [0.55, 0.57, 0.62];
+      // 잔디 바탕
+      flat(g, A.x0, A.x1, A.z0, A.z1, 0.02, grassC, 0, 18, TX.GRASS, 6);
+      // 활주로
+      flat(g, R.x - R.hw, R.x + R.hw, R.z0, R.z1, 0.05, asphalt, 0, 14, TX.ASPHALT, 6);
+      // 센터라인 + 숫자
+      for (let z = R.z0 + 6; z < R.z1 - 6; z += 9) {
+        g.box(R.x - 0.22, R.x + 0.22, 0.06, 0.07, z, z + 4.2, white, 0.15);
+      }
+      for (const zz of [R.z0 + 0.8, R.z1 - 1.6]) {
+        for (let k = -4; k <= 4; k++) {
+          if (Math.abs(k) < 1) continue;
+          g.box(R.x + k * 1.6 - 0.45, R.x + k * 1.6 + 0.45, 0.06, 0.07, zz, zz + 1.2, white, 0.12);
+        }
+      }
+      // 유도로 (활주로 → 계류장)
+      flat(g, A.apron.x0, R.x + R.hw, 136, 148, 0.05, taxiC, 0, 14, TX.ASPHALT_LOT, 6);
+      // 계류장
+      flat(g, A.apron.x0, A.apron.x1, A.apron.z0, A.apron.z1, 0.05, [0.36, 0.36, 0.39], 0, 14, TX.ASPHALT_LOT, 5);
+      // 계류장 유도선
+      for (const [lx, lz] of [[-146, 132], [-134, 132], [-146, 148]]) {
+        g.box(lx - 0.16, lx + 0.16, 0.06, 0.07, lz, lz + 8, yellow, 0.12);
+      }
+      // 활주로 가장자리 등
+      for (let z = R.z0; z <= R.z1; z += 11) {
+        for (const sg of [-1, 1]) {
+          g.box(R.x + sg * (R.hw + 0.6) - 0.18, R.x + sg * (R.hw + 0.6) + 0.18, 0.07, 0.22, z - 0.18, z + 0.18, [1, 0.86, 0.5], 1);
+        }
+      }
+      // 격납고 (아치형)
+      const hx0 = -150, hx1 = -128, hz0 = 160, hz1 = 184, hh = 11;
+      g.box(hx0, hx1, 0, hh * 0.62, hz0, hz0 + 0.6, [0.42, 0.44, 0.48], 0);
+      g.box(hx0, hx1, 0, hh * 0.62, hz1 - 0.6, hz1, [0.42, 0.44, 0.48], 0);
+      g.box(hx0, hx0 + 0.6, 0, hh * 0.62, hz0, hz1, [0.42, 0.44, 0.48], 0);
+      g.box(hx1 - 0.6, hx1, 0, hh * 0.62, hz0, hz1, [0.42, 0.44, 0.48], 0);
+      // 아치 지붕
+      for (let k = 0; k < 12; k++) {
+        const a0 = Math.PI * (k / 12), a1 = Math.PI * ((k + 1) / 12);
+        const az0 = (hz0 + hz1) / 2 - Math.cos(a0) * ((hz1 - hz0) / 2), az1 = (hz0 + hz1) / 2 - Math.cos(a1) * ((hz1 - hz0) / 2);
+        const ay0 = hh * 0.62 + Math.sin(a0) * hh * 0.38, ay1 = hh * 0.62 + Math.sin(a1) * hh * 0.38;
+        g.quadAuto([hx0, ay0, az0], [hx1, ay0, az0], [hx1, ay1, az1], [hx0, ay1, az1], [0, 0.7, 0.7], 0.05);
+      }
+      // 격납고 문 (열린 어두운 입구)
+      g.box(hx1 - 0.05, hx1 + 0.05, 0, hh * 0.6, hz0 + 3, hz1 - 3, [0.05, 0.05, 0.07], 0.05);
+      // 관제탑
+      const tx = -206, tz = 132;
+      g.box(tx - 4, tx + 4, 0, 16, tz - 4, tz + 4, [0.50, 0.52, 0.56], 0);
+      g.frustum(tx - 5.2, tx + 5.2, tz - 5.2, tz + 5.2, 16, tx - 4.4, tx + 4.4, tz - 4.4, tz + 4.4, 19.5, [0.30, 0.36, 0.44], 0.5);
+      g.box(tx - 5.4, tx + 5.4, 19.5, 20.1, tz - 5.4, tz + 5.4, [0.42, 0.44, 0.48], 0);
+      g.cyl('y', tx, 22, tz, 0.14, 0.1, 4.4, 6, steel, 0);
+      g.sphere(tx, 24.4, tz, 0.3, 0.3, 0.3, 8, 4, [1, 0.2, 0.2], 1);
+      // 창문 띠
+      for (const [ax, az, w, d] of [[tx, tz - 5.25, 8, 0.1], [tx, tz + 5.25, 8, 0.1], [tx - 5.25, tz, 0.1, 8], [tx + 5.25, tz, 0.1, 8]]) {
+        g.box(ax - w / 2, ax + w / 2, 16.8, 18.9, az - d / 2, az + d / 2, [0.35, 0.75, 0.9], 0.75);
+      }
+      // 연료 탱크 + 차량
+      for (const [fx, fz] of [[-160, 172], [-160, 184]]) {
+        g.cyl('y', fx, 2.4, fz, 2.6, 2.6, 4.8, 12, [0.72, 0.74, 0.78], 0.05);
+        g.cyl('y', fx, 4.9, fz, 2.2, 0.6, 0.6, 12, [0.6, 0.62, 0.66], 0.05);
+      }
+      // 공항 사인
+      g.box(-150, -146, 0, 2.2, 118.4, 118.7, [0.1, 0.12, 0.2], 0.2);
+      // 담장 (충돌)
+      for (const [x0, x1, z0, z1] of [[A.x0, A.x0 + 1, A.z0, A.z1], [A.x0, A.x1, A.z1 - 1, A.z1]]) {
+        col(x0, x1, z0, z1, 'airport', 2.2);
+        g.box(x0, x1, 0, 2.2, z0, z1, [0.62, 0.63, 0.66], 0);
+      }
+      // 격납고/관제탑 충돌
+      col(hx0, hx1, hz0, hz0 + 0.8, 'hangar', hh);
+      col(hx0, hx1, hz1 - 0.8, hz1, 'hangar', hh);
+      col(hx0, hx0 + 0.8, hz0, hz1, 'hangar', hh);
+      col(tx - 4.2, tx + 4.2, tz - 4.2, tz + 4.2, 'tower', 24);
+      for (const [fx, fz] of [[-160, 172], [-160, 184]]) col(fx - 2.7, fx + 2.7, fz - 2.7, fz + 2.7, 'tank', 6);
+    })();
+
+    // ---- 그래스리버 늪지대 (물길 · 죽은 나무 · 갈대 · 오두막) ----
+    (function buildSwamp() {
+      const S = City.SWAMP;
+      const mud = [0.33, 0.30, 0.22], mudD = [0.24, 0.22, 0.16], waterC = [0.16, 0.30, 0.26], reedC = [0.42, 0.52, 0.28], deadC = [0.28, 0.24, 0.20];
+      flat(g, S.x0, S.x1, S.z0, S.z1, 0.015, mud, 0, 16, TX.SAND, 5);
+      const rr = U.rng(70707);
+      // 물길 / 늪 웅덩이
+      for (let k = 0; k < 16; k++) {
+        const cx = S.x0 + 8 + rr() * (S.x1 - S.x0 - 16);
+        const cz = S.z0 + 8 + rr() * (S.z1 - S.z0 - 16);
+        const rw = 5 + rr() * 13, rd = 4 + rr() * 9;
+        g.quadAuto([cx - rw, 0.028, cz - rd], [cx + rw, 0.028, cz - rd], [cx + rw, 0.028, cz + rd], [cx - rw, 0.028, cz + rd], waterC, 0.06);
+        g.quadAuto([cx - rw * 0.7, 0.032, cz - rd * 0.7], [cx + rw * 0.7, 0.032, cz - rd * 0.7], [cx + rw * 0.7, 0.032, cz + rd * 0.7], [cx - rw * 0.7, 0.032, cz + rd * 0.7], [0.10, 0.22, 0.22], 0.10);
+      }
+      // 흙길 (그리드에서 늪으로)
+      flat(g, -36, -24, S.z1 - 4, -112, 0.03, mudD, 0, 14, TX.ASPHALT_LOT, 6);
+      // 죽은 나무
+      for (let k = 0; k < 26; k++) {
+        const tx = S.x0 + 6 + rr() * (S.x1 - S.x0 - 12);
+        const tz = S.z0 + 6 + rr() * (S.z1 - S.z0 - 12);
+        const h = 4 + rr() * 5;
+        g.cyl('y', tx, h / 2, tz, 0.28, 0.14, h, 7, deadC, 0);
+        for (let b = 0; b < 3; b++) {
+          const a = rr() * Math.PI * 2, bl = 1.4 + rr() * 2.2;
+          const by = h * (0.55 + rr() * 0.4);
+          g.beam([tx, by, tz], [tx + Math.cos(a) * bl, by + 0.8 + rr() * 0.9, tz + Math.sin(a) * bl], 0.12, 0.12, deadC, 0);
+        }
+        col(tx - 0.4, tx + 0.4, tz - 0.4, tz + 0.4, 'tree', h);
+      }
+      // 갈대 (얇은 다발)
+      for (let k = 0; k < 120; k++) {
+        const rx2 = S.x0 + 3 + rr() * (S.x1 - S.x0 - 6);
+        const rz2 = S.z0 + 3 + rr() * (S.z1 - S.z0 - 6);
+        for (let b = 0; b < 3; b++) {
+          const bx = rx2 + (rr() - 0.5) * 1.4, bz = rz2 + (rr() - 0.5) * 1.4, bh = 0.8 + rr() * 1.2;
+          g.beam([bx, 0.05, bz], [bx + (rr() - 0.5) * 0.4, bh, bz + (rr() - 0.5) * 0.4], 0.07, 0.07, reedC, 0);
+        }
+      }
+      // 늪 오두막 (파일 위)
+      const cx = -66, cz = -186;
+      for (const [px2, pz2] of [[cx - 4, cz - 4], [cx + 4, cz - 4], [cx - 4, cz + 4], [cx + 4, cz + 4]]) g.cyl('y', px2, 0.9, pz2, 0.22, 0.22, 1.8, 6, deadC, 0);
+      g.box(cx - 4.4, cx + 4.4, 1.8, 2.0, cz - 4.4, cz + 4.4, [0.30, 0.24, 0.18], 0);
+      g.box(cx - 4.0, cx + 4.0, 2.0, 4.4, cz - 4.0, cz + 4.0, [0.36, 0.28, 0.20], 0);
+      g.frustum(cx - 4.6, cx + 4.6, cz - 4.6, cz + 4.6, 4.4, cx - 3.0, cx + 3.0, cz - 3.0, cz + 3.0, 6.0, [0.22, 0.18, 0.14], 0);
+      g.box(cx - 0.9, cx + 0.9, 2.0, 3.9, cz + 3.9, cz + 4.05, [0.08, 0.07, 0.06], 0.02);
+      g.box(cx - 2.6, cx - 0.6, 2.9, 3.6, cz + 3.95, cz + 4.1, [0.6, 0.75, 0.4], 0.35);
+      col(cx - 4.1, cx + 4.1, cz - 4.1, cz + 4.1, 'shack', 5.2);
+      // 늪 물안개 (낮은 빛무리 대신 안개색 바닥)
+      g.quadAuto([S.x0, 0.05, S.z0], [S.x1, 0.05, S.z0], [S.x1, 0.05, S.z1], [S.x0, 0.05, S.z1], [0.30, 0.38, 0.34], 0.04);
+    })();
     return g;
   }
 
@@ -1440,499 +1598,901 @@
     }
     add('cap', gb);
 
+    // ================= 차량 모델 : 유선형 프로파일 압출 (전면 리빌드) =================
+    // 옆모습 프로파일을 z 방향으로 밀어내고, 위치별 반폭/베벨을 주어 실제 차체 곡면을 만든다.
+    function cents(prof) {
+      let cx = 0, cy = 0;
+      for (const p of prof) { cx += p[0]; cy += p[1]; }
+      return [cx / prof.length, cy / prof.length];
+    }
+    function shrinkBy(prof, d) {
+      const c = cents(prof);
+      return prof.map((p) => {
+        const dx = p[0] - c[0], dy = p[1] - c[1], l = Math.hypot(dx, dy) || 1;
+        return [p[0] - (dx / l) * d, p[1] - (dy / l) * d];
+      });
+    }
+    // 3D 링 로프트 — 정점 법선을 누적해 부드러운 곡면 음영
+    function loftRings(g, rings, col, emis, paint, opts) {
+      opts = opts || {};
+      const R = rings.length, n = rings[0].length;
+      const nrm = [];
+      for (let i = 0; i < R; i++) { const row = []; for (let j = 0; j < n; j++) row.push([0, 0, 0]); nrm.push(row); }
+      let cx = 0, cy = 0, cz = 0, cN = 0;
+      for (const ring of rings) for (const p of ring) { cx += p[0]; cy += p[1]; cz += p[2]; cN++; }
+      cx /= cN; cy /= cN; cz /= cN;
+      const tris = [];
+      const closed = opts.open !== true;
+      const segN = closed ? n : n - 1;
+      const addTri = (i0, j0, i1, j1, i2, j2) => {
+        const A = rings[i0][j0], B = rings[i1][j1], C = rings[i2][j2];
+        const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2];
+        const vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
+        let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        const mx = (A[0] + B[0] + C[0]) / 3 - cx, my = (A[1] + B[1] + C[1]) / 3 - cy, mz = (A[2] + B[2] + C[2]) / 3 - cz;
+        if (nx * mx + ny * my + nz * mz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+        nrm[i0][j0][0] += nx; nrm[i0][j0][1] += ny; nrm[i0][j0][2] += nz;
+        nrm[i1][j1][0] += nx; nrm[i1][j1][1] += ny; nrm[i1][j1][2] += nz;
+        nrm[i2][j2][0] += nx; nrm[i2][j2][1] += ny; nrm[i2][j2][2] += nz;
+        tris.push([i0, j0, i1, j1, i2, j2]);
+      };
+      for (let i = 0; i < R - 1; i++) {
+        for (let j = 0; j < segN; j++) {
+          const j2 = (j + 1) % n;
+          addTri(i, j, i, j2, i + 1, j2);
+          addTri(i, j, i + 1, j2, i + 1, j);
+        }
+      }
+      if (opts.ringLoop) {
+        for (let j = 0; j < segN; j++) {
+          const j2 = (j + 1) % n;
+          addTri(R - 1, j, R - 1, j2, 0, j2);
+          addTri(R - 1, j, 0, j2, 0, j);
+        }
+      }
+      for (const t of tris) {
+        for (let k = 0; k < 3; k++) {
+          const p = rings[t[k * 2]][t[k * 2 + 1]], nn = nrm[t[k * 2]][t[k * 2 + 1]];
+          const l = Math.hypot(nn[0], nn[1], nn[2]) || 1;
+          g.vert(p[0], p[1], p[2], nn[0] / l, nn[1] / l, nn[2] / l, col, emis, paint);
+        }
+      }
+    }
+    function capPoly(g, ring, col, emis, paint) {
+      const c = [0, 0, 0];
+      for (const p of ring) { c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
+      c[0] /= ring.length; c[1] /= ring.length; c[2] /= ring.length;
+      let nx = 0, ny = 0, nz = 0;
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i + 1) % ring.length];
+        nx += (a[1] - b[1]) * (a[2] + b[2]);
+        ny += (a[2] - b[2]) * (a[0] + b[0]);
+        nz += (a[0] - b[0]) * (a[1] + b[1]);
+      }
+      const l = Math.hypot(nx, ny, nz) || 1;
+      const n = [nx / l, ny / l, nz / l];
+      for (let i = 0; i < ring.length; i++) g.triN(c, ring[i], ring[(i + 1) % ring.length], n, col, emis, paint);
+    }
+    // 옆모습 프로파일 압출 (가장자리 베벨)
+    function extrudeSide(g, prof, hwFn, col, emis, paint, opts) {
+      opts = opts || {};
+      const bev = opts.bev == null ? 0.055 : opts.bev;
+      const HW = prof.map((p) => Math.max(0.02, hwFn(p[0], p[1])));
+      const inner = shrinkBy(prof, bev);
+      const ringAt = (poly, zf) => poly.map((p, i) => [p[0], p[1], zf(HW[i])]);
+      const rings = [
+        ringAt(inner, (h) => -h),
+        ringAt(prof, (h) => -(h - bev * 0.55)),
+        ringAt(prof, (h) => h - bev * 0.55),
+        ringAt(inner, (h) => h)
+      ];
+      loftRings(g, rings, col, emis, paint, opts);
+      capPoly(g, rings[0], col, emis, paint);
+      capPoly(g, rings[3], col, emis, paint);
+    }
+    // x 축 단면 로프트 (보트 선체·헬기 동체)
+    function sectionLoftX(g, secs, col, emis, paint, opts) {
+      const rings = secs.map((s) => s.pts.map((p) => [s.x, p[0], p[1]]));
+      loftRings(g, rings, col, emis, paint, opts);
+      if (!opts || opts.caps !== false) {
+        capPoly(g, rings[0], col, emis, paint);
+        capPoly(g, rings[rings.length - 1], col, emis, paint);
+      }
+    }
+    // x 위치별 반폭 보간
+    function widthFn(table) {
+      return (x) => {
+        let a = table[0], b = table[table.length - 1];
+        if (x <= table[0][0]) return table[0][1];
+        if (x >= table[table.length - 1][0]) return table[table.length - 1][1];
+        for (let i = 0; i < table.length - 1; i++) {
+          if (x >= table[i][0] && x <= table[i + 1][0]) { a = table[i]; b = table[i + 1]; break; }
+        }
+        const t = b[0] === a[0] ? 0 : (x - a[0]) / (b[0] - a[0]);
+        return U.lerp(a[1], b[1], t);
+      };
+    }
+    // 차체 옆모습 조립: 바닥(휠 아치 컷아웃) + 앞면 + 상단 + 뒷면
+    function carProfile(o) {
+      const pts = [];
+      const gap = o.archGap == null ? 0.075 : o.archGap;
+      pts.push([-o.hd, o.rearBot]);
+      pts.push([-o.hd + 0.10, o.sill + 0.01]);
+      const ws = (o.wheels || []).slice().sort((a, b) => a[0] - b[0]);
+      let prevX = -o.hd + 0.10;
+      for (const w of ws) {
+        const wx = w[0], wr = w[1], R = wr + gap;
+        const xa = wx - R, xb = wx + R;
+        if (xa > prevX + 0.08) pts.push([xa - 0.06, o.sill]);
+        for (let k = 0; k <= 9; k++) {
+          const a = Math.PI - (Math.PI * k) / 9;
+          pts.push([wx + Math.cos(a) * R, wr + Math.sin(a) * R]);
+        }
+        if (xb + 0.06 < o.hd - 0.2) pts.push([xb + 0.06, o.sill]);
+        prevX = xb;
+      }
+      pts.push([o.hd - 0.12, o.sill]);
+      pts.push([o.hd, o.frontBot]);
+      return pts.concat(o.front || [], o.top || [], o.rear || []);
+    }
+    // 휠 아치(펜더 립) + 휠 하우스
+    function wheelArch(g, wx, wr, gap, hw, col) {
+      const R = wr + gap;
+      arcBand(g, wx, wr, R - 0.012, R + 0.05, hw - 0.155, hw + 0.012, 0.03, Math.PI - 0.03, 11, col, 0, 1);
+      // 휠 하우스 안쪽 (어두운 곡면)
+      const rings = [];
+      for (let k = 0; k <= 11; k++) {
+        const a = 0.0 + (Math.PI) * (k / 11);
+        const ca = Math.cos(a), sa = Math.sin(a);
+        rings.push([[wx + ca * (R - 0.03), wr + sa * (R - 0.03), -(hw - 0.145)], [wx + ca * (R - 0.03), wr + sa * (R - 0.03), hw - 0.145]]);
+      }
+      loftRings(g, rings, [0.025, 0.025, 0.032], 0, 0, { open: true });
+      // 안쪽 벽 마개
+      capPoly(g, [[wx - R * 0.98, wr - 0.02, -(hw - 0.145)], [wx + R * 0.98, wr - 0.02, -(hw - 0.145)], [wx + R * 0.9, wr + R * 0.6, -(hw - 0.145)], [wx - R * 0.9, wr + R * 0.6, -(hw - 0.145)]], [0.03, 0.03, 0.04], 0, 0);
+      capPoly(g, [[wx - R * 0.98, wr - 0.02, hw - 0.145], [wx - R * 0.9, wr + R * 0.6, hw - 0.145], [wx + R * 0.9, wr + R * 0.6, hw - 0.145], [wx + R * 0.98, wr - 0.02, hw - 0.145]], [0.03, 0.03, 0.04], 0, 0);
+    }
+    function arcBand(g, cx, cy, rIn, rOut, z0, z1, a0, a1, seg, col, emis, paint) {
+      const rings = [];
+      for (let k = 0; k <= seg; k++) {
+        const a = a0 + (a1 - a0) * (k / seg), ca = Math.cos(a), sa = Math.sin(a);
+        rings.push([
+          [cx + ca * rIn, cy + sa * rIn, z0], [cx + ca * rOut, cy + sa * rOut, z0],
+          [cx + ca * rOut, cy + sa * rOut, z1], [cx + ca * rIn, cy + sa * rIn, z1]
+        ]);
+      }
+      loftRings(g, rings, col, emis, paint, { open: true });
+      capPoly(g, rings[0], col, emis, paint);
+      capPoly(g, rings[seg], col, emis, paint);
+    }
+    // 둥근 막대 (범퍼·스포일러·스포크)
+    function bar(g, a, b, th, col, emis, paint) { g.beam(a, b, th, th, col, emis, paint); }
+    function sidePanel(g, x0, y0, x1, y1, hw, col, emis, paint) {
+      g.quadAuto([x0, y0, hw], [x1, y0, hw], [x1, y1, hw], [x0, y1, hw], col, emis, paint);
+      g.quadAuto([x0, y0, -hw], [x0, y1, -hw], [x1, y1, -hw], [x1, y0, -hw], col, emis, paint);
+    }
+    // 앞/뒤 범퍼 (차체 폭을 따라 휘어지는 바)
+    function bumper(g, x, y, wf, col, emis, paint, thick) {
+      const hw = wf(x) - 0.04, th = thick || 0.09;
+      const segs = 5;
+      for (let i = 0; i < segs; i++) {
+        const t0 = i / segs, t1 = (i + 1) / segs;
+        const z0 = -hw + 2 * hw * t0, z1 = -hw + 2 * hw * t1;
+        const b0 = Math.sin(t0 * Math.PI) * 0.05, b1 = Math.sin(t1 * Math.PI) * 0.05;
+        bar(g, [x + b0, y, z0], [x + b1, y, z1], th, col, emis, paint);
+      }
+    }
+    // 사이드 미러
+    function mirror(g, x, y, hw, col) {
+      for (const sg of [-1, 1]) {
+        g.beam([x, y, sg * (hw - 0.02)], [x - 0.03, y + 0.03, sg * (hw + 0.09)], 0.032, 0.032, col, 0, 1);
+        g.box(x - 0.09, x + 0.03, y + 0.02, y + 0.11, sg > 0 ? hw + 0.05 : -hw - 0.13, sg > 0 ? hw + 0.13 : -hw - 0.05, col, 0, 1);
+        g.box(x - 0.08, x + 0.01, y + 0.035, y + 0.095, sg > 0 ? hw + 0.125 : -hw - 0.135, sg > 0 ? hw + 0.135 : -hw - 0.125, glass, 0.15);
+      }
+    }
+    // 차체 옆면 디테일 (도어 컷 라인 + 손잡이 + 사이드 스커트)
+    function sideDetails(g, o, wf) {
+      const hw = wf(o.doorX);
+      for (const sg of [-1, 1]) {
+        const z = sg * (hw + 0.004);
+        for (const dx of (o.seams || [])) {
+          g.quadAuto([dx, o.seamY0, z], [dx + 0.012, o.seamY0, z], [dx + 0.012, o.seamY1, z], [dx, o.seamY1, z], [0.05, 0.05, 0.07], 0, 0);
+        }
+        for (const hx of (o.handles || [])) {
+          g.box(hx, hx + 0.15, o.seamY1 - 0.11, o.seamY1 - 0.055, sg > 0 ? hw - 0.01 : -hw - 0.03, sg > 0 ? hw + 0.03 : -hw + 0.01, chrome, 0.1);
+        }
+      }
+      for (const sg of [-1, 1]) {
+        g.box(o.skirt[0], o.skirt[1], o.skirt[2], o.skirt[3], sg > 0 ? wf(o.skirt[0]) - 0.09 : -wf(o.skirt[0]) + 0.01, sg > 0 ? wf(o.skirt[0]) - 0.01 : -wf(o.skirt[0]) + 0.09, trim, 0);
+      }
+    }
+
     // ---- sedan ----
     let g = new Geo();
     let T = VTYPES.sedan, L = T.l, W = T.w, hw = W / 2;
     {
-      const hd = L / 2;
-      // 하부 차체 (앞은 낮게, 뒤는 높게)
-      g.hexa([[-hd + 0.14, 0.30, -hw + 0.03], [hd - 0.1, 0.30, -hw + 0.03], [hd - 0.1, 0.30, hw - 0.03], [-hd + 0.14, 0.30, hw - 0.03]],
-        [[-hd + 0.06, 0.84, -hw + 0.08], [hd - 0.04, 0.72, -hw + 0.1], [hd - 0.04, 0.72, hw - 0.1], [-hd + 0.06, 0.84, hw - 0.08]], white, 0, 1);
-      // 트렁크/보닛 숄더 라인
-      g.box(-hd + 0.06, -1.15, 0.84, 0.9, -hw + 0.09, hw - 0.09, white, 0, 1);
-      // 캐빈 (유리) + 지붕 + 기둥
-      g.hexa([[-1.25, 0.82, -hw + 0.14], [0.95, 0.8, -hw + 0.14], [0.95, 0.8, hw - 0.14], [-1.25, 0.82, hw - 0.14]],
-        [[-0.85, 1.34, -hw + 0.3], [0.3, 1.34, -hw + 0.3], [0.3, 1.34, hw - 0.3], [-0.85, 1.34, hw - 0.3]], glass, 0.08);
-      g.hexa([[-0.88, 1.33, -hw + 0.29], [0.33, 1.33, -hw + 0.29], [0.33, 1.33, hw - 0.29], [-0.88, 1.33, hw - 0.29]],
-        [[-0.82, 1.39, -hw + 0.34], [0.26, 1.39, -hw + 0.34], [0.26, 1.39, hw - 0.34], [-0.82, 1.39, hw - 0.34]], white, 0, 1);
-      pillars(g, [
-        [[0.95, 0.82, -hw + 0.15], [0.3, 1.34, -hw + 0.31]], [[0.95, 0.82, hw - 0.15], [0.3, 1.34, hw - 0.31]],
-        [[-1.25, 0.83, -hw + 0.15], [-0.85, 1.34, -hw + 0.31]], [[-1.25, 0.83, hw - 0.15], [-0.85, 1.34, hw - 0.31]],
-        [[-0.2, 0.83, -hw + 0.17], [-0.25, 1.33, -hw + 0.31]], [[-0.2, 0.83, hw - 0.17], [-0.25, 1.33, hw - 0.31]]
-      ], white, 0.09);
-      // 범퍼 / 그릴 / 스커트
-      g.box(hd - 0.16, hd + 0.05, 0.3, 0.5, -hw + 0.06, hw - 0.06, trim, 0);
-      g.box(-hd - 0.05, -hd + 0.16, 0.3, 0.52, -hw + 0.06, hw - 0.06, trim, 0);
-      g.box(hd - 0.08, hd + 0.03, 0.5, 0.64, -0.55, 0.55, [0.04, 0.04, 0.05], 0);
-      g.box(hd - 0.06, hd + 0.02, 0.5, 0.62, -0.57, 0.57, chrome, 0.2);
-      g.box(-hd + 0.2, hd - 0.2, 0.28, 0.36, -hw - 0.02, -hw + 0.06, trim, 0);
-      g.box(-hd + 0.2, hd - 0.2, 0.28, 0.36, hw - 0.06, hw + 0.02, trim, 0);
-      // 헤드/테일 램프
-      g.box(hd - 0.14, hd + 0.01, 0.56, 0.68, -hw + 0.12, -hw + 0.44, head, 1);
-      g.box(hd - 0.14, hd + 0.01, 0.56, 0.68, hw - 0.44, hw - 0.12, head, 1);
-      g.box(-hd - 0.02, -hd + 0.12, 0.6, 0.72, -hw + 0.1, -hw + 0.46, tail, 1);
-      g.box(-hd - 0.02, -hd + 0.12, 0.6, 0.72, hw - 0.46, hw - 0.1, tail, 1);
-      g.box(hd - 0.03, hd + 0.01, 0.36, 0.44, -hw + 0.1, -hw + 0.36, amber, 0.8);
-      g.box(hd - 0.03, hd + 0.01, 0.36, 0.44, hw - 0.36, hw - 0.1, amber, 0.8);
-      // 사이드 미러
-      g.box(0.72, 0.98, 0.88, 0.98, -hw - 0.16, -hw + 0.02, white, 0, 1);
-      g.box(0.72, 0.98, 0.88, 0.98, hw - 0.02, hw + 0.16, white, 0, 1);
-      // 번호판
-      g.box(-hd - 0.03, -hd + 0.01, 0.42, 0.54, -0.28, 0.28, [0.9, 0.9, 0.8], 0.25);
+      const wf = widthFn([[-2.2, 0.78], [-1.95, 0.94], [-1.30, 1.00], [-0.5, 0.975], [0.9, 0.965], [1.30, 1.00], [1.9, 0.93], [2.2, 0.80]]);
+      const prof = carProfile({
+        hd: 2.2, sill: 0.30, rearBot: 0.40, frontBot: 0.46, wheels: [[1.30, 0.34], [-1.30, 0.34]],
+        front: [[2.235, 0.56], [2.22, 0.68], [2.16, 0.76]],
+        top: [[2.04, 0.80], [1.62, 0.86], [1.02, 0.925], [0.30, 0.935], [-1.42, 0.94], [-1.98, 0.915]],
+        rear: [[-2.18, 0.86], [-2.245, 0.70], [-2.24, 0.54], [-2.22, 0.44]]
+      });
+      extrudeSide(g, prof, (x) => wf(x), white, 0, 1, { bev: 0.065 });
+      g.box(-2.0, 2.0, 0.20, 0.30, -wf(0) + 0.10, wf(0) - 0.10, [0.05, 0.05, 0.06], 0);
+      wheelArch(g, 1.30, 0.34, 0.075, wf(1.3), white);
+      wheelArch(g, -1.30, 0.34, 0.075, wf(-1.3), white);
+      // 실내 바닥
+      g.box(-1.6, 1.0, 0.86, 0.90, -0.72, 0.72, [0.05, 0.055, 0.07], 0);
+      // 캐빈(유리) — 경사 앞유리 A필러, 파스트백 트렁크
+      const cw = widthFn([[-1.60, 0.74], [-0.98, 0.705], [0.28, 0.74], [1.02, 0.83]]);
+      extrudeSide(g, [[1.02, 0.90], [0.30, 1.345], [-0.96, 1.35], [-1.60, 0.91], [-1.58, 0.87], [1.00, 0.87]], (x) => cw(x), glass, 0.055, 0, { bev: 0.04 });
+      extrudeSide(g, [[0.30, 1.315], [-0.96, 1.32], [-0.96, 1.375], [0.30, 1.372]], () => 0.755, white, 0, 1, { bev: 0.03 });
+      for (const sg of [-1, 1]) {
+        bar(g, [1.03, 0.90, sg * 0.815], [0.32, 1.34, sg * 0.735], 0.055, white, 0, 1);
+        bar(g, [-0.30, 0.90, sg * 0.745], [-0.30, 1.345, sg * 0.725], 0.05, white, 0, 1);
+        bar(g, [-0.96, 1.345, sg * 0.725], [-1.58, 0.90, sg * 0.755], 0.06, white, 0, 1);
+        bar(g, [1.03, 0.895, sg * 0.82], [-1.58, 0.895, sg * 0.76], 0.022, chrome, 0.15);
+      }
+      bumper(g, 2.20, 0.46, wf, trim, 0, 0, 0.11);
+      bumper(g, -2.22, 0.46, wf, trim, 0, 0, 0.11);
+      g.box(2.14, 2.255, 0.50, 0.64, -0.52, 0.52, [0.04, 0.04, 0.05], 0);
+      g.box(2.15, 2.26, 0.545, 0.60, -0.55, 0.55, chrome, 0.22);
+      g.box(2.24, 2.27, 0.34, 0.44, -0.26, 0.26, [0.88, 0.88, 0.82], 0.18);
+      g.box(-2.27, -2.24, 0.34, 0.44, -0.26, 0.26, [0.88, 0.88, 0.82], 0.18);
+      for (const sg of [-1, 1]) {
+        const z0 = sg > 0 ? 0.28 : -0.70, z1 = sg > 0 ? 0.70 : -0.28;
+        g.box(2.10, 2.245, 0.655, 0.745, z0, z1, head, 1);
+        g.box(2.14, 2.25, 0.66, 0.74, z0 + 0.03, z1 - 0.03, [1, 0.98, 0.9], 1);
+        g.box(-2.265, -2.10, 0.715, 0.80, z0, z1, tail, 1);
+        g.box(-2.20, -2.10, 0.72, 0.795, z0 + 0.03, z1 - 0.03, [1, 0.25, 0.2], 1);
+      }
+      mirror(g, 0.80, 0.955, wf(0.8), white);
+      sideDetails(g, { doorX: 0.3, seams: [0.62, -0.58], seamY0: 0.34, seamY1: 0.90, handles: [0.10, -1.05], skirt: [-0.75, 0.80, 0.26, 0.33] }, wf);
+      g.cyl('x', -2.30, 0.34, -0.46, 0.062, 0.062, 0.18, 8, metal, 0.05, 0, true);
+      g.cyl('x', -2.30, 0.34, 0.46, 0.062, 0.062, 0.18, 8, metal, 0.05, 0, true);
     }
     add('sedan', g);
 
-    // ---- sports (유선형 로우 슈퍼카) ----
-    g = new Geo(); T = VTYPES.sports; L = T.l; W = T.w; hw = W / 2;
+    // ---- sports (미드십 슈퍼카) ----
+    g = new Geo(); T = VTYPES.sports; L = T.l; W = T.w;
     {
-      const hd = L / 2;
-      // 쐐기형 차체
-      g.hexa([[-hd + 0.14, 0.22, -hw + 0.04], [hd - 0.12, 0.22, -hw + 0.04], [hd - 0.12, 0.22, hw - 0.04], [-hd + 0.14, 0.22, hw - 0.04]],
-        [[-hd + 0.04, 0.7, -hw + 0.06], [hd - 0.02, 0.5, -hw + 0.08], [hd - 0.02, 0.5, hw - 0.08], [-hd + 0.04, 0.7, hw - 0.06]], white, 0, 1);
-      // 앞 휀더 볼륨 (바퀴 꼭대기보다 높게)
-      g.hexa([[-0.4, 0.5, -hw + 0.02], [hd - 0.1, 0.3, -hw + 0.03], [hd - 0.1, 0.3, -hw + 0.36], [-0.4, 0.5, -hw + 0.36]],
-        [[-0.4, 0.75, -hw + 0.02], [hd - 0.08, 0.73, -hw + 0.04], [hd - 0.08, 0.73, -hw + 0.34], [-0.4, 0.75, -hw + 0.34]], white, 0, 1);
-      g.hexa([[-0.4, 0.5, hw - 0.36], [hd - 0.1, 0.3, hw - 0.36], [hd - 0.1, 0.3, hw - 0.03], [-0.4, 0.5, hw - 0.02]],
-        [[-0.4, 0.75, hw - 0.34], [hd - 0.08, 0.73, hw - 0.34], [hd - 0.08, 0.73, hw - 0.04], [-0.4, 0.75, hw - 0.02]], white, 0, 1);
-      // 뒤 펜더 (와이드)
-      g.hexa([[-hd + 0.05, 0.3, -hw - 0.02], [-0.55, 0.34, -hw - 0.02], [-0.55, 0.34, -hw + 0.4], [-hd + 0.05, 0.3, -hw + 0.4]],
-        [[-hd + 0.05, 0.75, -hw], [-0.55, 0.74, -hw], [-0.55, 0.74, -hw + 0.4], [-hd + 0.05, 0.75, -hw + 0.4]], white, 0, 1);
-      g.hexa([[-hd + 0.05, 0.3, hw - 0.4], [-0.55, 0.34, hw - 0.4], [-0.55, 0.34, hw + 0.02], [-hd + 0.05, 0.3, hw + 0.02]],
-        [[-hd + 0.05, 0.75, hw - 0.4], [-0.55, 0.74, hw - 0.4], [-0.55, 0.74, hw], [-hd + 0.05, 0.75, hw]], white, 0, 1);
-      // 캐빈(유리) — 낮고 길게
-      g.hexa([[-1.35, 0.66, -hw + 0.16], [0.85, 0.52, -hw + 0.16], [0.85, 0.52, hw - 0.16], [-1.35, 0.66, hw - 0.16]],
-        [[-0.75, 1.02, -hw + 0.3], [0.2, 1.0, -hw + 0.3], [0.2, 1.0, hw - 0.3], [-0.75, 1.02, hw - 0.3]], glass, 0.1);
-      // 루프
-      g.hexa([[-0.78, 1.02, -hw + 0.29], [0.23, 1.0, -hw + 0.29], [0.23, 1.0, hw - 0.29], [-0.78, 1.02, hw - 0.29]],
-        [[-0.72, 1.07, -hw + 0.33], [0.16, 1.05, -hw + 0.33], [0.16, 1.05, hw - 0.33], [-0.72, 1.07, hw - 0.33]], white, 0, 1);
-      pillars(g, [
-        [[0.85, 0.53, -hw + 0.17], [0.2, 1.0, -hw + 0.31]], [[0.85, 0.53, hw - 0.17], [0.2, 1.0, hw - 0.31]],
-        [[-1.35, 0.67, -hw + 0.17], [-0.75, 1.02, -hw + 0.31]], [[-1.35, 0.67, hw - 0.17], [-0.75, 1.02, hw - 0.31]]
-      ], white, 0.085);
-      // 리어 윙
-      g.beam([-hd + 0.35, 0.72, -0.55], [-hd - 0.05, 1.04, -0.55], 0.07, 0.07, trim, 0);
-      g.beam([-hd + 0.35, 0.72, 0.55], [-hd - 0.05, 1.04, 0.55], 0.07, 0.07, trim, 0);
-      g.box(-hd - 0.22, -hd + 0.12, 1.02, 1.09, -hw + 0.02, hw - 0.02, white, 0, 1);
-      g.box(-hd - 0.24, -hd + 0.14, 0.98, 1.14, -hw - 0.01, -hw + 0.03, trim, 0);
-      g.box(-hd - 0.24, -hd + 0.14, 0.98, 1.14, hw - 0.03, hw + 0.01, trim, 0);
-      // 프론트 스플리터 / 사이드 스커트 / 디퓨저
-      g.box(hd - 0.42, hd + 0.12, 0.16, 0.25, -hw + 0.05, hw - 0.05, trim, 0);
-      g.box(-hd + 0.45, hd - 0.55, 0.16, 0.27, -hw - 0.02, -hw + 0.1, trim, 0);
-      g.box(-hd + 0.45, hd - 0.55, 0.16, 0.27, hw - 0.1, hw + 0.02, trim, 0);
-      g.box(-hd - 0.06, -hd + 0.3, 0.16, 0.34, -hw + 0.12, hw - 0.12, trim, 0);
-      // 사이드 인테이크
-      g.box(-1.05, -0.5, 0.4, 0.58, -hw - 0.015, -hw + 0.12, [0.03, 0.03, 0.04], 0);
-      g.box(-1.05, -0.5, 0.4, 0.58, hw - 0.12, hw + 0.015, [0.03, 0.03, 0.04], 0);
-      // 슬림 LED 헤드라이트 + 풀 LED 테일바
-      g.box(hd - 0.3, hd - 0.02, 0.46, 0.53, -hw + 0.1, -hw + 0.5, head, 1);
-      g.box(hd - 0.3, hd - 0.02, 0.46, 0.53, hw - 0.5, hw - 0.1, head, 1);
-      g.box(hd - 0.1, hd + 0.02, 0.32, 0.4, -0.5, 0.5, [0.04, 0.04, 0.05], 0);
-      g.box(-hd - 0.02, -hd + 0.1, 0.6, 0.66, -hw + 0.12, hw - 0.12, tail, 1);
-      // 배기 듀얼
-      g.cyl('x', -hd - 0.1, 0.3, -0.36, 0.085, 0.085, 0.3, 8, [0.42, 0.44, 0.5], 0, 0, true);
-      g.cyl('x', -hd - 0.1, 0.3, 0.36, 0.085, 0.085, 0.3, 8, [0.42, 0.44, 0.5], 0, 0, true);
-      // 미러
-      g.box(0.72, 0.94, 0.7, 0.78, -hw - 0.16, -hw + 0.02, white, 0, 1);
-      g.box(0.72, 0.94, 0.7, 0.78, hw - 0.02, hw + 0.16, white, 0, 1);
+      const wf = widthFn([[-2.30, 0.86], [-2.00, 1.055], [-1.30, 1.075], [-0.40, 0.97], [0.85, 0.975], [1.32, 1.06], [1.95, 0.94], [2.30, 0.74]]);
+      const prof = carProfile({
+        hd: 2.30, sill: 0.22, rearBot: 0.32, frontBot: 0.44, wheels: [[1.32, 0.35], [-1.30, 0.35]], archGap: 0.07,
+        front: [[2.315, 0.46], [2.30, 0.55], [2.22, 0.62]],
+        top: [[2.02, 0.68], [1.55, 0.76], [0.90, 0.845], [-1.25, 0.90], [-1.90, 0.895], [-2.16, 0.86]],
+        rear: [[-2.28, 0.76], [-2.315, 0.56], [-2.30, 0.40]]
+      });
+      extrudeSide(g, prof, (x) => wf(x), white, 0, 1, { bev: 0.07 });
+      g.box(-2.1, 2.1, 0.14, 0.22, -wf(0) + 0.14, wf(0) - 0.14, [0.04, 0.04, 0.05], 0);
+      wheelArch(g, 1.32, 0.35, 0.07, wf(1.32), white);
+      wheelArch(g, -1.30, 0.35, 0.07, wf(-1.3), white);
+      g.box(-1.55, 0.9, 0.845, 0.885, -0.70, 0.70, [0.045, 0.05, 0.065], 0);
+      const cw = widthFn([[-1.55, 0.74], [-0.85, 0.675], [0.10, 0.71], [0.88, 0.79]]);
+      extrudeSide(g, [[0.88, 0.83], [0.10, 1.145], [-0.85, 1.165], [-1.55, 0.885], [-1.52, 0.83], [0.86, 0.80]], (x) => cw(x), glass, 0.055, 0, { bev: 0.04 });
+      extrudeSide(g, [[0.10, 1.115], [-0.85, 1.135], [-0.85, 1.19], [0.10, 1.175]], () => 0.705, white, 0, 1, { bev: 0.028 });
+      for (const sg of [-1, 1]) {
+        bar(g, [0.89, 0.83, sg * 0.775], [0.11, 1.14, sg * 0.70], 0.05, white, 0, 1);
+        bar(g, [-0.85, 1.145, sg * 0.685], [-1.55, 0.875, sg * 0.755], 0.055, white, 0, 1);
+      }
+      for (const sg of [-1, 1]) {
+        g.beam([-1.95, 0.90, sg * 0.58], [-2.13, 1.12, sg * 0.58], 0.06, 0.055, trim, 0);
+        g.box(-2.26, -2.02, 1.09, 1.135, sg > 0 ? 0.10 : -0.92, sg > 0 ? 0.92 : -0.10, [0.06, 0.06, 0.075], 0.02);
+      }
+      g.box(1.86, 2.32, 0.13, 0.215, -wf(2.0) + 0.06, wf(2.0) - 0.06, trim, 0);
+      for (const sg of [-1, 1]) {
+        g.box(-1.0, 0.95, 0.11, 0.21, sg > 0 ? wf(0) - 0.09 : -wf(0) + 0.01, sg > 0 ? wf(0) - 0.01 : -wf(0) + 0.09, trim, 0);
+        // 사이드 인테이크 (뒷바퀴 앞)
+        g.box(-1.02, -0.72, 0.50, 0.66, sg > 0 ? wf(-0.9) - 0.03 : -wf(-0.9) - 0.05, sg > 0 ? wf(-0.9) + 0.05 : -wf(-0.9) + 0.03, [0.02, 0.02, 0.03], 0);
+      }
+      g.box(-2.30, -1.98, 0.14, 0.32, -0.92, 0.92, [0.05, 0.05, 0.06], 0);
+      for (const sg of [-1, 1]) {
+        const z0 = sg > 0 ? 0.30 : -0.76, z1 = sg > 0 ? 0.76 : -0.30;
+        g.box(2.12, 2.32, 0.475, 0.545, z0, z1, head, 1);
+        g.box(-2.30, -2.14, 0.70, 0.755, z0, z1, tail, 1);
+      }
+      g.box(2.24, 2.33, 0.34, 0.44, -0.30, 0.30, [0.03, 0.03, 0.04], 0);
+      for (const z of [-0.42, -0.26, 0.26, 0.42]) g.cyl('x', -2.36, 0.28, z, 0.052, 0.052, 0.16, 8, chrome, 0.08, 0, true);
+      mirror(g, 0.72, 0.86, wf(0.72), white);
+      sideDetails(g, { doorX: -0.2, seams: [-0.18], seamY0: 0.26, seamY1: 0.86, handles: [-0.32], skirt: [-0.55, 0.85, 0.18, 0.24] }, wf);
     }
     add('sports', g);
 
     // ---- muscle (아메리칸 머슬카) ----
-    g = new Geo(); T = VTYPES.muscle; L = T.l; W = T.w; hw = W / 2;
+    g = new Geo(); T = VTYPES.muscle; L = T.l; W = T.w;
     {
-      const hd = L / 2;
-      g.hexa([[-hd + 0.12, 0.32, -hw + 0.03], [hd - 0.1, 0.32, -hw + 0.03], [hd - 0.1, 0.32, hw - 0.03], [-hd + 0.12, 0.32, hw - 0.03]],
-        [[-hd + 0.05, 0.88, -hw + 0.06], [hd - 0.03, 0.78, -hw + 0.07], [hd - 0.03, 0.78, hw - 0.07], [-hd + 0.05, 0.88, hw - 0.06]], white, 0, 1);
-      // 캐빈
-      g.hexa([[-1.35, 0.86, -hw + 0.12], [0.72, 0.84, -hw + 0.12], [0.72, 0.84, hw - 0.12], [-1.35, 0.86, hw - 0.12]],
-        [[-1.0, 1.34, -hw + 0.28], [0.12, 1.34, -hw + 0.28], [0.12, 1.34, hw - 0.28], [-1.0, 1.34, hw - 0.28]], glass, 0.08);
-      g.hexa([[-1.03, 1.33, -hw + 0.27], [0.15, 1.33, -hw + 0.27], [0.15, 1.33, hw - 0.27], [-1.03, 1.33, hw - 0.27]],
-        [[-0.97, 1.39, -hw + 0.32], [0.08, 1.39, -hw + 0.32], [0.08, 1.39, hw - 0.32], [-0.97, 1.39, hw - 0.32]], white, 0, 1);
-      pillars(g, [
-        [[0.72, 0.85, -hw + 0.13], [0.12, 1.34, -hw + 0.29]], [[0.72, 0.85, hw - 0.13], [0.12, 1.34, hw - 0.29]],
-        [[-1.35, 0.87, -hw + 0.13], [-1.0, 1.34, -hw + 0.29]], [[-1.35, 0.87, hw - 0.13], [-1.0, 1.34, hw - 0.29]]
-      ], white, 0.085);
-      // 후드 스쿱 + 듀얼 스트라이프
-      g.box(0.7, 1.45, 0.85, 0.98, -0.3, 0.3, [0.05, 0.05, 0.06], 0.05);
-      g.box(0.72, 1.43, 0.98, 1.0, -0.24, 0.24, [0.02, 0.02, 0.03], 0);
-      g.box(-hd + 0.15, hd - 0.18, 0.9, 0.915, -0.42, -0.28, [0.08, 0.08, 0.1], 0);
-      g.box(-hd + 0.15, hd - 0.18, 0.9, 0.915, 0.28, 0.42, [0.08, 0.08, 0.1], 0);
-      g.box(-0.98, 0.1, 1.392, 1.404, -0.42, -0.28, [0.08, 0.08, 0.1], 0);
-      g.box(-0.98, 0.1, 1.392, 1.404, 0.28, 0.42, [0.08, 0.08, 0.1], 0);
-      // 스포일러
-      g.beam([-hd + 0.25, 0.88, -0.6], [-hd + 0.05, 1.04, -0.6], 0.06, 0.06, trim, 0);
-      g.beam([-hd + 0.25, 0.88, 0.6], [-hd + 0.05, 1.04, 0.6], 0.06, 0.06, trim, 0);
-      g.box(-hd - 0.12, -hd + 0.22, 1.02, 1.08, -hw + 0.05, hw - 0.05, trim, 0);
-      // 크롬 범퍼 + 그릴 + 라운드 헤드램프
-      g.box(hd - 0.1, hd + 0.06, 0.34, 0.5, -hw + 0.04, hw - 0.04, chrome, 0.15);
-      g.box(-hd - 0.06, -hd + 0.1, 0.34, 0.52, -hw + 0.04, hw - 0.04, chrome, 0.15);
-      g.box(hd - 0.08, hd + 0.04, 0.54, 0.72, -0.62, 0.62, [0.04, 0.04, 0.05], 0);
-      g.cyl('x', hd - 0.04, 0.63, -hw + 0.26, 0.11, 0.11, 0.14, 10, head, 1);
-      g.cyl('x', hd - 0.04, 0.63, hw - 0.26, 0.11, 0.11, 0.14, 10, head, 1);
-      // 테일 램프 2x2
-      for (const sx of [-hw + 0.12, -hw + 0.3, hw - 0.3, hw - 0.12]) {
-        g.box(-hd - 0.03, -hd + 0.1, 0.62, 0.74, sx - 0.07, sx + 0.07, tail, 1);
+      const wf = widthFn([[-2.35, 0.88], [-2.05, 1.05], [-1.36, 1.075], [-0.6, 0.985], [0.95, 0.985], [1.36, 1.07], [2.0, 0.95], [2.35, 0.80]]);
+      const prof = carProfile({
+        hd: 2.35, sill: 0.26, rearBot: 0.38, frontBot: 0.52, wheels: [[1.36, 0.36], [-1.36, 0.36]], archGap: 0.075,
+        front: [[2.36, 0.54], [2.33, 0.68], [2.24, 0.79]],
+        top: [[2.05, 0.865], [1.60, 0.915], [0.94, 0.975], [-1.22, 0.995], [-1.98, 0.965], [-2.22, 0.92]],
+        rear: [[-2.34, 0.82], [-2.375, 0.60], [-2.36, 0.44]]
+      });
+      extrudeSide(g, prof, (x) => wf(x), white, 0, 1, { bev: 0.07 });
+      g.box(-2.15, 2.15, 0.16, 0.25, -wf(0) + 0.12, wf(0) - 0.12, [0.04, 0.04, 0.05], 0);
+      wheelArch(g, 1.36, 0.36, 0.075, wf(1.36), white);
+      wheelArch(g, -1.36, 0.36, 0.075, wf(-1.36), white);
+      g.box(-1.55, 0.92, 0.94, 0.98, -0.72, 0.72, [0.05, 0.05, 0.06], 0);
+      const cw = widthFn([[-1.58, 0.80], [-1.02, 0.755], [0.30, 0.785], [0.94, 0.855]]);
+      extrudeSide(g, [[0.94, 0.95], [0.30, 1.355], [-1.02, 1.365], [-1.58, 0.955], [-1.55, 0.91], [0.92, 0.91]], (x) => cw(x), glass, 0.05, 0, { bev: 0.04 });
+      extrudeSide(g, [[0.30, 1.325], [-1.02, 1.335], [-1.02, 1.395], [0.30, 1.385]], () => 0.795, white, 0, 1, { bev: 0.03 });
+      for (const sg of [-1, 1]) {
+        bar(g, [0.95, 0.95, sg * 0.845], [0.32, 1.35, sg * 0.775], 0.055, white, 0, 1);
+        bar(g, [-0.32, 0.95, sg * 0.775], [-0.32, 1.36, sg * 0.765], 0.05, white, 0, 1);
+        bar(g, [-1.02, 1.36, sg * 0.765], [-1.58, 0.95, sg * 0.80], 0.06, white, 0, 1);
       }
-      g.box(-hd - 0.04, -hd + 0.1, 0.34, 0.5, -0.32, 0.32, [0.9, 0.9, 0.8], 0.25);
-      // 배기
-      g.cyl('x', -hd - 0.12, 0.24, -0.5, 0.08, 0.08, 0.3, 8, chrome, 0.1);
-      g.cyl('x', -hd - 0.12, 0.24, 0.5, 0.08, 0.08, 0.3, 8, chrome, 0.1);
-      g.box(-hd + 0.2, hd - 0.2, 0.3, 0.38, -hw - 0.02, -hw + 0.06, trim, 0);
-      g.box(-hd + 0.2, hd - 0.2, 0.3, 0.38, hw - 0.06, hw + 0.02, trim, 0);
-      g.box(0.7, 0.96, 0.92, 1.0, -hw - 0.15, -hw + 0.02, chrome, 0.1);
-      g.box(0.7, 0.96, 0.92, 1.0, hw - 0.02, hw + 0.15, chrome, 0.1);
+      g.box(1.00, 1.62, 0.955, 1.03, -0.34, 0.34, [0.06, 0.06, 0.07], 0.02);
+      g.box(1.02, 1.60, 1.02, 1.05, -0.28, 0.28, [0.03, 0.03, 0.04], 0);
+      for (const zz of [-0.36, 0.30]) {
+        g.box(0.96, 2.10, 0.90, 0.925, zz, zz + 0.075, [0.06, 0.06, 0.075], 0.02);
+        g.box(0.30, 0.94, 0.975, 0.995, zz, zz + 0.075, [0.06, 0.06, 0.075], 0.02);
+      }
+      for (const sg of [-1, 1]) g.beam([-2.10, 0.95, sg * 0.62], [-2.24, 1.09, sg * 0.62], 0.06, 0.05, trim, 0);
+      g.box(-2.38, -2.10, 1.06, 1.10, -0.90, 0.90, [0.06, 0.06, 0.075], 0.02);
+      bumper(g, 2.34, 0.40, wf, chrome, 0.12, 0, 0.10);
+      bumper(g, -2.36, 0.42, wf, chrome, 0.12, 0, 0.10);
+      g.box(2.22, 2.36, 0.52, 0.70, -0.60, 0.60, [0.04, 0.04, 0.05], 0);
+      for (const sg of [-1, 1]) {
+        g.cyl('x', 2.26, 0.62, sg * 0.40, 0.115, 0.115, 0.16, 10, head, 1);
+        g.cyl('x', 2.30, 0.62, sg * 0.40, 0.085, 0.085, 0.06, 10, [1, 1, 0.92], 1);
+        for (const dz of [-0.08, 0.08]) {
+          g.box(-2.375, -2.20, 0.74, 0.86, sg * 0.34 + dz - 0.055, sg * 0.34 + dz + 0.055, tail, 1);
+        }
+      }
+      g.box(-2.38, -2.34, 0.46, 0.56, -0.28, 0.28, [0.9, 0.9, 0.8], 0.2);
+      g.cyl('x', -2.40, 0.28, -0.55, 0.065, 0.065, 0.2, 8, chrome, 0.1, 0, true);
+      g.cyl('x', -2.40, 0.28, 0.55, 0.065, 0.065, 0.2, 8, chrome, 0.1, 0, true);
+      mirror(g, 0.80, 1.02, wf(0.80), white);
+      sideDetails(g, { doorX: 0.2, seams: [0.55, -0.55], seamY0: 0.30, seamY1: 0.96, handles: [0.0, -1.05], skirt: [-0.85, 0.90, 0.22, 0.29] }, wf);
     }
     add('muscle', g);
 
-    // ---- police (경찰차) ----
-    g = new Geo(); T = VTYPES.police; L = T.l; W = T.w; hw = W / 2;
+    // ---- police (경찰 순찰차) ----
+    g = new Geo(); T = VTYPES.police; L = T.l; W = T.w;
     {
-      const hd = L / 2;
-      const livery = [0.08, 0.17, 0.5];
-      g.hexa([[-hd + 0.14, 0.3, -hw + 0.03], [hd - 0.1, 0.3, -hw + 0.03], [hd - 0.1, 0.3, hw - 0.03], [-hd + 0.14, 0.3, hw - 0.03]],
-        [[-hd + 0.06, 0.86, -hw + 0.08], [hd - 0.04, 0.72, -hw + 0.1], [hd - 0.04, 0.72, hw - 0.1], [-hd + 0.06, 0.86, hw - 0.08]], white, 0, 1);
-      g.hexa([[-1.3, 0.84, -hw + 0.14], [0.98, 0.8, -hw + 0.14], [0.98, 0.8, hw - 0.14], [-1.3, 0.84, hw - 0.14]],
-        [[-0.9, 1.36, -hw + 0.3], [0.3, 1.35, -hw + 0.3], [0.3, 1.35, hw - 0.3], [-0.9, 1.36, hw - 0.3]], glass, 0.08);
-      g.hexa([[-0.93, 1.35, -hw + 0.29], [0.33, 1.35, -hw + 0.29], [0.33, 1.35, hw - 0.29], [-0.93, 1.35, hw - 0.29]],
-        [[-0.87, 1.41, -hw + 0.34], [0.26, 1.41, -hw + 0.34], [0.26, 1.41, hw - 0.34], [-0.87, 1.41, hw - 0.34]], white, 0, 1);
-      pillars(g, [
-        [[0.98, 0.82, -hw + 0.15], [0.3, 1.35, -hw + 0.31]], [[0.98, 0.82, hw - 0.15], [0.3, 1.35, hw - 0.31]],
-        [[-1.3, 0.85, -hw + 0.15], [-0.9, 1.36, -hw + 0.31]], [[-1.3, 0.85, hw - 0.15], [-0.9, 1.36, hw - 0.31]]
-      ], white, 0.09);
-      // 남색 사이드 스트라이프 + 도어 패널
-      g.box(-hd + 0.18, hd - 0.15, 0.54, 0.72, -hw - 0.012, -hw + 0.015, livery, 0.2);
-      g.box(-hd + 0.18, hd - 0.15, 0.54, 0.72, hw - 0.015, hw + 0.012, livery, 0.2);
-      g.box(-0.5, 0.4, 0.52, 0.74, -hw - 0.02, -hw + 0.005, [0.92, 0.94, 0.98], 0.12);
-      g.box(-0.5, 0.4, 0.52, 0.74, hw - 0.005, hw + 0.02, [0.92, 0.94, 0.98], 0.12);
-      // 루프 라이트바
-      g.box(-0.2, 0.24, 1.41, 1.46, -0.62, 0.62, trim, 0);
-      g.box(-0.16, 0.2, 1.46, 1.62, -0.58, -0.06, redSiren, 1);
-      g.box(-0.16, 0.2, 1.46, 1.62, 0.06, 0.58, blueSiren, 1);
-      // 푸시바 + 헤드/테일
-      g.beam([hd + 0.14, 0.34, -0.62], [hd + 0.14, 0.32, 0.62], 0.06, 0.06, trim, 0);
-      g.beam([hd + 0.14, 0.34, -0.62], [hd + 0.14, 0.86, -0.62], 0.06, 0.06, trim, 0);
-      g.beam([hd + 0.14, 0.34, 0.62], [hd + 0.14, 0.86, 0.62], 0.06, 0.06, trim, 0);
-      g.box(hd - 0.16, hd + 0.05, 0.3, 0.5, -hw + 0.06, hw - 0.06, trim, 0);
-      g.box(-hd - 0.05, -hd + 0.16, 0.3, 0.52, -hw + 0.06, hw - 0.06, trim, 0);
-      g.box(hd - 0.14, hd + 0.01, 0.56, 0.68, -hw + 0.12, -hw + 0.44, head, 1);
-      g.box(hd - 0.14, hd + 0.01, 0.56, 0.68, hw - 0.44, hw - 0.12, head, 1);
-      g.box(-hd - 0.02, -hd + 0.12, 0.6, 0.74, -hw + 0.1, -hw + 0.46, tail, 1);
-      g.box(-hd - 0.02, -hd + 0.12, 0.6, 0.74, hw - 0.46, hw - 0.1, tail, 1);
-      // 사이렌 외 경광등 (프론트 그릴)
-      g.box(hd - 0.08, hd + 0.03, 0.5, 0.62, -0.58, 0.58, [0.04, 0.04, 0.05], 0);
-      g.box(hd - 0.07, hd + 0.02, 0.52, 0.58, -0.5, -0.2, redSiren, 0.9);
-      g.box(hd - 0.07, hd + 0.02, 0.52, 0.58, 0.2, 0.5, blueSiren, 0.9);
-      // 사이드 스포트라이트 + 안테나
-      g.cyl('x', 0.72, 1.02, 0.78, 0.07, 0.09, 0.16, 8, [0.72, 0.88, 1], 1);
-      g.box(-hd + 0.5, -hd + 0.56, 1.41, 1.55, -0.5, -0.46, [0.1, 0.1, 0.12], 0);
-      g.box(-hd - 0.04, -hd + 0.02, 0.42, 0.54, -0.28, 0.28, [0.9, 0.9, 0.8], 0.25);
-      g.box(0.7, 0.96, 0.9, 1.0, -hw - 0.16, -hw + 0.02, white, 0, 1);
-      g.box(0.7, 0.96, 0.9, 1.0, hw - 0.02, hw + 0.16, white, 0, 1);
+      const wf = widthFn([[-2.35, 0.80], [-2.05, 0.96], [-1.35, 1.03], [-0.5, 1.00], [0.9, 0.99], [1.35, 1.02], [1.95, 0.95], [2.35, 0.82]]);
+      const prof = carProfile({
+        hd: 2.35, sill: 0.30, rearBot: 0.40, frontBot: 0.46, wheels: [[1.35, 0.35], [-1.35, 0.35]],
+        front: [[2.365, 0.58], [2.34, 0.70], [2.26, 0.78]],
+        top: [[2.12, 0.82], [1.65, 0.88], [1.05, 0.935], [0.30, 0.945], [-1.45, 0.95], [-2.02, 0.925]],
+        rear: [[-2.24, 0.87], [-2.30, 0.72], [-2.30, 0.56], [-2.28, 0.46]]
+      });
+      extrudeSide(g, prof, (x) => wf(x), white, 0, 1, { bev: 0.065 });
+      g.box(-2.1, 2.1, 0.20, 0.30, -wf(0) + 0.10, wf(0) - 0.10, [0.05, 0.05, 0.06], 0);
+      wheelArch(g, 1.35, 0.35, 0.075, wf(1.35), white);
+      wheelArch(g, -1.35, 0.35, 0.075, wf(-1.35), white);
+      g.box(-1.62, 1.02, 0.86, 0.90, -0.74, 0.74, [0.05, 0.055, 0.07], 0);
+      const cw = widthFn([[-1.62, 0.76], [-1.00, 0.725], [0.30, 0.76], [1.05, 0.85]]);
+      extrudeSide(g, [[1.05, 0.90], [0.30, 1.355], [-0.98, 1.36], [-1.62, 0.905], [-1.60, 0.87], [1.03, 0.87]], (x) => cw(x), glass, 0.05, 0, { bev: 0.04 });
+      extrudeSide(g, [[0.30, 1.325], [-0.98, 1.33], [-0.98, 1.385], [0.30, 1.382]], () => 0.775, white, 0, 1, { bev: 0.03 });
+      for (const sg of [-1, 1]) {
+        bar(g, [1.06, 0.90, sg * 0.835], [0.32, 1.35, sg * 0.755], 0.055, white, 0, 1);
+        bar(g, [-0.30, 0.90, sg * 0.755], [-0.30, 1.355, sg * 0.745], 0.05, white, 0, 1);
+        bar(g, [-0.98, 1.355, sg * 0.745], [-1.62, 0.90, sg * 0.775], 0.06, white, 0, 1);
+      }
+      g.box(-0.18, -0.56, 1.385, 1.43, -0.68, 0.68, [0.05, 0.05, 0.07], 0);
+      g.box(-0.22, -0.52, 1.43, 1.545, -0.64, -0.04, redSiren, 1);
+      g.box(-0.22, -0.52, 1.43, 1.545, 0.04, 0.64, blueSiren, 1);
+      g.box(-0.19, -0.55, 1.542, 1.555, -0.66, 0.66, [0.85, 0.9, 1], 0.5);
+      g.beam([2.42, 0.34, -0.62], [2.42, 0.34, 0.62], 0.07, 0.07, trim, 0);
+      g.beam([2.42, 0.34, -0.62], [2.40, 0.94, -0.62], 0.07, 0.07, trim, 0);
+      g.beam([2.42, 0.34, 0.62], [2.40, 0.94, 0.62], 0.07, 0.07, trim, 0);
+      g.beam([2.40, 0.94, -0.62], [2.39, 0.92, 0.62], 0.06, 0.06, trim, 0);
+      sidePanel(g, -1.9, 0.50, 2.1, 0.70, wf(0) + 0.006, [0.09, 0.17, 0.48], 0.16, 0);
+      for (const sg of [-1, 1]) {
+        g.box(-0.62, 0.36, 0.56, 0.80, sg > 0 ? wf(0) - 0.02 : -wf(0) - 0.03, sg > 0 ? wf(0) + 0.03 : -wf(0) + 0.02, [0.93, 0.95, 0.99], 0.12);
+        g.box(0.9, 1.35, 0.42, 0.56, sg > 0 ? wf(0) - 0.02 : -wf(0) - 0.03, sg > 0 ? wf(0) + 0.03 : -wf(0) + 0.02, [0.09, 0.17, 0.48], 0.16);
+      }
+      bumper(g, 2.30, 0.46, wf, trim, 0, 0, 0.11);
+      bumper(g, -2.28, 0.48, wf, trim, 0, 0, 0.11);
+      g.box(2.24, 2.37, 0.52, 0.66, -0.54, 0.54, [0.04, 0.04, 0.05], 0);
+      g.box(2.25, 2.38, 0.555, 0.62, -0.58, 0.58, chrome, 0.2);
+      for (const sg of [-1, 1]) {
+        const z0 = sg > 0 ? 0.28 : -0.72, z1 = sg > 0 ? 0.72 : -0.28;
+        g.box(2.16, 2.375, 0.68, 0.77, z0, z1, head, 1);
+        g.box(-2.32, -2.16, 0.73, 0.83, z0, z1, tail, 1);
+      }
+      g.box(-2.32, -2.28, 0.44, 0.54, -0.26, 0.26, [0.9, 0.9, 0.8], 0.2);
+      g.cyl('x', 0.86, 0.99, 0.86, 0.06, 0.075, 0.14, 8, [0.8, 0.9, 1], 0.9);
+      g.beam([-1.9, 0.95, -0.80], [-1.95, 1.45, -0.80], 0.02, 0.02, [0.1, 0.1, 0.12], 0);
+      mirror(g, 0.82, 0.96, wf(0.82), white);
+      sideDetails(g, { doorX: 0.3, seams: [0.64, -0.60], seamY0: 0.32, seamY1: 0.90, handles: [0.10, -1.05], skirt: [-0.78, 0.82, 0.26, 0.33] }, wf);
+      g.cyl('x', -2.34, 0.34, -0.5, 0.058, 0.058, 0.16, 8, metal, 0.05, 0, true);
     }
     add('police', g);
 
-    // ---- motorcycle ----
+    // ---- motorcycle (스포츠 바이크) ----
     g = new Geo(); T = VTYPES.motorcycle; L = T.l; W = T.w;
     {
       const hd = L / 2;
-      g.box(-0.38, 0.42, 0.5, 0.72, -0.16, 0.16, [0.1, 0.1, 0.13], 0.05);
-      g.cyl('x', 0.02, 0.56, 0, 0.14, 0.14, 0.5, 8, metal, 0);
-      // 연료 탱크
-      g.hexa([[-0.2, 0.72, -0.18], [0.36, 0.72, -0.18], [0.36, 0.72, 0.18], [-0.2, 0.72, 0.18]],
-        [[-0.16, 0.98, -0.13], [0.26, 0.95, -0.13], [0.26, 0.95, 0.13], [-0.16, 0.98, 0.13]], white, 0, 1);
-      // 시트 + 테일
-      g.hexa([[-0.72, 0.74, -0.14], [-0.18, 0.74, -0.14], [-0.18, 0.74, 0.14], [-0.72, 0.74, 0.14]],
-        [[-0.78, 0.86, -0.11], [-0.18, 0.88, -0.11], [-0.18, 0.88, 0.11], [-0.78, 0.86, 0.11]], trim, 0);
-      g.box(-hd - 0.08, -0.72, 0.84, 0.94, -0.1, 0.1, white, 0, 1);
-      g.box(-hd - 0.1, -hd - 0.05, 0.76, 0.86, -0.09, 0.09, tail, 1);
-      // 앞 포크/카울/헤드라이트
-      g.beam([hd - 0.12, 0.28, -0.1], [hd - 0.26, 0.98, -0.1], 0.05, 0.05, chrome, 0.1);
-      g.beam([hd - 0.12, 0.28, 0.1], [hd - 0.26, 0.98, 0.1], 0.05, 0.05, chrome, 0.1);
-      g.beam([hd - 0.26, 0.98, -0.34], [hd - 0.26, 0.98, 0.34], 0.045, 0.045, trim, 0);
-      g.hexa([[hd - 0.44, 0.7, -0.2], [hd - 0.08, 0.7, -0.2], [hd - 0.08, 0.7, 0.2], [hd - 0.44, 0.7, 0.2]],
-        [[hd - 0.46, 1.0, -0.16], [hd - 0.12, 1.0, -0.16], [hd - 0.12, 1.0, 0.16], [hd - 0.46, 1.0, 0.16]], white, 0, 1);
-      g.cyl('x', hd - 0.04, 0.88, 0, 0.1, 0.09, 0.14, 10, head, 1);
-      // 머플러
-      g.cyl('x', -0.55, 0.4, 0.2, 0.075, 0.09, 0.7, 8, chrome, 0.1);
-      g.box(-0.3, 0.3, 0.28, 0.36, -0.12, 0.12, trim, 0);
+      sectionLoftX(g, [
+        { x: 0.46, pts: [[0.74, -0.10], [0.80, 0], [0.74, 0.10], [0.66, 0.10], [0.62, 0], [0.66, -0.10]] },
+        { x: 0.26, pts: [[0.86, -0.16], [0.94, 0], [0.86, 0.16], [0.70, 0.16], [0.64, 0], [0.70, -0.16]] },
+        { x: 0.02, pts: [[0.84, -0.18], [0.92, 0], [0.84, 0.18], [0.66, 0.18], [0.60, 0], [0.66, -0.18]] },
+        { x: -0.22, pts: [[0.78, -0.15], [0.84, 0], [0.78, 0.15], [0.64, 0.15], [0.60, 0], [0.64, -0.15]] },
+        { x: -0.46, pts: [[0.80, -0.13], [0.84, 0], [0.80, 0.13], [0.70, 0.13], [0.68, 0], [0.70, -0.13]] },
+        { x: -0.72, pts: [[0.82, -0.11], [0.86, 0], [0.82, 0.11], [0.74, 0.11], [0.72, 0], [0.74, -0.11]] }
+      ], white, 0, 1, {});
+      g.box(-0.34, 0.30, 0.40, 0.70, -0.20, 0.20, [0.12, 0.12, 0.14], 0.02);
+      g.cyl('z', 0.02, 0.56, 0, 0.13, 0.13, 0.42, 10, metal, 0.02);
+      g.box(-0.68, -0.10, 0.84, 0.90, -0.13, 0.13, [0.07, 0.07, 0.09], 0.03);
+      g.box(-0.40, -0.14, 0.90, 0.93, -0.10, 0.10, [0.09, 0.09, 0.11], 0.03);
+      g.box(-hd - 0.04, -0.62, 0.84, 0.94, -0.10, 0.10, white, 0, 1);
+      g.box(-hd - 0.07, -hd + 0.02, 0.78, 0.86, -0.08, 0.08, tail, 1);
+      g.cyl('x', -0.62, 0.44, 0, 0.075, 0.085, 0.66, 8, chrome, 0.12, 0, true);
+      for (const sg of [-1, 1]) g.beam([hd - 0.16, 0.32, sg * 0.10], [hd - 0.30, 1.02, sg * 0.10], 0.05, 0.05, chrome, 0.1);
+      g.beam([hd - 0.30, 1.02, -0.36], [hd - 0.30, 1.02, 0.36], 0.045, 0.045, trim, 0);
+      sectionLoftX(g, [
+        { x: hd - 0.16, pts: [[0.72, -0.16], [0.86, 0], [0.72, 0.16], [0.66, 0.16], [0.62, 0], [0.66, -0.16]] },
+        { x: hd - 0.02, pts: [[0.84, -0.20], [1.00, 0], [0.84, 0.20], [0.70, 0.20], [0.66, 0], [0.70, -0.20]] },
+        { x: hd + 0.06, pts: [[0.80, -0.14], [0.94, 0], [0.80, 0.14], [0.72, 0.14], [0.70, 0], [0.72, -0.14]] }
+      ], white, 0, 1, {});
+      g.cyl('x', hd + 0.02, 0.86, 0, 0.10, 0.085, 0.14, 10, head, 1);
+      g.box(hd - 0.02, hd + 0.10, 1.0, 1.06, -0.13, 0.13, glass, 0.2);
+      g.box(-0.30, -0.05, 0.36, 0.42, -0.30, -0.24, trim, 0);
+      g.box(-0.30, -0.05, 0.36, 0.42, 0.24, 0.30, trim, 0);
+      g.box(-hd - 0.10, -hd - 0.02, 0.62, 0.76, -0.09, 0.09, [0.9, 0.9, 0.8], 0.2);
+      g.cyl('x', -hd - 0.10, 0.44, 0, 0.045, 0.045, 0.14, 8, metal, 0.05, 0, true);
     }
     add('motorcycle', g);
 
-    // ---- van (현금 수송 장갑차) ----
-    g = new Geo(); T = VTYPES.van; L = T.l; W = T.w; hw = W / 2;
+    // ---- van (현금 수송차) ----
+    g = new Geo(); T = VTYPES.van; L = T.l; W = T.w;
     {
-      const hd = L / 2;
-      const armor = [0.15, 0.16, 0.2], gold = [1.0, 0.8, 0.28];
-      // 하부 섀시
-      g.box(-hd + 0.1, hd - 0.25, 0.36, 0.62, -hw + 0.08, hw - 0.08, trim, 0);
-      // 카고 바디
-      g.hexa([[-hd + 0.1, 0.55, -hw], [1.25, 0.55, -hw], [1.25, 0.55, hw], [-hd + 0.1, 0.55, hw]],
-        [[-hd + 0.18, 2.5, -hw + 0.07], [1.2, 2.5, -hw + 0.07], [1.2, 2.5, hw - 0.07], [-hd + 0.18, 2.5, hw - 0.07]], white, 0, 1);
-      // 루프 랙
-      g.box(-hd + 0.3, 1.1, 2.5, 2.58, -hw + 0.15, -hw + 0.24, trim, 0);
-      g.box(-hd + 0.3, 1.1, 2.5, 2.58, hw - 0.24, hw - 0.15, trim, 0);
-      for (let k = 0; k < 4; k++) g.box(-hd + 0.4 + k * 1.4, -hd + 0.5 + k * 1.4, 2.5, 2.56, -hw + 0.2, hw - 0.2, trim, 0);
-      // 캡(운전석) + 경사 앞유리
-      g.hexa([[1.25, 0.55, -hw + 0.03], [hd - 0.05, 0.55, -hw + 0.05], [hd - 0.05, 0.55, hw - 0.05], [1.25, 0.55, hw - 0.03]],
-        [[1.2, 1.24, -hw + 0.04], [hd - 0.02, 1.16, -hw + 0.06], [hd - 0.02, 1.16, hw - 0.06], [1.2, 1.24, hw - 0.04]], white, 0, 1);
-      // 앞유리 (경사 유리 패널)
-      g.quadAuto([hd - 0.02, 1.18, -hw + 0.08], [1.28, 2.42, -hw + 0.12], [1.28, 2.42, hw - 0.12], [hd - 0.02, 1.18, hw - 0.08], glass, 0.1);
-      g.quadAuto([hd - 0.03, 1.18, -hw + 0.08], [1.26, 2.42, -hw + 0.12], [1.26, 2.42, hw - 0.12], [hd - 0.03, 1.18, hw - 0.08], glass, 0.1);
-      // 사이드 윈도우
-      for (const sgn of [-1, 1]) {
-        g.quadAuto([1.35, 1.3, sgn * (hw - 0.02)], [2.02, 1.26, sgn * (hw - 0.03)], [1.5, 2.0, sgn * (hw - 0.06)], [1.3, 2.02, sgn * (hw - 0.06)], glass, 0.1);
+      const wf = widthFn([[-2.8, 1.10], [-2.4, 1.20], [-1.5, 1.20], [0.6, 1.18], [1.62, 1.19], [2.2, 1.12], [2.8, 0.98]]);
+      const prof = carProfile({
+        hd: 2.80, sill: 0.32, rearBot: 0.52, frontBot: 0.60, wheels: [[1.62, 0.44], [-1.50, 0.44]], archGap: 0.075,
+        front: [[2.79, 0.64], [2.80, 0.90], [2.72, 1.06], [2.55, 1.14], [2.30, 1.20]],
+        top: [[-2.70, 1.20]],
+        rear: [[-2.80, 1.14], [-2.82, 0.96], [-2.80, 0.70]]
+      });
+      extrudeSide(g, prof, (x) => wf(x), white, 0, 1, { bev: 0.075 });
+      g.box(-2.5, 2.2, 0.24, 0.34, -wf(0) + 0.12, wf(0) - 0.12, [0.05, 0.05, 0.06], 0);
+      wheelArch(g, 1.62, 0.44, 0.075, wf(1.62), white);
+      wheelArch(g, -1.50, 0.44, 0.075, wf(-1.5), white);
+      const uw = widthFn([[-2.72, 1.14], [-1.6, 1.19], [1.5, 1.17], [2.30, 1.10], [2.56, 1.02]]);
+      extrudeSide(g, [[2.56, 1.14], [2.32, 1.86], [2.10, 2.40], [-2.70, 2.44], [-2.76, 2.34], [-2.76, 1.14]], (x) => uw(x), white, 0, 1, { bev: 0.07 });
+      g.quadAuto([2.54, 1.20, -1.02], [2.32, 1.84, -1.02], [2.32, 1.84, 1.02], [2.54, 1.20, 1.02], glass, 0.1);
+      g.quadAuto([2.50, 1.20, -1.06], [2.28, 1.86, -1.06], [2.28, 1.86, 1.06], [2.50, 1.20, 1.06], glass, 0.1);
+      for (const sg of [-1, 1]) {
+        g.quadAuto([2.30, 1.32, sg * 1.16], [1.30, 1.32, sg * 1.17], [1.30, 1.92, sg * 1.17], [2.24, 1.86, sg * 1.16], glass, 0.1);
+        g.box(1.28, 1.34, 1.28, 1.94, sg > 0 ? 1.13 : -1.18, sg > 0 ? 1.18 : -1.13, white, 0, 1);
       }
-      // 루프 캡
-      g.box(1.22, 1.36, 2.42, 2.52, -hw + 0.1, hw - 0.1, white, 0, 1);
-      g.box(-hd + 0.18, 1.3, 2.42, 2.5, -hw + 0.07, hw - 0.07, white, 0, 1);
-      // 장갑 패널 / 금고 문 / 금화 마크
-      for (const sgn of [-1, 1]) {
-        g.box(-hd + 0.3, 1.15, 1.25, 1.72, sgn * (hw + 0.01) - 0.03, sgn * (hw + 0.01) + 0.03, armor, 0.05);
-        g.box(-hd + 0.5, -hd + 0.58, 1.3, 1.68, sgn * (hw + 0.04), sgn * (hw + 0.07), armor, 0);
-        g.box(0.2, 0.5, 1.75, 2.0, sgn * (hw + 0.005) - 0.02, sgn * (hw + 0.005) + 0.02, gold, 0.3);
-        g.box(0.26, 0.44, 1.81, 1.94, sgn * (hw + 0.02) - 0.02, sgn * (hw + 0.02) + 0.02, [0.15, 0.16, 0.2], 0.05);
+      for (const sg of [-1, 1]) {
+        g.box(-2.4, 1.10, 1.30, 1.70, sg > 0 ? 1.18 : -1.22, sg > 0 ? 1.22 : -1.18, [0.16, 0.17, 0.21], 0.04);
+        g.box(-2.30, -2.18, 1.34, 1.66, sg > 0 ? 1.20 : -1.25, sg > 0 ? 1.25 : -1.20, [0.2, 0.21, 0.26], 0.02);
+        g.box(-0.9, -0.6, 1.42, 1.66, sg > 0 ? 1.21 : -1.24, sg > 0 ? 1.24 : -1.21, [1, 0.8, 0.28], 0.3);
       }
-      // 앞 범퍼/불바/헤드라이트
-      g.box(hd - 0.08, hd + 0.1, 0.42, 0.78, -hw + 0.04, hw - 0.04, [0.2, 0.21, 0.25], 0);
-      g.beam([hd + 0.16, 0.34, -0.85], [hd + 0.16, 0.32, 0.85], 0.09, 0.09, trim, 0);
-      g.beam([hd + 0.16, 0.34, -0.85], [hd + 0.16, 1.15, -0.85], 0.09, 0.09, trim, 0);
-      g.beam([hd + 0.16, 0.34, 0.85], [hd + 0.16, 1.15, 0.85], 0.09, 0.09, trim, 0);
-      g.beam([hd + 0.16, 1.15, -0.85], [hd + 0.16, 1.13, 0.85], 0.08, 0.08, trim, 0);
-      g.box(hd - 0.04, hd + 0.02, 0.86, 1.04, -hw + 0.12, -hw + 0.48, head, 1);
-      g.box(hd - 0.04, hd + 0.02, 0.86, 1.04, hw - 0.48, hw - 0.12, head, 1);
-      g.box(hd - 0.02, hd + 0.03, 0.9, 1.0, -0.42, 0.42, [0.04, 0.04, 0.05], 0);
-      // 테일 램프 (세로)
-      g.box(-hd + 0.04, -hd + 0.14, 0.9, 1.5, -hw + 0.06, -hw + 0.22, tail, 1);
-      g.box(-hd + 0.04, -hd + 0.14, 0.9, 1.5, hw - 0.22, hw - 0.06, tail, 1);
-      g.box(-hd + 0.06, -hd + 0.1, 0.62, 0.74, -0.3, 0.3, [0.9, 0.9, 0.8], 0.25);
-      // 루프 앰버 비콘
-      g.cyl('y', 0.3, 2.62, 0, 0.13, 0.11, 0.22, 8, amber, 1);
-      g.cyl('y', -1.5, 2.62, 0, 0.13, 0.11, 0.22, 8, amber, 1);
-      // 미러
-      g.box(hd - 0.5, hd - 0.36, 1.28, 1.5, -hw - 0.2, -hw - 0.02, armor, 0);
-      g.box(hd - 0.5, hd - 0.36, 1.28, 1.5, hw + 0.02, hw + 0.2, armor, 0);
+      g.box(-2.5, 0.4, 2.44, 2.50, -1.05, -0.92, trim, 0);
+      g.box(-2.5, 0.4, 2.44, 2.50, 0.92, 1.05, trim, 0);
+      for (let k = 0; k < 4; k++) g.box(-2.3 + k * 1.0, -2.15 + k * 1.0, 2.44, 2.49, -1.02, 1.02, trim, 0);
+      g.box(1.9, 2.2, 2.44, 2.50, -0.24, 0.24, amber, 0.9);
+      bumper(g, 2.78, 0.52, wf, [0.2, 0.21, 0.25], 0, 0, 0.14);
+      bumper(g, -2.80, 0.52, wf, [0.2, 0.21, 0.25], 0, 0, 0.14);
+      g.beam([2.92, 0.36, -0.98], [2.92, 0.34, 0.98], 0.08, 0.08, trim, 0);
+      g.beam([2.92, 0.36, -0.98], [2.90, 1.10, -0.98], 0.08, 0.08, trim, 0);
+      g.beam([2.92, 0.36, 0.98], [2.90, 1.10, 0.98], 0.08, 0.08, trim, 0);
+      for (const sg of [-1, 1]) {
+        g.box(2.72, 2.84, 0.62, 0.78, sg > 0 ? 0.34 : -0.84, sg > 0 ? 0.84 : -0.34, head, 1);
+        g.box(-2.82, -2.74, 0.70, 0.90, sg > 0 ? 0.40 : -0.98, sg > 0 ? 0.98 : -0.40, tail, 1);
+      }
+      g.box(-2.84, -2.80, 0.40, 0.52, -0.26, 0.26, [0.9, 0.9, 0.8], 0.2);
+      mirror(g, 2.44, 1.34, 1.18, white);
+      sideDetails(g, { doorX: 2.0, seams: [1.30, -2.20], seamY0: 0.36, seamY1: 1.16, handles: [1.42], skirt: [-1.0, 1.2, 0.26, 0.34] }, wf);
     }
     add('van', g);
 
-    // ---- wheel (반지름 0.36 기준, z축 회전) ----
+    // ---- ambulance (구급차) ----
+    g = new Geo(); T = VTYPES.ambulance; L = T.l; W = T.w;
+    {
+      const wf = widthFn([[-2.70, 1.12], [-2.3, 1.20], [-1.55, 1.20], [0.6, 1.18], [1.55, 1.19], [2.1, 1.12], [2.70, 0.99]]);
+      const prof = carProfile({
+        hd: 2.70, sill: 0.30, rearBot: 0.50, frontBot: 0.58, wheels: [[1.55, 0.42], [-1.55, 0.42]], archGap: 0.075,
+        front: [[2.70, 0.62], [2.72, 0.88], [2.64, 1.04], [2.48, 1.12], [2.24, 1.18]],
+        top: [[-2.60, 1.18]],
+        rear: [[-2.70, 1.12], [-2.72, 0.94], [-2.70, 0.68]]
+      });
+      extrudeSide(g, prof, (x) => wf(x), white, 0, 1, { bev: 0.075 });
+      g.box(-2.4, 2.1, 0.22, 0.32, -wf(0) + 0.12, wf(0) - 0.12, [0.05, 0.05, 0.06], 0);
+      wheelArch(g, 1.55, 0.42, 0.075, wf(1.55), white);
+      wheelArch(g, -1.55, 0.42, 0.075, wf(-1.55), white);
+      const uw = widthFn([[-2.62, 1.14], [-1.6, 1.19], [1.5, 1.17], [2.24, 1.10], [2.50, 1.02]]);
+      extrudeSide(g, [[2.50, 1.12], [2.26, 1.84], [2.04, 2.38], [-2.60, 2.42], [-2.66, 2.32], [-2.66, 1.12]], (x) => uw(x), white, 0, 1, { bev: 0.07 });
+      g.quadAuto([2.48, 1.18, -1.02], [2.26, 1.82, -1.02], [2.26, 1.82, 1.02], [2.48, 1.18, 1.02], glass, 0.1);
+      for (const sg of [-1, 1]) {
+        g.quadAuto([2.24, 1.30, sg * 1.16], [1.28, 1.30, sg * 1.17], [1.28, 1.90, sg * 1.17], [2.18, 1.84, sg * 1.16], glass, 0.1);
+        g.box(1.26, 1.32, 1.26, 1.92, sg > 0 ? 1.13 : -1.18, sg > 0 ? 1.18 : -1.13, white, 0, 1);
+      }
+      sidePanel(g, -2.3, 0.46, 2.2, 0.60, wf(0) + 0.006, [0.85, 0.12, 0.14], 0.25, 0);
+      for (const sg of [-1, 1]) {
+        g.box(-0.9, -0.7, 1.58, 1.96, sg > 0 ? 1.18 : -1.22, sg > 0 ? 1.22 : -1.18, [0.88, 0.12, 0.14], 0.3);
+        g.box(-1.02, -0.58, 1.68, 1.86, sg > 0 ? 1.19 : -1.23, sg > 0 ? 1.23 : -1.19, [0.88, 0.12, 0.14], 0.3);
+      }
+      g.box(-0.3, 0.5, 2.42, 2.47, -0.9, 0.9, [0.05, 0.05, 0.07], 0);
+      g.box(-0.26, 0.06, 2.47, 2.58, -0.86, -0.10, redSiren, 1);
+      g.box(0.10, 0.46, 2.47, 2.58, 0.10, 0.86, redSiren, 1);
+      g.box(0.06, 0.10, 2.47, 2.56, -0.86, 0.86, [0.9, 0.95, 1], 0.6);
+      bumper(g, 2.70, 0.50, wf, [0.22, 0.23, 0.27], 0, 0, 0.13);
+      bumper(g, -2.72, 0.50, wf, [0.22, 0.23, 0.27], 0, 0, 0.13);
+      for (const sg of [-1, 1]) {
+        g.box(2.64, 2.76, 0.60, 0.76, sg > 0 ? 0.34 : -0.84, sg > 0 ? 0.84 : -0.34, head, 1);
+        g.box(-2.74, -2.66, 0.68, 0.88, sg > 0 ? 0.40 : -0.98, sg > 0 ? 0.98 : -0.40, tail, 1);
+      }
+      mirror(g, 2.38, 1.32, 1.18, white);
+    }
+    add('ambulance', g);
+
+    // ---- armored (경찰 장갑차 / APC) ----
+    g = new Geo(); T = VTYPES.armored; L = T.l; W = T.w;
+    {
+      const wf = widthFn([[-2.5, 1.02], [-2.2, 1.14], [-1.42, 1.16], [-0.4, 1.10], [1.42, 1.13], [2.0, 1.05], [2.5, 0.92]]);
+      const prof = carProfile({
+        hd: 2.50, sill: 0.42, rearBot: 0.62, frontBot: 0.66, wheels: [[1.42, 0.46], [-1.42, 0.46]], archGap: 0.085,
+        front: [[2.56, 0.86], [2.50, 1.22], [2.30, 1.52]],
+        top: [[1.90, 1.72], [-2.30, 1.76]],
+        rear: [[-2.48, 1.66], [-2.54, 1.30], [-2.50, 0.82]]
+      });
+      extrudeSide(g, prof, (x) => wf(x), [0.20, 0.24, 0.20], 0, 0, { bev: 0.07 });
+      g.box(-2.2, 2.2, 0.30, 0.44, -wf(0) + 0.12, wf(0) - 0.12, [0.10, 0.11, 0.10], 0);
+      wheelArch(g, 1.42, 0.46, 0.085, wf(1.42), [0.16, 0.19, 0.16]);
+      wheelArch(g, -1.42, 0.46, 0.085, wf(-1.42), [0.16, 0.19, 0.16]);
+      for (const sg of [-1, 1]) {
+        g.box(1.94, 2.30, 1.10, 1.26, sg > 0 ? 0.30 : -0.80, sg > 0 ? 0.80 : -0.30, [0.02, 0.03, 0.05], 0.25);
+        g.box(0.10, 1.30, 1.24, 1.40, sg > 0 ? 1.10 : -1.16, sg > 0 ? 1.16 : -1.10, [0.02, 0.03, 0.05], 0.25);
+        g.box(-1.9, -1.2, 1.22, 1.38, sg > 0 ? 1.10 : -1.16, sg > 0 ? 1.16 : -1.10, [0.02, 0.03, 0.05], 0.25);
+      }
+      g.cyl('y', -0.9, 1.80, 0.4, 0.30, 0.28, 0.12, 10, [0.14, 0.16, 0.14], 0.02);
+      g.box(0.5, 0.9, 1.76, 1.86, -0.24, 0.24, redSiren, 1);
+      g.box(0.5, 0.9, 1.76, 1.86, 0.30, 0.74, blueSiren, 1);
+      g.beam([-1.6, 1.76, -0.9], [-1.75, 2.42, -0.9], 0.025, 0.025, [0.1, 0.11, 0.1], 0);
+      g.beam([2.66, 0.42, -0.95], [2.66, 0.40, 0.95], 0.10, 0.10, [0.12, 0.13, 0.12], 0);
+      g.beam([2.66, 0.42, -0.95], [2.64, 1.02, -0.95], 0.09, 0.09, [0.12, 0.13, 0.12], 0);
+      g.beam([2.66, 0.42, 0.95], [2.64, 1.02, 0.95], 0.09, 0.09, [0.12, 0.13, 0.12], 0);
+      for (const sg of [-1, 1]) {
+        g.box(2.46, 2.58, 0.92, 1.06, sg > 0 ? 0.34 : -0.86, sg > 0 ? 0.86 : -0.34, head, 1);
+        g.box(-2.56, -2.46, 1.02, 1.22, sg > 0 ? 0.30 : -0.88, sg > 0 ? 0.88 : -0.30, tail, 1);
+      }
+      mirror(g, 2.1, 1.32, 1.08, [0.18, 0.21, 0.18]);
+    }
+    add('armored', g);
+
+    // ---- plane (경비행기: 동체 · 주익 · 꼬리 · 조종석) ----
     g = new Geo();
     {
-      const tire = [0.045, 0.045, 0.055], rim = [0.66, 0.7, 0.78], rimD = [0.35, 0.37, 0.42], hubC = [0.2, 0.21, 0.24];
-      g.cyl('z', 0, 0, 0, 0.36, 0.36, 0.26, 16, tire, 0, 0, true);
-      // 옆면 사이드월
-      g.cyl('z', 0, 0, 0, 0.30, 0.30, 0.275, 16, [0.07, 0.07, 0.08], 0, 0, false);
-      g.cyl('z', 0, 0, 0, 0.21, 0.21, 0.3, 12, rimD, 0.05);
-      // 5스포크
+      const whiteBody = [1, 1, 1], stripe = [1.0, 0.32, 0.35], darkG = [0.10, 0.14, 0.2];
+      // 동체 (앞이 뾰족, 뒤로 갈수록 가는 꼬리)
+      sectionLoftX(g, [
+        { x: 3.55, pts: [[-0.18, 0], [0, 0.30], [0.18, 0], [0, -0.30]] },
+        { x: 3.10, pts: [[-0.42, -0.52], [0.46, -0.52], [0.46, 0.52], [-0.42, 0.52]] },
+        { x: 2.40, pts: [[-0.52, -0.62], [0.58, -0.62], [0.58, 0.62], [-0.52, 0.62]] },
+        { x: 1.30, pts: [[-0.56, -0.66], [0.62, -0.66], [0.62, 0.66], [-0.56, 0.66]] },
+        { x: 0.10, pts: [[-0.50, -0.60], [0.58, -0.60], [0.58, 0.60], [-0.50, 0.60]] },
+        { x: -1.30, pts: [[-0.40, -0.46], [0.48, -0.46], [0.48, 0.46], [-0.40, 0.46]] },
+        { x: -2.60, pts: [[-0.22, -0.26], [0.30, -0.26], [0.30, 0.26], [-0.22, 0.26]] },
+        { x: -3.60, pts: [[-0.10, -0.12], [0.16, -0.12], [0.16, 0.12], [-0.10, 0.12]] }
+      ], whiteBody, 0, 1, {});
+      // 조종석 유리
+      sectionLoftX(g, [
+        { x: 1.55, pts: [[0.42, -0.46], [0.86, -0.40], [0.86, 0.40], [0.42, 0.46]] },
+        { x: 0.85, pts: [[0.44, -0.50], [0.98, -0.42], [0.98, 0.42], [0.44, 0.50]] },
+        { x: 0.20, pts: [[0.42, -0.46], [0.92, -0.40], [0.92, 0.40], [0.42, 0.46]] }
+      ], [0.12, 0.22, 0.32], 0.12, 0, { caps: false });
+      // 주익 (가운데가 두껍고 끝이 얇은 테이퍼)
+      for (const sg of [-1, 1]) {
+        g.hexa([[0.55, 0.10, sg * 0.45], [-0.85, 0.10, sg * 0.45], [-1.05, 0.10, sg * 5.4], [0.72, 0.10, sg * 5.4]],
+          [[0.55, 0.30, sg * 0.45], [-0.85, 0.26, sg * 0.45], [-1.05, 0.20, sg * 5.4], [0.72, 0.20, sg * 5.4]], whiteBody, 0, 1);
+        // 익단 경광등
+        g.box(0.58, 0.74, 0.18, 0.28, sg > 0 ? 5.3 : -5.5, sg > 0 ? 5.5 : -5.3, sg > 0 ? [0.2, 1, 0.3] : [1, 0.2, 0.2], 1);
+        // 스트라이프
+        g.box(0.0, 0.5, 0.16, 0.2, sg * 1.2 - 0.18, sg * 1.2 + 0.18, stripe, 0.2);
+      }
+      // 수평 꼬리날개
+      g.hexa([[-2.9, 0.16, -1.7], [-3.7, 0.16, -1.7], [-3.7, 0.16, 1.7], [-2.9, 0.16, 1.7]],
+        [[-2.9, 0.34, -1.7], [-3.7, 0.28, -1.7], [-3.7, 0.28, 1.7], [-2.9, 0.34, 1.7]], whiteBody, 0, 1);
+      // 수직 꼬리
+      g.hexa([[-2.55, 0.30, -0.06], [-3.62, 0.30, -0.06], [-3.62, 0.30, 0.06], [-2.55, 0.30, 0.06]],
+        [[-2.95, 1.75, -0.05], [-3.5, 1.5, -0.05], [-3.5, 1.5, 0.05], [-2.95, 1.75, 0.05]], stripe, 0.15, 1);
+      // 프로펠러 축 + 스피너
+      g.cyl('x', 3.62, 0.30, 0, 0.16, 0.06, 0.4, 10, [0.3, 0.32, 0.36], 0.05);
+      // 착륙 바퀴 다리
+      for (const sg of [-1, 1]) g.beam([-0.2, 0.0, sg * 0.5], [-0.1, -0.5, sg * 0.95], 0.10, 0.10, [0.25, 0.26, 0.3], 0);
+      g.beam([2.6, 0.0, 0], [2.6, -0.5, 0], 0.09, 0.09, [0.25, 0.26, 0.3], 0);
+      // 창틀/도어 라인
+      g.box(0.2, 1.6, 0.36, 0.44, -0.62, -0.58, [0.2, 0.22, 0.26], 0);
+      g.box(0.2, 1.6, 0.36, 0.44, 0.58, 0.62, [0.2, 0.22, 0.26], 0);
+    }
+    add('plane', g);
+
+    // 프로펠러 (원점 = 축, x축 회전)
+    g = new Geo();
+    {
+      g.sphere(0, 0, 0, 0.11, 0.11, 0.11, 8, 4, [0.3, 0.3, 0.34], 0.12);
+      g.box(0.0, 0.05, -0.10, 0.10, -1.35, 1.35, [0.16, 0.16, 0.2], 0.04);
+      g.box(0.0, 0.05, -1.35, 1.35, -0.10, 0.10, [0.16, 0.16, 0.2], 0.04);
+    }
+    add('prop', g);
+
+    // ---- wheel (타이어 + 5스포크 림 + 브레이크 디스크) ----
+    g = new Geo();
+    {
+      const tire = [0.045, 0.047, 0.052], tread = [0.026, 0.028, 0.032], rimC = [0.44, 0.47, 0.54], rimD = [0.15, 0.16, 0.19], disc = [0.17, 0.17, 0.19];
+      const R = 0.36;
+      const rings = [];
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+        const prof2 = [[R * 0.90, -0.108], [R * 0.995, -0.086], [R * 0.995, 0.086], [R * 0.90, 0.108]];
+        rings.push(prof2.map((p) => [ca * p[0], sa * p[0], p[1]]));
+      }
+      loftRings(g, rings, tire, 0, 0, { ringLoop: true });
+      for (const zz of [-0.058, 0, 0.058]) {
+        const ring2 = [];
+        for (let i = 0; i < 20; i++) {
+          const a = (i / 20) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+          ring2.push([[ca * (R + 0.003), sa * (R + 0.003), zz - 0.011], [ca * (R + 0.003), sa * (R + 0.003), zz + 0.011]]);
+        }
+        loftRings(g, ring2, tread, 0, 0, { ringLoop: true, open: true });
+      }
+      g.cyl('z', 0, 0, 0.02, R * 0.55, R * 0.55, 0.10, 16, rimD, 0);
+      g.cyl('z', 0, 0, 0.072, R * 0.62, R * 0.56, 0.03, 16, rimC, 0.18);
+      g.cyl('z', 0, 0, -0.072, R * 0.56, R * 0.52, 0.03, 16, rimC, 0.1);
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2 + 0.3;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        g.beam([ca * 0.05, sa * 0.05, 0.062], [ca * R * 0.57, sa * R * 0.57, 0.062], 0.05, 0.048, rimC, 0.12);
+        g.beam([ca * 0.05, sa * 0.05, -0.062], [ca * R * 0.57, sa * R * 0.57, -0.062], 0.046, 0.044, rimC, 0.08);
+      }
+      g.cyl('z', 0, 0, 0.082, 0.07, 0.058, 0.02, 10, [0.72, 0.75, 0.8], 0.2);
+      g.cyl('z', 0, 0, 0.0, 0.215, 0.215, 0.014, 18, disc, 0.02);
+      g.box(-0.055, 0.055, 0.155, 0.25, -0.05, 0.02, [0.62, 0.14, 0.09], 0.05);
       for (let k = 0; k < 5; k++) {
         const a = (k / 5) * Math.PI * 2;
-        const p = [Math.cos(a) * 0.21, Math.sin(a) * 0.21, 0];
-        g.beam([0, 0, 0], p, 0.075, 0.03, rim, 0.12);
-        g.beam([0, 0, 0.02], p, 0.075, 0.02, rim, 0.12);
+        g.cyl('z', Math.cos(a) * 0.045, Math.sin(a) * 0.045, 0.09, 0.013, 0.013, 0.02, 6, [0.5, 0.52, 0.58], 0.1);
       }
-      g.cyl('z', 0, 0, 0, 0.07, 0.07, 0.32, 8, hubC, 0.05);
     }
-    // ---- 구급차 (원점=중심, +x 전방) ----
-    gp = new Geo();
-    {
-      const white = [0.96, 0.96, 0.98], red = [0.9, 0.16, 0.18], glassC = [0.08, 0.12, 0.2], trimG = [0.24, 0.24, 0.28];
-      const L2 = 5.4, W2 = 2.4, hd = L2 / 2, hw = W2 / 2;
-      gp.hexa([[-hd + 0.1, 0.32, -hw], [hd - 0.35, 0.32, -hw], [hd - 0.35, 0.32, hw], [-hd + 0.1, 0.32, hw]],
-        [[-hd + 0.05, 2.3, -hw], [hd - 0.9, 2.24, -hw], [hd - 0.9, 2.24, hw], [-hd + 0.05, 2.3, hw]], white, 0.02, 1);
-      // 앞 캡
-      gp.hexa([[hd - 0.9, 0.4, -hw + 0.05], [hd - 0.05, 0.5, -hw + 0.16], [hd - 0.05, 0.5, hw - 0.16], [hd - 0.9, 0.4, hw - 0.05]],
-        [[hd - 0.95, 1.5, -hw + 0.06], [hd - 0.35, 1.25, -hw + 0.2], [hd - 0.35, 1.25, hw - 0.2], [hd - 0.95, 1.5, hw - 0.06]], white, 0.02, 1);
-      // 앞유리
-      gp.hexa([[hd - 0.4, 1.2, -hw + 0.22], [hd - 0.32, 1.2, -hw + 0.24], [hd - 0.32, 1.2, hw - 0.24], [hd - 0.4, 1.2, hw - 0.22]],
-        [[hd - 0.92, 1.95, -hw + 0.1], [hd - 0.86, 1.95, -hw + 0.12], [hd - 0.86, 1.95, hw - 0.12], [hd - 0.92, 1.95, hw - 0.1]], glassC, 0.15);
-      // 붉은 띠 + 십자 마크
-      gp.box(-hd + 0.1, hd - 0.95, 0.95, 1.25, -hw - 0.02, -hw + 0.03, red, 0.35);
-      gp.box(-hd + 0.1, hd - 0.95, 0.95, 1.25, hw - 0.03, hw + 0.02, red, 0.35);
-      gp.box(-1.6, -0.5, 1.35, 1.95, -hw - 0.03, -hw + 0.02, [1, 1, 1], 0.5);
-      gp.box(-1.28, -0.82, 1.5, 1.8, -hw - 0.04, -hw - 0.02, red, 0.9);
-      gp.box(-1.62, -0.48, 1.6, 1.7, -hw - 0.04, -hw - 0.02, red, 0.9);
-      // 사이렌
-      gp.box(hd - 1.05, hd - 0.45, 2.24, 2.42, -0.5, 0.5, [0.9, 0.16, 0.18], 1);
-      gp.box(hd - 1.05, hd - 0.45, 2.24, 2.42, 0.5, 0.55, [0.2, 0.5, 1], 1);
-      // 범퍼/바퀴자리
-      gp.box(hd - 0.2, hd + 0.08, 0.3, 0.62, -hw, hw, trimG, 0);
-      gp.box(-hd - 0.06, -hd + 0.2, 0.3, 0.66, -hw, hw, trimG, 0);
-      for (const sx2 of [-1, 1]) for (const sz2 of [-1, 1]) gp.box(sx2 * hd * 0.55 - 0.5, sx2 * hd * 0.55 + 0.5, 0.1, 0.34, sz2 * (hw - 0.02) - 0.06, sz2 * (hw - 0.02) + 0.06, trimG, 0);
-    }
-    add('ambulance', gp);
-
-    // ---- 장갑차 (원점=중심, +x 전방) ----
-    gp = new Geo();
-    {
-      const army = [0.29, 0.32, 0.29], armyD = [0.16, 0.18, 0.16], glassD = [0.07, 0.1, 0.12], metal2 = [0.4, 0.42, 0.44];
-      const L3 = 5.0, W3 = 2.3, hd = L3 / 2, hw = W3 / 2;
-      gp.hexa([[-hd + 0.1, 0.42, -hw], [hd - 0.25, 0.42, -hw], [hd - 0.25, 0.42, hw], [-hd + 0.1, 0.42, hw]],
-        [[-hd + 0.05, 1.9, -hw + 0.04], [hd - 0.6, 1.62, -hw + 0.04], [hd - 0.6, 1.62, hw - 0.04], [-hd + 0.05, 1.9, hw - 0.04]], army, 0.04, 1);
-      // 경사진 앞면
-      gp.hexa([[hd - 0.6, 1.6, -hw + 0.04], [hd - 0.02, 0.55, -hw + 0.14], [hd - 0.02, 0.55, hw - 0.14], [hd - 0.6, 1.6, hw - 0.04]],
-        [[hd - 0.62, 1.66, -hw + 0.04], [hd - 0.1, 0.62, -hw + 0.14], [hd - 0.1, 0.62, hw - 0.14], [hd - 0.62, 1.66, hw - 0.04]], armyD, 0.04, 1);
-      // 좁은 관측창
-      gp.box(hd - 0.55, hd - 0.5, 1.25, 1.5, -hw + 0.2, hw - 0.2, glassD, 0.1);
-      // 옆 플레이팅 + 루프 해치
-      for (const sg of [-1, 1]) gp.box(-hd + 0.2, hd - 0.7, 0.55, 0.62, sg * hw - 0.05, sg * hw + 0.02, armyD, 0);
-      gp.cyl('y', -0.3, 1.95, 0, 0.42, 0.42, 0.12, 10, metal2, 0.1);
-      gp.box(-1.2, 0.6, 1.88, 1.98, -0.06, 0.06, metal2, 0.1);
-      // 범퍼/스키드
-      gp.box(hd - 0.05, hd + 0.18, 0.35, 0.72, -hw, hw, metal2, 0);
-      gp.box(-hd - 0.1, -hd + 0.16, 0.35, 0.72, -hw, hw, metal2, 0);
-      for (const sx2 of [-1, 1]) for (const sz2 of [-1, 1]) gp.box(sx2 * hd * 0.55 - 0.55, sx2 * hd * 0.55 + 0.55, 0.1, 0.4, sz2 * (hw - 0.06) - 0.08, sz2 * (hw - 0.06) + 0.08, [0.07, 0.07, 0.08], 0);
-    }
-    add('armored', gp);
-
     add('wheel', g);
 
-    // ---- person parts (관절 인물) ----
-    const skinC = [0.95, 0.78, 0.62], pantsC = [0.13, 0.16, 0.3], shoeC = [0.86, 0.86, 0.9], soleC = [0.08, 0.08, 0.1];
-    const hairC = [0.09, 0.06, 0.05], darkC = [0.05, 0.05, 0.08], beltC = [0.06, 0.06, 0.07];
+    // ---- 인물 파츠 (관절 스켈레톤: 골반·허리·가슴·목·머리·상박·전완·허벅지·정강이·발) ----
+    const skinC = [0.95, 0.78, 0.62], pantsC = [0.17, 0.19, 0.30], shoeC = [0.92, 0.92, 0.96], soleC = [0.07, 0.07, 0.09];
+    const hairC = [0.09, 0.062, 0.045], darkC = [0.05, 0.05, 0.08], beltC = [0.06, 0.06, 0.07];
+    const eyeC = [0.06, 0.05, 0.06], lipC = [0.62, 0.32, 0.30];
 
-    // body (엉덩이·벨트·몸통[shirt]·목/머리[skin]·머리카락·선글라스)
+    // 수직(y) 로프트 헬퍼: secs = [[y, 반폭x, 반폭z, 지수]]
+    function yLoft(g, secs, col, emis, paint, caps) {
+      const n = 12;
+      const rings = secs.map((s) => {
+        const pts = [];
+        const e = s[3] || 2.6;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+          const px = s[1] * Math.sign(ca) * Math.pow(Math.abs(ca), 2 / e);
+          const pz = s[2] * Math.sign(sa) * Math.pow(Math.abs(sa), 2 / e);
+          pts.push([px, s[0], pz]);
+        }
+        return pts;
+      });
+      loftRings(g, rings, col, emis, paint, {});
+      if (caps !== false) { capPoly(g, rings[0], col, emis, paint); capPoly(g, rings[rings.length - 1], col, emis, paint); }
+    }
+
+    // 골반 (원점 = 고관절 중심)
     g = new Geo();
     {
-      g.frustum(-0.12, 0.12, -0.17, 0.17, 0.8, -0.125, 0.125, -0.165, 0.165, 0.98, pantsC, 0);
-      g.box(-0.13, 0.13, 0.96, 1.01, -0.18, 0.18, beltC, 0);
-      g.box(0.12, 0.15, 0.95, 1.03, 0.08, 0.16, [0.85, 0.72, 0.3], 0.3); // 버클
-      // 몸통 (셔츠: paint=1)
-      g.frustum(-0.13, 0.13, -0.175, 0.175, 1.0, -0.15, 0.15, -0.225, 0.225, 1.42, white, 0, 1);
-      // 가슴/배 둥글게 보강 (각진 상자 느낌 제거)
-      g.sphere(0, 1.20, 0, 0.152, 0.20, 0.142, 10, 6, white, 0, 1);
-      g.sphere(0, 1.35, 0, 0.158, 0.13, 0.15, 10, 5, white, 0, 1);
-      // 셔츠 칼라 (목 둘레)
-      g.cyl('y', 0, 1.43, 0, 0.085, 0.075, 0.05, 10, [0.93, 0.93, 0.95], 0, 1);
+      yLoft(g, [[-0.115, 0.115, 0.085, 2.4], [-0.05, 0.150, 0.110, 2.6], [0.02, 0.150, 0.108, 2.6], [0.075, 0.138, 0.100, 2.6]], pantsC, 0, 0);
+      g.box(-0.145, 0.145, 0.02, 0.062, -0.105, 0.105, [0.10, 0.11, 0.17], 0);
+      g.box(0.10, 0.15, 0.028, 0.054, -0.035, 0.035, [0.85, 0.72, 0.3], 0.3);
+    }
+    add('p_hips', g);
+
+    // 허리~가슴~어깨 (원점 = 허리, 위로 +y)
+    g = new Geo();
+    {
+      yLoft(g, [[0.0, 0.135, 0.098, 2.5], [0.10, 0.148, 0.104, 2.6], [0.22, 0.168, 0.115, 2.7], [0.34, 0.188, 0.124, 2.8], [0.435, 0.196, 0.120, 2.9], [0.50, 0.170, 0.103, 2.6], [0.545, 0.110, 0.082, 2.3]], white, 0, 1);
       // 어깨 둥글게
-      g.sphere(0, 1.39, -0.205, 0.088, 0.085, 0.092, 8, 4, white, 0, 1);
-      g.sphere(0, 1.39, 0.205, 0.088, 0.085, 0.092, 8, 4, white, 0, 1);
-      // 목 (skin paint=2)
-      g.cyl('y', 0, 1.45, 0, 0.068, 0.062, 0.12, 8, skinC, 0, 2);
-      // 머리 (skin)
-      g.sphere(0.01, 1.63, 0, 0.13, 0.155, 0.125, 10, 6, skinC, 0, 2);
-      // 턱/얼굴 보강
-      g.box(0.09, 0.135, 1.56, 1.64, -0.075, 0.075, skinC, 0, 2);
-      // 머리카락 (윗머리 + 뒷머리)
-      g.frustum(-0.125, 0.1, -0.132, 0.132, 1.69, -0.115, 0.07, -0.12, 0.12, 1.79, hairC, 0);
-      g.frustum(-0.14, -0.05, -0.125, 0.125, 1.52, -0.13, -0.06, -0.115, 0.115, 1.73, hairC, 0);
-      g.box(-0.07, 0.1, 1.74, 1.8, -0.13, -0.09, hairC, 0);
-      g.box(-0.07, 0.1, 1.74, 1.8, 0.09, 0.13, hairC, 0);
-      // 선글라스
-      g.box(0.105, 0.145, 1.63, 1.672, -0.105, 0.105, [0.04, 0.05, 0.08], 0.12);
-      g.box(0.1, 0.15, 1.662, 1.676, -0.11, 0.11, [0.86, 0.6, 0.25], 0.25);
+      g.sphere(0, 0.445, -0.175, 0.082, 0.078, 0.085, 9, 5, white, 0, 1);
+      g.sphere(0, 0.445, 0.175, 0.082, 0.078, 0.085, 9, 5, white, 0, 1);
+      // 등/가슴 라인 보강
+      g.sphere(0.02, 0.30, 0, 0.155, 0.13, 0.108, 10, 6, white, 0, 1);
+      // 셔츠 깃
+      g.cyl('y', 0, 0.535, 0, 0.078, 0.070, 0.035, 10, [0.95, 0.95, 0.97], 0, 1);
+      // 지퍼/단추 라인
+      g.box(0.145, 0.155, 0.02, 0.50, -0.012, 0.012, [0.9, 0.9, 0.94], 0.05, 1);
+    }
+    add('p_torso', g);
+
+    // 머리 (원점 = 목 밑동)
+    g = new Geo();
+    {
+      // 목
+      g.cyl('y', 0, 0.005, 0, 0.062, 0.055, 0.09, 10, skinC, 0, 2);
+      // 두개골 + 얼굴 (타원체, 턱으로 갈수록 좁게)
+      yLoft(g, [[0.045, 0.055, 0.050, 2.4], [0.09, 0.078, 0.076, 2.3], [0.145, 0.094, 0.093, 2.2], [0.205, 0.096, 0.098, 2.1], [0.255, 0.086, 0.088, 2.2], [0.285, 0.055, 0.062, 2.2]], skinC, 0, 2);
+      // 얼굴 앞면(광대·턱 보강)
+      g.sphere(0.055, 0.155, 0, 0.055, 0.075, 0.075, 10, 6, skinC, 0, 2);
       // 코
-      g.box(0.13, 0.155, 1.59, 1.63, -0.02, 0.02, skinC, 0, 2);
+      g.sphere(0.104, 0.16, 0, 0.024, 0.03, 0.022, 8, 4, skinC, 0, 2);
+      // 귀
+      g.sphere(0.0, 0.165, -0.092, 0.020, 0.032, 0.014, 7, 4, skinC, 0, 2);
+      g.sphere(0.0, 0.165, 0.092, 0.020, 0.032, 0.014, 7, 4, skinC, 0, 2);
+      // 눈 (흰자 + 눈동자)
+      for (const sg of [-1, 1]) {
+        g.box(0.086, 0.098, 0.178, 0.196, sg > 0 ? 0.018 : -0.062, sg > 0 ? 0.062 : -0.018, [0.96, 0.96, 0.94], 0.02);
+        g.box(0.095, 0.104, 0.180, 0.194, sg > 0 ? 0.026 : -0.048, sg > 0 ? 0.048 : -0.026, eyeC, 0.02);
+        // 눈썹
+        g.box(0.088, 0.100, 0.200, 0.209, sg > 0 ? 0.014 : -0.062, sg > 0 ? 0.062 : -0.014, hairC, 0);
+      }
+      // 입
+      g.box(0.096, 0.104, 0.105, 0.118, -0.026, 0.026, lipC, 0.02);
+      // 머리카락 (윗머리 + 뒷머리 + 옆머리)
+      yLoft(g, [[0.175, 0.100, 0.101, 2.1], [0.225, 0.101, 0.103, 2.1], [0.268, 0.092, 0.096, 2.1], [0.298, 0.062, 0.070, 2.2]], hairC, 0, 0);
+      g.sphere(-0.032, 0.19, 0, 0.078, 0.085, 0.098, 10, 6, hairC, 0);
+      // 앞머리
+      g.box(0.070, 0.095, 0.196, 0.235, -0.088, 0.088, hairC, 0);
     }
-    add('body', g);
+    add('p_head', g);
 
-    // leg (원점 = 고관절, 아래로 -y) — 원통 허벅지/종아리로 둥글게
+    // 상박 (원점 = 어깨관절, 아래로 -y) — 소매
     g = new Geo();
     {
-      g.sphere(0, 0, 0, 0.098, 0.098, 0.098, 9, 5, pantsC, 0);
-      g.cyl('y', 0, -0.22, 0, 0.079, 0.096, 0.44, 9, pantsC, 0);
-      g.sphere(0, -0.44, 0, 0.077, 0.072, 0.072, 9, 5, pantsC, 0);
-      g.cyl('y', 0, -0.60, 0, 0.061, 0.074, 0.36, 9, pantsC, 0);
-      // 신발: 밑창 + 갑피 + 코 둥글게
-      g.box(-0.082, 0.185, -0.855, -0.775, -0.075, 0.075, shoeC, 0.02);
-      g.box(-0.084, 0.187, -0.868, -0.848, -0.079, 0.079, soleC, 0);
-      g.sphere(0.16, -0.815, 0, 0.045, 0.042, 0.072, 8, 4, shoeC, 0.02);
-      g.box(-0.078, 0.115, -0.795, -0.772, -0.064, 0.064, [0.17, 0.17, 0.22], 0);
-      g.box(-0.03, 0.02, -0.80, -0.792, -0.05, 0.05, [0.9, 0.9, 0.92], 0.05);
+      g.sphere(0, 0, 0, 0.072, 0.070, 0.072, 9, 5, white, 0, 1);
+      g.cyl('y', 0, -0.14, 0, 0.058, 0.066, 0.30, 10, white, 0, 1);
+      g.sphere(0, -0.285, 0, 0.052, 0.050, 0.052, 8, 4, white, 0, 1);
+      // 소매 끝 단
+      g.cyl('y', 0, -0.285, 0, 0.053, 0.053, 0.014, 10, [0.86, 0.86, 0.9], 0, 1);
     }
-    add('leg', g);
+    add('p_uarm', g);
 
-    // arm (원점 = 어깨관절, 아래로 -y): 소매[shirt] + 팔뚝/손[skin]
+    // 전완 + 손 (원점 = 팔꿈치, 아래로 -y)
     g = new Geo();
     {
-      g.sphere(0, 0, 0, 0.093, 0.09, 0.093, 9, 5, white, 0, 1);
-      g.cyl('y', 0, -0.17, 0, 0.063, 0.083, 0.32, 9, white, 0, 1);
-      g.sphere(0, -0.34, 0, 0.058, 0.056, 0.056, 8, 4, skinC, 0, 2);
-      g.cyl('y', 0, -0.45, 0, 0.05, 0.056, 0.22, 9, skinC, 0, 2);
-      // 손 ( 둥근 주먹 )
-      g.sphere(0, -0.60, 0, 0.055, 0.062, 0.048, 9, 5, skinC, 0, 2);
+      g.sphere(0, 0, 0, 0.050, 0.048, 0.050, 8, 4, skinC, 0, 2);
+      g.cyl('y', 0, -0.115, 0, 0.040, 0.049, 0.23, 9, skinC, 0, 2);
+      g.sphere(0, -0.238, 0, 0.037, 0.034, 0.038, 8, 4, skinC, 0, 2);
+      // 손바닥 + 손가락 + 엄지
+      g.sphere(0.004, -0.272, 0, 0.045, 0.048, 0.030, 9, 5, skinC, 0, 2);
+      g.box(-0.010, 0.020, -0.318, -0.268, -0.032, 0.032, skinC, 0, 2);
+      g.sphere(0.026, -0.285, -0.032, 0.018, 0.024, 0.014, 7, 4, skinC, 0, 2);
     }
-    add('arm', g);
+    add('p_farm', g);
 
-    // arm_gun (팔 + 권총; 총구는 +x)
+    // 허벅지 (원점 = 고관절, 아래로 -y)
     g = new Geo();
     {
-      g.sphere(0, 0, 0, 0.093, 0.09, 0.093, 9, 5, white, 0, 1);
-      g.cyl('y', 0, -0.17, 0, 0.063, 0.083, 0.32, 9, white, 0, 1);
-      g.sphere(0, -0.34, 0, 0.058, 0.056, 0.056, 8, 4, skinC, 0, 2);
-      g.cyl('y', 0, -0.45, 0, 0.05, 0.056, 0.22, 9, skinC, 0, 2);
-      g.sphere(0, -0.60, 0, 0.055, 0.062, 0.048, 9, 5, skinC, 0, 2);
-      // 권총
-      g.box(0.02, 0.26, -0.69, -0.64, -0.024, 0.024, [0.14, 0.15, 0.18], 0.04);
-      g.box(0.02, 0.08, -0.76, -0.66, -0.026, 0.026, [0.07, 0.07, 0.09], 0);
-      g.box(0.24, 0.28, -0.685, -0.655, -0.018, 0.018, head, 0.9);
-      g.box(0.12, 0.22, -0.66, -0.635, -0.016, 0.016, [0.2, 0.2, 0.24], 0);
+      g.sphere(0, 0, 0, 0.088, 0.086, 0.090, 9, 5, pantsC, 0);
+      g.cyl('y', 0, -0.22, 0, 0.068, 0.082, 0.44, 10, pantsC, 0);
+      g.sphere(0, -0.445, 0, 0.062, 0.058, 0.064, 9, 5, pantsC, 0);
+      // 바지 시접
+      g.box(0.06, 0.075, -0.40, -0.02, -0.010, 0.010, [0.13, 0.15, 0.24], 0);
     }
-    add('arm_gun', g);
+    add('p_thigh', g);
 
-    // gear_cop (경찰 모자 + 배지 + 벨트 장비)
+    // 정강이 + 발 (원점 = 무릎, 아래로 -y)
     g = new Geo();
     {
-      const capC = [0.07, 0.13, 0.3], capD = [0.04, 0.07, 0.18], gold = [1.0, 0.82, 0.3];
-      g.cyl('y', 0, 1.82, 0, 0.152, 0.158, 0.1, 12, capC, 0.03);
-      g.cyl('y', 0, 1.875, 0, 0.158, 0.14, 0.03, 12, capC, 0.03);
-      g.box(0.1, 0.27, 1.775, 1.8, -0.125, 0.125, capD, 0);
-      g.box(0.14, 0.165, 1.82, 1.86, -0.045, 0.045, gold, 0.55);
-      g.cyl('y', 0, 1.93, 0, 0.02, 0.02, 0.04, 6, gold, 0.5);
-      // 배지
-      g.box(0.152, 0.168, 1.2, 1.3, 0.05, 0.14, gold, 0.5);
-      // 어깨 패치
-      g.box(-0.02, 0.06, 1.38, 1.44, -0.24, -0.19, gold, 0.35);
-      g.box(-0.02, 0.06, 1.38, 1.44, 0.19, 0.24, gold, 0.35);
-      // 벨트/무전기/총집
-      g.box(-0.14, 0.14, 0.95, 1.02, -0.19, 0.19, [0.04, 0.04, 0.05], 0);
-      g.box(-0.05, 0.06, 1.0, 1.14, -0.24, -0.19, [0.06, 0.06, 0.07], 0);
-      g.box(-0.06, 0.05, 0.78, 0.98, 0.19, 0.24, [0.06, 0.06, 0.07], 0);
-      g.box(0.15, 0.165, 1.1, 1.16, -0.11, -0.05, gold, 0.4);
+      g.sphere(0, 0, 0, 0.062, 0.058, 0.064, 9, 5, pantsC, 0);
+      g.cyl('y', 0, -0.20, 0, 0.046, 0.058, 0.38, 10, pantsC, 0);
+      g.sphere(0, -0.395, 0, 0.042, 0.038, 0.044, 8, 4, pantsC, 0);
+      // 발목
+      g.cyl('y', 0, -0.425, 0, 0.038, 0.040, 0.05, 8, shoeC, 0.02);
+      // 신발 (코가 +x, 밑창)
+      yLoft(g, [[-0.44, 0.045, 0.040, 2.4], [-0.462, 0.052, 0.044, 2.6], [-0.478, 0.048, 0.042, 3.0]], shoeC, 0.02, 0);
+      g.box(-0.058, 0.115, -0.470, -0.440, -0.048, 0.048, shoeC, 0.02);
+      g.box(-0.060, 0.125, -0.480, -0.468, -0.050, 0.050, soleC, 0);
+      g.sphere(0.098, -0.458, 0, 0.030, 0.022, 0.044, 8, 4, shoeC, 0.02);
+      g.box(-0.02, 0.02, -0.452, -0.444, -0.045, 0.045, [0.95, 0.95, 0.98], 0.05);
+    }
+    add('p_shin', g);
+
+    // 우산 (원점 = 머리 위, +y = 위)
+    g = new Geo();
+    {
+      const pale = [0.92, 0.94, 0.98];
+      g.cyl('y', 0, 0.10, 0, 0.58, 0.05, 0.22, 12, white, 0, 1);
+      g.cyl('y', 0, -0.02, 0, 0.60, 0.58, 0.03, 12, [0.9, 0.9, 0.95], 0, 1);
+      // 살대
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        g.beam([0, 0.20, 0], [Math.cos(a) * 0.58, 0.02, Math.sin(a) * 0.58], 0.012, 0.012, [0.75, 0.76, 0.8], 0);
+      }
+      g.cyl('y', 0, -0.16, 0, 0.016, 0.016, 0.36, 6, [0.5, 0.52, 0.56], 0);
+      g.cyl('y', 0, 0.235, 0, 0.02, 0.012, 0.06, 6, [0.5, 0.52, 0.56], 0);
+      g.sphere(0.02, -0.34, 0, 0.03, 0.03, 0.03, 7, 4, [0.45, 0.42, 0.4], 0);
+    }
+    add('umbrella', g);
+
+    // 권총 (원점 = 손바닥, +x = 총구)
+    g = new Geo();
+    {
+      g.box(-0.02, 0.20, -0.016, 0.028, -0.016, 0.016, [0.15, 0.16, 0.19], 0.05);
+      g.box(0.02, 0.05, -0.016, 0.044, -0.018, 0.018, [0.10, 0.10, 0.12], 0.03);
+      g.box(-0.028, 0.022, -0.098, -0.014, -0.015, 0.015, [0.09, 0.09, 0.11], 0.02);
+      g.box(0.20, 0.235, -0.008, 0.020, -0.012, 0.012, [0.06, 0.06, 0.08], 0);
+      g.box(0.02, 0.12, -0.040, -0.016, -0.010, 0.010, [0.09, 0.09, 0.11], 0.02);
+    }
+    add('gun', g);
+
+    // 경찰 장비 (허리 좌표계: 원점 = 골반 위 허리)
+    g = new Geo();
+    {
+      const capC = [0.07, 0.13, 0.3], gold = [1.0, 0.82, 0.3];
+      g.box(-0.155, 0.155, 0.005, 0.075, -0.108, 0.108, [0.04, 0.04, 0.05], 0);
+      g.box(0.152, 0.168, 0.28, 0.36, -0.055, 0.055, gold, 0.5);
+      g.box(-0.02, 0.06, 0.415, 0.465, -0.205, -0.16, gold, 0.35);
+      g.box(-0.02, 0.06, 0.415, 0.465, 0.16, 0.205, gold, 0.35);
+      // 무전기 · 총집
+      g.box(-0.06, 0.05, 0.03, 0.16, -0.135, -0.098, [0.06, 0.06, 0.07], 0);
+      g.box(-0.07, 0.04, -0.10, 0.06, 0.10, 0.14, [0.06, 0.06, 0.07], 0);
+      g.box(-0.03, 0.06, 0.47, 0.52, -0.06, 0.06, capC, 0.02);
     }
     add('gear_cop', g);
 
-    // gear_gang (두건/반다나)
+    // 갱단 (목걸이 + 어깨 문신 느낌)
     g = new Geo();
     {
-      g.box(-0.135, 0.125, 1.7, 1.755, -0.135, 0.135, [0.72, 0.08, 0.14], 0.05);
-      g.box(-0.2, -0.135, 1.66, 1.74, -0.05, 0.02, [0.72, 0.08, 0.14], 0.05);
-      // 금 목걸이 살짝
-      g.box(0.13, 0.15, 1.3, 1.38, -0.1, 0.1, [1, 0.8, 0.3], 0.4);
+      g.box(0.13, 0.152, 0.33, 0.40, -0.09, 0.09, [1, 0.8, 0.3], 0.4);
+      g.box(0.14, 0.16, 0.35, 0.38, -0.035, 0.035, [0.2, 0.16, 0.1], 0.05);
+      g.box(-0.16, -0.10, 0.30, 0.42, 0.045, 0.10, [0.32, 0.20, 0.42], 0);
     }
     add('gear_gang', g);
 
-    // gear_boss (금 목걸이 + 골드 시계 + 선글라스 테)
+    // 두목 (금 목걸이 + 시계 + 코트 어깨)
     g = new Geo();
     {
       const gold = [1.0, 0.82, 0.28];
-      g.box(0.14, 0.17, 1.26, 1.36, -0.13, 0.13, gold, 0.55);
-      g.box(0.15, 0.18, 1.28, 1.34, -0.06, 0.06, [0.2, 0.15, 0.1], 0.05);
-      g.box(-0.02, 0.06, 1.18, 1.26, -0.24, -0.19, gold, 0.45);
-      g.box(-0.14, 0.14, 1.4, 1.5, -0.2, 0.2, [0.06, 0.06, 0.08], 0.03); // 어깨 털 코트 느낌 어깨선
+      g.box(0.132, 0.158, 0.30, 0.42, -0.10, 0.10, gold, 0.55);
+      g.box(0.14, 0.17, 0.34, 0.38, -0.04, 0.04, [0.2, 0.15, 0.1], 0.05);
+      g.box(-0.06, 0.05, 0.05, 0.10, -0.145, -0.105, gold, 0.45);
+      // 털 코트 깃
+      yLoft(g, [[0.30, 0.205, 0.135, 2.8], [0.44, 0.215, 0.140, 2.9], [0.50, 0.180, 0.120, 2.7]], [0.10, 0.08, 0.12], 0.04, 0);
+      g.box(-0.17, -0.075, 0.30, 0.50, -0.135, 0.135, [0.12, 0.09, 0.14], 0.02);
+      g.box(0.075, 0.17, 0.30, 0.50, -0.135, 0.135, [0.12, 0.09, 0.14], 0.02);
     }
     add('gear_boss', g);
 
-    // gear_guard (방탄조끼 + 헬멧)
+    // 경비 (방탄조끼)
     g = new Geo();
     {
-      const vest = [0.1, 0.1, 0.13], helm = [0.13, 0.13, 0.16];
-      g.frustum(-0.155, 0.16, -0.2, 0.2, 1.02, -0.165, 0.165, -0.235, 0.235, 1.36, vest, 0.03);
-      g.box(0.155, 0.17, 1.12, 1.26, -0.12, 0.12, [0.75, 0.14, 0.12], 0.1);
-      g.sphere(0, 1.7, 0, 0.16, 0.15, 0.155, 10, 5, helm, 0.04);
-      g.box(0.1, 0.19, 1.62, 1.7, -0.13, 0.13, [0.04, 0.06, 0.1], 0.1);
-      g.cyl('y', 0, 1.82, 0, 0.03, 0.03, 0.06, 6, [0.3, 0.3, 0.36], 0);
+      const vest = [0.11, 0.11, 0.14];
+      yLoft(g, [[0.06, 0.160, 0.115, 2.6], [0.22, 0.175, 0.128, 2.7], [0.38, 0.196, 0.135, 2.8], [0.46, 0.188, 0.128, 2.8]], vest, 0.03, 0);
+      g.box(0.150, 0.172, 0.20, 0.34, -0.075, 0.075, [0.75, 0.14, 0.12], 0.1);
+      g.box(-0.155, 0.155, 0.02, 0.08, -0.11, 0.11, [0.05, 0.05, 0.06], 0);
     }
     add('gear_guard', g);
 
-    // person_far (원거리 LOD — 한 덩어리)
+    // 머리 장비: 경찰 모자 / 두건 / 헬멧 (원점 = 목 밑동)
     g = new Geo();
     {
-      g.box(-0.14, 0.14, 0, 0.8, -0.2, -0.03, pantsC, 0);
-      g.box(-0.14, 0.14, 0, 0.8, 0.03, 0.2, pantsC, 0);
-      g.box(-0.17, 0.17, 0.78, 1.4, -0.27, 0.27, white, 0, 1);
-      g.box(-0.12, 0.12, 0.84, 1.36, -0.37, -0.27, white, 0, 1);
-      g.box(-0.12, 0.12, 0.84, 1.36, 0.27, 0.37, white, 0, 1);
-      g.sphere(0.01, 1.63, 0, 0.13, 0.16, 0.13, 6, 4, skinC, 0, 2);
-      g.box(-0.13, 0.1, 1.72, 1.8, -0.13, 0.13, hairC, 0);
+      const capC = [0.07, 0.13, 0.3], capD = [0.04, 0.07, 0.18], gold = [1.0, 0.82, 0.3];
+      yLoft(g, [[0.235, 0.104, 0.108, 2.2], [0.275, 0.108, 0.112, 2.2], [0.300, 0.092, 0.098, 2.2]], capC, 0.03, 0);
+      g.box(-0.02, 0.12, 0.232, 0.252, -0.115, 0.115, capD, 0);
+      g.box(0.02, 0.09, 0.252, 0.30, -0.03, 0.03, gold, 0.55);
+      g.box(0.10, 0.16, 0.228, 0.246, -0.10, 0.10, capD, 0);
+    }
+    add('head_cop', g);
+    g = new Geo();
+    {
+      g.box(-0.075, 0.055, 0.215, 0.245, -0.098, 0.098, [0.72, 0.08, 0.14], 0.05);
+      g.box(-0.135, -0.06, 0.195, 0.245, -0.05, 0.02, [0.72, 0.08, 0.14], 0.05);
+      g.sphere(-0.10, 0.19, 0, 0.035, 0.03, 0.045, 7, 4, [0.72, 0.08, 0.14], 0.03);
+    }
+    add('head_band', g);
+    g = new Geo();
+    {
+      const helm = [0.13, 0.13, 0.16];
+      yLoft(g, [[0.20, 0.108, 0.112, 2.1], [0.245, 0.118, 0.122, 2.1], [0.285, 0.100, 0.106, 2.1], [0.305, 0.055, 0.062, 2.2]], helm, 0.05, 0);
+      g.box(0.085, 0.12, 0.178, 0.222, -0.098, 0.098, [0.04, 0.06, 0.10], 0.15);
+      g.box(-0.01, 0.03, 0.185, 0.30, -0.015, 0.015, [0.3, 0.3, 0.36], 0);
+    }
+    add('head_helmet', g);
+
+    // 원거리 LOD (한 덩어리 실루엣)
+    g = new Geo();
+    {
+      yLoft(g, [[0.0, 0.135, 0.10, 2.4], [0.5, 0.175, 0.115, 2.7], [0.96, 0.115, 0.085, 2.4]], pantsC, 0, 0);
+      g.box(-0.07, 0.07, 0.0, 0.96, -0.16, -0.03, pantsC, 0);
+      g.box(-0.07, 0.07, 0.0, 0.96, 0.03, 0.16, pantsC, 0);
+      yLoft(g, [[0.94, 0.155, 0.108, 2.6], [1.16, 0.180, 0.118, 2.7], [1.40, 0.190, 0.115, 2.8], [1.48, 0.120, 0.090, 2.3]], white, 0, 1);
+      g.sphere(0.01, 1.63, 0, 0.098, 0.118, 0.098, 8, 5, skinC, 0, 2);
+      yLoft(g, [[1.60, 0.100, 0.100, 2.2], [1.70, 0.098, 0.100, 2.2], [1.745, 0.055, 0.060, 2.2]], hairC, 0, 0);
     }
     add('person_far', g);
 
@@ -2137,7 +2697,7 @@
     signTex = {}; labelTex = {}; glowArr.length = 0; labelQueue.length = 0;
     gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' }) || canvas.getContext('experimental-webgl');
     if (!gl) throw new Error('WebGL unavailable');
-    progs.main = program(VS_MAIN, FS_MAIN, ['aPos', 'aNrm', 'aCol', 'aEmis', 'aPaint', 'aUV', 'aTile'], ['uProj', 'uView', 'uModel', 'uCam', 'uAmbient', 'uSunCol', 'uLightDir', 'uFogCol', 'uTint', 'uTint2', 'uSkyCol', 'uGlow', 'uSunInt', 'uFogNear', 'uFogFar', 'uAtlas', 'uTileN', 'uTexTime']);
+    progs.main = program(VS_MAIN, FS_MAIN, ['aPos', 'aNrm', 'aCol', 'aEmis', 'aPaint', 'aUV', 'aTile'], ['uProj', 'uView', 'uModel', 'uCam', 'uAmbient', 'uSunCol', 'uLightDir', 'uFogCol', 'uTint', 'uTint2', 'uSkyCol', 'uGlow', 'uSunInt', 'uFogNear', 'uFogFar', 'uAtlas', 'uTileN', 'uTexTime', 'uWet']);
     progs.sky = program(VS_SKY, FS_SKY, ['aP'], ['uFwd', 'uRight', 'uUp', 'uTop', 'uHorizon', 'uSunCol', 'uSunDir', 'uFogCol', 'uGlowH', 'uTan', 'uAspect', 'uSunVis', 'uNight', 'uTime']);
     progs.water = program(VS_WATER, FS_WATER, ['aPos'], ['uProj', 'uView', 'uCam', 'uTime', 'uNight', 'uFogCol', 'uFogNear', 'uFogFar', 'uSunDir', 'uSunCol']);
     progs.bill = program(VS_BILL, FS_BILL, ['aPos', 'aUV', 'aCol'], ['uProj', 'uView', 'uTex']);
@@ -2442,15 +3002,24 @@
       { x: -L * rx, z: hw - 0.04, r, wm }, { x: -L * rx, z: -(hw - 0.04), r, wm }
     ];
   }
+  // 바퀴 위치·반지름 (신형 차체의 휠 아치와 정확히 일치)
+  function ws(fx, rx, hw, r, wm) {
+    const w = wm == null ? 1 : wm;
+    return [
+      { x: fx, z: hw - 0.135, r, front: true, wm: w }, { x: fx, z: -(hw - 0.135), r, front: true, wm: w },
+      { x: rx, z: hw - 0.135, r, wm: w }, { x: rx, z: -(hw - 0.135), r, wm: w }
+    ];
+  }
   const WHEEL_CFG = {
-    sedan: wheelSet(VTYPES.sedan.l, VTYPES.sedan.w / 2, 0.295, 0.295, 0.34),
-    sports: wheelSet(VTYPES.sports.l, VTYPES.sports.w / 2, 0.3, 0.3, 0.34),
-    muscle: wheelSet(VTYPES.muscle.l, VTYPES.muscle.w / 2, 0.3, 0.3, 0.35),
-    police: wheelSet(VTYPES.police.l, VTYPES.police.w / 2, 0.3, 0.3, 0.35),
-    van: wheelSet(VTYPES.van.l, VTYPES.van.w / 2, 0.31, 0.29, 0.43, 1.12),
-    ambulance: wheelSet(VTYPES.ambulance.l, VTYPES.ambulance.w / 2, 0.3, 0.3, 0.38, 1.05),
-    armored: wheelSet(VTYPES.armored.l, VTYPES.armored.w / 2, 0.3, 0.3, 0.42, 1.1),
-    motorcycle: [{ x: 0.72, z: 0, r: 0.32, front: true, wm: 0.55 }, { x: -0.68, z: 0, r: 0.34, wm: 0.68 }]
+    sedan: ws(1.30, -1.30, VTYPES.sedan.w / 2, 0.34, 1.0),
+    sports: ws(1.32, -1.30, VTYPES.sports.w / 2, 0.35, 1.05),
+    muscle: ws(1.36, -1.36, VTYPES.muscle.w / 2, 0.36, 1.08),
+    police: ws(1.35, -1.35, VTYPES.police.w / 2, 0.35, 1.02),
+    van: ws(1.62, -1.50, VTYPES.van.w / 2, 0.44, 1.16),
+    ambulance: ws(1.55, -1.55, VTYPES.ambulance.w / 2, 0.42, 1.1),
+    armored: ws(1.42, -1.42, VTYPES.armored.w / 2, 0.46, 1.2),
+    motorcycle: [{ x: 0.72, z: 0, r: 0.32, front: true, wm: 0.5 }, { x: -0.68, z: 0, r: 0.34, wm: 0.62 }],
+    plane: [{ x: 2.6, z: 0, r: 0.26, front: true, wm: 0.6 }, { x: -0.1, z: 0.95, r: 0.3, wm: 0.7 }, { x: -0.1, z: -0.95, r: 0.3, wm: 0.7 }]
   };
 
   // ---- 인물 애니메이션 상태 ----
@@ -2464,6 +3033,7 @@
     return st.amp;
   }
   const SKINS = [[0.95, 0.78, 0.62], [0.8, 0.57, 0.41], [0.52, 0.36, 0.26]];
+  const UMB_COLORS = [[0.95, 0.25, 0.35], [0.25, 0.5, 0.95], [0.9, 0.85, 0.3], [0.3, 0.85, 0.6], [0.6, 0.35, 0.9]];
   function shirtTint(shirtIdx) {
     if (shirtIdx === 98) return VC6.SHIRTS.SHIRT_PLAYER;
     if (shirtIdx === -1) return VC6.SHIRTS.SHIRT_GANG;
@@ -2488,14 +3058,75 @@
     // --- 카메라 ---
     const shake = cam.shake || 0;
     const sx = (Math.random() - 0.5) * shake * 0.8, sy = (Math.random() - 0.5) * shake * 0.8;
-    const fovY = 0.98 + (cam.fovKick || 0) * 0.14;
+    const inCarNow = !!(G.player && G.player.inCar);
+    const aiming = !inCarNow && !!cam.shoulder;
+    const fovY = (inCarNow ? 0.95 : 0.99) + (cam.fovKick || 0) * (inCarNow ? 0.20 : 0.10);
     const tan = Math.tan(fovY / 2);
-    const dist = cam.dist, elev = cam.elev, yaw = cam.yaw;
+    const dist0 = cam.dist, elev = cam.elev, yaw = cam.yaw;
     const fx = Math.cos(yaw), fz = Math.sin(yaw);
-    const ex = ct.x - fx * dist * Math.cos(elev) + sx;
-    const ey = Math.max(0.75, ct.y + dist * Math.sin(elev) + sy);
-    const ez = ct.z - fz * dist * Math.cos(elev);
-    const at = [ct.x + fx * 2.2, ct.y + 0.25, ct.z + fz * 2.2];
+    const rx0 = -fz, rz0 = fx;
+    // 어깨 너머 시점 (도보 조준) — 목표를 살짝 옆으로
+    const shOff = aiming ? (cam.shoulderX || 0.42) : 0;
+    const tx0 = ct.x + rx0 * shOff, tz0 = ct.z + rz0 * shOff;
+    // 카메라 가림: 건물에 파고들면 앞으로 당긴다
+    let dist = dist0;
+    {
+      const dxs = Math.sin(yaw) * Math.cos(elev), dzs = Math.cos(yaw) * Math.cos(elev);
+      const bx = tx0 - fx * dist0 * Math.cos(elev), bz = tz0 - fz * dist0 * Math.cos(elev);
+      const by = ct.y + dist0 * Math.sin(elev);
+      let hitT = 1;
+      const cols = City.colliders;
+      for (let i = 0; i < cols.length; i++) {
+        const rc = cols[i];
+        const h = rc.h == null ? 99 : rc.h;
+        if (Math.min(ct.y, by) > h) continue;
+        // XZ 슬랩 테스트
+        let t0 = 0, t1 = 1;
+        const ddx = bx - tx0, ddz = bz - tz0;
+        let ok = true;
+        if (Math.abs(ddx) < 1e-6) { if (tx0 < rc.x0 || tx0 > rc.x1) ok = false; }
+        else {
+          let ta = (rc.x0 - tx0) / ddx, tb = (rc.x1 - tx0) / ddx;
+          if (ta > tb) { const q = ta; ta = tb; tb = q; }
+          t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+        }
+        if (ok) {
+          if (Math.abs(ddz) < 1e-6) { if (tz0 < rc.z0 || tz0 > rc.z1) ok = false; }
+          else {
+            let ta = (rc.z0 - tz0) / ddz, tb = (rc.z1 - tz0) / ddz;
+            if (ta > tb) { const q = ta; ta = tb; tb = q; }
+            t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+          }
+        }
+        if (ok && t0 < t1 && t0 > 0.02 && t0 < hitT) hitT = t0;
+      }
+      if (hitT < 1) dist = Math.max(2.4, dist0 * hitT - 0.4);
+    }
+    const exR = tx0 - fx * dist * Math.cos(elev), ezR = tz0 - fz * dist * Math.cos(elev);
+    const eyR = Math.max(0.8, ct.y + dist * Math.sin(elev));
+    const atR = [ct.x + fx * 2.4 + rx0 * shOff * 0.5, ct.y + 0.28, ct.z + fz * 2.4 + rz0 * shOff * 0.5];
+    // 스프링-댐퍼 추적: 위치·시선을 관성으로 부드럽게 (급정지/충돌 시 묵직함)
+    if (!cam._eye) { cam._eye = [exR, eyR, ezR]; cam._ev = [0, 0, 0]; cam._at = atR.slice(); cam._av = [0, 0, 0]; }
+    {
+      const kPos = 260, cPos = 2 * Math.sqrt(kPos) * 0.85;
+      const kAt = 190, cAt = 2 * Math.sqrt(kAt) * 0.9;
+      const dtc = Math.min(0.05, Math.max(0.004, dt || 0.016));
+      const eDes = [exR, eyR, ezR];
+      for (let i = 0; i < 3; i++) {
+        let ax = (eDes[i] - cam._eye[i]) * kPos - cam._ev[i] * cPos;
+        cam._ev[i] += ax * dtc; cam._eye[i] += cam._ev[i] * dtc;
+        let bx2 = (atR[i] - cam._at[i]) * kAt - cam._av[i] * cAt;
+        cam._av[i] += bx2 * dtc; cam._at[i] += cam._av[i] * dtc;
+      }
+      // 충돌 충격은 카메라만 살짝 흔든다
+      cam._eye[0] += sx; cam._eye[1] += sy;
+    }
+    if (VC6.CAMDBG) {   // 모델 검수용 카메라 고정 (개발 전용)
+      const d = VC6.CAMDBG;
+      cam._eye = [d.ex, d.ey, d.ez]; cam._at = [d.ax, d.ay, d.az];
+    }
+    const ex = cam._eye[0], ey = Math.max(0.62, cam._eye[1]), ez = cam._eye[2];
+    const at = cam._at;
     const eye = [ex, ey, ez];
     const view = m4look(eye, at, [0, 1, 0]);
     const proj = m4persp(fovY, aspect, 0.3, 460);
@@ -2555,6 +3186,7 @@
     gl.uniform3fv(u.uFogCol, fogC);
     gl.uniform3fv(u.uSkyCol, skyCol);
     gl.uniform1f(u.uGlow, glowU);
+    gl.uniform1f(u.uWet, (G.weather && G.weather.wet) || 0);
     gl.uniform1f(u.uSunInt, sunI);
     gl.uniform1f(u.uFogNear, fogNear); gl.uniform1f(u.uFogFar, fogFar);
     gl.uniform3f(u.uTint, 1, 1, 1);
@@ -2615,6 +3247,7 @@
         gl.uniform3fv(u.uFogCol, fogC);
         gl.uniform3fv(u.uSkyCol, skyCol);
         gl.uniform1f(u.uGlow, glowU);
+    gl.uniform1f(u.uWet, (G.weather && G.weather.wet) || 0);
         gl.uniform1f(u.uSunInt, sunI);
         gl.uniform1f(u.uFogNear, fogNear); gl.uniform1f(u.uFogFar, fogFar);
       }
@@ -2725,8 +3358,31 @@
         gl.uniform3fv(u.uFogCol, fogC);
         gl.uniform3fv(u.uSkyCol, skyCol);
         gl.uniform1f(u.uGlow, glowU);
+    gl.uniform1f(u.uWet, (G.weather && G.weather.wet) || 0);
         gl.uniform1f(u.uSunInt, sunI);
         gl.uniform1f(u.uFogNear, fogNear); gl.uniform1f(u.uFogFar, fogFar);
+      }
+    }
+
+    // ------------------------------------------------------------
+    // 노면 물웅덩이 (젖은 반사)
+    const wetK2 = (G.weather && G.weather.wet) || 0;
+    if (wetK2 > 0.12) {
+      if (!R3._puddles) {
+        R3._puddles = [];
+        const rr = U.rng(9911);
+        for (const ax of City.RX) for (const az of City.RZ) {
+          for (let k = 0; k < 5; k++) {
+            const ex2 = k < 3 ? ax + (rr() - 0.5) * 14 : ax + (rr() - 0.5) * 7;
+            const ez2 = k < 3 ? az + (rr() - 0.5) * 9 : az + (rr() - 0.5) * 16;
+            R3._puddles.push({ x: ex2, z: ez2, r: 1.4 + rr() * 2.6 });
+          }
+        }
+      }
+      for (const pd of R3._puddles) {
+        if (Math.abs(pd.x - eye[0]) > 70 || Math.abs(pd.z - eye[2]) > 70) continue;
+        pushGroundGlow(pd.x, 0.085, pd.z, pd.r, [0.5, 0.66, 0.95], 0.20 * wetK2);
+        pushGroundGlow(pd.x, 0.087, pd.z, pd.r * 0.45, [0.85, 0.92, 1.0], 0.14 * wetK2);
       }
     }
 
@@ -2736,6 +3392,7 @@
     gl.useProgram(progs.main.p);
     u = progs.main.u;
     gl.uniform1f(u.uGlow, glowU);
+    gl.uniform1f(u.uWet, (G.weather && G.weather.wet) || 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf);
     setMainAttribs(progs.main, 14);
     const SKIN0 = SKINS[0];
@@ -2762,15 +3419,16 @@
         const sp = Math.hypot(v.vx || 0, v.vz || 0);
         v._spin = ((v._spin || 0) + sp * (dtv || dt) / wc[0].r) % (Math.PI * 200);
       }
-      drawModel(tp, base, col);
+      // 파손도에 따른 차체 변색 + 미세 찌그러짐
+      const dmgK = Math.max(0, Math.min(1, 1 - (v.hp != null ? v.hp : 1) / (v.maxHp || 1)));
+      const bodyCol = dmgK > 0.25
+        ? [col[0] * (1 - dmgK * 0.42) + 0.06 * dmgK, col[1] * (1 - dmgK * 0.42) + 0.05 * dmgK, col[2] * (1 - dmgK * 0.40) + 0.05 * dmgK]
+        : col;
+      drawModel(tp, base, bodyCol);
       // 바퀴 4개 (앞바퀴 조향 + 굴림)
       if (wc) {
-        let st = 0;
-        if (isPlayerCar) {
-          const k = G.keys || {};
-          st = (G.input.steer || 0) * 0.42;
-          if (k['KeyA'] || k['ArrowLeft']) st = -0.42; else if (k['KeyD'] || k['ArrowRight']) st = 0.42;
-        }
+        // 앞바퀴 실제 조향 각도 (물리에서 계산된 값) + 타이어 회전
+        const st = v.steerVis != null ? v.steerVis : (v.steerAng || 0);
         const spin = v._spin || 0;
         for (const w of wc) {
           const s = w.r / 0.36;
@@ -2846,57 +3504,158 @@
       }
     };
 
-    // 관절 인물 그리기
-    const tmpCol = [0, 0, 0];
+    // ---- 관절 인물 그리기 (스켈레톤 + 자세 블렌딩) ----
     const drawPerson = (shirtIdx, x, y, z, h, walkPhase, scaleP, opts) => {
       opts = opts || {};
       const tint = shirtTint(shirtIdx);
       const skin = SKINS[(opts.skin || 0) % SKINS.length];
       const s = scaleP || 1;
-      const far = opts.far;
-      if (far) {
+      if (opts.far) {
         drawModel('person_far', m4transS(x, y + 0.02, z, -h, s, s, s), tint, skin);
         return;
       }
-      const amp = opts.dead ? 0 : animAmp(opts.ref, opts.moving, dt);
       const ph = walkPhase || 0;
-      const sw = Math.sin(ph) * amp;
-      const bob = Math.abs(Math.sin(ph)) * 0.045 * amp;
-      let base;
-      if (opts.dead) {
-        base = m4transS(x - Math.cos(h) * 0.85, y + 0.24, z - Math.sin(h) * 0.85, -h, s, s, s);
-        base = xform(base, 0, 0, 0, 0, -1.42);
-      } else {
-        base = m4transS(x, y + bob, z, -h, s, s, s);
+      const amp = opts.dead ? 0 : animAmp(opts.ref, opts.moving, dt);
+      const seed = opts.seed || ((opts.ref && opts.ref.id) || 0) * 0.7;
+      let pose = opts.pose;
+      if (!pose) pose = opts.dead ? 'dead' : (opts.moving ? (opts.run ? 'run' : 'walk') : 'idle');
+      if (opts.cower) pose = 'cower';
+      if (opts.swim) pose = 'swim';
+      if (opts.drive) pose = 'drive';
+      if (opts.dive) pose = 'dive';
+      const sw = Math.sin(ph), cw = Math.cos(ph);
+      // 자세 기본값
+      let hip = 0.96, lean = 0.02, bodyRz = 0, bodyRx = 0, twist = 0;
+      let thigh = [0.02, -0.02], knee = [-0.05, -0.05], arm = [0.03, -0.03], elbow = [0.20, 0.20];
+      let abduct = [0.07, 0.07], armYaw = [0, 0], headYaw = opts.headYaw || 0, headPitch = opts.headPitch || 0;
+      let hipZ = 0, kneeOut = [0.02, 0.02];
+      const shiver = opts.cower ? Math.sin(t * 26 + seed) * 0.025 : 0;
+
+      if (pose === 'walk' || pose === 'run') {
+        const k = pose === 'run' ? 1.45 : 1;
+        thigh = [sw * 0.60 * k * amp, -sw * 0.60 * k * amp];
+        knee = [-Math.max(0, -cw) * 1.05 * k * amp - 0.06, -Math.max(0, cw) * 1.05 * k * amp - 0.06];
+        arm = [-sw * 0.52 * k * amp, sw * 0.52 * k * amp];
+        elbow = [0.34 + Math.max(0, -sw) * 0.55 * k * amp, 0.34 + Math.max(0, sw) * 0.55 * k * amp];
+        abduct = [0.10, 0.10];
+        hip = 0.96 - Math.abs(sw) * 0.018 * k - (pose === 'run' ? 0.03 : 0);
+        lean = (pose === 'run' ? 0.17 : 0.06);
+        hipZ = cw * 0.022;
+        twist = -sw * 0.10;
+        headPitch = (opts.headPitch || 0) - lean * 0.45;
+        kneeOut = [0.03, 0.03];
+      } else if (pose === 'idle') {
+        const br = Math.sin(t * 1.6 + seed) * 0.02;
+        arm = [0.06 + br, -0.06 - br];
+        elbow = [0.20 + br, 0.20 - br];
+        abduct = [0.10, 0.10];
+        hip = 0.96 + Math.sin(t * 1.6 + seed) * 0.004;
+        lean = 0.03;
+        thigh = [0.02, -0.04]; knee = [-0.06, -0.02];
+        if (opts.gun) {
+          // 양손 사격 자세: 팔꿈치를 굽히고 총을 정면에 모은다
+          arm = [1.02, 1.12]; elbow = [0.55, 0.46]; armYaw = [0.34, -0.02];
+          abduct = [0.12, 0.30]; twist = 0.10; headPitch = 0.02;
+        }
+        if (opts.phone) {
+          arm = [0.55, 0.34]; elbow = [1.55, 0.55]; armYaw = [-0.5, 0]; abduct = [0.10, 0.16];
+          headPitch = 0.34;
+        }
+      } else if (pose === 'talk') {
+        const g1 = Math.sin(t * 3.1 + seed), g2 = Math.sin(t * 2.3 + seed * 1.7);
+        arm = [0.75 + g1 * 0.28, 0.45 + g2 * 0.18];
+        elbow = [1.15 + g2 * 0.35, 0.85 + g1 * 0.22];
+        armYaw = [0.30, 0.18]; abduct = [0.12, 0.12];
+        lean = 0.05; headPitch = 0.04 + Math.sin(t * 2.2 + seed) * 0.08;
+        headYaw = opts.headYaw || 0;
+        thigh = [0.02, -0.05]; knee = [-0.05, -0.03];
+      } else if (pose === 'sit') {
+        hip = opts.seatY || 0.50; thigh = [1.45, 1.42]; knee = [-1.42, -1.38];
+        lean = -0.06; arm = [0.30, 0.26]; elbow = [0.62, 0.58]; abduct = [0.12, 0.12];
+        kneeOut = [0.10, 0.10];
+        headPitch = (opts.headPitch || 0);
+      } else if (pose === 'cover') {
+        hip = 0.60; thigh = [1.18, 0.70]; knee = [-1.62, -1.12];
+        lean = 0.30; arm = [1.32, 1.26]; elbow = [0.38, 0.44]; abduct = [0.14, 0.26];
+        armYaw = [0.24, -0.06]; headPitch = -0.06; kneeOut = [0.12, 0.12];
+      } else if (pose === 'cower') {
+        hip = 0.56; thigh = [1.30, 1.26]; knee = [-1.95, -1.90];
+        lean = 0.52; arm = [2.35, 2.30]; elbow = [2.05, 2.00]; abduct = [0.30, 0.30];
+        headPitch = 0.42; twist = shiver; kneeOut = [0.16, 0.16];
+      } else if (pose === 'swim') {
+        bodyRz = -1.42; hip = 0.44;
+        const stroke = Math.sin(t * 3.2 + seed);
+        arm = [2.55 + stroke * 0.9, 2.55 - stroke * 0.9];
+        elbow = [0.25 + Math.max(0, stroke) * 0.5, 0.25 + Math.max(0, -stroke) * 0.5];
+        abduct = [0.16, 0.16]; lean = 0.10;
+        thigh = [Math.sin(t * 5.5 + seed) * 0.28, -Math.sin(t * 5.5 + seed) * 0.28];
+        knee = [-0.18, -0.18];
+        headPitch = -0.55;
+      } else if (pose === 'dive') {
+        hip = 0.66; bodyRx = (opts.dive || 1) * 0.55; bodyRz = -0.35;
+        thigh = [0.85, 0.55]; knee = [-1.25, -0.85];
+        arm = [1.75, 1.35]; elbow = [0.45, 0.30]; abduct = [0.5, 0.35];
+        lean = 0.25; headPitch = 0.1;
+      } else if (pose === 'drive') {
+        hip = 0.56; thigh = [1.38, 1.34]; knee = [-1.30, -1.26];
+        lean = 0.12; arm = [1.12, 1.08]; elbow = [0.62, 0.66]; abduct = [0.16, 0.16];
+        armYaw = [0.16, -0.16]; kneeOut = [0.12, 0.12];
+      } else if (pose === 'dead') {
+        hip = 0.20; bodyRz = -1.48; bodyRx = (opts.fallSide || 1) * 0.18;
+        thigh = [0.18, -0.12]; knee = [-0.30, -0.10];
+        arm = [0.9, 0.35]; elbow = [0.35, 0.55]; abduct = [0.55, 0.30];
+        lean = -0.05; headPitch = -0.15; headYaw = 0.4;
       }
-      // 몸통
-      drawModel('body', base, tint, skin);
-      // 다리
-      const legA = sw * 0.68, legB = -sw * 0.68;
-      drawModel('leg', xform(base, 0, 0.86, -0.105, 0, opts.dead ? 0.12 : legA), tint, skin);
-      drawModel('leg', xform(base, 0, 0.86, 0.105, 0, opts.dead ? -0.1 : legB), tint, skin);
-      // 팔 (flee = 두 손 번쩍 든 비명 상태)
-      const gun = opts.gun && !opts.dead;
-      if (opts.flee && !opts.dead) {
-        drawModel('arm', xform(base, 0, 1.37, -0.295, 0, 2.55 + sw * 0.1), tint, skin);
-        drawModel('arm', xform(base, 0, 1.37, 0.295, 0, -2.55 - sw * 0.1), tint, skin);
-      } else {
-        const armL = -sw * 0.55, armR = gun ? 1.18 + sw * 0.12 : sw * 0.55;
-        drawModel('arm', xform(base, 0, 1.37, -0.295, 0, opts.dead ? -0.5 : armL), tint, skin);
-        drawModel(gun ? 'arm_gun' : 'arm', xform(base, 0, 1.37, 0.295, 0, opts.dead ? 0.35 : armR), tint, skin);
-      }
-      // 장비/모자
-      if (opts.gear) drawModel(opts.gear, base, tint, skin);
-      if (opts.hat != null && opts.hat > 0 && !opts.dead) {
+
+      // 루트: 발밑 → 골반(회전 피벗)
+      const base0 = m4transS(x, y, z, -h, s, s, s);
+      const root = m4part(base0, 0, hip, 0, bodyRx, 0, bodyRz);
+      // 골반
+      drawModel('p_hips', root, tint, skin);
+      // 몸통 (허리 피벗에서 앞뒤 기울기 + 비틀기)
+      const torsoM = m4part(root, 0, 0, hipZ * 0.4, 0, twist, -lean);
+      drawModel('p_torso', torsoM, tint, skin);
+      if (opts.gear) drawModel(opts.gear, torsoM, tint, skin);
+      // 머리 (목 밑동에서 고개 돌리기/끄덕임)
+      const headM = m4part(torsoM, 0.004, 0.545, 0, 0, headYaw, -headPitch);
+      drawModel('p_head', headM, tint, skin);
+      if (opts.headGear) drawModel(opts.headGear, headM, tint, skin);
+      if (opts.umbrella) drawModel('umbrella', m4part(headM, 0.04, 0.30, 0, 0, 0, 0.06, 1), UMB_COLORS[(opts.skin || 0) % UMB_COLORS.length], skin);
+      if (opts.hat) {
         const HC = [[0.2, 0.9, 1], [1, 0.3, 0.65], [1, 0.82, 0.28]];
-        drawModel('cap', xform(base, 0, 1.6, 0, 0, 0, 1, 1, 1), HC[(opts.hat - 1) % HC.length], skin);
+        drawModel('cap', m4part(headM, 0.004, 0.222, 0, 0, 0, 0, 1), HC[(opts.hat - 1) % HC.length], skin);
       }
-      if (opts.name) pushLabel(opts.name, x, y + 2.15, z);
+      // ---- 다리 ----
+      for (let i = 0; i < 2; i++) {
+        const sg = i === 0 ? -1 : 1;
+        const zz = sg * (0.105 + kneeOut[i] * 0.15);
+        const th = thigh[i], kn = knee[i];
+        const kp = rotXY(th, 0, -0.445);
+        const shinM = m4part(root, kp[0], kp[1], zz, 0, 0, th + kn);
+        drawModel('p_thigh', m4part(root, 0, 0, zz, 0, 0, th), tint, skin);
+        drawModel('p_shin', shinM, tint, skin);
+      }
+      // ---- 팔 ----
+      for (let i = 0; i < 2; i++) {
+        const sg = i === 0 ? -1 : 1;
+        const shx = -sg * 0.012, shz = sg * 0.183;
+        const ua = arm[i], fa = elbow[i];
+        const ep = rotXY(ua, 0, -0.295);
+        const uarmM = m4part(torsoM, shx, 0.445, shz, -sg * abduct[i], armYaw[i], ua);
+        const farmM = m4part(torsoM, shx + ep[0], 0.445 + ep[1], shz, -sg * abduct[i], armYaw[i], ua + fa);
+        drawModel('p_uarm', uarmM, tint, skin);
+        drawModel('p_farm', farmM, tint, skin);
+        // 총기 (오른손)
+        if (opts.gun && i === 1) {
+          drawModel('gun', m4part(farmM, 0.03, -0.295, 0, 0, 0.0, 1.35), [0.16, 0.17, 0.2], skin);
+        }
+      }
+      if (opts.name) pushLabel(opts.name, x, y + 2.05, z);
     };
 
     const G2 = VC6.G;
     const camTx = ct.x, camTz = ct.z;
-    const NEAR2 = 50 * 50; // 이 거리 안쪽만 관절 인물로 자세히
+    const NEAR2 = 28 * 28; // 이 거리 안쪽만 관절 인물로 자세히
 
     // 플레이어
     const p = G2.player;
@@ -2909,7 +3668,7 @@
           const v = p.inCar;
           const ox = pT.air ? Math.cos(v.h) * 0.5 : 0, oz = pT.air ? Math.sin(v.h) * 0.5 : 0;
           const sh = (p.clothes && p.clothes.shirt != null) ? p.clothes.shirt : 98;
-          drawPerson(sh, v.x + ox, (v.y || 0) + (pT.air ? 0.15 : 0.34), v.z + oz, v.h, 0, 1, { ref: p, moving: false, skin: 0, gun: false, hat: (p.clothes && p.clothes.style) || 0 });
+          drawPerson(sh, v.x + ox, (v.y || 0) + (pT.air ? 0.10 : 0.30), v.z + oz, v.h, 0, 1, { ref: p, moving: false, skin: 0, gun: false, drive: true, hat: (p.clothes && p.clothes.style) || 0 });
         }
         if (p.inCar.type === 'heli') {
           p.inCar.rotor = ((p.inCar.rotor || 0) + (dt || 0.016) * (26 + Math.abs(p.inCar.airspeed || 0) * 1.6)) % (Math.PI * 2);
@@ -2918,7 +3677,11 @@
       } else if (!p.dead) {
         const w = VC6.WEAPONS[p.weapon];
         const shirtIdx = (p.clothes && p.clothes.shirt != null) ? p.clothes.shirt : 98;
-        drawPerson(shirtIdx === 98 ? 98 : shirtIdx, p.x, p.y, p.z, p.h, p.walkPhase, 1, { gun: !!(w && !w.melee) && !p.swim, ref: p, moving: !!p.moving, skin: 0, gear: null, hat: (p.clothes && p.clothes.style) || 0 });
+        drawPerson(shirtIdx === 98 ? 98 : shirtIdx, p.x, p.y, p.z, p.h, p.walkPhase, 1, {
+          gun: !!(w && !w.melee) && !p.swim, ref: p, moving: !!p.moving, skin: 0, gear: null, pose: p.poseDebug,
+          hat: (p.clothes && p.clothes.style) || 0, swim: !!p.swim, run: !!p.sprintAnim,
+          headYaw: p.headYaw || 0, headPitch: p.headPitch || 0
+        });
         // 수영 중 파문
         if (p.swim) {
           for (let k = 0; k < 2; k++) {
@@ -2949,6 +3712,13 @@
       } else {
         drawVehicle(v, v.x, v.z, v.h);
       }
+      // 경비행기 프로펠러
+      if (v.type === 'plane') {
+        const px2 = v.x + Math.cos(v.h) * 3.72, pz2 = v.z + Math.sin(v.h) * 3.72;
+        const base2 = m4transS(px2, (v.y || 0) + 0.30, pz2, -v.h, 1, 1, 1);
+        if (v.controlled || (v.ai && v.ai.kind === 'chase')) drawModel('prop', m4part(base2, 0, 0, 0, v.rotor || 0, 0, 0, 1), [0.3, 0.3, 0.34]);
+        else drawModel('prop', m4part(base2, 0, 0, 0, 0.4, 0, 0, 1), [0.3, 0.3, 0.34]);
+      }
       // 헬기 로터 (플레이어/주차 모두)
       if (v.type === 'heli') {
         v.rotor = ((v.rotor || 0) + (dt || 0.016) * (14 + Math.abs(v.airspeed || 0) * 1.6 + (v.controlled || (v.ai && v.type === 'heli') ? 10 : 0))) % (Math.PI * 2);
@@ -2958,7 +3728,7 @@
       if (v.type === 'motorcycle' && v.driver && v.driver.alive) {
         const drv = v.driver;
         const near = (v.x - camTx) * (v.x - camTx) + (v.z - camTz) * (v.z - camTz) < NEAR2;
-        drawPerson(drv.shirt, v.x, 0.16, v.z, v.h, 0, 1, { gun: false, ref: drv, moving: false, skin: drv.skin || 0, far: !near, gear: drv.shirt === -3 ? 'gear_cop' : null });
+        drawPerson(drv.shirt, v.x, 0.06, v.z, v.h, 0, 1, { gun: false, ref: drv, moving: false, skin: drv.skin || 0, far: !near, drive: true, lean: -0.18, gear: drv.shirt === -3 ? 'gear_cop' : null });
       }
     }
     // 원격 플레이어
@@ -2969,7 +3739,7 @@
         pushLabel(r.name, r.x, r.car === 'van' ? 3.2 : 2.2, r.z);
       } else {
         const near = (r.x - camTx) * (r.x - camTx) + (r.z - camTz) * (r.z - camTz) < NEAR2;
-        drawPerson(98, r.x, 0, r.z, r.h, r.walkPhase, 1, { gun: false, ref: r, moving: !!r.moving, far: !near, name: r.name, skin: 0 });
+        drawPerson(98, r.x, 0, r.z, r.h, r.walkPhase, 1, { gun: false, ref: r, moving: !!r.moving, far: !near, name: r.name, skin: 0, run: !!r.run, swim: !!r.swim });
       }
     }
     // 사람들
@@ -2981,18 +3751,23 @@
           let gear = null;
           if (q.kind === 'cop') gear = 'gear_cop';
           else if (q.kind === 'gang') gear = q.role === 'boss' ? 'gear_boss' : (q.role === 'guard' ? 'gear_guard' : 'gear_gang');
-          drawPerson(q.shirt, q.x, 0, q.z, q.h, 0, 1, { dead: true, gear: near ? gear : null, far: !near, skin: q.skin || 0, gun: q.kind !== 'citizen' });
+          drawPerson(q.shirt, q.x, 0, q.z, q.h, 0, 1, { dead: true, gear: near ? gear : null, far: !near, skin: q.skin || 0, gun: false, fallSide: q.fallSide || 1 });
         }
         continue;
       }
       if (!inView(q.x, q.z, 120)) continue;
       const near = (q.x - camTx) * (q.x - camTx) + (q.z - camTz) * (q.z - camTz) < NEAR2;
-      let gear = null, gun = false;
-      if (q.kind === 'cop') { gear = 'gear_cop'; gun = true; }
-      else if (q.kind === 'gang') { gun = true; gear = q.role === 'boss' ? 'gear_boss' : (q.role === 'guard' ? 'gear_guard' : 'gear_gang'); }
-      drawPerson(q.shirt, q.x, 0, q.z, q.h, q.walkPhase, q.kind === 'gang' && q.role === 'boss' ? 1.06 : 1, {
-        gun, gear: near ? gear : null, ref: q, moving: !!q.moving, far: !near, skin: q.skin || 0,
-        flee: q.kind === 'citizen' && q.panicT > 0
+      let gear = null, headGear = null, gun = false;
+      if (q.kind === 'cop') { gear = 'gear_cop'; headGear = 'head_cop'; gun = q.state === 'chase' || q.aggroT > 0; }
+      else if (q.kind === 'gang') {
+        gun = q.aggroT > 0;
+        gear = q.role === 'boss' ? 'gear_boss' : (q.role === 'guard' ? 'gear_guard' : 'gear_gang');
+        headGear = q.role === 'guard' ? 'head_helmet' : 'head_band';
+      }
+      drawPerson(q.shirt, q.x, q.y || 0, q.z, q.h, q.walkPhase, q.kind === 'gang' && q.role === 'boss' ? 1.06 : 1, {
+        gun, gear: near ? gear : null, headGear: near ? headGear : null, ref: q, moving: !!q.moving, far: !near, skin: q.skin || 0,
+        pose: q.pose, cower: q.cowering, dive: q.diveDir, swim: q.swimming, run: q.running, umbrella: q.umbrella && !q.panicT,
+        headYaw: q.lookYaw || 0, headPitch: q.lookPitch || 0, seatY: q.seatY, seed: q.id * 0.6
       });
     }
 
@@ -3345,13 +4120,14 @@
     const rainAmt = SBcur && SBcur.rainAmount ? SBcur.rainAmount() : 0;
     if (rainAmt > 0.02) {
       const rcx = ct.x, rcz = ct.z;
-      for (let i = 0; i < 150; i++) {
-        const ox = (((i * 37) % 41) / 41 - 0.5) * 52;
-        const oz = (((i * 61) % 43) / 43 - 0.5) * 52;
-        const ph = (t * 1.9 + i * 0.173) % 1;
-        const yy = 15 - ph * 15;
-        const ax = rcx + ox + Math.sin(t * 0.7 + i) * 0.6, az = rcz + oz;
-        pushTracer(ax, yy + 1.0, az, ax + 0.34, yy, az, 0.05, [0.74, 0.84, 0.98], 0.30 * rainAmt);
+      const nDrop = Math.floor(210 * rainAmt) + 40;
+      for (let i = 0; i < nDrop; i++) {
+        const ox = (((i * 37) % 41) / 41 - 0.5) * 46;
+        const oz = (((i * 61) % 43) / 43 - 0.5) * 46;
+        const ph = (t * (2.6 + (i % 5) * 0.18) + i * 0.173) % 1;
+        const yy = 14 - ph * 14;
+        const ax = rcx + ox + Math.sin(t * 0.7 + i) * 0.8, az = rcz + oz;
+        pushTracer(ax, yy + 1.5, az, ax + 0.45, yy, az, 0.055, [0.78, 0.88, 1.0], (0.42 + 0.28 * rainAmt) * rainAmt);
       }
       // 번개 섬광 (천둥번개)
       if (VC6.Sandbox && VC6.Sandbox.weatherInfo && VC6.Sandbox.weatherInfo().name === '천둥번개' && Math.sin(t * 0.7) > 0.985) {
