@@ -795,7 +795,7 @@
         c.fillRect(IX(a.x0), IY(a.z0), (a.x1 - a.x0) * sc2, (a.z1 - a.z0) * sc2);
         for (const pr of it.prims) {
           if (pr.t !== 'box' || pr.y0 > 2.3 || pr.y1 <= 0.15) continue;
-          c.fillStyle = pr.e > 0.6 ? 'rgba(120,235,255,0.6)' : 'rgba(126,114,186,0.9)';
+          c.fillStyle = pr.e > 0.6 ? 'rgba(140,240,255,0.85)' : 'rgba(158,142,222,0.95)';
           c.fillRect(IX(pr.x0), IY(pr.z0), Math.max(1, (pr.x1 - pr.x0) * sc2), Math.max(1, (pr.z1 - pr.z0) * sc2));
         }
         for (const zn of it.zones) {

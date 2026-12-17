@@ -127,7 +127,9 @@
 
     // ---------- 건물 실내 (탑다운 평면도) ----------
     if (VC6.Interior && VC6.Interior.isInside && VC6.Interior.isInside()) {
-      const tgt = U.clamp(Math.min(W, H) / 32, 4.5, 11);
+      const itA = VC6.Interior.active();
+      const rw = itA ? Math.max(itA.w, itA.d) : 22;
+      const tgt = U.clamp((Math.min(W, H) * 0.72) / rw, 5, 90);
       ppm = U.damp(ppm, tgt, 3, dt || 0.016);
       camX = U.damp(camX, ct.x, 10, dt || 0.016);
       camZ = U.damp(camZ, ct.z, 10, dt || 0.016);
