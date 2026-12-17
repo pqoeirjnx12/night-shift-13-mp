@@ -403,9 +403,9 @@
 
   SB.zones = [
     { id: 'store', kind: 'store', label: '24시 마트 — 계산대', x: -50, z: 98.8, r: 3.6 },
+    { id: 'safe_bed', kind: 'safe', label: '침대 — 잠자기 (시간대 · 저장)', x: 103.6, z: 41.3, r: 1.15, inside: { x0: 99.6, x1: 105.4, z0: 40.4, z1: 45.4 } },
+    { id: 'safe_wardrobe', kind: 'safe', label: '옷장 — 옷 갈아입기', x: 105.1, z: 41.4, r: 1.15, inside: { x0: 99.6, x1: 105.4, z0: 40.4, z1: 45.4 } },
     { id: 'safe', kind: 'safe', label: '세이프하우스 — 잠자기/옷', x: 102.4, z: 42.8, r: 3.6, inside: { x0: 99.6, x1: 105.4, z0: 40.4, z1: 45.4 } },
-    { id: 'safe_bed', kind: 'safe', label: '침대 — 잠자기 (시간대 · 저장)', x: 103.6, z: 41.3, r: 1.7, inside: { x0: 99.6, x1: 105.4, z0: 40.4, z1: 45.4 } },
-    { id: 'safe_wardrobe', kind: 'safe', label: '옷장 — 옷 갈아입기', x: 105.1, z: 41.4, r: 1.3, inside: { x0: 99.6, x1: 105.4, z0: 40.4, z1: 45.4 } },
     { id: 'spray', kind: 'spray', label: "Pay 'n' Spray — 도색/수리", x0: -59.6, x1: -50.5, z0: 101, z1: 108.2, car: true },
     { id: 'tune', kind: 'tune', label: "Pay 'n' Spray — 튜닝", x: -55, z: 99.4, r: 3.4 },
     { id: 'gym_bench', kind: 'train', train: 'bench', label: '벤치프레스 — 근력', x: 101.2, z: 55.5, r: 2.2 },
