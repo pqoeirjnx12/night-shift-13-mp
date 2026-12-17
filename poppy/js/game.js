@@ -94,7 +94,7 @@
     G.cfg = Object.assign({}, Game.DEFAULTS, cfg || {});
     G.running = true;
     G.startTime = U.now();
-    G.player.x = Wd.spawn.x; G.player.z = Wd.spawn.z; G.player.yaw = Wd.spawn.yaw;
+    G.player.x = Wd.spawn.x; G.player.z = Wd.spawn.z; G.player.yaw = Wd.spawn.yaw; G.player.pitch = Wd.spawn.pitch || 0;
     spawnAllies(G.cfg.aiCount);
     applyDifficulty();
     setStep(1);

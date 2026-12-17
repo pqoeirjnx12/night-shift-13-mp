@@ -185,7 +185,7 @@
     };
 
     /* ---------- 주요 지점 ---------- */
-    W.spawn = { x: 48.0, z: 69.0, yaw: 0 };
+    W.spawn = { x: 48.0, z: 70.2, yaw: 0, pitch: 0.05 };
     W.keyPoints = {
       receptionDesk: { x: 48, z: 64.2 },
       giftTrain: { x: 64, z: 66.5 },
@@ -206,7 +206,7 @@
     const N = (W.nodes = []);
     const node = (o) => { N.push(o); return o; };
 
-    node({ id: 'tape_green', kind: 'tape', color: 'green', x: 50.6, z: 65.0, y: 1.28, label: '초록 VHS 테이프', range: 3.0 });
+    node({ id: 'tape_green', kind: 'tape', color: 'green', x: 50.4, z: 64.6, y: 1.26, label: '초록 VHS 테이프', range: 3.0 });
     node({ id: 'vcr_green', kind: 'vcr', color: 'green', x: 54.6, z: 64.4, y: 1.30, rot: -Math.PI / 2, label: '초록 VCR', range: 2.6 });
     node({ id: 'keypad', kind: 'keypad', x: 41.0, z: 68.4, y: 1.35, rot: Math.PI / 2, label: '색상 키패드', range: 2.8 });
     node({ id: 'lobbySensor', kind: 'sensor', hand: 'L', x: 48.0, z: 60.4, y: 2.45, label: '파란 손 센서', range: 9.5, hold: 1.4 });
@@ -273,7 +273,7 @@
     W.prop = prop;
 
     // 리셉션
-    prop('desk', 48, 64.2, { w: 9.0, d: 1.7, h: 1.15 });
+    prop('desk', 48, 63.8, { w: 7.4, d: 1.6, h: 1.12 });
     prop('deskBack', 48, 62.6, { w: 3.6, d: 0.9, h: 1.6 });
     prop('sign', 48, 61.04, { y: 3.6, w: 7.2, h: 1.6, text: 'PLAYTIME CO.', sub: 'TOY FACTORY · EST. 1930', bg: '#123a6e', fg: '#ffd94a' });
     prop('poster', 43.0, 61.04, { y: 2.0, w: 1.5, h: 2.0, kind: 'playtime' });
@@ -536,7 +536,7 @@
 
     /* ---------- 체크포인트 ---------- */
     W.checkpoints = [
-      { id: 'reception', x: 48, z: 69.0, yaw: 0, step: 0 },
+      { id: 'reception', x: 48, z: 70.2, yaw: 0, step: 0 },
       { id: 'lobby', x: 48, z: 56.0, yaw: 0, step: 5 },
       { id: 'power', x: 24, z: 47.0, yaw: Math.PI * 0.75, step: 7 },
       { id: 'storage', x: 26, z: 9.6, yaw: Math.PI / 2, step: 10 },
