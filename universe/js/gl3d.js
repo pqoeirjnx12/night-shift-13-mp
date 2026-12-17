@@ -65,6 +65,28 @@
     P.cloud = new THREE.CanvasTexture(c);
     return P.cloud;
   }
+  function labelTex2(text, sub, color, subColor) {
+    var c = document.createElement('canvas');
+    var pad = 8, fs = 34, fss = 24;
+    var x0 = c.getContext('2d');
+    x0.font = '600 ' + fs + 'px Pretendard, sans-serif';
+    var w = Math.ceil(x0.measureText(text).width);
+    x0.font = '600 ' + fss + 'px Pretendard, sans-serif';
+    w = Math.max(w, Math.ceil(x0.measureText(sub).width)) + pad * 2;
+    c.width = w; c.height = fs + fss + pad * 2 + 6;
+    x0 = c.getContext('2d');
+    x0.textAlign = 'center';
+    x0.textBaseline = 'middle';
+    x0.shadowColor = 'rgba(0,0,0,0.85)'; x0.shadowBlur = 8;
+    x0.font = '600 ' + fs + 'px Pretendard, sans-serif';
+    x0.fillStyle = color || 'rgba(235,244,255,0.92)';
+    x0.fillText(text, c.width / 2, pad + fs / 2);
+    x0.font = '600 ' + fss + 'px Pretendard, sans-serif';
+    x0.fillStyle = subColor || 'rgba(255,214,140,0.9)';
+    x0.fillText(sub, c.width / 2, pad + fs + 4 + fss / 2);
+    return { tex: new THREE.CanvasTexture(c), aspect: c.width / c.height };
+  }
+
   function labelTex(text, color) {
     var c = document.createElement('canvas');
     var pad = 8, fs = 34;
@@ -240,7 +262,10 @@
       grp.rotation.set(gal.tilt * 0.5, gal.rot, 0);
       grp.userData.gal = gal; grp.userData.spin = gal.spin;
       G.uni.add(grp);
-      var lb = labelTex(gal.name, 'rgba(220,236,255,0.9)');
+      var nCiv = 0;
+      gal.systems.forEach(function (sy) { sy.planets.forEach(function (pp) { pp.civs.forEach(function (cid) { var cc = SIM.civ(st, cid); if (cc && cc.alive) nCiv++; }); }); });
+      var lb = nCiv ? labelTex2(gal.name, '문명 ' + nCiv, 'rgba(220,236,255,0.9)', 'rgba(255,214,140,0.92)')
+                    : labelTex(gal.name, 'rgba(220,236,255,0.9)');
       var s = new THREE.Sprite(new THREE.SpriteMaterial({ map: lb.tex, transparent: true, depthWrite: false, depthTest: false, opacity: 0.92, sizeAttenuation: false }));
       s.scale.set(0.052 * lb.aspect, 0.052, 1);
       s.position.set(gal.x, gal.y - gal.radius * 0.55 - 0.25, gal.z);
@@ -312,6 +337,7 @@
         uTime: { value: 0 },
         uAtmo: { value: new THREE.Color(t.atmo || '#7fb4ff') },
         uGas: { value: t.gas ? 1 : 0 },
+        uZoom: { value: 8.0 },
         uP0: { value: pal[0] }, uP1: { value: pal[1] }, uP2: { value: pal[2] }, uP3: { value: pal[3] },
         uP4: { value: pal[4] }, uP5: { value: pal[5] }, uP6: { value: pal[6] }, uP7: { value: pal[7] },
         uP8: { value: pal[8] }, uP9: { value: pal[9] }
@@ -333,7 +359,12 @@
         'uniform sampler2D uH; uniform vec3 uSun; uniform float uSea; uniform float uTime; uniform float uGas;',
         'uniform vec3 uAtmo;',
         'uniform vec3 uP0,uP1,uP2,uP3,uP4,uP5,uP6,uP7,uP8,uP9;',
+        'uniform float uZoom;',
         'varying vec2 vUv; varying vec3 vN; varying vec3 vP;',
+        'float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }',
+        'float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
+        '  float a = h21(i), b = h21(i + vec2(1.0, 0.0)), c = h21(i + vec2(0.0, 1.0)), d = h21(i + vec2(1.0, 1.0));',
+        '  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }',
         'vec3 ramp(float t){',
         '  t = clamp(t,0.0,1.0);',
         '  float s = t*9.0; int i = int(floor(s)); float f = fract(s);',
@@ -369,12 +400,33 @@
         '  vec3 tx = normalize(cross(vec3(0.0,1.0,0.0), normalize(vP)) + vec3(0.0001));',
         '  vec3 ty = normalize(cross(normalize(vP), tx));',
         '  N = normalize(N + (tx*(hL-hR) + ty*(hD-hU)) * 5.0 * (1.0-rel));',
+        '  float det = smoothstep(4.4, 2.0, uZoom);',
+        '  if (det > 0.002) {',
+        '    float landm = smoothstep(sea - 0.004, sea + 0.03, h);',
+        '    vec2 qd = vUv * vec2(760.0, 380.0);',
+        '    float n1 = vn(qd);',
+        '    float n2 = vn(qd * 3.1);',
+        '    col *= 1.0 + ((n1 - 0.5) * 0.40 + (n2 - 0.5) * 0.22) * det * landm;',
+        '    float gx = vn(qd + vec2(1.4, 0.0)) - vn(qd - vec2(1.4, 0.0));',
+        '    float gy = vn(qd + vec2(0.0, 1.4)) - vn(qd - vec2(0.0, 1.4));',
+        '    vec3 tx2 = normalize(cross(vec3(0.0, 1.0, 0.0), normalize(vP)) + vec3(0.0001));',
+        '    vec3 ty2 = normalize(cross(normalize(vP), tx2));',
+        '    N = normalize(N + (tx2 * gx + ty2 * gy) * 2.6 * det * landm);',
+        '    float waterm = 1.0 - smoothstep(sea - 0.004, sea + 0.008, h);',
+        '    col = mix(col, col * (1.0 + (vn(vUv * vec2(2400.0, 1200.0)) - 0.5) * 0.26), waterm * det);',
+        '  }',
         '  vec3 L = normalize(uSun);',
         '  float ndl = max(dot(N, L), 0.0);',
         '  float rim = pow(1.0 - max(dot(normalize(vP), N), 0.0), 3.0);',
         '  vec3 lit = col * (0.16 + 1.02 * pow(ndl, 0.78));',
         '  lit += uAtmo * rim * 0.35 * (0.3 + ndl);',
         '  lit += uAtmo * pow(ndl, 4.0) * 0.10;',
+        '  if (det > 0.002) {',
+        '    float waterm2 = 1.0 - smoothstep(sea - 0.004, sea + 0.006, h);',
+        '    vec3 Vv = normalize(vec3(0.0, 0.0, 1.0));',
+        '    float spec = pow(max(dot(reflect(-L, N), Vv), 0.0), 22.0);',
+        '    lit += vec3(0.62, 0.82, 1.0) * spec * waterm2 * det * 0.55;',
+        '  }',
         '  float night = pow(1.0 - ndl, 1.6);',
         '  lit += vec3(1.0, 0.80, 0.42) * min(lights, 0.75) * night * 1.5;',
         '  gl_FragColor = vec4(lit, 1.0);',
@@ -411,7 +463,7 @@
     uploadSurface(surf, true);
     var t = DATA.TYPE_BY_ID[p.typeId] || DATA.PLANET_TYPES[0];
     var sunDir = new THREE.Vector3(0.74, 0.34, 0.58).normalize();
-    var geo = new THREE.SphereGeometry(1, 128, 80);
+    var geo = new THREE.SphereGeometry(1, 256, 160);
     var mat = planetMaterial(t, surf, sunDir);
     var globe = new THREE.Mesh(geo, mat);
     globe.userData.globe = true;
@@ -470,28 +522,115 @@
   }
   G.uploadSurface = uploadSurface;
 
+  function clearPts(key) {
+    var o = G[key];
+    if (!o) return;
+    if (o.parent) o.parent.remove(o);
+    o.geometry.dispose();
+    o.material.dispose();
+    G[key] = null;
+  }
+
+  function ptsMaterial(size, color) {
+    return new THREE.PointsMaterial({
+      size: size, map: glowTex(), vertexColors: true, transparent: true,
+      depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
+    });
+  }
+
   function rebuildCities(st, p) {
-    if (G.cityPts) { G.pl.remove(G.cityPts); G.cityPts.geometry.dispose(); G.cityPts.material.dispose(); G.cityPts = null; }
+    clearPts('cityPts'); clearPts('cityDots'); clearPts('naturePts');
     var pos = [], col = [];
+    var dotPos = [], dotCol = [];
     for (var i = 0; i < p.civs.length; i++) {
       var civ = SIM.civ(st, p.civs[i]);
       if (!civ || !civ.alive) continue;
       var c3 = U.hexC(civ.color || '#8fd8ff');
       for (var k = 0; k < civ.cities.length; k++) {
         var ct = civ.cities[k];
-        var v = llPos(ct.lat, ct.lon, 1.008);
+        var v = llPos(ct.lat, ct.lon, 1.012);
         pos.push(v.x, v.y, v.z);
         var b = 0.65 + ct.size * 0.5;
         col.push(c3[0] / 255 * b, c3[1] / 255 * b, c3[2] / 255 * b);
+        // 도시 건물 군집: 조금씩 흩어진 작은 불빛
+        var rng = U.mulberry32(((ct.lat * 99991 + ct.lon * 7717) | 0) ^ 0x2545);
+        var nb = 6 + Math.round(ct.size * 10);
+        for (var n = 0; n < nb; n++) {
+          var dl = ct.lat + (rng() - 0.5) * (0.006 + ct.size * 0.010);
+          var dn = ct.lon + (rng() - 0.5) * (0.008 + ct.size * 0.014) / Math.max(0.2, Math.cos(ct.lat));
+          var dv = llPos(dl, dn, 1.012);
+          dotPos.push(dv.x, dv.y, dv.z);
+          var lb = 0.55 + rng() * 0.65;
+          dotCol.push(1 * lb, 0.86 * lb, 0.55 * lb);
+        }
       }
     }
-    if (!pos.length) return;
-    var geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    var m = new THREE.PointsMaterial({ size: 0.055, map: glowTex(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
-    G.cityPts = new THREE.Points(geo, m);
-    (G.surfGroup || G.pl).add(G.cityPts);
+    if (pos.length) {
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      G.cityPts = new THREE.Points(geo, ptsMaterial(0.042));
+      (G.surfGroup || G.pl).add(G.cityPts);
+    }
+    if (dotPos.length) {
+      var geo2 = new THREE.BufferGeometry();
+      geo2.setAttribute('position', new THREE.Float32BufferAttribute(dotPos, 3));
+      geo2.setAttribute('color', new THREE.Float32BufferAttribute(dotCol, 3));
+      var m2 = ptsMaterial(0.013);
+      m2.opacity = 0.9;
+      G.cityDots = new THREE.Points(geo2, m2);
+      (G.surfGroup || G.pl).add(G.cityDots);
+    }
+    buildNature(p);
+  }
+
+  /* 숲과 산맥: 표면 격자에서 뽑아 점으로 (근접 확대에서 결이 보이게) */
+  function buildNature(p) {
+    clearPts('forestPts'); clearPts('mountPts');
+    var surf = SIM.ensureSurface(p);
+    var t = DATA.TYPE_BY_ID[p.typeId] || DATA.PLANET_TYPES[0];
+    if (t.gas) return;
+    var w = surf.w, h = surf.h, hgt = surf.hgt, vv = surf.v;
+    var fp = [], fc = [], mp = [], mc = [];
+    var nf = 0, nm = 0;
+    for (var y = 2; y < h - 2; y += 2) {
+      var lat = (0.5 - (y + 0.5) / h) * Math.PI;
+      var cl = Math.cos(lat), sl = Math.sin(lat);
+      for (var x = 0; x < w; x += 2) {
+        var idx = y * w + x;
+        var hh = hgt[idx];
+        if (hh <= p.sea + 0.012) continue;
+        var vg = vv[idx];
+        var lon = ((x + 0.5) / w) * U.TAU - Math.PI;
+        var px = cl * Math.cos(lon), py = sl, pz = -cl * Math.sin(lon);
+        if (hh > p.sea + 0.40 + (1 - vg) * 0.14) {
+          if (nm >= 1400) continue;
+          nm++;
+          var hb = 1.0 + (hh - p.sea) * 0.03;
+          mp.push(px * hb, py * hb, pz * hb);
+          mc.push(0.95, 0.96, 1.0);
+        } else if (vg > 0.56) {
+          if (nf >= 2200) continue;
+          nf++;
+          fp.push(px * 1.006, py * 1.006, pz * 1.006);
+          var g = 0.30 + U.hash3(x, y, 5) * 0.35;
+          fc.push(0.16 * g, 0.62 * g, 0.28 * g);
+        }
+      }
+    }
+    function mk(pp, cc, size, op) {
+      if (!pp.length) return null;
+      var g2 = new THREE.BufferGeometry();
+      g2.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3));
+      g2.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3));
+      var m = ptsMaterial(size);
+      m.opacity = op;
+      var o = new THREE.Points(g2, m);
+      (G.surfGroup || G.pl).add(o);
+      return o;
+    }
+    G.forestPts = mk(fp, fc, 0.006, 0.8);
+    G.mountPts = mk(mp, mc, 0.007, 0.85);
   }
   G.rebuildCities = rebuildCities;
 
@@ -647,9 +786,12 @@
       G.surfGroup.rotation.y = v.spin || 0;
       if (G.clouds) { G.clouds.rotation.y = time * 0.012; }
       G.globeMat.uniforms.uTime.value = time;
+      if (G.globeMat.uniforms.uZoom) G.globeMat.uniforms.uZoom.value = v.dist;
       if (G.clouds) G.clouds.material.map.offset.x = (G.clouds.material.map.offset.x + dt * 0.004) % 1;
       if (G.surf.lv !== G.lastLv) { uploadSurface(G.surf); G.lastLv = G.surf.lv; rebuildCities(st, pl); }
-      else if (G.surf.dirty) { uploadSurface(G.surf); G.surf.dirty = false; rebuildCities(st, pl); }
+      else if (G.surf.dirty) { uploadSurface(G.surf); G.surf.dirty = false; G.needNature = true; }
+      if (G.needNature && time - (G.natureT || 0) > 0.4) { G.natureT = time; G.needNature = false; buildNature(pl); }
+      updateConvoys(st, pl, time);
       (G.moons || []).forEach(function (m) {
         var a = m.data.phase + time * m.data.speed * 0.25;
         m.mesh.position.set(Math.cos(a) * m.data.dist * 0.16, Math.sin(a * 0.6) * 0.05, Math.sin(a) * m.data.dist * 0.16);
@@ -686,6 +828,38 @@
       out.push({ kind: pk.kind, id: pk.id, x: s.x, y: s.y, r: rad });
     }
     G.screenPicks = out;
+  }
+
+  function updateConvoys(st, p, time) {
+    if (!G.surfGroup) return;
+    var list = SIM.convoys(st, p, time * 0.55);
+    var max = 96;
+    if (!G.convPts) {
+      var g0 = new THREE.BufferGeometry();
+      g0.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(max * 3), 3));
+      g0.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(max * 3), 3));
+      var m0 = ptsMaterial(0.014);
+      m0.opacity = 1;
+      G.convPts = new THREE.Points(g0, m0);
+      G.convPts.frustumCulled = false;
+      G.surfGroup.add(G.convPts);
+    }
+    var posA = G.convPts.geometry.getAttribute('position');
+    var colA = G.convPts.geometry.getAttribute('color');
+    var n = Math.min(max, list.length);
+    for (var i = 0; i < max; i++) {
+      if (i < n) {
+        var q = list[i];
+        var v = llPos(q.lat, q.lon, 1.016);
+        posA.setXYZ(i, v.x, v.y, v.z);
+        var cc = U.hexC(q.war ? '#ff966e' : (q.color || '#dcf6ff'));
+        colA.setXYZ(i, cc[0] / 255, cc[1] / 255, cc[2] / 255);
+      } else {
+        posA.setXYZ(i, 0, 0, 0);
+        colA.setXYZ(i, 0, 0, 0);
+      }
+    }
+    posA.needsUpdate = true; colA.needsUpdate = true;
   }
 
   function updateShipsGalaxy(st, gal) {

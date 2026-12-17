@@ -24,7 +24,7 @@
     R.canvas.style.width = w + 'px';
     R.canvas.style.height = h + 'px';
     R.ctx.setTransform(R.dpr, 0, 0, R.dpr, 0, 0);
-    if (R.disc) R.disc = null;
+    PB.geo = null; PB.img = null;
   };
 
   /* ---------- 카메라 ---------- */
@@ -34,12 +34,12 @@
     var ex = cp * Math.sin(yaw) * d, ey = sp * d, ez = cp * Math.cos(yaw) * d;
     // forward = -eye 정규화
     var fx = -ex / d, fy = -ey / d, fz = -ez / d;
-    // right = normalize(cross(up, fwd)) with up=(0,1,0)
-    var rx = 1 * fz - 0 * fy, ry = 0 * fx - 0 * fz, rz = 0 * fy - 1 * fx;
-    var rl = Math.sqrt(rx * rx + ry * ry + rz * rz) || 1;
-    rx /= rl; ry /= rl; rz /= rl;
-    // up2 = cross(fwd, right)
-    var ux = fy * rz - fz * ry, uy = fz * rx - fx * rz, uz = fx * ry - fy * rx;
+    // right = normalize(cross(fwd, up)) with up=(0,1,0)  → 화면 +x 가 월드 +x 와 같아진다
+    var rx = -fz, ry = 0, rz = fx;
+    var rl = Math.sqrt(rx * rx + rz * rz) || 1;
+    rx /= rl; rz /= rl;
+    // up2 = cross(right, fwd)
+    var ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
     var f = (R.h / 2) / Math.tan(FOV / 2);
     return { ex: ex, ey: ey, ez: ez, fx: fx, fy: fy, fz: fz, rx: rx, ry: ry, rz: rz, ux: ux, uy: uy, uz: uz, f: f, d: d };
   }
@@ -216,26 +216,36 @@
     R.planet = p;
     R.surf = SIM.ensureSurface(p);
     R.cmap = null;
-    R.disc = null;
+    PB.geo = null; PB.img = null;
     R.screenPicks = [];
     R.cloudPuffs = null;
     R.csspin = 0;
+    R.detail = null;
   };
 
   /* ---------- 표면 색상 맵 ---------- */
-  var CW = 512, CH = 256;
+  var CW = 1024, CH = 512;
   function buildCmap(p, surf) {
     var t = DATA.TYPE_BY_ID[p.typeId] || DATA.PLANET_TYPES[0];
     var layers = t.layers.map(U.hexC);
     var cm = new Uint8ClampedArray(CW * CH * 4);
     var sea = t.sea;
+    var sw = surf.w, sh = surf.h, hc = surf.hgt, vc = surf.v, lc = surf.light;
     for (var y = 0; y < CH; y++) {
-      var sy = (y / CH) * surf.h;
-      var yy = Math.min(surf.h - 1, Math.floor(sy));
+      var fy = (y / CH) * sh;
+      var y0 = Math.min(sh - 1, Math.floor(fy)), ty = fy - y0;
+      var y1 = Math.min(sh - 1, y0 + 1);
       for (var x = 0; x < CW; x++) {
-        var sx = Math.min(surf.w - 1, Math.floor((x / CW) * surf.w));
-        var i = yy * surf.w + sx;
-        var h = surf.hgt[i], v = surf.v[i], li = surf.light[i];
+        var fxs = (x / CW) * sw;
+        var x0 = Math.floor(fxs), tx = fxs - x0;
+        var x1 = (x0 + 1) % sw;
+        var i00 = y0 * sw + x0, i10 = y0 * sw + x1, i01 = y1 * sw + x0, i11 = y1 * sw + x1;
+        var h00 = hc[i00], h10 = hc[i10], h01 = hc[i01], h11 = hc[i11];
+        var h = (h00 * (1 - tx) + h10 * tx) * (1 - ty) + (h01 * (1 - tx) + h11 * tx) * ty;
+        var v = (vc[i00] * (1 - tx) + vc[i10] * tx) * (1 - ty) + (vc[i01] * (1 - tx) + vc[i11] * tx) * ty;
+        var li = lc[i00];
+        if (ty > 0.5) li = lc[i01];
+        if (tx > 0.5) li = ty > 0.5 ? lc[i11] : lc[i10];
         var col;
         if (t.gas) {
           var band = Math.sin((y / CH - 0.5) * 34 + Math.sin(x / CW * TAU * 2) * 0.5) * 0.5 + 0.5;
@@ -243,47 +253,30 @@
           col = U.mixC(col, layers[8], U.sat((band - 0.62) * 2) * 0.5);
         } else {
           var tt = h < sea ? (h / Math.max(0.001, sea)) * 0.30 : 0.30 + Math.pow((h - sea) / Math.max(0.001, 1 - sea), 0.45) * 0.70;
-          // 미세 지형 색조
-          tt = U.clamp(tt + (v - 0.5) * 0.03, 0, 1);
+          tt = U.clamp(tt + (v - 0.5) * 0.05, 0, 1);
           col = rampC(layers, tt);
           if (h > sea + 0.004) {
-            var veg = U.sat((h - sea) / 0.06) * v;
-            col = U.mixC(col, rampC(layers, 0.42 + v * 0.2), veg * 0.5);
+            var veg = U.sat((h - sea) / 0.05) * v;
+            col = U.mixC(col, rampC(layers, 0.40 + v * 0.26), veg * 0.62);
           }
         }
         if (!t.gas) {
-          var sw2 = surf.w, sh2 = surf.h, hc = surf.hgt;
-          var iL2 = yy * sw2 + ((sx - 1 + sw2) % sw2), iR2 = yy * sw2 + ((sx + 1) % sw2);
-          var iU2 = Math.max(0, yy - 1) * sw2 + sx, iD2 = Math.min(sh2 - 1, yy + 1) * sw2 + sx;
-          var dxh = (hc[iR2] - hc[iL2]) * 3.4, dyh = (hc[iD2] - hc[iU2]) * 3.4;
-          if (h <= sea + 0.004) { dxh *= 0.25; dyh *= 0.25; }
+          var iL2 = y0 * sw + ((x0 - 1 + sw) % sw), iR2 = y0 * sw + ((x0 + 1) % sw);
+          var iU2 = Math.max(0, y0 - 1) * sw + x0, iD2 = Math.min(sh - 1, y0 + 1) * sw + x0;
+          var dxh = (hc[iR2] - hc[iL2]) * 4.0, dyh = (hc[iD2] - hc[iU2]) * 4.0;
+          if (h <= sea + 0.004) { dxh *= 0.22; dyh *= 0.22; }
           var nl = Math.sqrt(dxh * dxh + dyh * dyh + 1);
           var nd = (-dxh * 0.42 - dyh * 0.42 + 0.80) / nl;
-          var rf = 0.78 + 0.30 * U.clamp(nd, 0, 1.2);
+          var rf = 0.76 + 0.32 * U.clamp(nd, 0, 1.2);
           col = [col[0] * rf, col[1] * rf, col[2] * rf];
         }
+        // 미세 결 (근접 확대에서 뭉개지지 않게)
+        var gr = 0.94 + U.hash3(x, y, 17) * 0.12;
         var o = (y * CW + x) * 4;
-        cm[o] = col[0]; cm[o + 1] = col[1]; cm[o + 2] = col[2]; cm[o + 3] = li;
+        cm[o] = col[0] * gr; cm[o + 1] = col[1] * gr; cm[o + 2] = col[2] * gr; cm[o + 3] = li;
       }
     }
-    // 1회 흐림으로 격자 경계 부드럽게
-    var tmp = new Uint8ClampedArray(cm.length);
-    for (var yy2 = 0; yy2 < CH; yy2++) {
-      for (var xx2 = 0; xx2 < CW; xx2++) {
-        var r0 = 0, g0 = 0, b0 = 0, a0 = 0, cnt = 0;
-        for (var dy = -1; dy <= 1; dy++) {
-          var py = yy2 + dy; if (py < 0) py = 0; if (py >= CH) py = CH - 1;
-          for (var dx = -1; dx <= 1; dx++) {
-            var px = ((xx2 + dx) % CW + CW) % CW;
-            var oo = (py * CW + px) * 4;
-            r0 += cm[oo]; g0 += cm[oo + 1]; b0 += cm[oo + 2]; a0 += cm[oo + 3]; cnt++;
-          }
-        }
-        var o2 = (yy2 * CW + xx2) * 4;
-        tmp[o2] = r0 / cnt; tmp[o2 + 1] = g0 / cnt; tmp[o2 + 2] = b0 / cnt; tmp[o2 + 3] = a0 / cnt;
-      }
-    }
-    return tmp;
+    return cm;
   }
   function rampC(layers, t) {
     var s = U.sat(t) * (layers.length - 1);
@@ -291,66 +284,75 @@
     return U.mixC(layers[i], layers[i + 1], s - i);
   }
 
-  /* ---------- 구체 디스크 캐시 ---------- */
-  var DINNER = 0;
-  function discRes(view) {
-    var m = Math.min(R.w, R.h);
-    var sil = (R.h / 2 / Math.tan(FOV / 2)) / Math.sqrt(Math.max(0.2, view.dist * view.dist - 1));
-    return Math.round(U.clamp(sil * 1.02, 96, m < 560 ? 150 : 250));
-  }
-  function buildDisc(view) {
-    var Rd = discRes(view);
-    var S = Rd * 2 + 2;
-    var d = view.dist;
-    var k = Rd * Math.sqrt(Math.max(0.2, d * d - 1));
-    var pitch = U.clamp(view.pitch, -1.2, 1.2);
-    var cp = Math.cos(-pitch), sp = Math.sin(-pitch);
-    var L = [0.62, 0.30, 0.72];
-    var ll = Math.sqrt(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]);
-    L[0] /= ll; L[1] /= ll; L[2] /= ll;
-    var N = S * S;
-    var disc = {
-      S: S, Rd: Rd, u: new Float32Array(N), v: new Int16Array(N),
-      sh: new Float32Array(N), ni: new Float32Array(N), ins: new Uint8Array(N),
-      img: null, data: null, pitch: pitch, d: d
-    };
-    var oC = document.createElement('canvas'); oC.width = S; oC.height = S;
-    disc.cv = oC;
-    disc.ctx = oC.getContext('2d');
-    disc.img = disc.ctx.createImageData(S, S);
-    disc.data = disc.img.data;
-    for (var py = 0; py < S; py++) {
-      for (var px = 0; px < S; px++) {
-        var i = py * S + px;
-        var ax = (px + 0.5 - S / 2) / k, ay = -(py + 0.5 - S / 2) / k;
-        var dz = -1;
-        var len = Math.sqrt(ax * ax + ay * ay + 1);
-        var dx2 = ax / len, dy2 = ay / len, dz2 = dz / len;
-        var b = dx2 * 0 + dy2 * 0 + dz2 * (-d);
-        var cc = d * d - 1;
-        var discr = b * b - cc;
-        if (discr <= 0) { disc.ins[i] = 0; continue; }
-        var tt = b - Math.sqrt(discr);
-        var hx = dx2 * tt, hy = dy2 * tt, hz = dz2 * tt + d;
-        var nh = Math.sqrt(hx * hx + hy * hy + hz * hz) || 1;
-        var nx = hx / nh, ny = hy / nh, nz = hz / nh;
-        // Rx(-pitch)
-        var y2 = ny * cp - nz * sp, z2 = ny * sp + nz * cp, x2 = nx;
-        var lat = Math.asin(U.clamp(y2, -1, 1));
-        var lon = Math.atan2(-z2, x2);
-        disc.u[i] = ((lon + Math.PI) / TAU) * CW;
-        disc.v[i] = U.clamp(Math.round((0.5 - lat / Math.PI) * CH), 0, CH - 1);
-        var ndl = nx * L[0] + ny * L[1] + nz * L[2];
-        var sh = ndl > 0 ? ndl : 0;
-        disc.sh[i] = 0.05 + 1.10 * Math.pow(sh, 0.78) * (0.80 + 0.20 * nz);
-        disc.ni[i] = Math.pow(1 - sh, 1.6);
-        disc.ins[i] = 1;
-      }
+  /* ---------- 행성 표면 버퍼 (화면 해상도 — 근접 확대해도 뭉개지지 않는다) ---------- */
+  var SUNL = [0.62, 0.30, 0.72];
+  (function () {
+    var l = Math.sqrt(SUNL[0] * SUNL[0] + SUNL[1] * SUNL[1] + SUNL[2] * SUNL[2]) || 1;
+    SUNL[0] /= l; SUNL[1] /= l; SUNL[2] /= l;
+  })();
+
+  var PB = { geo: null, cv: null, ctx: null, img: null, data: null, W: 0, H: 0, t: -9 };
+
+  function pbNewImage(w, h) {
+    var W = Math.max(1, Math.ceil(R.w)), H = Math.max(1, Math.ceil(R.h));
+    if (PB.W !== W || PB.H !== H || !PB.cv) {
+      PB.W = W; PB.H = H;
+      PB.cv = document.createElement('canvas');
+      PB.cv.width = W; PB.cv.height = H;
+      PB.ctx = PB.cv.getContext('2d');
+      PB.img = null;
     }
-    return disc;
+    PB.img = PB.ctx.createImageData(w, h);
+    PB.data = PB.img.data;
+    PB.ctx.clearRect(0, 0, W, H);
   }
 
-  var SUNL = [0.62, 0.30, 0.72];
+  function buildPlanetBuf(view, f, silR) {
+    var W = Math.max(1, Math.ceil(R.w)), H = Math.max(1, Math.ceil(R.h));
+    var d = view.dist;
+    var pitch = U.clamp(view.pitch, -1.2, 1.2);
+    var cx = W / 2, cy = H / 2;
+    var x0 = Math.max(0, Math.floor(cx - silR - 3)), x1 = Math.min(W, Math.ceil(cx + silR + 3));
+    var y0 = Math.max(0, Math.floor(cy - silR - 3)), y1 = Math.min(H, Math.ceil(cy + silR + 3));
+    var w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0), N = w * h;
+    var u = new Float32Array(N), v = new Int16Array(N), sh = new Float32Array(N),
+      ni = new Float32Array(N), nz = new Float32Array(N), ins = new Uint8Array(N);
+    var cp = Math.cos(pitch), sp = Math.sin(pitch);
+    var cc = d * d - 1;
+    var L0 = SUNL[0], L1 = SUNL[1], L2 = SUNL[2];
+    for (var py = 0; py < h; py++) {
+      var ay = -((y0 + py + 0.5) - cy) / f;
+      for (var px = 0; px < w; px++) {
+        var i = py * w + px;
+        var ax = ((x0 + px + 0.5) - cx) / f;
+        var len = Math.sqrt(ax * ax + ay * ay + 1);
+        var dx = ax / len, dy = ay / len, dz = -1 / len;
+        var bb = -d * dz;
+        var discr = bb * bb - cc;
+        if (discr <= 0) continue;
+        var tt = bb - Math.sqrt(discr);
+        var hx = dx * tt, hy = dy * tt, hz = dz * tt + d;
+        var nh = Math.sqrt(hx * hx + hy * hy + hz * hz) || 1;
+        var nx = hx / nh, ny = hy / nh, nzc = hz / nh;
+        var oy = ny * cp + nzc * sp, oz = -ny * sp + nzc * cp, ox = nx;
+        var lat = Math.asin(U.clamp(oy, -1, 1));
+        var lon = Math.atan2(-oz, ox);
+        u[i] = ((lon + Math.PI) / U.TAU) * CW;
+        v[i] = U.clamp(Math.round((0.5 - lat / Math.PI) * CH), 0, CH - 1);
+        var ndl = nx * L0 + ny * L1 + nzc * L2;
+        var ss = ndl > 0 ? ndl : 0;
+        sh[i] = 0.05 + 1.12 * Math.pow(ss, 0.78);
+        ni[i] = Math.pow(1 - ss, 1.6);
+        nz[i] = nzc;
+        ins[i] = 1;
+      }
+    }
+    pbNewImage(w, h);
+    return {
+      W: W, H: H, w: w, h: h, x0: x0, y0: y0, u: u, v: v, sh: sh, ni: ni, nz: nz, ins: ins,
+      dist: d, pitch: pitch, silR: silR, f: f
+    };
+  }
 
   function drawPlanetSphere(st, p, view, t) {
     var surf = R.surf;
@@ -359,39 +361,13 @@
       surf.cmapLv = surf.lv;
       R.cmapDirty = false;
     }
-    if (!R.disc || Math.abs(R.disc.pitch - U.clamp(view.pitch, -1.2, 1.2)) > 0.035 || Math.abs(R.disc.d - view.dist) > 2.0) {
-      R.disc = buildDisc(view);
-    }
-    var disc = R.disc, cm = R.cmap;
-    var data = disc.data, S = disc.S;
-    var spinU = ((view.spin || 0) / TAU) * CW;
-    var tSwitch = p.spaceAge ? 1 : 0;
-    for (var i = 0; i < S * S; i++) {
-      if (!disc.ins[i]) { data[i * 4 + 3] = 0; continue; }
-      var u = disc.u[i] + spinU;
-      u = u - CW * Math.floor(u / CW);
-      var ui = u | 0; if (ui >= CW) ui = CW - 1;
-      var ci = (disc.v[i] * CW + ui) * 4;
-      var sh = disc.sh[i], ni = disc.ni[i];
-      data[i * 4] = cm[ci] * sh + 20 * (1 - sh);
-      data[i * 4 + 1] = cm[ci + 1] * sh + 26 * (1 - sh);
-      data[i * 4 + 2] = cm[ci + 2] * sh + 40 * (1 - sh);
-      var li = cm[ci + 3];
-      if (li) {
-        var add = Math.min(li, 190) * ni * 0.85;
-        data[i * 4] += add;
-        data[i * 4 + 1] += add * 0.82;
-        data[i * 4 + 2] += add * 0.45;
-      }
-      data[i * 4 + 3] = 255;
-    }
-    disc.ctx.putImageData(disc.img, 0, 0);
     var c = cam(view);
-    var f = c.f;
-    var silR = f / Math.sqrt(Math.max(0.2, view.dist * view.dist - 1));
+    var f = c.f, d = view.dist;
+    var silR = f / Math.sqrt(Math.max(0.2, d * d - 1));
     var cx = R.w / 2, cy = R.h / 2;
-    var ctx = R.ctx;
+    var pitch = U.clamp(view.pitch, -1.2, 1.2);
     var tdef = DATA.TYPE_BY_ID[p.typeId] || DATA.PLANET_TYPES[0];
+    var ctx = R.ctx;
 
     // 고리 뒤쪽
     if (p.ring) {
@@ -407,21 +383,62 @@
     // 대기 글로우
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    var ag = ctx.createRadialGradient(cx, cy, silR * 0.86, cx, cy, silR * 1.45);
-    ag.addColorStop(0, hexA(tdef.atmo || '#7fb4ff', 0.32));
-    ag.addColorStop(0.4, hexA(tdef.atmo || '#7fb4ff', 0.12));
+    var ag = ctx.createRadialGradient(cx, cy, silR * 0.90, cx, cy, silR * 1.30);
+    ag.addColorStop(0, hexA(tdef.atmo || '#7fb4ff', 0.26));
+    ag.addColorStop(0.45, hexA(tdef.atmo || '#7fb4ff', 0.10));
     ag.addColorStop(1, hexA(tdef.atmo || '#7fb4ff', 0));
     ctx.fillStyle = ag;
-    ctx.beginPath(); ctx.arc(cx, cy, silR * 1.45, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, silR * 1.30, 0, TAU); ctx.fill();
     ctx.restore();
+
+    var W = Math.max(1, Math.ceil(R.w)), H = Math.max(1, Math.ceil(R.h));
+    var g = PB.geo;
+    var sizeChanged = !g || g.W !== W || g.H !== H;
+    var stale = sizeChanged || Math.abs(g.pitch - pitch) > 0.0035 || Math.abs(g.dist - d) > Math.max(0.002, d * 0.0012);
+    if (stale && (sizeChanged || !g || t - PB.t > 0.10)) {
+      g = PB.geo = buildPlanetBuf(view, f, silR);
+      PB.t = t;
+    }
+    g = PB.geo;
+    var k = (g.silR > 0) ? silR / g.silR : 1;
+
+    // 픽셀 채우기: 회전만 매 프레임 반영
+    var cm = R.cmap, data = PB.data, ins = g.ins, uu = g.u, vv = g.v, ssh = g.sh, nni = g.ni;
+    var spinU = ((view.spin || 0) / TAU) * CW;
+    var N = g.w * g.h;
+    for (var i = 0; i < N; i++) {
+      var o = i * 4;
+      if (!ins[i]) { data[o + 3] = 0; continue; }
+      var u = uu[i] - spinU;
+      u = u - CW * Math.floor(u / CW);
+      var ui = u | 0;
+      if (ui >= CW) ui = CW - 1;
+      var ci = (vv[i] * CW + ui) * 4;
+      var sh = ssh[i], ni = nni[i];
+      var r = cm[ci] * sh + 15 * (1 - sh);
+      var gg2 = cm[ci + 1] * sh + 20 * (1 - sh);
+      var bb2 = cm[ci + 2] * sh + 32 * (1 - sh);
+      var li = cm[ci + 3];
+      var jt = (U.hash3(ui, vv[i], 91) - 0.5) * 9;
+      r += jt; gg2 += jt; bb2 += jt;
+      if (li) {
+        var add = (li < 200 ? li : 200) * ni * 0.95;
+        r += add; gg2 += add * 0.80; bb2 += add * 0.42;
+      }
+      data[o] = r; data[o + 1] = gg2; data[o + 2] = bb2; data[o + 3] = 255;
+    }
+    PB.ctx.putImageData(PB.img, g.x0, g.y0);
 
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(disc.cv, cx - silR, cy - silR, silR * 2, silR * 2);
+    var dx = cx + (g.x0 - cx) * k, dy = cy + (g.y0 - cy) * k;
+    ctx.drawImage(PB.cv, g.x0, g.y0, g.w, g.h, dx, dy, g.w * k, g.h * k);
     ctx.restore();
 
+    R.silR = silR; R.cx = cx; R.cy = cy;
+
     // 구름
-    if (R.level === 'planet' && !tdef.gas && p.typeId !== 'barren' && p.typeId !== 'lava') {
+    if (!tdef.gas && p.typeId !== 'barren' && p.typeId !== 'lava') {
       drawClouds(p, view, t, cx, cy, silR);
     }
     // 고리 앞쪽
@@ -436,7 +453,6 @@
       ctx.beginPath(); ctx.arc(0, 0, silR * 1.62, Math.PI * 1.04, Math.PI * 1.96); ctx.stroke();
       ctx.restore();
     }
-    R.silR = silR; R.cx = cx; R.cy = cy;
   }
 
   function drawClouds(p, view, t, cx, cy, silR) {
@@ -525,8 +541,9 @@
       ctx.fillStyle = 'rgba(200,222,255,0.8)';
       ctx.shadowColor = 'rgba(0,0,0,0.95)'; ctx.shadowBlur = 6;
       var lw = ctx.measureText(gal2.name).width;
-      var ly = labelY(it.p.x, it.p.y + it.rad * 0.94 + 13, lw, fsz * 2.4);
+      var ly = labelY(it.p.x, it.p.y + it.rad * 0.94 + 13, Math.max(lw, 46), fsz * 2.6);
       if (ly !== null) ctx.fillText(gal2.name, it.p.x, ly);
+      if (ly !== null) labelRects.push({ x: it.p.x, y: ly + fsz * 1.15, w: 46, h: fsz * 1.1 });
       ctx.restore();
       R.screenPicks.push({ kind: 'galaxy', id: gal2.id, x: it.p.x, y: it.p.y, r: Math.max(30, it.rad * 0.95) });
       // 문명 수 배지
@@ -542,7 +559,8 @@
         ctx.font = '600 10px Pretendard, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(255,214,140,0.85)';
-        ctx.fillText('문명 ' + cc, it.p.x, it.p.y + it.rad * 0.94 + 25 + (k % 2) * 12);
+        var badgeY = ly !== null ? ly + Math.max(11, fsz * 1.15) : (it.p.y + it.rad * 0.94 + 25);
+        ctx.fillText('문명 ' + cc, it.p.x, badgeY);
         ctx.restore();
       }
     }
@@ -692,8 +710,9 @@
   /* ---------- 행성 뷰 ---------- */
   function drawPlanetView(st, view, t, dt) {
     var p = R.planet;
-    // 별 배경 유지 + 궤도 위성
     drawPlanetSphere(st, p, view, t);
+    drawSurfaceDetail(st, p, view, t);
+    drawConvoys(st, p, view, t);
     drawCities2D(st, p, view, t);
     drawPlanetShips(st, p, view, t);
     drawEffects2D(st, p, view, t);
@@ -709,35 +728,159 @@
     return [x, y2, z2];
   }
 
+  /* ---------- 표면 디테일: 숲·산맥 ---------- */
+  function buildDetail(p, surf) {
+    var t = DATA.TYPE_BY_ID[p.typeId] || DATA.PLANET_TYPES[0];
+    var arr = [];
+    if (t.gas) return arr;
+    var w = surf.w, h = surf.h;
+    var maxF = 2400, maxM = 1500, nf = 0, nm = 0;
+    for (var y = 2; y < h - 2; y += 2) {
+      var lat = (0.5 - (y + 0.5) / h) * Math.PI;
+      var cl = Math.cos(lat), sl = Math.sin(lat);
+      for (var x = 0; x < w; x += 2) {
+        var i = y * w + x;
+        var hh = surf.hgt[i];
+        if (hh <= p.sea + 0.012) continue;
+        var vg = surf.v[i];
+        var kind = -1;
+        if (hh > p.sea + 0.40 + (1 - vg) * 0.14) { if (nm >= maxM) continue; nm++; kind = 1; }
+        else if (vg > 0.56) { if (nf >= maxF) continue; nf++; kind = 0; }
+        else continue;
+        var lon = ((x + 0.5) / w) * U.TAU - Math.PI;
+        arr.push({ cl: cl, sl: sl, lon: lon, k: kind, s: 0.6 + U.hash3(x, y, 3) * 0.9 });
+      }
+    }
+    return arr;
+  }
+
+  function drawSurfaceDetail(st, p, view, t) {
+    if (R.silR < 52) return;
+    if (!R.detail) R.detail = buildDetail(p, R.surf);
+    var list = R.detail;
+    if (!list.length) return;
+    var ctx = R.ctx, c = cam(view);
+    var pitch = U.clamp(view.pitch, -1.2, 1.2);
+    var cp = Math.cos(pitch), sp = Math.sin(pitch);
+    var spin = view.spin || 0;
+    var sc = Math.sin(spin), cc2 = Math.cos(spin);
+    ctx.save();
+    for (var pass = 0; pass < 2; pass++) {
+      ctx.fillStyle = pass === 0 ? 'rgba(28,86,44,0.55)' : 'rgba(224,228,236,0.62)';
+      for (var i = 0; i < list.length; i++) {
+        var q = list[i];
+        if (q.k !== pass) continue;
+        var cs = Math.cos(q.lon), sn = Math.sin(q.lon);
+        var x = q.cl * (cs * cc2 - sn * sc), z = -q.cl * (sn * cc2 + cs * sc);
+        var y2 = q.sl * cp - z * sp, z2 = q.sl * sp + z * cp;
+        if (z2 < 0.02) continue;
+        var pp = proj(c, x, y2, z2);
+        if (!pp) continue;
+        var sz = Math.max(0.9, pp.s * (pass === 1 ? 0.006 : 0.0042) * q.s);
+        ctx.fillRect(pp.x - sz * 0.5, pp.y - sz * 0.5, sz, sz);
+      }
+    }
+    ctx.restore();
+  }
+
+  /* ---------- 표면을 오가는 개척단·함대 ---------- */
+  function drawConvoys(st, p, view, t) {
+    if (R.silR < 40) return;
+    var list = SIM.convoys(st, p, t * 0.55);
+    if (!list.length) return;
+    var ctx = R.ctx, c = cam(view);
+    var pitch = U.clamp(view.pitch, -1.2, 1.2);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < list.length; i++) {
+      var q = list[i];
+      var v = llToView(view, q.lat, q.lon + (view.spin || 0), pitch);
+      if (v[2] < 0.03) continue;
+      var pp = proj(c, v[0], v[1], v[2]);
+      if (!pp) continue;
+      var sz = Math.max(1.1, pp.s * 0.0045);
+      ctx.fillStyle = q.war ? 'rgba(255,150,110,0.92)' : 'rgba(220,246,255,0.92)';
+      ctx.beginPath(); ctx.arc(pp.x, pp.y, sz, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawCities2D(st, p, view, t) {
     var ctx = R.ctx, c = cam(view);
     var pitch = U.clamp(view.pitch, -1.2, 1.2);
+    var spin = view.spin || 0;
+    var cx = R.cx || R.w / 2, cy = R.cy || R.h / 2;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (var i = 0; i < p.civs.length; i++) {
       var civ = SIM.civ(st, p.civs[i]);
       if (!civ || !civ.alive) continue;
       var col = U.hexC(civ.color || '#8fd8ff');
+      var colS = (col[0] | 0) + ',' + (col[1] | 0) + ',' + (col[2] | 0);
       for (var k = 0; k < civ.cities.length; k++) {
         var ct = civ.cities[k];
-        var v = llToView(view, ct.lat, ct.lon + (view.spin || 0), pitch);
-        if (v[2] < -0.12) continue;
+        var v = llToView(view, ct.lat, ct.lon + spin, pitch);
+        if (v[2] < -0.06) continue;
         var pp = proj(c, v[0], v[1], v[2]);
         if (!pp) continue;
         var facing = Math.max(0, v[2]);
-        var s = Math.max(1.7, pp.s * 0.011 * (0.6 + ct.size) * (0.35 + facing * 0.9));
-        ctx.fillStyle = 'rgba(' + (col[0] | 0) + ',' + (col[1] | 0) + ',' + (col[2] | 0) + ',' + (0.30 + facing * 0.50) + ')';
-        ctx.beginPath(); ctx.arc(pp.x, pp.y, s, 0, TAU); ctx.fill();
-        if (ct.size > 0.75 && facing > 0.4) {
-          var g5 = ctx.createRadialGradient(pp.x, pp.y, 0, pp.x, pp.y, s * 3.0);
-          g5.addColorStop(0, 'rgba(' + (col[0] | 0) + ',' + (col[1] | 0) + ',' + (col[2] | 0) + ',' + (0.13 * facing) + ')');
-          g5.addColorStop(1, 'rgba(' + (col[0] | 0) + ',' + (col[1] | 0) + ',' + (col[2] | 0) + ',0)');
-          ctx.fillStyle = g5;
-          ctx.beginPath(); ctx.arc(pp.x, pp.y, s * 3.0, 0, TAU); ctx.fill();
+        var rp = Math.max(1.2, pp.s * (0.0072 + ct.size * 0.0112));
+        if (rp < 2.6) {
+          var halo = ctx.createRadialGradient(pp.x, pp.y, 0, pp.x, pp.y, rp * 2.4);
+          halo.addColorStop(0, 'rgba(' + colS + ',' + (0.42 + facing * 0.5) + ')');
+          halo.addColorStop(0.45, 'rgba(' + colS + ',' + (0.16 * facing) + ')');
+          halo.addColorStop(1, 'rgba(' + colS + ',0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath(); ctx.arc(pp.x, pp.y, rp * 2.4, 0, TAU); ctx.fill();
+          ctx.fillStyle = 'rgba(255,246,222,' + (0.45 + facing * 0.5) + ')';
+          ctx.beginPath(); ctx.arc(pp.x, pp.y, Math.max(0.8, rp * 0.55), 0, TAU); ctx.fill();
+        } else {
+          drawCityCluster(ctx, pp.x, pp.y, rp, colS, ct, facing, cx, cy);
         }
       }
     }
     ctx.restore();
+  }
+
+  function drawCityCluster(ctx, x, y, r, colS, ct, facing, cx, cy) {
+    var ux = x - cx, uy = y - cy;
+    var ul = Math.sqrt(ux * ux + uy * uy) || 1;
+    ux /= ul; uy /= ul;
+    var rng = U.mulberry32(((ct.lat * 99991 + ct.lon * 7717) | 0) ^ 0x5f3a);
+    // 도시 빛무리
+    var g = ctx.createRadialGradient(x, y, 0, x, y, r * 3.0);
+    g.addColorStop(0, 'rgba(255,236,190,' + (0.30 * facing + 0.10) + ')');
+    g.addColorStop(0.32, 'rgba(' + colS + ',' + (0.22 * facing + 0.06) + ')');
+    g.addColorStop(1, 'rgba(' + colS + ',0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r * 3.0, 0, TAU); ctx.fill();
+    // 도로: 짧은 선 몇 개
+    ctx.strokeStyle = 'rgba(255,238,206,' + (0.13 * facing + 0.04) + ')';
+    ctx.lineWidth = Math.max(0.5, r * 0.09);
+    for (var i = 0; i < 4; i++) {
+      var a = i * 0.78 + (ct.lat + ct.lon) * 0.35;
+      var l1 = r * (0.8 + rng() * 0.7), l2 = r * (0.8 + rng() * 0.7);
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * l1, y + Math.sin(a) * l1);
+      ctx.lineTo(x - Math.cos(a) * l2, y - Math.sin(a) * l2);
+      ctx.stroke();
+    }
+    // 건물 군집
+    var nb = 10 + Math.round(ct.size * 14);
+    ctx.fillStyle = 'rgba(255,248,228,' + (0.55 * facing + 0.15) + ')';
+    for (var b = 0; b < nb; b++) {
+      var a2 = rng() * TAU, d = Math.sqrt(rng()) * r * 1.9;
+      var bx = x + Math.cos(a2) * d, by = y + Math.sin(a2) * d * 0.88;
+      var bh = Math.max(1.1, r * (0.25 + rng() * 0.55));
+      var bw = Math.max(0.9, r * 0.14);
+      ctx.fillRect(bx - ux * bh, by - uy * bh, bw, bw);
+      ctx.fillRect(bx - ux * bh * 0.9, by - uy * bh * 0.9, bh, bw);
+    }
+    // 중심 탑
+    var tw = Math.max(1.2, r * 0.16);
+    ctx.fillStyle = 'rgba(255,240,190,' + (0.9 * facing) + ')';
+    ctx.fillRect(x - ux * r * 1.3 - tw * 0.5, y - uy * r * 1.3 - tw * 0.5, tw, tw);
+    ctx.beginPath(); ctx.arc(x, y, Math.max(1.1, r * 0.26), 0, TAU); ctx.fill();
   }
 
   function drawPlanetShips(st, p, view, t) {
@@ -982,10 +1125,11 @@
   };
 
   R.setView = function (v) { R._view = v; };
+  R._pb = PB;
 
   R.invalidateSurface = function () { R.cmap = null; };
 
-  R.dispose = function () { R.ok = false; galSprites = {}; R.disc = null; R.cmap = null; };
+  R.dispose = function () { R.ok = false; galSprites = {}; PB.geo = null; PB.img = null; R.cmap = null; };
 
   g.RC2D = R;
 })(window);
