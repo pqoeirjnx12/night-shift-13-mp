@@ -270,21 +270,13 @@
     addCollider(0.5, 7.5, 164.5, 171.5, 'crane');
   })();
 
-  // ============ 팜 파크 (i=4, j=2) ============
+  // ============ 팜 파크 (i=4, j=2) — 이 블록은 격투기 도장(VICE FIGHT CLUB)이 들어서 있다 ============
   (function park() {
     const l = lot(4, 2); // x 19..41, z -31..-9
     City.parkRect = { x0: l.x0, x1: l.x1, z0: l.z0, z1: l.z1 };
-    const cx = (l.x0 + l.x1) / 2, cz = (l.z0 + l.z1) / 2;
-    City.fountain = { x: cx, z: cz };
-    addCollider(cx - 1.8, cx + 1.8, cz - 1.8, cz + 1.8, 'fountain');
-    for (let k = 0; k < 10; k++) {
-      const a = (k / 10) * Math.PI * 2 + 0.3;
-      parkPalms.push({ x: cx + Math.cos(a) * 8.6, z: cz + Math.sin(a) * 8.6, h: 7.5 + (k % 3) * 1.1, phase: k * 1.3 });
-    }
-    for (let k = 0; k < 4; k++) {
-      const a = k * Math.PI / 2 + 0.8;
-      benches.push({ x: cx + Math.cos(a) * 5.5, z: cz + Math.sin(a) * 5.5, yaw: -a + Math.PI / 2 });
-    }
+    // 도장이 로트를 가득 채우므로 분수대·야자수·벤치는 세우지 않는다 (건물 안에 끼어 보이던 문제)
+    City.fountain = null;
+    City.dojoLot = { x0: l.x0, x1: l.x1, z0: l.z0, z1: l.z1 };
   })();
 
   // ============ 해변: 구조대 부스/파라솔 ============
@@ -477,7 +469,7 @@
     if (x > City.SAND_X0) return '오션 비치';
     if (City.inHarbor(x, z)) return '포트 레오니다';
     const p = City.parkRect;
-    if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1) return '팜 파크';
+    if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1) return 'VICE FIGHT CLUB 도장';
     if (x < -30 && z < -40) return '다운타운';
     if (x > 50 && z < 120) return '네온 스트립';
     if (x > 10 && x < 50 && z > 40 && z < 80) return '네온 스트립';
