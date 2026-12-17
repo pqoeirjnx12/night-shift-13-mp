@@ -304,7 +304,7 @@
       sea: t.sea, radius: isGas ? U.rnd(rng, 1.3, 1.9) : U.rnd(rng, 0.55, 1.05),
       orbitR: orbitR, orbitA: rng() * U.TAU, orbitSpeed: 0.32 / Math.pow(orbitR, 1.5),
       incl: U.rnd(rng, -0.16, 0.16), seed: (rng() * 1e9) | 0, galaxyId: gal.id, sysId: sys.id,
-      civs: [], surf: null, edits: [], ring: rng() < (t.id === 'gas' ? 0.55 : 0.12),
+      civs: [], surf: null, edits: [], gas: isGas ? 1 : 0, ring: rng() < (t.id === 'gas' ? 0.55 : 0.12),
       moons: [], temp: t.id === 'ice' ? '극한' : (t.id === 'lava' ? '작열' : (t.id === 'desert' ? '건조' : '온화')),
       surfDirty: true, explored: false
     };
@@ -411,7 +411,8 @@
 
     /* 지구 주변: 태양계의 다른 행성과 이웃 항성계에도 이미 발달한 문명 */
     var sol = st.galaxies[0].systems[0];
-    var nearPlanets = sol.planets.filter(function (p) { return p.id !== st.earthId; });
+    var nearPlanets = sol.planets.filter(function (p) { return p.id !== st.earthId && !p.gas; });
+    if (nearPlanets.length < 2) nearPlanets = sol.planets.filter(function (p) { return p.id !== st.earthId; });
     var nearStage = [5, 4, 3];
     for (var n = 0; n < Math.min(3, nearPlanets.length); n++) {
       var np = nearPlanets[n];
@@ -684,6 +685,11 @@
       var sys = gal.systems[Math.floor(rng() * gal.systems.length)];
       var cand = sys.planets[Math.floor(rng() * sys.planets.length)];
       if (cand.id === p.id) continue;
+      // 지구는 플레이어의 몫 — 플레이어가 문명을 만들기 전에는 아무도 내려앉지 않는다
+      if (cand.id === st.earthId) {
+        var ec = (cand.civs || []).some(function (cid) { var cc = SIM.civ(st, cid); return cc && cc.alive; });
+        if (!ec) continue;
+      }
       dest = cand; break;
     }
     if (!dest) return;
