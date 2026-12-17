@@ -259,7 +259,7 @@
           if (h <= sea + 0.004) { dxh *= 0.25; dyh *= 0.25; }
           var nl = Math.sqrt(dxh * dxh + dyh * dyh + 1);
           var nd = (-dxh * 0.42 - dyh * 0.42 + 0.80) / nl;
-          var rf = 0.80 + 0.34 * U.clamp(nd, 0, 1.2) * 1.15;
+          var rf = 0.78 + 0.30 * U.clamp(nd, 0, 1.2);
           col = [col[0] * rf, col[1] * rf, col[2] * rf];
         }
         var o = (y * CW + x) * 4;
@@ -378,7 +378,7 @@
       data[i * 4 + 2] = cm[ci + 2] * sh + 40 * (1 - sh);
       var li = cm[ci + 3];
       if (li) {
-        var add = li * ni * 2.4;
+        var add = Math.min(li, 190) * ni * 0.85;
         data[i * 4] += add;
         data[i * 4 + 1] += add * 0.82;
         data[i * 4 + 2] += add * 0.45;
@@ -443,12 +443,12 @@
     if (!R.cloudPuffs) {
       var rng = U.mulberry32((p.seed | 0) + 77);
       R.cloudPuffs = [];
-      var n = 30;
+      var n = 16;
       for (var i = 0; i < n; i++) {
         R.cloudPuffs.push({
           lat: Math.asin(rng() * 1.9 - 0.95) * 0.9,
           lon: rng() * TAU - Math.PI,
-          s: 0.05 + rng() * 0.12, a: 0.04 + rng() * 0.09
+          s: 0.04 + rng() * 0.09, a: 0.035 + rng() * 0.055
         });
       }
     }
@@ -456,7 +456,7 @@
     var c = cam(view);
     ctx.save();
     ctx.beginPath(); ctx.arc(cx, cy, silR * 0.995, 0, TAU); ctx.clip();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'source-over';
     var L = SUNL;
     for (var i = 0; i < R.cloudPuffs.length; i++) {
       var q = R.cloudPuffs[i];
@@ -470,8 +470,8 @@
       var ndl = Math.max(0, px * L[0] + py * L[1] + pz * L[2]);
       var rr = q.s * silR * 1.15;
       var g3 = ctx.createRadialGradient(proj2.x, proj2.y, 0, proj2.x, proj2.y, rr);
-      var al = q.a * (0.25 + ndl * 1.1);
-      g3.addColorStop(0, 'rgba(255,255,255,' + al + ')');
+      var al = q.a * (0.18 + ndl * 0.85);
+      g3.addColorStop(0, 'rgba(248,252,255,' + al + ')');
       g3.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = g3;
       ctx.beginPath(); ctx.ellipse(proj2.x, proj2.y, rr, rr * 0.72, 0, 0, TAU); ctx.fill();
@@ -610,12 +610,16 @@
         var px = it.p.x + Math.cos(a) * rx;
         var py = it.p.y + Math.sin(a) * ry;
         var tdef = DATA.TYPE_BY_ID[pl.typeId] || DATA.PLANET_TYPES[0];
-        var rad = Math.max(2.2, pl.radius * c.f / it.p.z * 0.045 + 2);
-        var pg = ctx.createRadialGradient(px - rad * 0.3, py - rad * 0.3, 0, px, py, rad);
-        pg.addColorStop(0, tdef.layers[5]);
+        var rad = U.clamp(pl.radius * c.f / it.p.z * 0.010 + 1.6, 1.6, 5.2);
+        var pg = ctx.createRadialGradient(px - rad * 0.35, py - rad * 0.35, 0, px, py, rad);
+        pg.addColorStop(0, tdef.layers[6] || tdef.layers[5]);
+        pg.addColorStop(0.7, tdef.layers[4]);
         pg.addColorStop(1, tdef.layers[2]);
         ctx.fillStyle = pg;
         ctx.beginPath(); ctx.arc(px, py, rad, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(4,8,18,0.55)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
         if (pl.civs.length) {
           var civCol = 'rgba(255,210,130,0.9)';
           var cc0 = SIM.civ(st, pl.civs[0]);
@@ -709,15 +713,15 @@
         var pp = proj(c, v[0], v[1], v[2]);
         if (!pp) continue;
         var facing = Math.max(0, v[2]);
-        var s = Math.max(2.4, pp.s * 0.030 * (0.55 + ct.size) * (0.35 + facing * 0.9));
-        ctx.fillStyle = 'rgba(' + (col[0] | 0) + ',' + (col[1] | 0) + ',' + (col[2] | 0) + ',' + (0.35 + facing * 0.55) + ')';
+        var s = Math.max(1.7, pp.s * 0.011 * (0.6 + ct.size) * (0.35 + facing * 0.9));
+        ctx.fillStyle = 'rgba(' + (col[0] | 0) + ',' + (col[1] | 0) + ',' + (col[2] | 0) + ',' + (0.30 + facing * 0.50) + ')';
         ctx.beginPath(); ctx.arc(pp.x, pp.y, s, 0, TAU); ctx.fill();
         if (ct.size > 0.75 && facing > 0.4) {
-          var g5 = ctx.createRadialGradient(pp.x, pp.y, 0, pp.x, pp.y, s * 4.2);
-          g5.addColorStop(0, 'rgba(' + (col[0] | 0) + ',' + (col[1] | 0) + ',' + (col[2] | 0) + ',' + (0.22 * facing) + ')');
+          var g5 = ctx.createRadialGradient(pp.x, pp.y, 0, pp.x, pp.y, s * 3.0);
+          g5.addColorStop(0, 'rgba(' + (col[0] | 0) + ',' + (col[1] | 0) + ',' + (col[2] | 0) + ',' + (0.13 * facing) + ')');
           g5.addColorStop(1, 'rgba(' + (col[0] | 0) + ',' + (col[1] | 0) + ',' + (col[2] | 0) + ',0)');
           ctx.fillStyle = g5;
-          ctx.beginPath(); ctx.arc(pp.x, pp.y, s * 4.2, 0, TAU); ctx.fill();
+          ctx.beginPath(); ctx.arc(pp.x, pp.y, s * 3.0, 0, TAU); ctx.fill();
         }
       }
     }

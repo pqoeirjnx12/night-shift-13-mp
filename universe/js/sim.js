@@ -360,7 +360,7 @@
       if (!civ || !civ.alive) continue;
       for (var k = 0; k < civ.cities.length; k++) {
         var c = civ.cities[k];
-        splatLight(s, c.lat, c.lon, Math.min(0.36, 0.1 + c.size * 0.16), Math.min(255, 80 + c.size * 170));
+        splatLight(s, c.lat, c.lon, Math.min(0.22, 0.07 + c.size * 0.10), Math.min(255, 60 + c.size * 120));
       }
     }
     s.dirty = true;
@@ -650,7 +650,19 @@
     switch (id) {
       case 'civ': {
         var sample = SIM.sample(s, lat, lon);
-        if (sample.h <= p.sea + 0.005) return { ok: false, msg: '바다 위에는 문명을 세울 수 없습니다. 대륙을 고르세요.' };
+        if (sample.h <= p.sea + 0.005) {
+          var found2 = null;
+          for (var stp = 0.07; stp <= 0.42 && !found2; stp += 0.07) {
+            for (var kk = 0; kk < 12; kk++) {
+              var aa = kk * Math.PI / 6 + stp * 5.3;
+              var la2 = U.clamp(lat + Math.cos(aa) * stp, -1.42, 1.42);
+              var lo2 = lon + Math.sin(aa) * stp / Math.max(0.25, Math.cos(lat));
+              if (SIM.sample(s, la2, lo2).h > p.sea + 0.02) { found2 = { lat: la2, lon: lo2 }; break; }
+            }
+          }
+          if (!found2) return { ok: false, msg: '가까운 곳에 대륙이 없습니다. 다른 곳을 눌러보세요.' };
+          lat = found2.lat; lon = found2.lon;
+        }
         if (p.civs.filter(function (cid) { var c = SIM.civ(st, cid); return c && c.alive; }).length >= 4) return { ok: false, msg: '이 행성은 이미 문명이 가득합니다.' };
         st.power -= def.cost;
         var sp = speciesId || DATA.SPECIES[Math.floor(Math.random() * DATA.SPECIES.length)].id;

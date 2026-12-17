@@ -376,7 +376,7 @@
         '  lit += uAtmo * rim * 0.35 * (0.3 + ndl);',
         '  lit += uAtmo * pow(ndl, 4.0) * 0.10;',
         '  float night = pow(1.0 - ndl, 1.6);',
-        '  lit += vec3(1.0, 0.82, 0.45) * lights * night * 2.2;',
+        '  lit += vec3(1.0, 0.80, 0.42) * min(lights, 0.75) * night * 1.5;',
         '  gl_FragColor = vec4(lit, 1.0);',
         '}'
       ].join('\n')

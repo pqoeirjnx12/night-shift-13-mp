@@ -37,7 +37,7 @@
     {
       id: 'earth', name: '대륙 행성', icon: '🌍', weight: 12, sea: 0.52, atmo: '#6fb4ff', cloud: 0.55,
       wet: 0.62, veg: 0.85, hab: 1.0,
-      layers: ['#0d2b52', '#14538f', '#1f7fae', '#2d9c9c', '#cdbf8c', '#4a8a3a', '#2e6b2c', '#6d6252', '#a9a196', '#f4f9ff']
+      layers: ['#0b2a52', '#14538f', '#2a86b8', '#d8c48e', '#4f9a42', '#35752f', '#6d6252', '#9a9186', '#d9d4c8', '#ffffff']
     },
     {
       id: 'ocean', name: '해양 행성', icon: '🌊', weight: 10, sea: 0.78, atmo: '#59c6ff', cloud: 0.7,

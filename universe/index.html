@@ -209,6 +209,22 @@
   .renderbadge{position:absolute;left:8px;bottom:calc(var(--sab) + 120px);
     font-size:7px;letter-spacing:.14em;color:rgba(143,160,192,.5);pointer-events:none;}
 
+  @media (max-height:560px) and (orientation:landscape){
+    .tools{flex-direction:row;top:calc(var(--sat) + 58px);gap:5px;}
+    .tool{width:34px;height:32px;font-size:12px;}
+    .tool span{display:none;}
+    .obj{max-width:44vw;padding:4px 7px;}
+    .obj .g{display:none;}
+    .crumbs{top:calc(var(--sat) + 96px);}
+    .plabel{top:calc(var(--sat) + 118px);}
+    .plabel .nm{font-size:14px;}
+    .plabel .sub,.plabel .go2{font-size:8px;}
+    .pw{width:46px;padding:4px 2px 3px;}
+    .pw .ic{font-size:14px;}
+    .zoom{top:auto;bottom:calc(var(--sab) + 108px);}
+    .toast{bottom:calc(var(--sab) + 116px);}
+    .paltitle{padding-bottom:3px;}
+  }
   @media (min-width:900px){
     body{--sat:6px;}
     .brand{font-size:17px;}

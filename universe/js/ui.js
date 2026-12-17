@@ -104,14 +104,14 @@
   }
   function refit() {
     if (VIEW.level === 'universe') { TG.dist = fitDist(12.6); CAM.dist = TG.dist; }
-    else if (VIEW.level === 'galaxy') { TG.dist = fitDist(3.0); CAM.dist = TG.dist; }
+    else if (VIEW.level === 'galaxy') { TG.dist = fitDist(3.4); CAM.dist = TG.dist; }
     else if (VIEW.level === 'planet') { TG.dist = planetDist(); CAM.dist = TG.dist; RC2D.invalidateSurface && RC2D.invalidateSurface(); }
   }
 
   /* ================= 이동 ================= */
   function enterUniverse(instant) {
     VIEW.level = 'universe'; VIEW.gid = 0; VIEW.pid = 0; VIEW.sid = 0;
-    VIEW.dist = fitDist(10.6);
+    VIEW.dist = fitDist(13.0);
     TG.dist = VIEW.dist; TG.pitch = 0.58;
     if (instant) { CAM.dist = TG.dist; CAM.pitch = 0.58; }
     if (useGL) GL3D.buildUniverse(st); else RC2D.buildUniverse(st);
@@ -123,7 +123,7 @@
     var gal = SIM.galaxy(st, gid);
     if (!gal) return;
     VIEW.level = 'galaxy'; VIEW.gid = gid; VIEW.pid = 0;
-    VIEW.dist = fitDist(3.0);
+    VIEW.dist = fitDist(3.4);
     TG.dist = VIEW.dist; TG.pitch = 0.55; TG.yaw = 0.4;
     if (instant) { CAM.dist = TG.dist; CAM.pitch = TG.pitch; }
     st.visited[gid] = true;
@@ -424,13 +424,13 @@
   }
   function minDist() {
     if (VIEW.level === 'planet') return planetDist() * 0.55;
-    if (VIEW.level === 'galaxy') return fitDist(3.0) * 0.28;
-    return fitDist(10.6) * 0.42;
+    if (VIEW.level === 'galaxy') return fitDist(3.4) * 0.28;
+    return fitDist(13.0) * 0.42;
   }
   function maxDist() {
     if (VIEW.level === 'planet') return planetDist() * 1.7;
-    if (VIEW.level === 'galaxy') return fitDist(3.0) * 2.6;
-    return fitDist(10.6) * 2.0;
+    if (VIEW.level === 'galaxy') return fitDist(3.4) * 2.6;
+    return fitDist(13.0) * 2.0;
   }
 
   function pos(e) {
