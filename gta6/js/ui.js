@@ -590,7 +590,8 @@
       }
       const evading = stars > 0 && p.evadeT > 0.8;
       $('wanted').classList.toggle('blink', evading);
-      let wl = stars > 0 ? (evading ? '추격 회피 중… ' + Math.max(0, Math.ceil(9 - p.evadeT)) + 's' : '수배 추격 중!') : '';
+      const searching = stars > 0 && (G.searchT || 0) > 3 && G.people.some((q) => q.alive && q.kind === 'cop' && q.state === 'search');
+      let wl = stars > 0 ? (searching ? '🚔 수색 중 — 시야를 벗어나라' : evading ? '추격 회피 중… ' + Math.max(0, Math.ceil(9 - p.evadeT)) + 's' : '수배 추격 중!') : '';
       if (VC6.G.heli) wl = (wl ? wl + ' · ' : '') + '🚁 헬기';
       if (G.witnessCalling > 0) wl = (wl ? wl + ' · ' : '') + '📞 신고 중 ' + G.witnessCalling;
       else if (G.witness > 0) wl = (wl ? wl + ' · ' : '') + '👁 목격자 ' + G.witness;

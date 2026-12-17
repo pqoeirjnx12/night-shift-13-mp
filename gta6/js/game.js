@@ -1904,7 +1904,36 @@
           const d = Math.hypot(p.x - pl.x, p.z - pl.z);
           if (d < 70) { p.state = 'chase'; p.aggroT = 80; }
         }
-        if (p.state === 'chase' || (p.aggroT > 0 && p.state !== 'leave')) updateHostile(p, dt);
+        if (p.state === 'chase') {
+          const plp = G.player;
+          const pdx = (plp.inCar ? plp.inCar.x : plp.x) - p.x, pdz = (plp.inCar ? plp.inCar.z : plp.z) - p.z;
+          const pd = Math.hypot(pdx, pdz);
+          if (pd < 30 && losClear(p.x, p.z, plp.inCar ? plp.inCar.x : plp.x, plp.inCar ? plp.inCar.z : plp.z)) { p.lostT = 0; }
+          else p.lostT = (p.lostT || 0) + dt;
+          if (p.lostT > 4.5) { p.state = 'search'; p.searchT = 16; p.lostT = 0; }
+        }
+        if (p.state === 'search') {
+          p.searchT = (p.searchT || 0) - dt;
+          const lk = G.lastKnown || { x: p.x, z: p.z };
+          const d = U.dist(p.x, p.z, lk.x, lk.z);
+          p.pose = 'walk'; p.moving = true; p.running = d > 12;
+          if (d > 2.4) moveTowardPoint(p, lk.x, lk.z, d > 12 ? 5.2 : 2.4, dt, 1.2);
+          else {
+            // 수색: 주변을 살피며 배회
+            p.wanderT = (p.wanderT || 0) - dt;
+            if (p.wanderT <= 0) { p.wanderT = U.rand(1.2, 2.6); p.wander = { x: lk.x + U.rand(-7, 7), z: lk.z + U.rand(-7, 7) }; }
+            if (p.wander) moveTowardPoint(p, p.wander.x, p.wander.z, 1.8, dt, 0.6);
+            p.lookYaw = Math.sin(G.t * 1.6 + p.id) * 0.9;
+          }
+          const plp2 = G.player;
+          const tdx = (plp2.inCar ? plp2.inCar.x : plp2.x) - p.x, tdz = (plp2.inCar ? plp2.inCar.z : plp2.z) - p.z;
+          if (Math.hypot(tdx, tdz) < 24 && losClear(p.x, p.z, plp2.inCar ? plp2.inCar.x : plp2.x, plp2.inCar ? plp2.inCar.z : plp2.z)) {
+            p.state = 'chase'; p.aggroT = 60; G.lastKnown = { x: plp2.x, z: plp2.z, t: G.t };
+            toast('🚔 경찰이 다시 발견했다!', 'warn');
+          }
+          if (p.searchT <= 0) { p.state = 'leave'; p.leaveT = 8; }
+        }
+        else if (p.state === 'chase' || (p.aggroT > 0 && p.state !== 'leave')) updateHostile(p, dt);
         else if (p.state === 'leave') {
           p.leaveT -= dt;
           // 경찰은 현장을 떠난다 (경찰서 복귀 대신 정리)
@@ -2470,7 +2499,13 @@
         if (U.dist(v.x, v.z, px, pz) < 65) { seen = true; break; }
       }
       if (!seen) for (const q of G.people) if (q.alive && q.kind === 'cop' && q.state === 'chase' && U.dist(q.x, q.z, px, pz) < 55) { seen = true; break; }
-      if (seen) p.evadeT = 0; else p.evadeT += dt;
+      if (seen) { p.evadeT = 0; G.searchT = 0; }
+      else {
+        p.evadeT += dt;
+        G.searchT = (G.searchT || 0) + dt;
+        // 마지막으로 목격된 위치를 기억 (수색 반경의 중심)
+        if (!G.lastKnown || G.t - G.lastKnown.t > 1.4) G.lastKnown = { x: px, z: pz, t: G.t };
+      }
       if (p.evadeT > 9) {
         p.stars = Math.max(0, p.stars - 1); p.evadeT = 3.5;
         if (p.stars === 0) { toast('수배 해제 ✔', 'good'); Audio.play('pickup'); }
@@ -2736,8 +2771,13 @@
     const p = G.player;
     G.timeSinceCrime = (G.timeSinceCrime || 0) + dt;
     G.eventT = (G.eventT == null ? 26 : G.eventT) - dt;
+    if (G.eventMarker) {
+      G.eventAge = (G.eventAge || 0) + dt;
+      if (G.eventAge > 80) { G.eventMarker = null; G.eventAge = 0; G.eventT = U.rand(35, 80); }
+    }
     if (G.eventT <= 0 && !G.eventMarker) {
       G.eventT = U.rand(50, 105);
+      G.eventAge = 0;
       startStreetEvent();
     }
     // 레이싱 카 AI (직선 질주)
