@@ -2661,8 +2661,10 @@
         const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
         const dd = Math.hypot(cx - eye[0], cz - eye[2]);
         if (dd > 78) continue;
-        const a = 0.42 * dayA * (1 - dd / 78) * 0.9 + 0.08;
-        const w = 1.4;
+        // 카메라 바로 옆 띠는 너무 진하게 보이므로 거리 페이드
+        const near = U.clamp((dd - 10) / 14, 0, 1);
+        const a = (0.34 * dayA * (1 - dd / 90) + 0.06) * near;
+        const w = 1.1;
         const hw = (b.x1 - b.x0) / 2, hd = (b.z1 - b.z0) / 2;
         // 카메라를 향한 면만 그린다 (오버드로 절감)
         if (eye[2] < cz) pushSh(cx, 0.046, b.z0 - w / 2, hw + w, w / 2, 0, a);
