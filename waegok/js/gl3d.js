@@ -37,13 +37,21 @@
       renderer.setPixelRatio(1);
       renderer.outputEncoding = THREE.sRGBEncoding;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 0.9;
+      renderer.toneMappingExposure = 0.86;
       renderer.setClearColor(0x05070d, 1);
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.shadowMap.autoUpdate = true;
     } catch (e) {}
     camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.05, 90);
+    // 소프트웨어 렌더러(SwiftShader·llvmpipe)에서는 그림자맵을 끈다 (컨텍스트 손실·발열 방지)
+    try {
+      const g3 = renderer.getContext();
+      const dbg = g3.getExtension('WEBGL_debug_renderer_info');
+      const rname = dbg ? String(g3.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
+      GL.software = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(rname);
+      if (GL.software) renderer.shadowMap.enabled = false;
+    } catch (e) { GL.software = false; }
     camera.rotation.order = 'YXZ';
     flash = new THREE.SpotLight(0xffefd2, 0, 15, 0.52, 0.72, 2.0);
     flash.position.set(0.1, -0.08, 0.06);
@@ -53,7 +61,7 @@
     flash.target = flashTarget;
     camera.add(flash);
     // 손전등 실시간 그림자 — 벽 너머로 빛이 새지 않고, 소품 그림자가 길게 진다
-    flash.castShadow = true;
+    flash.castShadow = !GL.software;
     // 렌즈 주변으로 새는 넓고 약한 빛 (가까운 바닥·발밑을 살짝 들어올린다)
     flashSpill = new THREE.SpotLight(0xffe8c8, 0, 9, 1.1, 0.95, 2.4);
     flashSpill.position.set(0.06, -0.1, 0.02);
@@ -139,13 +147,13 @@
     }
     scene = new THREE.Scene();
     scene.background = new THREE.Color(def.pal.sky);
-    scene.fog = new THREE.FogExp2(def.pal.fog, def.pal.fogD);
+    scene.fog = new THREE.FogExp2(def.pal.fog, def.pal.fogD * 1.16);
     scene.add(camera);
     camera.position.set(def.spawn.x * C, EH, def.spawn.z * C);
 
-    // 조명 — 어둠을 남기고 손전등이 주인공이 되도록 주변광을 낮춘다
-    scene.add(new THREE.AmbientLight(def.pal.ambColor, def.pal.ambient * 0.22));
-    scene.add(new THREE.HemisphereLight(def.pal.hemiSky, def.pal.hemiGround, def.pal.hemiI * 0.30));
+    // 조명 — 어둠을 남기고 손전등이 주인공이 되도록 주변광을 낮춘다 (더 미믹식 칠흑)
+    scene.add(new THREE.AmbientLight(def.pal.ambColor, def.pal.ambient * 0.15));
+    scene.add(new THREE.HemisphereLight(def.pal.hemiSky, def.pal.hemiGround, def.pal.hemiI * 0.23));
     // 카메라에 붙는 미세한 반사광 (완전한 암흑 속에서도 형태가 읽히도록)
     const fill = new THREE.PointLight(0x9fb4d8, 0.07, 6, 1.8);
     fill.position.set(0, 0.1, 0.2);
@@ -529,11 +537,11 @@
     ambientPts = null; ambientData = null;
     const kind = def.kind;
     let count = 0, color = 0xffffff, size = 0.12, mode = 'dust';
-    if (kind === 'outdoor') { count = 90; color = 0xbfff9a; size = 0.14; mode = 'firefly'; }
-    else if (kind === 'maze' || def.ch === 5) { count = 120; color = def.ch === 5 ? 0xff5a6a : 0xc07aff; size = 0.1; mode = 'embers'; }
-    else if (kind === 'spirit') { count = 140; color = 0x8af4ff; size = 0.11; mode = 'motes'; }
-    else if (kind === 'pool') { count = 80; color = 0x8ad8f0; size = 0.08; mode = 'motes'; }
-    else if (kind === 'indoor') { count = 70; color = 0xbfd4ff; size = 0.06; mode = 'dust'; }
+    if (kind === 'outdoor') { count = 110; color = 0xbfff9a; size = 0.14; mode = 'firefly'; }
+    else if (kind === 'maze' || def.ch === 5) { count = 170; color = def.ch === 5 ? 0xff5a6a : 0xc07aff; size = 0.1; mode = 'embers'; }
+    else if (kind === 'spirit') { count = 190; color = 0x8af4ff; size = 0.11; mode = 'motes'; }
+    else if (kind === 'pool') { count = 110; color = 0x8ad8f0; size = 0.08; mode = 'motes'; }
+    else if (kind === 'indoor') { count = 110; color = 0xbfd4ff; size = 0.06; mode = 'dust'; }
     if (!count) return;
     const arr = new Float32Array(count * 3);
     ambientData = [];
@@ -869,9 +877,9 @@
       const on = playing ? G.flashOn !== false : false;
       const flick = G.fx && G.fx.flashFlicker ? G.fx.flashFlicker : 1;
       // 선명한 중심광 + 부드러운 주변광 (그림자가 떨어지는 실시간 스포트)
-      flash.intensity = on ? (3.0 * flick) : 0;
-      if (flashSpill) flashSpill.intensity = on ? (0.55 * flick) : 0;
-      if (flashBounce) flashBounce.intensity = on ? (0.5 * flick) : 0;
+      flash.intensity = on ? (3.5 * flick) : 0;
+      if (flashSpill) flashSpill.intensity = on ? (0.5 * flick) : 0;
+      if (flashBounce) flashBounce.intensity = on ? (0.58 * flick) : 0;
       if (flash.shadow) flash.shadow.autoUpdate = true;
       flash.angle = 0.52 + Math.sin(t * 1.7) * 0.004;
       if (volMat) {
@@ -950,7 +958,7 @@
         lightningLight.intensity = boltLight * 1.9;
         if (boltLight < 0.01) { boltLight = 0; lightningLight.intensity = 0; }
       }
-      if (renderer) renderer.toneMappingExposure = 0.66 + boltLight * 0.3;
+      if (renderer) renderer.toneMappingExposure = 0.6 + boltLight * 0.34;
       if (boltLight <= 0.02) {
         for (let i = 0; i < windowMats.length; i++) windowMats[i].color.setRGB(1, 1, 1);
       } else {
@@ -1031,7 +1039,7 @@
           arr[i * 3 + 2] = d.z + Math.cos(t * d.sp * 0.8 + d.ph) * 1.4;
         } else if (mode === 'embers') {
           arr[i * 3] = d.x + Math.sin(t * 0.5 + d.ph) * 0.8;
-          arr[i * 3 + 1] = ((d.y + t * d.sp * 0.5) % 5.2) + 0.1;
+          arr[i * 3 + 1] = ((d.y + t * d.sp * 0.85) % 5.2) + 0.1;
           arr[i * 3 + 2] = d.z + Math.cos(t * 0.4 + d.ph) * 0.8;
         } else {
           arr[i * 3] = d.x + Math.sin(t * d.sp + d.ph) * 1.1;

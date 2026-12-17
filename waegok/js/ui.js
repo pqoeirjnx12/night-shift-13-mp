@@ -51,7 +51,8 @@
     bindInput();
     refreshLobby();
     startLoop();
-    // 컨텍스트 손실 대비
+    setTimeout(preloadScareImgs, 2600);
+    // 컨텍스트 손실 대비 (2D 폴백 후 잠시 뒤 3D 복구를 시도한다)
     cvs3d.addEventListener('webglcontextlost', function (e) {
       e.preventDefault();
       glOK = false; UI.glFailed = true;
@@ -59,6 +60,9 @@
       if (!ctx2d) { WG.RC2D.init(cvs2d); ctx2d = cvs2d.getContext('2d'); }
       UI.renderer.name = '2D 레이캐스트 (폴백)';
       UI.toast('그래픽 장치가 끊겨 2D 모드로 전환했다.', 'warn');
+      UI.glEvents.push('lost@' + Math.round(performance.now() / 1000));
+      clearTimeout(UI._glRetry);
+      UI._glRetry = setTimeout(function () { tryRestoreGL(0); }, 1500);
     });
     // 링크에 방 코드가 있으면 안내
     const pend = WG.Net.readLink();
@@ -76,11 +80,36 @@
     else { WG.RC2D.resize(w, h); }
   };
 
+  UI.glEvents = [];
+  // 3D 복구: 손실된 캔버스에 WebGL을 다시 붙이고 현재 챕터를 재구성한다
+  function tryRestoreGL(tries) {
+    if (glOK) return;
+    let ok = false;
+    try { ok = WG.GL.init(cvs3d); } catch (e) { ok = false; }
+    if (!ok) {
+      if ((tries || 0) < 4) UI._glRetry = setTimeout(function () { tryRestoreGL((tries || 0) + 1); }, 2600);
+      return;
+    }
+    glOK = true; UI.glFailed = false;
+    UI.renderer.name = 'WebGL 3D';
+    document.body.classList.remove('fallback');
+    try { WG.GL.build(G.ch || 1); } catch (e) {}
+    UI.resize();
+    UI.glEvents.push('restored@' + Math.round(performance.now() / 1000));
+    UI.toast('3D 렌더러를 다시 연결했다.', 'note');
+  }
+
   // ════════════════ 메인 루프 ════════════════
   function startLoop() {
     lastT = performance.now();
     requestAnimationFrame(frame);
   }
+  // 검증용 시간 가속 (?fast=2) — 실제 프레임을 여러 번 돌려 같은 물리로 더 빨리 진행
+  let SIM = 1;
+  (function () {
+    const m = /[?&]fast=([0-9.]+)/.exec(location.search || '');
+    if (m) SIM = Math.max(1, Math.min(4, Math.floor(parseFloat(m[1]) || 1)));
+  })();
   function frame(now) {
     let dt = (now - lastT) / 1000;
     lastT = now;
@@ -89,7 +118,11 @@
     const fps = 1 / dt;
     fpsEma = fpsEma * 0.94 + fps * 0.06;
     autoQuality(dt);
-    try { G.update(dt, G.input); } catch (e) { console.warn('update', e); }
+    const n = SIM > 1 ? SIM : 1;
+    for (let i = 0; i < n; i++) {
+      try { if (WG.Auto && WG.Auto.tick) WG.Auto.tick(dt); } catch (e) { console.warn('auto', e); }
+      try { G.update(dt, G.input); } catch (e) { console.warn('update', e); }
+    }
     try {
       if (glOK) {
         WG.GL.sync(dt);
@@ -157,6 +190,7 @@
   UI.toLobby = function () {
     UI.inGame = false;
     G.phase = 'lobby';
+    if (WG.Auto) WG.Auto.release();
     hideCut();
     clearScare();
     UI.setFear(0);
@@ -302,6 +336,40 @@
   };
 
   let lastScareAt = 0;
+
+  // ── 점프스케어 얼굴: 실사풍 호러 이미지 (없거나 실패하면 SVG로 폴백) ──
+  const SCARE_IMG = {
+    hand: 'assets/img/scare_hand.webp',
+    cinaonna: 'assets/img/scare_cinaonna.webp',
+    otter: 'assets/img/scare_otter.webp',
+    ghost: 'assets/img/scare_ghost.webp',
+  };
+  const scareImgState = {};
+  function paintScareFace(face, k) {
+    const src = SCARE_IMG[k];
+    if (!src || scareImgState[k] === 'fail') { face.innerHTML = FACE[k] || FACE.ghost; return; }
+    face.innerHTML = '<img class="js-img" alt="" draggable="false" src="' + src + '">';
+    const img = face.querySelector('img');
+    if (!img) { face.innerHTML = FACE[k] || FACE.ghost; return; }
+    img.addEventListener('load', function () { scareImgState[k] = 'ok'; });
+    img.addEventListener('error', function () {
+      scareImgState[k] = 'fail';
+      face.innerHTML = FACE[k] || FACE.ghost;
+    });
+    if (img.complete && img.naturalWidth > 0) scareImgState[k] = 'ok';
+  }
+  // 첫 공포 장면에서 깜빡이지 않게 미리 받아 둔다
+  function preloadScareImgs() {
+    Object.keys(SCARE_IMG).forEach(function (k) {
+      try {
+        const im = new Image();
+        im.onload = function () { scareImgState[k] = 'ok'; };
+        im.onerror = function () { scareImgState[k] = 'fail'; };
+        im.src = SCARE_IMG[k];
+      } catch (e) {}
+    });
+  }
+  UI.preloadScareImgs = preloadScareImgs;
   function clearScare() {
     const js = $('#jumpscare'), sil = $('#silhouette');
     if (js) { js.className = 'hidden'; const f = $('#js-face'); if (f) f.innerHTML = ''; }
@@ -317,7 +385,7 @@
     const el = $('#jumpscare'), face = $('#js-face');
     if (!el || !face) return;
     const k = FACE[kind] ? kind : 'ghost';
-    face.innerHTML = FACE[k];
+    paintScareFace(face, k);
     el.className = '';
     void el.offsetWidth;
     el.classList.add('k-' + k);
@@ -468,7 +536,6 @@
       const ph = cut ? cut.phase : 'play';
       const cb = cut ? cut.done : null;
       hideCut();
-      G.ending = false;
       if (UI.inGame) {
         G.phase = ph === 'cine' ? 'play' : ph;
         if (ph === 'intro' || ph === 'outro') G.phase = 'play';
@@ -707,6 +774,7 @@
         return;
       }
       if (!UI.inGame) return;
+      if (k === 'KeyT') { if (WG.Auto) WG.Auto.toggle(); return; }
       if (k === 'KeyW' || k === 'ArrowUp') { G.input.fwd = true; e.preventDefault(); }
       if (k === 'KeyS' || k === 'ArrowDown') { G.input.back = true; e.preventDefault(); }
       if (k === 'KeyA' || k === 'ArrowLeft') { G.input.left = true; e.preventDefault(); }
@@ -1049,6 +1117,8 @@
   // ════════════════ 게임 내 버튼 ════════════════
   function bindGame() {
     $('#btn-pause').addEventListener('click', function () { if (UI.inGame) togglePause(); });
+    const autoBtn = $('#btn-auto');
+    if (autoBtn) autoBtn.addEventListener('click', function () { if (WG.Auto) WG.Auto.toggle(); });
     $('#btn-journal').addEventListener('click', function () { openJournal(); });
     $('#btn-full').addEventListener('click', function () { toggleFull(); });
     $('#btn-sound').addEventListener('click', function () {
@@ -1117,7 +1187,7 @@
       $('#set-flash').textContent = G.flashOn ? '켜짐' : '꺼짐';
       $('#set-flash').classList.toggle('on', G.flashOn);
     });
-    $('#pause-help').innerHTML = '<b>PC</b> WASD · Shift 달리기 · 드래그 시점 · F 조사 · Q 부적 · R 라이트 · J 수첩<br><b>모바일</b> 왼쪽 스틱 · 오른쪽 드래그 · 원형 버튼<br><b>렌더러</b> ' + UI.renderer.name;
+    $('#pause-help').innerHTML = '<b>PC</b> WASD · Shift 달리기 · 드래그 시점 · F 조사 · Q 부적 · R 라이트 · J 수첩 · T 자동<br><b>모바일</b> 왼쪽 스틱 · 오른쪽 드래그 · 원형 버튼 · 오른쪽 위 자동<br><b>렌더러</b> ' + UI.renderer.name;
   }
 
   function togglePause(force) {
@@ -1129,7 +1199,7 @@
       $('#set-quality').textContent = quality > 1.1 ? '높음' : (quality > 0.6 ? '보통' : '낮음');
       $('#set-flash').textContent = G.flashOn ? '켜짐' : '꺼짐';
       $('#set-flash').classList.toggle('on', G.flashOn);
-      $('#pause-help').innerHTML = '<b>PC</b> WASD · Shift 달리기 · 드래그 시점 · F 조사 · Q 부적 · R 라이트 · J 수첩<br><b>모바일</b> 왼쪽 스틱 · 오른쪽 드래그 · 원형 버튼<br><b>렌더러</b> ' + UI.renderer.name + ' · FPS ' + Math.round(fpsEma);
+      $('#pause-help').innerHTML = '<b>PC</b> WASD · Shift 달리기 · 드래그 시점 · F 조사 · Q 부적 · R 라이트 · J 수첩 · T 자동<br><b>모바일</b> 왼쪽 스틱 · 오른쪽 드래그 · 원형 버튼 · 오른쪽 위 자동<br><b>렌더러</b> ' + UI.renderer.name + ' · FPS ' + Math.round(fpsEma);
     }
     WG.Audio.play('click', 0.5);
   }

@@ -15,6 +15,7 @@
   <canvas id="view2d"></canvas>
   <div id="vfx">
     <div class="vfx-grain"></div>
+    <div class="vfx-mist"></div>
     <div class="vfx-vig"></div>
     <div id="vfx-danger"></div>
     <div id="vfx-gaze"></div>
@@ -49,6 +50,9 @@
         <div id="toasts"></div>
       </div>
       <div class="hud-right">
+        <button id="btn-auto" class="mini auto" title="AI 자동 플레이 (T)" aria-label="AI 자동 플레이" aria-pressed="false">
+          <span class="auto-dot"></span><span class="auto-tx">자동</span>
+        </button>
         <button id="btn-journal" class="mini" title="수첩" aria-label="수첩">
           <svg viewBox="0 0 24 24"><path d="M5 4.5h11a2 2 0 0 1 2 2v13H7a2 2 0 0 1-2-2z"/><path d="M9 8.5h6M9 12h6M9 15.5h4"/></svg>
         </button>
@@ -109,7 +113,7 @@
       </div>
     </div>
 
-    <div id="hint-pc">WASD 이동 · Shift 달리기 · 마우스 드래그/클릭 시점 · F 조사 · Q 부적 퇴마 · R 손전등 · J 수첩 · Esc 일시정지</div>
+    <div id="hint-pc">WASD 이동 · Shift 달리기 · 마우스 드래그/클릭 시점 · F 조사 · Q 부적 퇴마 · R 손전등 · J 수첩 · T 자동 · Esc 일시정지</div>
     <div id="hint-touch" class="touch-only">왼쪽 아무 곳이나 드래그해 이동 · 오른쪽 드래그로 시점 · 대상을 보면 조사</div>
     <div id="crosshair"></div>
   </div>
@@ -292,8 +296,9 @@
           <span id="lobby-status">렌더러 확인 중…</span>
         </div>
         <div class="help hidden" id="help">
-          <div><b>PC</b> WASD 이동 · Shift 달리기 · 마우스 드래그(또는 클릭 후 이동) 시점 · F 조사/줍기 · Q 부적 퇴마 · R 손전등 · J 수첩 · Esc 일시정지</div>
+          <div><b>PC</b> WASD 이동 · Shift 달리기 · 마우스 드래그(또는 클릭 후 이동) 시점 · F 조사/줍기 · Q 부적 퇴마 · R 손전등 · J 수첩 · T 자동 · Esc 일시정지</div>
           <div><b>모바일</b> 왼쪽 조이스틱 이동 · 오른쪽 화면 드래그 시점 · 원형 버튼(달리기/라이트/조사/부적)</div>
+          <div><b>자동</b> 오른쪽 위 <b>자동</b> 버튼(PC는 T)을 누르면 AI가 1~6장을 대신 플레이한다. 직접 조작하면 잠시 양보하고, 다시 누르면 꺼진다.</div>
           <div><b>스토리</b> 1장 학교 → 2장 봉인지 → 3장 왜곡 미로(손박령) → 4장 영혼계(시네온나) → 5장 왜곡된 학교 → 6장 수영장(수달귀). 챕터를 깨면 자동 저장된다.</div>
           <div><b>전투</b> 부적(Q)은 손박령을 잠시 물러나게 하고, 악귀를 즉시 퇴마하며, 보스의 원념을 깎는다. 빗나간 부적은 바닥에서 다시 주울 수 있다.</div>
           <div><b>보스</b> 손박령은 빛을 비추면 잠깐 움찔하지만, 오래 비추면 역으로 덮친다. 시네온나는 시선을 고정한 뒤 마주 보면 돌진하고, 피하면 순간이동한다. 수달귀는 잠수해 거품만 보이다 튀어나오며, 물결 공격 직후 이마의 봉인 인장이 드러난다(부적 2배).</div>
@@ -336,6 +341,7 @@
 <script src="js/audio.js"></script>
 <script src="js/net.js"></script>
 <script src="js/game.js"></script>
+<script src="js/auto.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

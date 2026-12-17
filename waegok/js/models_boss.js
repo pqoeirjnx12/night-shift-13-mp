@@ -117,14 +117,16 @@
         if (f.thumb) f.base.rotation.y = 0.95 + sin(k * 0.7) * 0.18;
         else f.base.rotation.y = sin(k * 0.5 + f.idx) * 0.07;
       }
+      const dr = (e && e.dread) || 0;
+      const jerk = Math.pow(Math.max(0, sin(t * 0.83 + 2.2)), 20);   // 드문 경련(고개·손가락이 확 꺾임)
       rig.position.y = sin(t * 1.8 * speed) * 0.07 - (st === 'wince' ? 0.14 : 0);
-      rig.rotation.z = sin(t * 1.3) * 0.045;
+      rig.rotation.z = sin(t * 1.3) * 0.045 + jerk * 0.42 + (dr > 0.55 ? sin(t * 27) * 0.022 : 0);
       if (st === 'crawl') rig.rotation.x = -0.72 + sin(t * 2.2) * 0.05;   // 천장·벽에 매달려 손가락으로 기어가기
       else rig.rotation.x = sin(t * 1.1) * 0.03 - (st === 'chase' ? 0.1 : 0) - (st === 'lunge' ? 0.34 : 0) + (st === 'wince' ? 0.25 : 0);
-      eyeG.scale.setScalar(1 + sin(t * 3.2) * 0.05 + (st === 'lunge' ? 0.18 : 0));
-      // 눈 발광: 평소 붉은빛, 빛을 맞으면 하얗게 타들어가며 움찔
+      eyeG.scale.setScalar(1 + sin(t * 3.2) * 0.05 + (st === 'lunge' ? 0.18 : 0) + dr * 0.22);
+      // 눈 발광: 평소 붉은빛, 어둠 속에서 눈만 먼저 번뜩인다, 빛을 맞으면 하얗게 타들어가며 움찔
       const hurt = st === 'wince' ? 1 : 0;
-      glow.material.opacity = (st === 'lunge' ? 0.42 : 0.26) + 0.1 * sin(t * 2.6) + hurt * 0.3;
+      glow.material.opacity = Math.min(1, (st === 'lunge' ? 0.42 : 0.26) + 0.1 * sin(t * 2.6) + hurt * 0.3 + dr * 0.42 + (e && e.eyeT > 0 ? 0.32 : 0));
       glow.material.color.setHex(hurt ? 0xdfe8ff : 0x6a2a9a);
       scratchM.opacity = st === 'crawl' ? 0.2 + 0.25 * Math.abs(sin(t * 6)) : Math.max(0, scratchM.opacity - dt * 2);
       if (st === 'stun') { rig.rotation.z = sin(t * 22) * 0.06; rig.position.x = sin(t * 17) * 0.05; }
@@ -282,8 +284,10 @@
       const hot = st === 'chase' || st === 'gaze' ? 1.6 : 1.0;
       rig.position.y = 0.05 + sin(t * 1.4 * hot) * 0.09;
       rig.rotation.z = sin(t * 0.9) * 0.03;
-      head.rotation.y = sin(t * 0.8) * 0.18;
-      head.rotation.z = sin(t * 0.6 + 1) * 0.08;
+      const dr = (e && e.dread) || 0;
+      const jerk = Math.pow(Math.max(0, sin(t * 0.57 + 1.1)), 26);   // 고개가 비정상으로 꺾였다가 돌아온다
+      head.rotation.y = sin(t * 0.8) * 0.18 + jerk * 0.55;
+      head.rotation.z = sin(t * 0.6 + 1) * 0.08 + jerk * 0.62 + (dr > 0.6 ? sin(t * 31) * 0.03 : 0);
       for (let i = 0; i < strands.length; i++) {
         const s = strands[i];
         s.r.rotation.x = 0.42 + sin(t * 1.8 + s.ph) * 0.12;
@@ -307,7 +311,7 @@
         wisps[i].rotation.y = a2; wisps[i].rotation.z = a2 * 0.7;
       }
       aura.material.opacity = 0.22 + sin(t * 2.4) * 0.08;
-      head.children.forEach(function (c) { if (c.userData.eyeGlow) c.material.opacity = 0.55 + sin(t * 7) * 0.25; });
+      head.children.forEach(function (c) { if (c.userData.eyeGlow) c.material.opacity = Math.min(1.6, 0.55 + sin(t * 7) * 0.25 + dr * 0.6 + (e && e.eyeT > 0 ? 0.4 : 0)); });
       if (st === 'dash') { rig.rotation.x = 0.32; } else { rig.rotation.x *= 0.86; }
     };
     return g;
@@ -446,8 +450,10 @@
       const submerged = e && e.state === 'dive';
       rig.position.y = sin(t * 1.5) * 0.1; 
       body.position.x = sin(t * 1.1) * 0.05;
-      head.rotation.y = sin(t * 0.8) * 0.14;
-      head.rotation.x = sin(t * 1.2) * 0.05 - (furious ? 0.12 : 0);
+      const dr = (e && e.dread) || 0;
+      const jerk = Math.pow(Math.max(0, sin(t * 0.61 + 0.4)), 22);   // 목이 꺾이는 경련
+      head.rotation.y = sin(t * 0.8) * 0.14 + jerk * 0.42;
+      head.rotation.x = sin(t * 1.2) * 0.05 - (furious ? 0.12 : 0) + jerk * 0.2;
       for (let i = 0; i < tail.length; i++) {
         tail[i].rotation.y = sin(t * 2.1 * (furious ? 1.5 : 1) - i * 0.46) * (0.2 + 0.03 * i);
         tail[i].rotation.x = sin(t * 1.3 - i * 0.3) * 0.06;
@@ -464,7 +470,7 @@
       aura.material.opacity = submerged ? 0.12 : 0.28 + sin(t * 2.6) * 0.08;
       ring.scale.setScalar(1 + sin(t * 2.2) * 0.06);
       ring.visible = !submerged;
-      head.children.forEach(function (c) { if (c.userData.eyeGlow) c.material.opacity = submerged ? 0.35 : 0.6 + sin(t * 6) * 0.25; });
+      head.children.forEach(function (c) { if (c.userData.eyeGlow) c.material.opacity = submerged ? 0.35 : Math.min(1.5, 0.6 + sin(t * 6) * 0.25 + dr * 0.5 + (e && e.eyeT > 0 ? 0.3 : 0)); });
       // 약점 노출: 이마 인장이 타오르고 몸이 경직←→떨림
       const vul = !!(e && e.vulnerable);
       weakM.opacity = vul ? 0.7 + 0.3 * Math.abs(sin(t * 7)) : Math.max(0, weakM.opacity - dt * 1.5);

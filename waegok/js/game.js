@@ -904,6 +904,18 @@
     }
     // ── 스크립트 공포: 조명 깜빡임 · 정전 ──
     if (G.flickT > 0) G.flickT = Math.max(0, G.flickT - realDt);
+    // 더 미믹식: 손전등을 끄고 어둠 속에 서 있으면 기척이 가까워진다 (밤의 학교)
+    if ((G.ch === 1 || G.ch === 5) && !G.flashOn && G.t > 6) {
+      G.darkT = (G.darkT || 0) + realDt;
+      if (G.darkT > 6.5) {
+        G.darkT = 0;
+        if (Math.random() < 0.6) {
+          WG.Audio.play('whisper', 0.7);
+          WG.UI.silhouette('ghost', { mode: 'flick', flip: Math.random() < 0.5, vol: 0.55 });
+          G.fear = Math.max(G.fear, 0.6);
+        }
+      }
+    } else G.darkT = 0;
     if (G.powerOutT > 0) {
       G.powerOutT -= realDt;
       G.fx.powerDip = G.powerOutT > 0.35 ? (Math.random() < 0.2 ? 0.85 : 0.04) : (Math.random() < 0.5 ? 1.15 : 0.15);
@@ -1019,6 +1031,9 @@
       const d = U.dist(p.x, p.z, e.x, e.z);
       const fear = e.type === 'hand' ? 7.5 : 6.5;
       if (d < fear) danger = Math.max(danger, 1 - d / fear);
+      // 더 미믹식 연출: 어둠 속에서 눈빛만 먼저 보인다
+      const seen = d < 13 && losClear(p.x, p.z, e.x, e.z);
+      e.dread = seen ? Math.max(0, 1 - d / 13) : 0;
     }
     G.fx.danger = Math.max(G.fx.danger, danger * 0.85);
     // 피가 적을 때는 화면 가장자리에 먹물/핏빛이 스민다
@@ -1094,6 +1109,15 @@
     const aimed = Math.abs(U.angDiff(facing, p.a)) < 0.42 && canSee && d < 6.5;
     const lit = G.flashOn && aimed;
     e.lit = lit ? (e.lit || 0) + dt : Math.max(0, (e.lit || 0) - dt * 1.6);
+    // 빛을 받은 직후: 어둠 속에서 눈빛만 번뜩인다 (미믹식 기습 예고)
+    if (lit && e.lit > 0.06 && !e._eyeFlash) {
+      e._eyeFlash = 1;
+      WG.Audio.play('whisper', 0.5, 1.35);
+      if (WG.GL && WG.GL.ok) WG.GL.burst('hit', e.x, e.z, 0xff2a3a, 1.3);
+      e.eyeT = 0.55;
+    }
+    if (!lit || e.stun > 0) e._eyeFlash = 0;
+    if (e.eyeT > 0) e.eyeT -= dt;
     if (lit && e.lit > 0.42 && (e.winceT || 0) <= 0 && (e.lungeT || 0) <= 0 && e.stun <= 0) {
       if (!e.enraged && e.lit < 2.1) {
         // 움찔: 빛을 피해 몸을 접는다
