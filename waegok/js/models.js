@@ -821,8 +821,8 @@
 
   function buildHoseBox(p) {
     const g = new THREE.Group();
-    T.box(0.5, 0.62, 0.18, T.lam(0x5c1a16), 0, 0, 0, g);
-    T.box(0.44, 0.54, 0.02, T.lam(0x7a241c), 0, 0, 0.1, g);
+    T.box(0.5, 0.62, 0.18, T.lam(0x3a1410, { roughness: 0.55, metalness: 0.25 }), 0, 0, 0, g);
+    T.box(0.44, 0.54, 0.02, T.phong(0x5a1c16, { shininess: 90, specular: 0x887070 }), 0, 0, 0.1, g);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.025, 6, 12), T.lam(0x7a7462));
     ring.position.set(0, -0.04, 0.12); g.add(ring);
     T.box(0.3, 0.04, 0.03, T.lam(0xb8b09c), 0, 0.24, 0.105, g);

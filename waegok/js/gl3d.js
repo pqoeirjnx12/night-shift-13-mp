@@ -289,15 +289,21 @@
       waterCells.forEach(function (p) { c0 = Math.min(c0, p[0]); c1 = Math.max(c1, p[0]); r0 = Math.min(r0, p[1]); r1 = Math.max(r1, p[1]); });
       const pw = (c1 - c0 + 1) * C, pd = (r1 - r0 + 1) * C;
       const wTex = T.water().clone(); wTex.needsUpdate = true; wTex.wrapS = wTex.wrapT = THREE.RepeatWrapping; wTex.repeat.set(pw / 3.2, pd / 3.2);
-      waterMat = new THREE.MeshPhongMaterial({ map: wTex, color: 0x1f5d6e, emissive: 0x03161e, transparent: true, opacity: 0.93, shininess: 96, specular: 0x8ad0e4 });
+      waterMat = new THREE.MeshPhongMaterial({ map: wTex, color: 0x2a7c92, emissive: 0x041c26, transparent: true, opacity: 0.8, shininess: 110, specular: 0xa0dcee });
       const wGeo = new THREE.PlaneGeometry(pw, pd);
       const water = new THREE.Mesh(wGeo, waterMat);
       water.rotation.x = -Math.PI / 2;
       water.position.set((c0 + (c1 - c0 + 1) / 2) * C, 0.24, (r0 + (r1 - r0 + 1) / 2) * C);
       scene.add(water);
-      // 수영장 바닥 (짙은 물빛)
-      const pfloor = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), new THREE.MeshLambertMaterial({ color: 0x0a2a34 }));
-      pfloor.rotation.x = -Math.PI / 2; pfloor.position.set(water.position.x, 0.015, water.position.z); scene.add(pfloor);
+      // 수영장 바닥 (모자이크 타일이 물밑으로 비친다)
+      const pfTex = T.floor('poolDeck', def.pal).clone();
+      pfTex.needsUpdate = true; pfTex.wrapS = pfTex.wrapT = THREE.RepeatWrapping; pfTex.repeat.set(pw / 3.2, pd / 3.2);
+      const pfloor = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), T.std(pfTex, { color: 0x3a7c8e, roughness: 0.6, metalness: 0.1 }));
+      pfloor.rotation.x = -Math.PI / 2; pfloor.position.set(water.position.x, 0.015, water.position.z); pfloor.receiveShadow = true; scene.add(pfloor);
+      // 물밑 코스틱 (바닥에 일렁이는 빛)
+      const cf = new THREE.Mesh(new THREE.PlaneGeometry(pw * 0.96, pd * 0.96), T.sprite(T.caustic(), 0x9ae8ff, 0.22, true));
+      cf.rotation.x = -Math.PI / 2; cf.position.set(water.position.x, 0.03, water.position.z); scene.add(cf);
+      anims.push(function (t) { cf.material.opacity = 0.14 + 0.08 * Math.abs(Math.sin(t * 0.8)); });
       // 테두리 타일
       const rimM = T.lam(0x8fa6aa);
       const rimT = 0.12, rimH = 0.09;
