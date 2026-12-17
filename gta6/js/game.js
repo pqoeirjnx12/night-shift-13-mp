@@ -147,6 +147,21 @@
       Game.addMoney(Math.round(n));
       return say('💰 $' + Math.round(n).toLocaleString() + ' 지급 (현금 $' + Math.round(p.money) + ')');
     }
+    // 건물 실내 입장 ("편의점 들어가")
+    if (VC6.Interior && VC6.Interior.command && VC6.Interior.command(t0)) return true;
+    // 수배 조절 — '수배' 안의 '배'(보트)보다 반드시 먼저 읽는다
+    if (/수배/.test(t0) && !/경찰차/.test(t0)) {
+      if (/해제|클리어|풀|없애|지워|풀어/.test(t0)) {
+        p.stars = 0; p.evadeT = 0;
+        for (const q of G.people) if (q.kind === 'cop') { q.state = 'leave'; q.leaveT = 4; q.aggroT = 0; }
+        for (const v of G.vehicles) if (v.ai && v.ai.kind === 'chase') { v.ai = null; v.siren = false; v.retireT = 6; }
+        return say('✔ 수배 해제');
+      }
+      const n = U.clamp(Math.round(num(t0, 2)), 1, 5);
+      p.stars = n; p.evadeT = 0; G.chaserSpawnT = 0;
+      for (const q of G.people) if (q.kind === 'cop' && q.alive) { q.aggroT = Math.max(q.aggroT || 0, 20); if (q.state !== 'chase') { q.state = 'chase'; q.lastSeen = { x: p.x, z: p.z }; } }
+      return say('★ 수배 단계 → ' + p.stars + ' — 경찰 추격 시작', 'warn');
+    }
     // 신 모드
     if (/(신\s*모드|갓\s*모드|god)/.test(t0)) return say(godToggle('all') ? '⚡ 신 모드 ON' : '신 모드 OFF');
     if (/무적|invinc/.test(t0)) return say(godToggle('invincible') ? '🛡 무적 ON' : '무적 OFF');
@@ -168,31 +183,14 @@
       return say('🚗 ' + (VC6.VTYPE[kind] ? VC6.VTYPE[kind].name : kind) + ' 소환');
     }
     if (/헬기|헬리콥터|heli/.test(t0)) { if (SB.callVehicle) SB.callVehicle('heli'); return say('🚁 헬기 소환'); }
-    if (/(보트|배|제트스키|boat|jetski)/.test(t0)) { if (SB.callVehicle) SB.callVehicle('jetski'); return say('🚤 보트 소환'); }
-    // 수배 조절
-    if (/수배/.test(t0) && !/경찰차/.test(t0)) {
-      if (/해제|클리어|풀|없애|지워/.test(t0)) {
-        p.stars = 0; p.evadeT = 0;
-        for (const q of G.people) if (q.kind === 'cop') { q.state = 'leave'; q.leaveT = 4; q.aggroT = 0; }
-        for (const v of G.vehicles) if (v.ai && v.ai.kind === 'chase') { v.ai = null; v.siren = false; v.retireT = 6; }
-        return say('✔ 수배 해제');
-      }
-      const n = num(t0, 2);
-      p.stars = U.clamp(Math.round(n), 0, 5); p.evadeT = 0;
-      return say('★ 수배 단계 → ' + p.stars);
-    }
+    if (/(보트|제트스키|boat|jetski)/.test(t0) || (/(^|\s)배(\s|$)/.test(t0) && !/수배/.test(t0))) { if (SB.callVehicle) SB.callVehicle('jetski'); return say('🚤 보트 소환'); }
     // 경찰 / 수배
     if (/경찰|police|cop/.test(t0)) {
       if (/소환|불러|출동|보내/.test(t0)) { if (SB.call911) SB.call911('police'); return say('🚔 경찰 출동 요청'); }
-      const n = num(t0, 2);
-      p.stars = U.clamp(Math.round(n), 0, 5);
+      const n = U.clamp(Math.round(num(t0, 2)), 0, 5);
+      p.stars = n; p.evadeT = 0;
+      if (n > 0) for (const q of G.people) if (q.kind === 'cop' && q.alive) { q.aggroT = Math.max(q.aggroT || 0, 20); q.state = 'chase'; }
       return say('★ 수배 단계 → ' + p.stars);
-    }
-    if (/수배\s*해제|클리어|도망|쫓아내/.test(t0)) {
-      p.stars = 0; p.evadeT = 0;
-      for (const q of G.people) if (q.kind === 'cop') { q.state = 'leave'; q.leaveT = 4; q.aggroT = 0; }
-      for (const v of G.vehicles) if (v.ai && v.ai.kind === 'chase') { v.ai = null; v.siren = false; v.retireT = 6; }
-      return say('✔ 수배 해제');
     }
     // 시간 / 날씨
     if (/아침|morning/.test(t0)) { G.phase = 0.34; return say('🌅 아침으로'); }
@@ -452,6 +450,7 @@
 
   // ---------- 충돌 헬퍼 ----------
   function collideWorldCircle(x, z, r, opts) {
+    if (VC6.Interior && VC6.Interior.isInside && VC6.Interior.isInside()) return VC6.Interior.collide(x, z, r);
     opts = opts || {};
     const feetY = opts.feetY || 0;
     const allowWater = !!opts.allowWater;
@@ -2336,19 +2335,22 @@
     if (G.god.ammo) { for (let i = 0; i < WEAPONS.length; i++) if (WEAPONS[i].mag) p.mag[i] = WEAPONS[i].mag; }
     if (p.ridingBus) {
       const b = p.ridingBus;
-      p.x = b.x + Math.cos(b.h + Math.PI / 2) * 1.1;
-      p.z = b.z + Math.sin(b.h + Math.PI / 2) * 1.1;
-      p.y = 0.8; p.vx = p.vz = 0; p.h = b.h;
-      p.moving = false; p.poseDebug = 'drive';
+      // 버스 내부 정렬: 통로 중앙에 앉은 자세로 붙어 있고, 3D/2D 모델은 그리지 않는다
+      p.x = b.x + Math.cos(b.h) * 0.4;
+      p.z = b.z + Math.sin(b.h) * 0.4;
+      p.y = 0.62; p.vx = p.vz = 0; p.h = b.h;
+      p.moving = false; p.poseDebug = 'drive'; p.hidden = true;
       if (G.input.jump || G.keys['KeyE']) {
         G.input.jump = false; G.keys['KeyE'] = false;
-        p.ridingBus = null; p.y = 0;
-        p.x = b.x + Math.cos(b.h + Math.PI / 2) * 2.6;
-        p.z = b.z + Math.sin(b.h + Math.PI / 2) * 2.6;
+        p.ridingBus = null; p.y = 0; p.hidden = false;
+        const side = 2.9;
+        p.x = b.x + Math.cos(b.h + Math.PI / 2) * side;
+        p.z = b.z + Math.sin(b.h + Math.PI / 2) * side;
         toast('🚌 버스에서 내렸다', 'info');
       }
       return;
     }
+    p.hidden = false;
     if (p.inCar) {
       const car = p.inCar;
       const cT0 = VTYPES[car.type];
@@ -3242,8 +3244,10 @@
   // ---------- 네트워크 연동 ----------
   Game.getNetState = function () {
     const p = G.player;
+    const inInt = !!(VC6.Interior && VC6.Interior.isInside && VC6.Interior.isInside());
+    const it = inInt ? VC6.Interior.active() : null;
     return {
-      x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, y: Math.round(p.y * 100) / 100,
+      x: Math.round((it ? it.door.x : p.x) * 100) / 100, z: Math.round((it ? it.door.z : p.z) * 100) / 100, y: Math.round((it ? 0 : p.y) * 100) / 100,
       h: Math.round(p.h * 1000) / 1000, car: p.inCar ? p.inCar.type : '', carC: p.inCar ? p.inCar.color : null,
       stars: p.stars, hp: Math.round(p.hp), name: p.name
     };

@@ -125,6 +125,16 @@
     const viewR = viewL + W / ppm, viewB = viewT + H / ppm;
     const vis = (x0, z0, x1, z1) => x1 >= viewL - 6 && x0 <= viewR + 6 && z1 >= viewT - 6 && z0 <= viewB + 6;
 
+    // ---------- 건물 실내 (탑다운 평면도) ----------
+    if (VC6.Interior && VC6.Interior.isInside && VC6.Interior.isInside()) {
+      const tgt = U.clamp(Math.min(W, H) / 32, 4.5, 11);
+      ppm = U.damp(ppm, tgt, 3, dt || 0.016);
+      camX = U.damp(camX, ct.x, 10, dt || 0.016);
+      camZ = U.damp(camZ, ct.z, 10, dt || 0.016);
+      viewL = camX - W / 2 / ppm; viewT = camZ - H / 2 / ppm;
+      if (VC6.Interior.render2d(ctx, X, Y, ppm, t, W, H)) return;
+    }
+
     // ---------- 바다 ----------
     const og = ctx.createLinearGradient(X(City.OCEAN_X), 0, X(City.OCEAN_X + 90), 0);
     og.addColorStop(0, U.css(pal.oceanA.map((v) => v / 255)));
@@ -816,7 +826,7 @@
     }
     // 플레이어
     const p = G.player;
-    if (p && !p.inCar && !p.dead) {
+    if (p && !p.inCar && !p.dead && !p.hidden) {
       const clo = (p.clothes && p.clothes.shirt != null && p.clothes.shirt !== 98) ? (VC6.SHIRTS.SHIRTS[p.clothes.shirt % VC6.SHIRTS.SHIRTS.length] || VC6.SHIRTS.SHIRT_PLAYER) : VC6.SHIRTS.SHIRT_PLAYER;
       drawBody2D(p.x, p.z, p.h, clo, 0.5, true);
       if (p.swim) {

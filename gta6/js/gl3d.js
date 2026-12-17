@@ -589,6 +589,11 @@
     // ---- 건물 ----
     for (const b of City.buildings) buildBuildingGeo(g, b);
 
+    // ---- 건물 실내 입구 구조물 (문틀 · 네온 · 지하철 입구) ----
+    if (VC6.Interior && VC6.Interior.buildCityGeo) {
+      try { VC6.Interior.buildCityGeo(g, TX); } catch (e) { console.error('interior city geo:', e); }
+    }
+
     // ---- 부두(피어) ----
     const P = City.PIER, dy = P.deckY;
     g.boxTex(P.x0, P.x1, dy - 0.35, dy, P.z0, P.z1, TX.WOOD, 3.2, woodC, 0, 0, 'nswe');
@@ -2705,6 +2710,11 @@
     }
     add('heli_rotor', g);
 
+    // ---- 건물 실내 모델 (편의점 · 클럽 · 은행 · 경찰서 · 격투장 · 역) + 열차 ----
+    if (VC6.Interior && VC6.Interior.buildModels) {
+      try { VC6.Interior.buildModels(add, Geo); } catch (e) { console.error('interior models:', e); }
+    }
+
     return { all, off };
   }
 
@@ -3261,7 +3271,10 @@
     const lightDir = sunDir;
     const sunCol = [env.sun[0], env.sun[1], env.sun[2]];
     const sunI = env.sunI * (1 - night * 0.75);
-    const amb = [env.amb[0] * env.ambI, env.amb[1] * env.ambI, env.amb[2] * env.ambI];
+    let amb = [env.amb[0] * env.ambI, env.amb[1] * env.ambI, env.amb[2] * env.ambI];
+    // 실내: 태양광 대신 고른 실내 환경광
+    const indoor = !!(VC6.Interior && VC6.Interior.isInside && VC6.Interior.isInside());
+    if (indoor) { amb = [0.56, 0.54, 0.58]; }
     const fogC = env.fog;
     const fogNear = 85, fogFar = 260;
     const skyCol = [0.28 + 0.1 * night, 0.34 + 0.12 * night, 0.52 + 0.2 * night];
@@ -3513,6 +3526,10 @@
       gl.uniform3fv(u.uTint2, tint2 || SKIN0);
       gl.drawArrays(gl.TRIANGLES, o.off, o.count);
     };
+    // 실내 공간 (들어가 있을 때만)
+    if (VC6.Interior && VC6.Interior.draw3d) {
+      try { VC6.Interior.draw3d(drawModel, m4trans, t, pushGlow, pushGroundGlow, pushSearchBeam); } catch (e) { console.error('interior draw:', e); }
+    }
 
     const px = eye[0], pz = eye[2];
     const inView = (x, z, r) => { const dx = x - px, dz = z - pz; return dx * dx + dz * dz < r * r; };
@@ -3797,7 +3814,7 @@
           p.inCar.rotor = ((p.inCar.rotor || 0) + (dt || 0.016) * (26 + Math.abs(p.inCar.airspeed || 0) * 1.6)) % (Math.PI * 2);
           drawModel('heli_rotor', m4trans(p.inCar.x, (p.inCar.y || 0) + 1.4, p.inCar.z, p.inCar.rotor), [0.28, 0.3, 0.34]);
         }
-      } else if (!p.dead) {
+      } else if (!p.dead && !p.hidden) {
         const w = VC6.WEAPONS[p.weapon];
         const shirtIdx = (p.clothes && p.clothes.shirt != null) ? p.clothes.shirt : 98;
         drawPerson(shirtIdx === 98 ? 98 : shirtIdx, p.x, p.y, p.z, p.h, p.walkPhase, 1, {
@@ -3892,6 +3909,11 @@
         pose: q.pose, cower: q.cowering, dive: q.diveDir, swim: q.swimming, run: q.running, umbrella: q.umbrella && !q.panicT,
         headYaw: q.lookYaw || 0, headPitch: q.lookPitch || 0, seatY: q.seatY, seed: q.id * 0.6
       });
+    }
+
+    // ---- 건물 실내 NPC (점원 · 댄서 · 관중 · 서장 …) ----
+    if (VC6.Interior && VC6.Interior.drawNpcs) {
+      try { VC6.Interior.drawNpcs(drawPerson); } catch (e) { console.error('interior npc:', e); }
     }
 
     // ---- 샌드박스 거리 소품 (소화전·가로등·신호등·벤치·울타리·주유기·ATM) ----

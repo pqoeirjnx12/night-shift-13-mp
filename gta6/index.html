@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>바이스 6 : 레오니다</title>
+<script>window.__GTA6_ERR=[];(function(){window.addEventListener('error',function(e){try{window.__GTA6_ERR.push((e.message||'error')+' @'+(e.filename||'').split('/').pop()+':'+(e.lineno||0));}catch(x){}});window.addEventListener('unhandledrejection',function(e){try{window.__GTA6_ERR.push('promise: '+(e.reason&&e.reason.message||e.reason));}catch(x){}});})();</script>
 <link rel="stylesheet" href="css/game.css">
 </head>
 <body>
@@ -175,7 +176,7 @@
     </div>
 
     <div id="rotate-hint" class="rotate-hint hidden"><span class="rh-label">↻ 가로로 보면 더 넓어요</span><button id="rotate-full">↻ 전체화면</button><button id="rotate-close" class="xbtn">✕</button></div>
-    <div id="hint-bar" class="hint-bar">WASD 이동 · E 탑승/상호작용(편의점·도색샵·세이프하우스·ATM) · M 스마트폰 · 마우스 조준+클릭 발사 · 1~8 무기 · Q 무기휠 · B 라디오 · Shift 부스트/수영 · Space 점프/드리프트</div>
+    <div id="hint-bar" class="hint-bar">WASD 이동 · E 탑승/상호작용/건물 입장(편의점·클럽·은행·경찰서·격투장·역) · M 스마트폰 · 마우스 조준+클릭 발사 · 1~8 무기 · Q 무기휠 · B 라디오 · Shift 부스트/수영 · Space 점프/드리프트</div>
   </div>
 
   <div id="death-overlay" class="hidden">
@@ -302,6 +303,7 @@
 <script src="js/game.js"></script>
 <script src="js/story.js"></script>
 <script src="js/sandbox.js"></script>
+<script src="js/interior.js"></script>
 <script src="js/gl3d.js"></script>
 <script src="js/rc2d.js"></script>
 <script src="js/net.js"></script>

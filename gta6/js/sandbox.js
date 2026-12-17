@@ -329,7 +329,7 @@
   SB.replyMsg = replyMsg;
 
   // ---------------------------------------------------------------- 지하 격투장 · 길거리 파이터
-  const CLUB = { x: -96, z: 62 };
+  const CLUB = { x: -96, z: 72.6 };
   SB.CLUB = CLUB;
   function clubPanel() {
     const p = G.player;
@@ -404,13 +404,15 @@
   SB.zones = [
     { id: 'store', kind: 'store', label: '24시 마트 — 계산대', x: -50, z: 98.8, r: 3.6 },
     { id: 'safe', kind: 'safe', label: '세이프하우스 — 잠자기/옷', x: 102.4, z: 42.8, r: 3.6, inside: { x0: 99.6, x1: 105.4, z0: 40.4, z1: 45.4 } },
+    { id: 'safe_bed', kind: 'safe', label: '침대 — 잠자기 (시간대 · 저장)', x: 103.6, z: 41.3, r: 1.7, inside: { x0: 99.6, x1: 105.4, z0: 40.4, z1: 45.4 } },
+    { id: 'safe_wardrobe', kind: 'safe', label: '옷장 — 옷 갈아입기', x: 105.1, z: 41.4, r: 1.3, inside: { x0: 99.6, x1: 105.4, z0: 40.4, z1: 45.4 } },
     { id: 'spray', kind: 'spray', label: "Pay 'n' Spray — 도색/수리", x0: -59.6, x1: -50.5, z0: 101, z1: 108.2, car: true },
     { id: 'tune', kind: 'tune', label: "Pay 'n' Spray — 튜닝", x: -55, z: 99.4, r: 3.4 },
     { id: 'gym_bench', kind: 'train', train: 'bench', label: '벤치프레스 — 근력', x: 101.2, z: 55.5, r: 2.2 },
     { id: 'gym_bag', kind: 'train', train: 'bag', label: '샌드백 — 체력', x: 106.5, z: 53.4, r: 2.2 },
     { id: 'gym_run', kind: 'train', train: 'run', label: '러닝머신 — 지구력', x: 110.0, z: 58.5, r: 2.2 },
     { id: 'gym_tire', kind: 'train', train: 'tire', label: '타이어 플립 — 근력', x: 104.0, z: 61.0, r: 2.2 },
-    { id: 'club', kind: 'club', label: '지하 격투장 — 판돈 대결', x: -96, z: 62, r: 4.2 },
+    { id: 'club', kind: 'club', label: '지하 격투장 — 판돈 대결', x: -96, z: 72.6, r: 4.2 },
     { id: 'station1', kind: 'station', sid: 'sub_dt', label: '다운타운역', x: -70, z: -40, r: 4.2 },
     { id: 'station2', kind: 'station', sid: 'sub_neon', label: '네온 스트립역', x: 30, z: 40, r: 4.2 },
     { id: 'station3', kind: 'station', sid: 'sub_air', label: '공항역 (KTX)', x: -160, z: 128, r: 4.2 },
@@ -1058,6 +1060,14 @@
     if (hack) { hack.live = false; hack = null; }
   }
   SB.closePanel = closePanel;
+  // 실내(interior.js)에서 쓰는 패널 API
+  SB.openPanel = openPanel;
+  SB.openStore = openStore;
+  SB.openSafe = openSafe;
+  SB.openATM = openATM;
+  SB.tunePanel = tunePanel;
+  SB.clubPanel = clubPanel;
+  SB.clubStart = clubStart;
   SB.isMenuOpen = function () { return !!panelKind || !!S.phoneOpen; };
 
   // 화면 페이드 (도색/수리 연출)

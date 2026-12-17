@@ -461,9 +461,14 @@
     return x >= h.x0 && x <= h.x1 && z >= h.z0 && z <= h.z1;
   };
   City.isWater = function (x, z) {
+    if (window.VC6 && window.VC6.Interior && window.VC6.Interior.isInside && window.VC6.Interior.isInside()) return false;
     return x > City.OCEAN_X && !City.inPier(x, z);
   };
   City.zoneAt = function (x, z) {
+    if (window.VC6 && window.VC6.Interior && window.VC6.Interior.isInside && window.VC6.Interior.isInside()) {
+      const it = window.VC6.Interior.active();
+      if (it) return it.name;
+    }
     const A = City.AIRPORT, SW = City.SWAMP;
     if (x >= A.x0 && x <= A.x1 && z >= A.z0 && z <= A.z1) return '레오니다 국제공항';
     if (x >= SW.x0 && x <= SW.x1 && z >= SW.z0 && z <= SW.z1) return '그래스리버 늪';
