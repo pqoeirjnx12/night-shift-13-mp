@@ -682,9 +682,41 @@
 
   UI.toLobby = toLobby;
 
+  /* ---------------- 입력 모드 (PC 마우스 ↔ 터치 자동 전환) ---------------- */
+  const HINT_TEXT = {
+    mouse: 'WASD 이동 · Shift 달리기 · 화면 클릭으로 마우스 고정 · E 상호작용 · Tab 태블릿 · 1/2/3 장비 · Q/R 문 · F 손전등',
+    touch: '왼쪽 화면 드래그 = 이동 · 오른쪽 화면 드래그 = 시점 · 버튼으로 손전등/장비/사용 · 📺 태블릿'
+  };
+  function setInputMode(mode) {
+    UI.inputMode = mode;
+    const root = document.documentElement;
+    root.classList.toggle('input-mouse', mode === 'mouse');
+    root.classList.toggle('input-touch', mode !== 'mouse');
+    const h = $('#hint');
+    if (h) h.textContent = HINT_TEXT[mode === 'mouse' ? 'mouse' : 'touch'];
+  }
+  UI.setInputMode = setInputMode;
+  function detectInputMode() {
+    const mq = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
+    const coarse = mq('(pointer: coarse)');
+    const fine = mq('(pointer: fine)');
+    setInputMode((coarse || (!fine && (navigator.maxTouchPoints || 0) > 0)) ? 'touch' : 'mouse');
+  }
+
   /* ---------------- 입력 ---------------- */
   function wireInput() {
     const view = $('#view');
+    detectInputMode();
+    window.addEventListener('resize', detectInputMode);
+    // 터치스크린 노트북: 손으로 터치하면 터치 버튼, 마우스를 쓰면 PC 키 안내로 자동 전환
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        if (UI.inputMode !== 'touch') setInputMode('touch');
+      } else if (e.pointerType === 'mouse' && UI.inputMode !== 'mouse') {
+        if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) setInputMode('mouse');
+      }
+    }, true);
+
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Tab') e.preventDefault();
       Game.onKey(e, true);
@@ -693,54 +725,90 @@
     window.addEventListener('keyup', (e) => Game.onKey(e, false));
     window.addEventListener('blur', () => { Object.keys(Game.keys).forEach((k) => (Game.keys[k] = false)); });
 
-    // 마우스 시점
-    let dragging = false, lx = 0, ly = 0;
+    // 마우스 시점 (포인터 락 시 movementX/Y · 락이 안 되면 클릭+드래그 폴백)
+    let dragging = false, dragId = null, lx = 0, ly = 0, lockSkip = false;
     view.addEventListener('pointerdown', (e) => {
       if (!UI.inGame) return;
-      dragging = true; lx = e.clientX; ly = e.clientY;
-      if (e.pointerType === 'mouse' && !document.pointerLockElement && view.requestPointerLock) {
-        try { view.requestPointerLock(); } catch (err) {}
+      if (e.pointerType === 'mouse') {
+        if (!dragging) { dragging = true; dragId = e.pointerId; lx = e.clientX; ly = e.clientY; }
+        if (!document.pointerLockElement && view.requestPointerLock) {
+          try {
+            const pr = view.requestPointerLock();
+            if (pr && pr.catch) pr.catch(() => {});
+          } catch (err) {}
+        }
+      } else if (dragId === null && !dragging) {
+        dragging = true; dragId = e.pointerId; lx = e.clientX; ly = e.clientY;
       }
     });
-    window.addEventListener('pointerup', () => { dragging = false; });
+    window.addEventListener('pointerup', (e) => {
+      if (dragId === null || e.pointerId === undefined || e.pointerId === dragId) { dragging = false; dragId = null; }
+    });
+    window.addEventListener('pointercancel', (e) => {
+      if (dragId === null || e.pointerId === undefined || e.pointerId === dragId) { dragging = false; dragId = null; }
+    });
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement === view) { lockSkip = true; dragging = false; dragId = null; }
+    });
     window.addEventListener('pointermove', (e) => {
       if (!UI.inGame) return;
       if (document.pointerLockElement === view) {
+        // 락이 막 잡힌 직후 커서 재배치로 들어오는 큰 이동량은 버린다(시점이 확 돌지 않게)
+        if (lockSkip) { lockSkip = false; return; }
         Game.look(e.movementX || 0, e.movementY || 0);
-      } else if (dragging) {
-        Game.look(e.clientX - lx, e.clientY - ly);
+      } else if (dragging && (dragId === null || e.pointerId === dragId)) {
+        const dx = e.clientX - lx, dy = e.clientY - ly;
         lx = e.clientX; ly = e.clientY;
+        Game.look(dx, dy);
       }
     });
     view.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 
-    // 조이스틱
-    const joy = $('#joy'), knob = $('#joy-knob');
+    // 조이스틱 — 왼쪽 화면 영역(.move-pad) 아무 곳이나 누르면 그 자리에서 시작하는 동적 스틱
+    const pad = $('.move-pad'), joy = $('#joy'), knob = $('#joy-knob');
     let jid = null, jx = 0, jy = 0;
-    const rectOf = () => joy.getBoundingClientRect();
-    joy.addEventListener('pointerdown', (e) => {
-      jid = e.pointerId; const r = rectOf();
-      jx = r.left + r.width / 2; jy = r.top + r.height / 2;
-      joy.setPointerCapture(e.pointerId);
-      e.preventDefault();
-    });
-    joy.addEventListener('pointermove', (e) => {
-      if (jid !== e.pointerId) return;
-      const dx = e.clientX - jx, dy = e.clientY - jy;
-      const max = 42;
-      const len = Math.hypot(dx, dy) || 1;
-      const k = Math.min(1, len / max);
-      knob.style.transform = `translate(${(dx / len) * k * max}px,${(dy / len) * k * max}px)`;
-      Game.setMove((dx / len) * k, -(dy / len) * k, true);
-      e.preventDefault();
-    });
-    const endJoy = (e) => {
-      if (jid !== e.pointerId) return;
-      jid = null; knob.style.transform = 'translate(0,0)';
-      Game.setMove(0, 0, false);
-    };
-    joy.addEventListener('pointerup', endJoy);
-    joy.addEventListener('pointercancel', endJoy);
+    if (pad && joy && knob) {
+      const clampN = (v, a, b) => (v < a ? a : (v > b ? b : v));
+      pad.addEventListener('pointerdown', (e) => {
+        if (!UI.inGame || jid !== null) return;
+        if (e.pointerType === 'mouse') return;
+        const pr = pad.getBoundingClientRect();
+        const half = (joy.offsetWidth || 112) / 2;
+        const cx = clampN(e.clientX - pr.left, half, Math.max(half, pr.width - half));
+        const cy = clampN(e.clientY - pr.top, half, Math.max(half, pr.height - half));
+        jid = e.pointerId; jx = e.clientX; jy = e.clientY;
+        joy.classList.add('drag');
+        joy.style.left = cx + 'px'; joy.style.top = cy + 'px';
+        knob.style.transform = 'translate(0,0)';
+        try { pad.setPointerCapture(e.pointerId); } catch (err) {}
+        Game.setMove(0, 0, true);
+        e.preventDefault();
+      });
+      pad.addEventListener('pointermove', (e) => {
+        if (jid === null || e.pointerId !== jid) return;
+        const dx = e.clientX - jx, dy = e.clientY - jy;
+        const max = Math.max(24, (joy.offsetWidth || 112) * 0.36);
+        const len = Math.hypot(dx, dy);
+        const k = Math.min(1, len / max);
+        const nx = len ? dx / len : 0, ny = len ? dy / len : 0;
+        knob.style.transform = `translate(${(nx * k * max).toFixed(1)}px,${(ny * k * max).toFixed(1)}px)`;
+        if (len / max < 0.12) Game.setMove(0, 0, true);
+        else Game.setMove(nx * k, -ny * k, true);
+        e.preventDefault();
+      });
+      const endJoy = (e) => {
+        if (jid === null) return;
+        if (e && e.pointerId != null && e.pointerId !== jid) return;
+        jid = null; knob.style.transform = 'translate(0,0)';
+        joy.classList.remove('drag');
+        joy.style.left = ''; joy.style.top = '';
+        Game.setMove(0, 0, false);
+      };
+      pad.addEventListener('pointerup', endJoy);
+      pad.addEventListener('pointercancel', endJoy);
+      pad.addEventListener('lostpointercapture', endJoy);
+      window.addEventListener('blur', () => endJoy());
+    }
 
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) Object.keys(Game.keys).forEach((k) => (Game.keys[k] = false));

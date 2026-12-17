@@ -206,6 +206,13 @@
         this.endLook(e);
       };
 
+      /* 터치스크린 PC: 화면을 손으로 만지면 터치 조작키 표시, 마우스를 쓰면 PC 모드로 자동 복귀 */
+      window.addEventListener('pointerdown', (e) => {
+        const root = document.documentElement;
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') root.classList.add('touch-active');
+        else if (e.pointerType === 'mouse' && window.matchMedia && window.matchMedia('(pointer: fine)').matches) root.classList.remove('touch-active');
+      }, true);
+
       if (stage) stage.addEventListener('pointerdown', onDown, { passive: false });
       window.addEventListener('pointermove', onMove, { passive: false });
       window.addEventListener('pointerup', onUp, { passive: false });

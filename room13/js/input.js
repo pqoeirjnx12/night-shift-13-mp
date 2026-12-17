@@ -206,6 +206,13 @@
         this.endLook(e);
       };
 
+      /* 터치스크린 PC: 화면을 손으로 만지면 터치 조작키 표시, 마우스를 쓰면 PC 모드로 자동 복귀 */
+      window.addEventListener('pointerdown', (e) => {
+        const root = document.documentElement;
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') root.classList.add('touch-active');
+        else if (e.pointerType === 'mouse' && window.matchMedia && window.matchMedia('(pointer: fine)').matches) root.classList.remove('touch-active');
+      }, true);
+
       if (stage) stage.addEventListener('pointerdown', onDown, { passive: false });
       window.addEventListener('pointermove', onMove, { passive: false });
       window.addEventListener('pointerup', onUp, { passive: false });
@@ -231,20 +238,30 @@
         }, { passive: false });
       }
 
-      /* ---------- 달리기 버튼 (모바일 · 누르고 있는 동안 질주) ---------- */
+      /* ---------- 달리기 버튼 (모바일 · 누르고 있는 동안 질주) ----------
+         누른 손가락(pointerId)을 기억해 그 손가락이 떨어질 때만 풀어 준다.
+         다른 손가락으로 시점을 조작하다 떼도 달리기가 끊기지 않는다. */
       const runEl = document.getElementById('btn-run');
       if (runEl) {
+        let runId = null;
         const runOn = (e) => {
           e.stopPropagation(); e.preventDefault();
+          runId = e.pointerId;
           this.runBtn = true;
           runEl.classList.add('press');
+          try { runEl.setPointerCapture(e.pointerId); } catch (er) {}
         };
-        const runOff = () => { this.runBtn = false; runEl.classList.remove('press'); };
+        const runOff = (e) => {
+          if (runId !== null && e && e.pointerId !== undefined && e.pointerId !== runId) return;
+          runId = null;
+          this.runBtn = false;
+          runEl.classList.remove('press');
+        };
         runEl.addEventListener('pointerdown', runOn, { passive: false });
         runEl.addEventListener('pointerup', runOff);
         runEl.addEventListener('pointercancel', runOff);
-        runEl.addEventListener('pointerleave', runOff);
-        window.addEventListener('pointerup', runOff);
+        runEl.addEventListener('lostpointercapture', runOff);
+        window.addEventListener('blur', () => { runId = null; this.runBtn = false; runEl.classList.remove('press'); });
       }
 
       /* ---------- 키보드 ---------- */
