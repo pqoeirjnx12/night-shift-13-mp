@@ -94,6 +94,180 @@
   };
 
   // ---------- 플레이어 ----------
+  // ---------- 신 모드 (God Mode) ----------
+  G.god = { on: false, invincible: false, ammo: false, stamina: false, superJump: false, fly: false, onePunch: false, speed: 1, gravity: 1 };
+  function godToggle(key) {
+    const gd = G.god;
+    if (key === 'all') {
+      gd.on = !gd.on;
+      gd.invincible = gd.ammo = gd.stamina = gd.superJump = gd.fly = gd.onePunch = gd.on;
+      toast(gd.on ? '⚡ 신 모드 ON — 무적 · 무한탄약 · 비행 · 원펀치' : '신 모드 OFF', gd.on ? 'good' : 'info');
+      return gd.on;
+    }
+    gd[key] = !gd[key];
+    gd.on = gd.invincible && gd.ammo && gd.stamina && gd.superJump && gd.fly && gd.onePunch;
+    const names = { invincible: '무적', ammo: '무한 탄약', stamina: '무한 스태미나', superJump: '슈퍼 점프', fly: '비행', onePunch: '원펀치' };
+    toast((gd[key] ? '⚡ ' : '· ') + names[key] + ' ' + (gd[key] ? 'ON' : 'OFF'), 'info');
+    return gd[key];
+  }
+  Game.godToggle = godToggle;
+
+  // ---------- 채팅 자연어 명령 실행기 ----------
+  const PLACE_ALIAS = {
+    '공항': [-150, 146], 'airport': [-150, 146], '늪': [-66, -186], 'swamp': [-66, -186],
+    '해변': [100, 30], 'beach': [100, 30], '다운타운': [-60, -80], 'downtown': [-60, -80],
+    '도장': [30, -14], '체육관': [30, -14], '헬스장': [105, 57], '짐': [105, 57],
+    '피어': [150, 100], 'pier': [150, 100], '경찰서': [-22, 4], '마트': [-50, 98]
+  };
+  function num(txt, dflt) {
+    const m = String(txt).match(/(-?\d+(?:\.\d+)?)\s*(만|천|k|m)?/i);
+    if (!m) return dflt;
+    let v = parseFloat(m[1]);
+    if (m[2] === '만') v *= 10000;
+    else if (m[2] === '천') v *= 1000;
+    else if (m[2] === 'k') v *= 1000;
+    else if (m[2] === 'm') v *= 1000000;
+    return v;
+  }
+  function whereAmI() {
+    const p = G.player;
+    return { x: p.inCar ? p.inCar.x : p.x, z: p.inCar ? p.inCar.z : p.z };
+  }
+  Game.command = function (text) {
+    const raw = String(text || '').trim();
+    if (!raw) return false;
+    const t0 = raw.toLowerCase();
+    const p = G.player;
+    const here = whereAmI();
+    const SB = VC6.Sandbox || {};
+    const say = (m, k) => { toast(m, k || 'good'); return true; };
+    // 돈
+    if (/(돈|현금|머니|money|cash)/.test(t0) && !/(수배|차|경찰)/.test(t0)) {
+      const n = num(t0, 10000);
+      Game.addMoney(Math.round(n));
+      return say('💰 $' + Math.round(n).toLocaleString() + ' 지급 (현금 $' + Math.round(p.money) + ')');
+    }
+    // 신 모드
+    if (/(신\s*모드|갓\s*모드|god)/.test(t0)) return say(godToggle('all') ? '⚡ 신 모드 ON' : '신 모드 OFF');
+    if (/무적|invinc/.test(t0)) return say(godToggle('invincible') ? '🛡 무적 ON' : '무적 OFF');
+    if (/(무한|인피니트).*(탄|총알|ammo)/.test(t0) || /무한탄약/.test(t0)) return say(godToggle('ammo') ? '🔫 무한 탄약 ON' : '무한 탄약 OFF');
+    if (/무한.*(스태|기력|지구력)/.test(t0)) return say(godToggle('stamina') ? '🫁 무한 스태미나 ON' : 'OFF');
+    if (/슈퍼\s*점프|superjump/.test(t0)) return say(godToggle('superJump') ? '🦘 슈퍼 점프 ON' : 'OFF');
+    if (/(비행|날기|플라이|fly|노클립)/.test(t0)) return say(godToggle('fly') ? '🕊 비행 ON — Space 상승 / Shift 하강' : '비행 OFF');
+    if (/원펀치|한방|onepunch/.test(t0)) return say(godToggle('onePunch') ? '👊 원펀치 ON' : 'OFF');
+    // 차량 소환
+    const carMap = [
+      [/스포츠|슈퍼카|sports/, 'sports'], [/머슬|muscle/, 'muscle'], [/경찰차|police/, 'police'],
+      [/장갑|armored|탱크/, 'armored'], [/구급|ambulance/, 'ambulance'], [/수송|van|밴/, 'van'],
+      [/오토바이|바이크|motor/, 'motorcycle'], [/세단|sedan|승용/, 'sedan']
+    ];
+    if (/(차|자동차|카|car|vehicle)/.test(t0) && !/경찰\s*출동/.test(t0)) {
+      let kind = 'sports';
+      for (const [re, k] of carMap) if (re.test(t0)) kind = k;
+      const v = SB.callVehicle ? (SB.callVehicle(kind), kind) : null;
+      return say('🚗 ' + (VC6.VTYPE[kind] ? VC6.VTYPE[kind].name : kind) + ' 소환');
+    }
+    if (/헬기|헬리콥터|heli/.test(t0)) { if (SB.callVehicle) SB.callVehicle('heli'); return say('🚁 헬기 소환'); }
+    if (/(보트|배|제트스키|boat|jetski)/.test(t0)) { if (SB.callVehicle) SB.callVehicle('jetski'); return say('🚤 보트 소환'); }
+    // 수배 조절
+    if (/수배/.test(t0) && !/경찰차/.test(t0)) {
+      if (/해제|클리어|풀|없애|지워/.test(t0)) {
+        p.stars = 0; p.evadeT = 0;
+        for (const q of G.people) if (q.kind === 'cop') { q.state = 'leave'; q.leaveT = 4; q.aggroT = 0; }
+        for (const v of G.vehicles) if (v.ai && v.ai.kind === 'chase') { v.ai = null; v.siren = false; v.retireT = 6; }
+        return say('✔ 수배 해제');
+      }
+      const n = num(t0, 2);
+      p.stars = U.clamp(Math.round(n), 0, 5); p.evadeT = 0;
+      return say('★ 수배 단계 → ' + p.stars);
+    }
+    // 경찰 / 수배
+    if (/경찰|police|cop/.test(t0)) {
+      if (/소환|불러|출동|보내/.test(t0)) { if (SB.call911) SB.call911('police'); return say('🚔 경찰 출동 요청'); }
+      const n = num(t0, 2);
+      p.stars = U.clamp(Math.round(n), 0, 5);
+      return say('★ 수배 단계 → ' + p.stars);
+    }
+    if (/수배\s*해제|클리어|도망|쫓아내/.test(t0)) {
+      p.stars = 0; p.evadeT = 0;
+      for (const q of G.people) if (q.kind === 'cop') { q.state = 'leave'; q.leaveT = 4; q.aggroT = 0; }
+      for (const v of G.vehicles) if (v.ai && v.ai.kind === 'chase') { v.ai = null; v.siren = false; v.retireT = 6; }
+      return say('✔ 수배 해제');
+    }
+    // 시간 / 날씨
+    if (/아침|morning/.test(t0)) { G.phase = 0.34; return say('🌅 아침으로'); }
+    if (/노을|저녁|석양|sunset/.test(t0)) { G.phase = 0.74; return say('🌇 노을로'); }
+    if (/밤|night/.test(t0)) { G.phase = 0.9; return say('🌙 밤으로'); }
+    if (/새벽|dawn/.test(t0)) { G.phase = 0.2; return say('🌄 새벽으로'); }
+    if (/비|rain|폭우/.test(t0)) {
+      if (SB.setWeather) SB.setWeather(/폭우|천둥|storm/.test(t0) ? 'storm' : 'rain');
+      else if (SB.S) SB.S.weather.kind = /폭우/.test(t0) ? 'storm' : 'rain';
+      return say('🌧 비를 내린다');
+    }
+    if (/맑|개|clear|해떠/.test(t0)) { if (SB.setWeather) SB.setWeather('clear'); return say('☀️ 맑음'); }
+    // 순간이동
+    if (/(순간이동|텔레포트|tp|이동|가줘|워프)/.test(t0)) {
+      let dest = null;
+      for (const k in PLACE_ALIAS) if (t0.includes(k)) dest = PLACE_ALIAS[k];
+      const nums = t0.match(/-?\d+(?:\.\d+)?/g);
+      if (!dest && nums && nums.length >= 2) dest = [parseFloat(nums[0]), parseFloat(nums[1])];
+      if (!dest) return say('📍 장소를 모르겠다 — 예: "공항으로 순간이동", "텔레포트 30 -20"', 'warn');
+      if (p.inCar) { p.inCar.x = dest[0]; p.inCar.z = dest[1]; p.inCar.vx = p.inCar.vz = 0; }
+      p.x = dest[0]; p.z = dest[1]; p.y = 0; p.vx = p.vz = 0;
+      return say('✨ (' + Math.round(dest[0]) + ', ' + Math.round(dest[1]) + ') 로 이동');
+    }
+    // 폭발 / 학살
+    if (/(폭발|터뜨|폭파|explode)/.test(t0)) {
+      let n = 0;
+      for (const v of G.vehicles) {
+        if (v.dead || v.controlled) continue;
+        if (U.dist(v.x, v.z, here.x, here.z) < 45) { explodeVehicle(v, 'player'); n++; }
+      }
+      burst(here.x, 1.0, here.z, 26, [1, 0.6, 0.2], 9, 0.6, 'glow', 0.7);
+      shakeCam(0.8);
+      return say('💥 주변 차량 ' + n + '대 폭발');
+    }
+    if (/(죽여|학살|전멸|kill|처치)/.test(t0)) {
+      let n = 0;
+      for (const q of G.people) {
+        if (!q.alive || q.sparFoe) continue;
+        if (U.dist(q.x, q.z, here.x, here.z) < 40) { killPerson(q, 'player'); n++; }
+      }
+      return say('💀 주변 인물 ' + n + '명 제압');
+    }
+    if (/(중력|gravity)/.test(t0)) {
+      G.god.gravity = num(t0, 1);
+      return say('🌍 중력 ×' + G.god.gravity);
+    }
+    if (/(속도|speed)/.test(t0)) {
+      G.god.speed = U.clamp(num(t0, 1), 0.2, 4);
+      return say('🏃 이동 속도 ×' + G.god.speed);
+    }
+    if (/(체력|최대체력|hp)/.test(t0) && !/무한/.test(t0)) {
+      const n = num(t0, 200);
+      p.maxHp = n; p.hp = n;
+      return say('❤️ 최대 체력 ' + n);
+    }
+    if (/(근력|힘|스트렝스|strength)/.test(t0)) {
+      p.stats = p.stats || { str: 0, sta: 0, hp: 0 };
+      p.stats.str = U.clamp(num(t0, 50), 0, 50);
+      if (VC6.Sandbox && VC6.Sandbox.statLevels) VC6.Sandbox.statLevels(p);
+      return say('💪 근력 강화 (Lv.' + (1 + Math.floor(p.stats.str / 5)) + ')');
+    }
+    if (/(무기|weapon|총)/.test(t0)) {
+      const map = [[/권총|피스톨|pistol/, 1], [/smg|기관단총/, 2], [/라이플|rifle/, 3], [/샷건|shotgun/, 4], [/방망이|bat/, 5], [/수류탄|grenade/, 6], [/화염병|molotov/, 7], [/주먹|fist/, 0]];
+      let idx = 1;
+      for (const [re, i] of map) if (re.test(t0)) idx = i;
+      p.weapon = idx;
+      return say('🔫 ' + VC6.WEAPONS[idx].name + ' 장착');
+    }
+    if (/(저장|세이브|save)/.test(t0)) { saveGame(); return say('💾 저장 완료'); }
+    if (/(불러|로드|load)/.test(t0)) { loadGame(); applyHeroState(G.activeHero, true); return say('💾 저장 불러오기'); }
+    if (/(격투|도장|스파링|체육관)/.test(t0)) { if (SB.sparPanel) { SB.sparPanel(); return true; } }
+    if (/(헬스|훈련|운동|벤치|샌드백)/.test(t0)) { if (SB.doTrain) { SB.doTrain(/지구력|러닝/.test(t0) ? 'run' : /체력|샌드백/.test(t0) ? 'bag' : 'bench'); return true; } }
+    return false;
+  };
+
   // ---------- 두 주인공 · 자동 저장 ----------
   const SAVE_KEY = 'vc6_save_v3';
   const HEROES = {
@@ -188,7 +362,8 @@
       fireCd: 0, inCar: null, dead: false, deadT: 0, hurtT: 0, regenT: 0, aimDir: 0, punchT: 0,
       name: '나', netId: 'host', walkPhase: 0, lastShotT: -9, kills: 0,
       swim: false, stamina: 100, maxStamina: 100, drownT: 0, onRoof: 0, fallFrom: 0, clothes: loadClothes(),
-      poseDebug: null, invuln: 0, coverMode: false, rollT: 0, rollCd: 0, hero: 'lucia'
+      poseDebug: null, invuln: 0, coverMode: false, rollT: 0, rollCd: 0, hero: 'lucia',
+      stats: { str: 0, sta: 0, hp: 0 }, trainT: 0, trainKind: null, fightStyle: 'brawl', styles: {}, comboN: 0
     };
   }
 
@@ -442,6 +617,13 @@
     G.player = makePlayer();
     setupMissions();
     spawnParked();
+    spawnBus();
+    const v2 = spawnBus(); v2.busData.i = 3; v2.x = BUS_ROUTE[3][0]; v2.z = BUS_ROUTE[3][1];
+    // 길거리 파이터 (근접 결투 신청 가능)
+    for (const [fx, fz] of [[14, 6], [-34, -6], [54, 44]]) {
+      const q = addPerson('citizen', fx, fz, { hp: 90, state: 'idle', home: { x: fx, z: fz }, speed: 1.2 });
+      q.role = 'fighter'; q.fighter = true; q.shirt = 8; q.hp = 90; q.maxHp = 90;
+    }
     spawnInitialTraffic();
     spawnCitizens(12);
     spawnGangs();
@@ -614,6 +796,7 @@
     G.timeSinceCrime = 0;
     p.stars = Math.min(5, p.stars + n);
     G.wantedCd = 1.1; p.evadeT = 0;
+    if (VC6.Sandbox && VC6.Sandbox.socialEvent) VC6.Sandbox.socialEvent('crime');
     if (p.stars > before) {
       toast('★'.repeat(p.stars) + ' 수배 — ' + reason, 'warn');
       Audio.play('star');
@@ -624,6 +807,7 @@
 
   function applyPlayerDamage(dmg, srcX, srcZ) {
     const p = G.player;
+    if (G.god.invincible) return;
     if (p.invuln > 0.05) dmg *= 0.35;
     else if (p.coverMode) dmg *= 0.5;
     if (!p || p.dead || G.godMode) return;
@@ -830,6 +1014,7 @@
   Game.acceptMission = acceptMission;
 
   function completeMission(m) {
+    if (VC6.Sandbox && VC6.Sandbox.socialEvent) VC6.Sandbox.socialEvent('mission');
     if (m.state !== 'active') return;
     m.state = 'idle'; m.cd = 18; m.stage = 0;
     Game.addMoney(m.reward);
@@ -957,19 +1142,43 @@
     const w = WEAPONS[p.weapon];
     if (p.fireCd > 0 || p.reloading) return;
     if (w.melee) {
-      p.fireCd = w.rate; p.punchT = 0.22;
+      // 격투 스타일 (복싱 · MMA · 주짓수) 적용
+      const SB = VC6.Sandbox || {};
+      const style = (w.id === 'fist' && SB.STYLES && p.fightStyle && SB.STYLES[p.fightStyle]) ? SB.STYLES[p.fightStyle] : null;
+      const strLv = p.stats ? Math.floor((p.stats.str || 0) / 5) : 0;
+      const dmgMul = (style ? style.dmg : 1) * (1 + 0.10 * strLv);
+      const range = w.id === 'fist' && style ? style.range : w.range;
+      const rate = style ? Math.min(w.rate, style.rate) : w.rate;
+      p.fireCd = rate; p.punchT = 0.22;
+      if (G.god.onePunch) { p.fireCd = 0.12; }
+      p.comboN = (p.comboN || 0) + 1;
+      let comboHit = false;
+      if (style && style.combo && p.comboN % style.combo === 0) { comboHit = true; }
+      if (style && (style.kick || style.takedown) && p.comboN % 3 === 0) comboHit = true;
       Audio.play(w.id === 'bat' ? 'bat' : 'fist');
+      if (style && comboHit) toast(style.name + ' ' + (style.takedown ? '잡아메치기!' : style.kick ? '킥!' : '훅!'), 'info');
       // 전방 근접 타격 (배트는 넓고 강하게, 타격 시 상대를 밀쳐냄)
       const fx = Math.cos(p.h), fz = Math.sin(p.h);
       let hitAny = false;
+      const baseDmg = w.dmg * dmgMul * (comboHit ? 1.75 : 1) * (G.god.onePunch ? 40 : 1);
       for (const q of G.people) {
         if (!q.alive || q.kind === 'driver') continue;
         const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
-        if (d < w.range && (dx * fx + dz * fz) / (d || 1) > (w.id === 'bat' ? 0.4 : 0.55)) {
-          applyDamagePerson(q, w.dmg, 'player');
+        if (d < range && (dx * fx + dz * fz) / (d || 1) > (w.id === 'bat' ? 0.4 : 0.55)) {
+          if (q.sparFoe && G.spar) {
+            G.spar.foeHp = Math.max(0, G.spar.foeHp - baseDmg);
+            q.x += fx * 0.35; q.z += fz * 0.35;
+            q.stunT = 0.25; q.hp = Math.max(1, q.hp);
+            Audio.play('hit', { vol: 0.5 });
+            G.hitMark = 0.15; G.hitMarkEnemy = false;
+            if (G.spar.foeHp <= 0) VC6.Sandbox.sparEnd(true);
+            hitAny = true;
+            continue;
+          }
+          applyDamagePerson(q, baseDmg, 'player');
           const kn = w.knock || 0.8;
-          q.x += fx * kn; q.z += fz * kn;
-          q.stunT = w.id === 'bat' ? 0.8 : 0.25;
+          q.x += fx * (comboHit && style && style.takedown ? 1.8 : kn); q.z += fz * (comboHit && style && style.takedown ? 1.8 : kn);
+          q.stunT = comboHit ? 1.5 : (w.id === 'bat' ? 0.8 : 0.25);
           hitAny = true; G.hitMark = 0.15; G.hitMarkEnemy = q.kind !== 'citizen';
         }
       }
@@ -1896,6 +2105,7 @@
         continue;
       }
       if (p.kind === 'driver') { if (p.car) { p.x = p.car.x; p.z = p.car.z; } continue; }
+      if (p.sparFoe) { p.moving = false; p.pose = 'idle'; continue; }
       p.hitFlash = Math.max(0, (p.hitFlash || 0) - dt);
       if (p.kind === 'citizen') { updateCitizen(p, dt); }
       else if (p.kind === 'cop') {
@@ -2123,6 +2333,22 @@
       p.reloadT -= dt;
       if (p.reloadT <= 0) { p.reloading = false; p.mag[p.weapon] = WEAPONS[p.weapon].mag; }
     }
+    if (G.god.ammo) { for (let i = 0; i < WEAPONS.length; i++) if (WEAPONS[i].mag) p.mag[i] = WEAPONS[i].mag; }
+    if (p.ridingBus) {
+      const b = p.ridingBus;
+      p.x = b.x + Math.cos(b.h + Math.PI / 2) * 1.1;
+      p.z = b.z + Math.sin(b.h + Math.PI / 2) * 1.1;
+      p.y = 0.8; p.vx = p.vz = 0; p.h = b.h;
+      p.moving = false; p.poseDebug = 'drive';
+      if (G.input.jump || G.keys['KeyE']) {
+        G.input.jump = false; G.keys['KeyE'] = false;
+        p.ridingBus = null; p.y = 0;
+        p.x = b.x + Math.cos(b.h + Math.PI / 2) * 2.6;
+        p.z = b.z + Math.sin(b.h + Math.PI / 2) * 2.6;
+        toast('🚌 버스에서 내렸다', 'info');
+      }
+      return;
+    }
     if (p.inCar) {
       const car = p.inCar;
       const cT0 = VTYPES[car.type];
@@ -2201,17 +2427,31 @@
     const swimming = City.isWater(p.x, p.z) && p.y <= 0.4;
     if (swimming && !p.swim) { Audio.play('splash', { vol: 0.8 }); burst(p.x, 0.15, p.z, 10, [0.85, 0.95, 1], 3.2, 0.3, 'glow', 0.5); }
     p.swim = swimming;
-    const spd = swimming ? 3.2 * (sprint ? 1.28 : 1) : 5.0 * (sprint ? 1.42 : 1);
+    let spd = swimming ? 3.2 * (sprint ? 1.28 : 1) : 5.0 * (sprint ? 1.42 : 1);
+    if (G.god.on || G.god.speed !== 1) spd *= (G.god.speed || 1);
+    if (G.god.fly) spd *= 3.2;
     p.vx = U.damp(p.vx, wx * spd, swimming ? 6 : 14, dt);
     p.vz = U.damp(p.vz, wz * spd, swimming ? 6 : 14, dt);
     // 이동/조이스틱 방향으로 캐릭터가 자연스럽게 바라본다
     if (moveAng != null) p.h = U.angDamp(p.h, moveAng, 16, dt);
+    // 신 모드: 비행 / 슈퍼 점프
+    if (G.god.fly) {
+      p.vy = 0;
+      const up = (k['Space'] || inp.jump || k['ShiftLeft']) ? 1 : 0;
+      const dn = (inp.brake || k['ControlLeft'] || k['KeyF'] && false) ? 1 : 0;
+      p.y = Math.max(0.2, p.y + (up - dn) * 12 * dt);
+      p.swim = false; p.drownT = 0;
+      if (p.y > ground0 + 0.4) { p.stamina = p.maxStamina; }
+    }
     // 점프
-    if (!swimming && (inp.jump || k['Space'] || k['KeyJ']) && p.y <= ground0 + 0.02 && p.vy <= 0) { p.vy = 5.6; p.y = ground0 + 0.02; inp.jump = false; Audio.play('jump'); }
+    if (!swimming && (inp.jump || k['Space'] || k['KeyJ']) && p.y <= ground0 + 0.02 && p.vy <= 0) {
+      p.vy = G.god.superJump ? 15 : 5.6; p.y = ground0 + 0.02; inp.jump = false; Audio.play('jump');
+    }
     if (swimming) {
       // 물에 떠서 해엄 (수면에 반쫙 잠긴 자세)
       p.vy = 0; p.y = -0.62 + Math.sin(G.t * 2.4) * 0.05;
       p.stamina = Math.max(0, (p.stamina == null ? 100 : p.stamina) - dt * (sprint ? 13 : 6.5));
+      if (G.god.stamina) p.stamina = p.maxStamina || 100;
       if (Math.random() < dt * 4) {
         addFx({ x: p.x + U.rand(-0.7, 0.7), y: 0.04, z: p.z + U.rand(-0.7, 0.7), vx: 0, vy: U.rand(0.6, 1.4), vz: 0, life: 0.5, max: 0.5, size: 0.42, color: [0.82, 0.94, 1], kind: 'glow', grav: 4 });
       }
@@ -2220,9 +2460,10 @@
         if (p.drownT > 0.55) { p.drownT = 0; applyPlayerDamage(8, p.x, p.z); toast('💨 기력 소진 — 익사 위험! 해변으로 나가라', 'warn'); }
       } else p.drownT = 0;
     } else {
-      p.stamina = Math.min(100, (p.stamina == null ? 100 : p.stamina) + dt * 24);
+      p.stamina = Math.min(p.maxStamina || 100, (p.stamina == null ? 100 : p.stamina) + dt * 24);
+      if (G.god.stamina) p.stamina = p.maxStamina || 100;
       p.drownT = 0;
-      p.vy -= 16 * dt; p.y += p.vy * dt;
+      if (!G.god.fly) { p.vy -= 16 * dt * (G.god.gravity || 1); p.y += p.vy * dt; }
       const ground = (SB && SB.groundAt) ? SB.groundAt(p.x, p.z, p.y + 0.6) : 0;
       if (p.y <= ground) {
         if (p.vy < -17) { applyPlayerDamage(Math.min(78, (Math.abs(p.vy) - 17) * 2.8), p.x, p.z); toast('🤕 높은 곳에서 떨어졌다', 'warn'); Audio.play('hurt'); }
@@ -2438,7 +2679,8 @@
       }
       if (v.controlled) continue;
       if (v.ai) {
-        if (v.ai.kind === 'traffic') updateTrafficCar(v, dt);
+        if (v.ai.kind === 'bus') updateBus(v, dt);
+        else if (v.ai.kind === 'traffic') updateTrafficCar(v, dt);
         else if (v.ai.kind === 'chase') updateChaserCar(v, dt);
       } else {
         // 자유 물리 (정차/널링) — 마찰로 정지
@@ -2653,6 +2895,49 @@
     W.flash = Math.max(0, (W.flash || 0) - dt * 2.2);
   }
   Game.updateWeather = updateWeather;
+
+  // ---------- 시내버스 (실시간 승차) ----------
+  const BUS_ROUTE = [[10, -3], [50, -3], [86, -3], [86, 37], [50, 37], [10, 37], [10, 77], [50, 77], [50, -3]];
+  function spawnBus() {
+    const v = makeVehicle('van', [0.95, 0.72, 0.2], BUS_ROUTE[0][0], BUS_ROUTE[0][1], 0, { tag: 'bus' });
+    v.busData = { i: 0, wait: 0, s: 0, riders: 0 };
+    v.ai = { kind: 'bus' };
+    v.hp = v.maxHp = 400;
+    return v;
+  }
+  Game.spawnBus = spawnBus;
+  Game.boardBus = function () {
+    const p = G.player;
+    let best = null, bd = 25;
+    for (const v of G.vehicles) {
+      if (v.tag !== 'bus' || v.dead) continue;
+      const d = U.dist2(p.x, p.z, v.x, v.z);
+      if (d < bd) { bd = d; best = v; }
+    }
+    if (!best) { toast('🚌 근처에 버스가 없다', 'warn'); return false; }
+    p.ridingBus = best; p.inCar = null;
+    toast('🚌 버스 탑승 — Space(점프)로 하차', 'good');
+    Audio.play('door', { vol: 0.5 });
+    return true;
+  };
+  function updateBus(v, dt) {
+    const b = v.busData;
+    const tgt = BUS_ROUTE[(b.i + 1) % BUS_ROUTE.length];
+    const dx = tgt[0] - v.x, dz = tgt[1] - v.z, d = Math.hypot(dx, dz);
+    if (b.wait > 0) { b.wait -= dt; v.vx = v.vz = 0; v.braking = true; return; }
+    if (d < 2.5) {
+      b.i = (b.i + 1) % BUS_ROUTE.length;
+      if (b.i % 3 === 0) { b.wait = 4.5; Audio.play('horn', { vol: 0.25 }); }
+      return;
+    }
+    const sp = 8.5;
+    v.vx = (dx / d) * sp; v.vz = (dz / d) * sp;
+    v.x += v.vx * dt; v.z += v.vz * dt;
+    v.h = Math.atan2(v.vz, v.vx);
+    v.braking = false;
+    v._spin = ((v._spin || 0) + sp * dt / 0.44) % (Math.PI * 200);
+    if (v.driver) { v.driver.x = v.x; v.driver.z = v.z; v.driver.h = v.h; }
+  }
 
   // ---------- 목격자 신고 시스템 (911) ----------
   // 플레이어가 범죄를 저지르면 주변 시민이 놀라고, 일부는 전화로 신고한다.
@@ -2883,6 +3168,41 @@
     updateMissions(dt);
     updateFx(dt);
     updateCitizenSpawner(dt);
+    // 헬스장 훈련 · 격투 스파링
+    {
+      const p = G.player;
+      if (p.trainT > 0) {
+        p.trainT -= dt;
+        p.poseDebug = p.trainPose || 'punch';
+        p.moving = false;
+        if (p.trainT <= 0 && VC6.Sandbox && VC6.Sandbox.finishTrain) VC6.Sandbox.finishTrain();
+      } else if (p.poseDebug && ['bench', 'punch', 'lift'].includes(p.poseDebug)) {
+        p.poseDebug = null;
+      }
+      const sp = G.spar;
+      if (sp && sp.active) {
+        sp.dur += dt;
+        const foe = sp.foe;
+        if (!foe || !foe.alive) { VC6.Sandbox.sparEnd(false); }
+        else {
+          const d = U.dist(p.x, p.z, foe.x, foe.z);
+          foe.h = Math.atan2(p.z - foe.z, p.x - foe.x);
+          foe.pose = 'idle'; foe.gun = false;
+          // 상대 공격
+          sp.t -= dt;
+          if (d < 2.4 && sp.t <= 0) {
+            sp.t = U.rand(0.9, 1.6);
+            const dmg = U.rand(5, 10);
+            sp.playerHp = Math.max(0, sp.playerHp - dmg);
+            Audio.play('hit', { vol: 0.55 });
+            shakeCam(0.18);
+            G.hurtFlash = 0.5;
+            if (sp.playerHp <= 0) VC6.Sandbox.sparEnd(false);
+          }
+          if (d > 14) VC6.Sandbox.sparEnd(false);
+        }
+      }
+    }
     updateWeather(dt);
     if (G.keys['KeyH'] || G.input.heroSwitch) { G.input.heroSwitch = false; G.keys['KeyH'] = false; switchHero(); }
     G.saveT = (G.saveT || 0) + dt;

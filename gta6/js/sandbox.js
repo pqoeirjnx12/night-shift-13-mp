@@ -76,6 +76,319 @@
     return g;
   };
 
+  // ---------------------------------------------------------------- 헬스장 · 격투기 체육관
+  const GYM = {
+    beach: { x0: 98.5, x1: 112.5, z0: 50, z1: 64 },       // 머슬 비치 (야외 근력장)
+    dojo: { x0: 19.5, x1: 40.5, z0: -30.5, z1: -9.5 }      // 격투기 도장 (실내)
+  };
+  SB.GYM = GYM;
+
+  const TRAIN = {
+    bench: { stat: 'str', label: '벤치프레스', gain: 1.6, cost: 0, dur: 2.6, pose: 'bench' },
+    bag: { stat: 'hp', label: '샌드백', gain: 1.4, cost: 0, dur: 2.2, pose: 'punch' },
+    run: { stat: 'sta', label: '러닝머신', gain: 1.5, cost: 0, dur: 2.8, pose: 'run' },
+    tire: { stat: 'str', label: '타이어 플립', gain: 2.2, cost: 0, dur: 3.2, pose: 'lift' }
+  };
+
+  function statLevels(p) {
+    const st = p.stats || { str: 0, sta: 0, hp: 0 };
+    return {
+      str: Math.min(10, 1 + Math.floor(st.str / 5)),
+      sta: Math.min(10, 1 + Math.floor(st.sta / 5)),
+      hp: Math.min(10, 1 + Math.floor(st.hp / 5)),
+      xp: st
+    };
+  }
+  SB.statLevels = statLevels;
+
+  function applyStats(p) {
+    const L = statLevels(p);
+    p.maxHp = 100 + (L.hp - 1) * 12;
+    p.maxStamina = 100 + (L.sta - 1) * 10;
+    if (p.hp > p.maxHp) p.hp = p.maxHp;
+    if (p.stamina > p.maxStamina) p.stamina = p.maxStamina;
+    return L;
+  }
+
+  function doTrain(kind) {
+    const p = G.player;
+    if (G.spar && G.spar.active) { toast('🥊 스파링 중이다', 'warn'); return; }
+    const t = TRAIN[kind];
+    if (!t) return;
+    if (p.trainT > 0) return;
+    p.trainT = t.dur; p.trainKind = kind;
+    p.trainPose = t.pose;
+    p.trainStat = t.stat;
+    p.trainGain = t.gain;
+    p.moving = false;
+    Audio.play('step', { vol: 0.4 });
+    toast('💪 ' + t.label + ' 시작', 'info');
+  }
+  SB.doTrain = doTrain;
+
+  function finishTrain() {
+    const p = G.player;
+    p.stats = p.stats || { str: 0, sta: 0, hp: 0 };
+    const before = statLevels(p);
+    p.stats[p.trainStat] = (p.stats[p.trainStat] || 0) + (p.trainGain || 1);
+    const after = applyStats(p);
+    if (p.trainStat === 'sta') p.stamina = p.maxStamina;
+    if (p.trainStat === 'hp') p.hp = Math.min(p.maxHp, p.hp + 12);
+    const names = { str: '근력', sta: '지구력', hp: '체력' };
+    let msg = '💪 ' + (TRAIN[p.trainKind] ? TRAIN[p.trainKind].label : '훈련') + ' 완료 — ' + names[p.trainStat] + ' +';
+    if (after[p.trainStat] > before[p.trainStat]) msg += ' (Lv.' + after[p.trainStat] + ' 달성!)';
+    else msg += ' (' + Math.round(p.stats[p.trainStat] % 5) + '/5)';
+    toast(msg, 'good');
+    Audio.play('pickup');
+    burst(p.x + Math.cos(p.h) * 1.2, 1.0, p.z + Math.sin(p.h) * 1.2, 10, [0.6, 1, 0.8], 3, 0.3, 'glow', 0.5);
+    p.trainT = 0; p.trainKind = null; p.trainPose = null;
+  }
+  SB.finishTrain = finishTrain;
+
+  // ---- 격투 스타일 ----
+  const STYLES = {
+    brawl: { name: '맨손', dmg: 1.0, rate: 0.42, range: 2.5, desc: '기본 주먹' },
+    boxing: { name: '복싱', dmg: 1.15, rate: 0.24, range: 2.6, combo: 3, desc: '잽-훅 3연타' },
+    mma: { name: 'MMA', dmg: 1.35, rate: 0.46, range: 3.1, kick: 0.35, desc: '킥·테이크다운' },
+    judo: { name: '주짓수', dmg: 1.25, rate: 0.5, range: 2.3, takedown: 0.4, desc: '잡아메치기' }
+  };
+  SB.STYLES = STYLES;
+
+  function sparStart(style, opts) {
+    opts = opts || {};
+    const p = G.player;
+    if (G.spar && G.spar.active) return;
+    const GY = GYM.dojo;
+    const cx = style === 'boxing' ? (GY.x0 + GY.x1) / 2 : (GY.x0 + GY.x1) / 2;
+    const cz = style === 'boxing' ? GY.z0 + 6 : GY.z1 - 6;
+    p.x = cx; p.z = cz - 2.2; p.h = Math.PI / 2;
+    p.weapon = 0; p.inCar = null;
+    const foeMax = 100 + (opts.club ? opts.wave * 25 : 0);
+    G.spar = { active: true, style: style, foeHp: foeMax, foeMax: foeMax, playerHp: 100, t: 0, hits: 0, dur: 0, club: !!opts.club, wave: opts.wave || 0 };
+    // 코치/상대 생성
+    const foe = Game.addPerson('citizen', cx, cz + 0.6, { hp: 100, state: 'idle', speed: 1.2 });
+    foe.role = 'coach'; foe.shirt = style === 'boxing' ? 8 : 3;
+    foe.sparFoe = true; foe.h = -Math.PI / 2; foe.pose = 'idle';
+    G.spar.foe = foe;
+    Audio.play('horn', { vol: 0.4 });
+    toast('🥊 ' + STYLES[style].name + ' 스파링 시작 — FIRE(주먹)로 공격', 'good');
+  }
+  SB.sparStart = sparStart;
+
+  function sparEnd(win) {
+    const p = G.player, sp = G.spar;
+    if (!sp || !sp.active) return;
+    sp.active = false;
+    // ---- 지하 격투장 웨이브 ----
+    if (sp.club && G.club) {
+      const foe0 = sp.foe;
+      if (foe0) { foe0.alive = false; foe0.deadT = 0.05; foe0.despawn = true; foe0.sparFoe = false; }
+      G.spar = null;
+      if (!win) {
+        const lost = G.club.bet;
+        G.club = null;
+        toast('💀 격투장에서 패배 — 판돈 $' + lost + '을 잃었다', 'warn');
+        p.hp = Math.max(p.hp, p.maxHp * 0.5);
+        return;
+      }
+      SB.socialEvent('fight');
+      if (G.club.wave < G.club.max) {
+        const w = G.club.wave;
+        toast('🥊 ' + w + '연승! 다음 상대가 올라온다', 'good');
+        Game.addMoney(Math.round(G.club.bet * 0.25));
+        p.hp = Math.min(p.maxHp, p.hp + 25);
+        clubNextWave();
+      } else {
+        const prize = Math.round(G.club.bet * (G.club.bet >= 5000 ? 4 : 3));
+        Game.addMoney(prize);
+        toast('🏆 지하 격투장 토너먼트 우승! 상금 $' + prize, 'good');
+        G.club = null;
+        Audio.play('cash');
+      }
+      if (Game.saveGame) Game.saveGame();
+      return;
+    }
+    const foe = sp.foe;
+    if (foe) { foe.alive = false; foe.deadT = 0.05; foe.despawn = true; foe.sparFoe = false; }
+    if (win) {
+      p.fightStyle = sp.style;
+      p.styles = p.styles || {};
+      const first = !p.styles[sp.style];
+      p.styles[sp.style] = true;
+      Game.addMoney(first ? 350 : 120);
+      Audio.play('cash');
+      toast('🏆 ' + STYLES[sp.style].name + ' 스파링 승리!' + (first ? ' 스타일 해금 +$350' : ' +$120') + ' — 근접 전투에 적용된다', 'good');
+      if (Game.saveGame) Game.saveGame();
+      SB.socialEvent('fight');
+    } else {
+      toast('😵 스파링에서 밀렸다 — 다시 도전해라', 'warn');
+    }
+    G.spar = null;
+    if (G.player) { G.player.hp = Math.max(G.player.hp, G.player.maxHp * 0.5); }
+  }
+  SB.sparEnd = sparEnd;
+
+  function sparPanel() {
+    const p = G.player;
+    const st = p.styles || {};
+    const L = statLevels(p);
+    const rows = ['boxing', 'mma', 'judo'].map((k) => {
+      const s = STYLES[k];
+      return '<button class="sb-row" data-spar="' + k + '"><span>' + (k === 'boxing' ? '🥊' : k === 'mma' ? '🦵' : '🤼') + ' ' + s.name +
+        ' <i>' + s.desc + (st[k] ? ' · 해금됨' : ' · 도전 필요') + '</i></span><em>' + (st[k] ? '재대련' : '$0') + '</em></button>';
+    }).join('');
+    openPanel('spar', '<div class="sb-head"><b>격투기 체육관</b><span class="sb-sub">도장 · 코치</span><button class="sb-x">✕</button></div>'
+      + '<div class="sb-body">'
+      + '<div class="sb-label">근력 Lv.' + L.str + ' · 지구력 Lv.' + L.sta + ' · 체력 Lv.' + L.hp + '</div>'
+      + '<div class="sb-label">스파링 상대를 고른다 (승리하면 스타일 해금 · 현재: ' + (STYLES[p.fightStyle || 'brawl'] || STYLES.brawl).name + ')</div>'
+      + rows
+      + '<div class="sb-note">해금한 스타일은 FIRE 근접 공격에 그대로 적용된다 · 복싱=3연타, MMA=킥/테이크다운, 주짓수=잡아메치기</div>'
+      + '</div>');
+  }
+  SB.sparPanel = sparPanel;
+
+  // ---------------------------------------------------------------- 소셜 데이터 (튜브 · 바이브그램 · 메신저)
+  S.social = {
+    followers: 320, likes: 0, views: 0,
+    videos: [
+      { t: '오션 비치 노을 드라이브', tag: '드라이브', v: 18400, l: 1200, hue: 12 },
+      { t: '경찰차 따돌리기 30초', tag: '추격', v: 9420, l: 830, hue: 200 },
+      { t: '피어에서 번지 점프', tag: '스턴트', v: 27310, l: 2410, hue: 285 }
+    ],
+    posts: [
+      { t: '바이스 시티 노을 🌅', likes: 1240, hue: 20 },
+      { t: '오늘도 무사고', likes: 88, hue: 190 },
+      { t: '격투기 도장 등록함 🥊', likes: 512, hue: 350 }
+    ],
+    threads: {
+      lucia: { name: '루시아', msgs: [['them', '제이슨, 오늘 밤 피어 쪽 일 있어?'], ['them', '돈 되는 일이면 나 불러.']] },
+      coach: { name: '코치 마르코', msgs: [['them', '링 올라올 준비 됐나? 스파링은 언제든 좋다.']] },
+      tami: { name: '타미', msgs: [['them', '뒷골목 판돈 좀 올랐어. 한 판 해볼래?']] }
+    }
+  };
+  SB.socialEvent = function (kind, text) {
+    const so = S.social;
+    const add = (n) => Math.max(0, Math.round(n));
+    if (kind === 'crime') { so.followers += add(12 + Math.random() * 40); so.videos.unshift({ t: '경찰 추격전 생중계', tag: '추격', v: add(4000 + Math.random() * 20000), l: add(200 + Math.random() * 900), hue: 200 }); }
+    else if (kind === 'fight') { so.followers += add(25 + Math.random() * 60); so.videos.unshift({ t: '지하 격투장 KO 장면', tag: '격투', v: add(9000 + Math.random() * 30000), l: add(500 + Math.random() * 2000), hue: 350 }); }
+    else if (kind === 'stunt') { so.followers += add(8 + Math.random() * 25); so.videos.unshift({ t: '차량 점프 성공', tag: '스턴트', v: add(2000 + Math.random() * 9000), l: add(100 + Math.random() * 600), hue: 285 }); }
+    else if (kind === 'mission') { so.followers += add(30 + Math.random() * 70); so.posts.unshift({ t: '미션 완료 — 오늘의 런', likes: add(300 + Math.random() * 1400), hue: 45 }); }
+    else if (text) { so.posts.unshift({ t: text, likes: add(20 + Math.random() * 200), hue: Math.random() * 360 }); }
+    if (so.videos.length > 8) so.videos.length = 8;
+    if (so.posts.length > 9) so.posts.length = 9;
+    so.views = so.videos.reduce((a, b) => a + b.v, 0);
+    so.likes = so.videos.reduce((a, b) => a + b.l, 0) + so.posts.reduce((a, b) => a + b.likes, 0);
+  };
+
+  function tubeView() {
+    const so = S.social;
+    return '<div class="ph-title">▶ 튜브 <button class="sb-link" data-app="home">‹ 뒤로</button></div>'
+      + '<div class="sb-note">팔로워 ' + so.followers.toLocaleString() + ' · 조회수 ' + so.views.toLocaleString() + '</div>'
+      + so.videos.map((v, i) => '<div class="so-card" data-watch="' + i + '"><div class="so-thumb" style="--h:' + v.hue + '"><b>▶</b></div>'
+        + '<div class="so-meta"><b>' + v.t + '</b><span>#' + v.tag + ' · 조회 ' + v.v.toLocaleString() + ' · 좋아요 ' + (v.l || 0).toLocaleString() + '</span></div></div>').join('');
+  }
+  function vibeView() {
+    const so = S.social;
+    return '<div class="ph-title">📸 바이브그램 <button class="sb-link" data-app="home">‹ 뒤로</button></div>'
+      + '<div class="sb-note">@' + (G.player.name || 'player') + ' · 팔로워 ' + so.followers.toLocaleString() + ' · 좋아요 ' + so.likes.toLocaleString() + '</div>'
+      + '<div class="so-grid">' + so.posts.map((p, i) => '<div class="so-post" style="--h:' + p.hue + '" data-like="' + i + '"><span>' + p.t + '</span><i>♥ ' + p.likes.toLocaleString() + '</i></div>').join('') + '</div>'
+      + '<div class="sb-note">사진을 누르면 좋아요가 올라간다 · 행동(추격·격투·미션)에 따라 게시물이 늘어난다</div>';
+  }
+  function msgView() {
+    const th = S.phoneThread && S.social.threads[S.phoneThread];
+    if (!th) {
+      return '<div class="ph-title">💬 메신저 <button class="sb-link" data-app="home">‹ 뒤로</button></div>'
+        + Object.keys(S.social.threads).map((k) => {
+          const t = S.social.threads[k];
+          return '<button class="sb-row" data-thread="' + k + '"><span>' + t.name + '<i>' + (t.msgs[t.msgs.length - 1] ? t.msgs[t.msgs.length - 1][1] : '') + '</i></span><em>' + t.msgs.length + '</em></button>';
+        }).join('');
+    }
+    return '<div class="ph-title">' + th.name + ' <button class="sb-link" data-thread="">‹ 목록</button></div>'
+      + '<div class="so-chat">' + th.msgs.map((m) => '<div class="so-bubble ' + m[0] + '">' + m[1] + '</div>').join('') + '</div>'
+      + '<div class="sb-chips"><button class="sb-chip" data-msg="안녕">안녕</button><button class="sb-chip" data-msg="도와줄 일 있어?">도와줄 일 있어?</button><button class="sb-chip" data-msg="만나자">만나자</button></div>'
+      + '<div class="sb-note">대화 상대는 대화에 따라 임무를 준다</div>';
+  }
+  SB.tubeView = tubeView;
+  SB.vibeView = vibeView;
+  SB.msgView = msgView;
+
+  function replyMsg(text) {
+    const key = S.phoneThread;
+    const th = S.social.threads[key];
+    if (!th) return;
+    th.msgs.push(['me', text]);
+    let reply = '확인했어.';
+    if (/일|미션|도와/.test(text)) {
+      reply = key === 'tami' ? '뒷골목 지하 격투장에서 판 돈 크게 걸려 있어. 가볼래?' : '좋아, 미션 하나 줄게. 미니맵 표시해뒀어.';
+      if (key === 'tami') SB.setWaypoint({ x: -96, z: 62, label: '지하 격투장' });
+      else SB.setWaypoint({ x: 30, z: -14, label: '격투기 체육관' });
+    } else if (/만나/.test(text)) reply = '좋아. 3분 뒤에 보자.';
+    else if (/안녕/.test(text)) reply = '안녕! 오늘 뭐 해?';
+    th.msgs.push(['them', reply]);
+  }
+  SB.replyMsg = replyMsg;
+
+  // ---------------------------------------------------------------- 지하 격투장 · 길거리 파이터
+  const CLUB = { x: -96, z: 62 };
+  SB.CLUB = CLUB;
+  function clubPanel() {
+    const p = G.player;
+    if (G.club) { toast('🥊 이미 대결 중이다', 'warn'); return; }
+    openPanel('club', '<div class="sb-head"><b>🩸 뒷골목 지하 격투장</b><span class="sb-sub">판돈 · 토너먼트</span><button class="sb-x">✕</button></div>'
+      + '<div class="sb-body"><div class="sb-label">판돈을 걸고 3연전 토너먼트에 도전한다</div>'
+      + '<button class="sb-row" data-clubbet="250"><span>초급 링<i>3연전 · 승리 시 ×3</i></span><em>$250</em></button>'
+      + '<button class="sb-row" data-clubbet="1000"><span>중급 링<i>더 강한 상대 · ×3</i></span><em>$1,000</em></button>'
+      + '<button class="sb-row" data-clubbet="5000"><span>챔피언 링<i>최강 상대 · ×4</i></span><em>$5,000</em></button>'
+      + '<div class="sb-note">현금 $' + Math.round(p.money) + ' · 패배하면 판돈을 잃는다</div></div>');
+  }
+  SB.clubPanel = clubPanel;
+
+  function clubStart(bet) {
+    const p = G.player;
+    if (p.money < bet) { toast('💸 현금이 부족하다', 'warn'); return; }
+    Game.addMoney(-bet, true);
+    G.club = { bet: bet, wave: 0, max: 3 };
+    Audio.play('horn', { vol: 0.5 });
+    toast('🩸 지하 격투장 입장 — $' + bet + ' 판돈, 3연전 시작', 'warn');
+    clubNextWave();
+  }
+  function clubNextWave() {
+    const c = G.club;
+    if (!c) return;
+    c.wave++;
+    sparStart('mma', { club: true, wave: c.wave });
+  }
+  SB.clubStart = clubStart;
+  SB.clubNextWave = clubNextWave;
+
+  // ---------------------------------------------------------------- 대중교통 역
+  SB.stations = [
+    { id: 'sub_dt', name: '다운타운역', x: -70, z: -40, kind: '지하철' },
+    { id: 'sub_neon', name: '네온 스트립역', x: 30, z: 40, kind: '지하철' },
+    { id: 'sub_air', name: '공항역 (KTX)', x: -160, z: 128, kind: 'KTX' }
+  ];
+  function stationPanel(id) {
+    const st = SB.stations.find((s) => s.id === id);
+    if (!st) return;
+    const rows = SB.stations.filter((s) => s.id !== id).map((s) => '<button class="sb-row" data-ride="' + s.id + '"><span>🚇 ' + s.name + '<i>' + s.kind + ' · $6</i></span><em>이동</em></button>').join('');
+    openPanel('transit', '<div class="sb-head"><b>🚇 ' + st.name + '</b><span class="sb-sub">' + st.kind + '</span><button class="sb-x">✕</button></div>'
+      + '<div class="sb-body"><div class="sb-label">목적지를 고르면 바로 이동한다</div>' + rows
+      + '<div class="sb-note">요금 $6 · 현금 $' + Math.round(G.player.money) + '</div></div>');
+  }
+  SB.stationPanel = stationPanel;
+  SB.rideTo = function (id) {
+    const st = SB.stations.find((s) => s.id === id);
+    const p = G.player;
+    if (!st) return;
+    if (p.money < 6) { toast('💸 요금이 부족하다', 'warn'); return; }
+    Game.addMoney(-6, true);
+    if (p.inCar) { p.inCar = null; }
+    p.x = st.x + 2; p.z = st.z + 2; p.y = 0; p.vx = p.vz = 0;
+    closePanel();
+    Audio.play('door', { vol: 0.5 });
+    toast('🚇 ' + st.name + ' 도착', 'good');
+  };
+
   // ---------------------------------------------------------------- 구조물 정의
   SB.structures = [
     { kind: 'spray', x0: -60, x1: -50, z0: 100, z1: 108.6, h: 5.0, accent: [1, 0.32, 0.72], label: "PAY 'N' SPRAY" },
@@ -83,7 +396,9 @@
     { kind: 'gas', x0: 24, x1: 40, z0: 127.4, z1: 135.2, h: 5.6, accent: [1, 0.6, 0.2] },
     { kind: 'store', x: -50, z: 98.6, accent: [0.3, 1, 0.65] },
     { kind: 'helipad', x: 164, z: 100, y: City.PIER.deckY, r: 5.2 },
-    { kind: 'helipad', x: 30, z: 100, y: 20.6, r: 5.0 }
+    { kind: 'helipad', x: 30, z: 100, y: 20.6, r: 5.0 },
+    { kind: 'gym', x0: 98.5, x1: 112.5, z0: 50, z1: 64, h: 3.4, accent: [1, 0.72, 0.25], label: 'MUSCLE BEACH' },
+    { kind: 'dojo', x0: 19.5, x1: 40.5, z0: -30.5, z1: -9.5, h: 6.2, accent: [1, 0.3, 0.35], label: 'VICE FIGHT CLUB' }
   ];
 
   SB.zones = [
@@ -91,6 +406,16 @@
     { id: 'safe', kind: 'safe', label: '세이프하우스 — 잠자기/옷', x: 102.4, z: 42.8, r: 3.6, inside: { x0: 99.6, x1: 105.4, z0: 40.4, z1: 45.4 } },
     { id: 'spray', kind: 'spray', label: "Pay 'n' Spray — 도색/수리", x0: -59.6, x1: -50.5, z0: 101, z1: 108.2, car: true },
     { id: 'tune', kind: 'tune', label: "Pay 'n' Spray — 튜닝", x: -55, z: 99.4, r: 3.4 },
+    { id: 'gym_bench', kind: 'train', train: 'bench', label: '벤치프레스 — 근력', x: 101.2, z: 55.5, r: 2.2 },
+    { id: 'gym_bag', kind: 'train', train: 'bag', label: '샌드백 — 체력', x: 106.5, z: 53.4, r: 2.2 },
+    { id: 'gym_run', kind: 'train', train: 'run', label: '러닝머신 — 지구력', x: 110.0, z: 58.5, r: 2.2 },
+    { id: 'gym_tire', kind: 'train', train: 'tire', label: '타이어 플립 — 근력', x: 104.0, z: 61.0, r: 2.2 },
+    { id: 'club', kind: 'club', label: '지하 격투장 — 판돈 대결', x: -96, z: 62, r: 4.2 },
+    { id: 'station1', kind: 'station', sid: 'sub_dt', label: '다운타운역', x: -70, z: -40, r: 4.2 },
+    { id: 'station2', kind: 'station', sid: 'sub_neon', label: '네온 스트립역', x: 30, z: 40, r: 4.2 },
+    { id: 'station3', kind: 'station', sid: 'sub_air', label: '공항역 (KTX)', x: -160, z: 128, r: 4.2 },
+    { id: 'spar_ring', kind: 'spar', label: '복싱 링 — 스파링', x: 30, z: -24, r: 4.6 },
+    { id: 'spar_mat', kind: 'spar', label: 'MMA 매트 — 스파링', x: 30, z: -14, r: 4.6 },
     { id: 'atm1', kind: 'atm', label: 'ATM — 인출/해킹', x: -86, z: -90.1, r: 2.8 },
     { id: 'atm2', kind: 'atm', label: 'ATM — 인출/해킹', x: -42.6, z: 100.6, r: 2.8 },
     { id: 'atm3', kind: 'atm', label: 'ATM — 인출/해킹', x: 152, z: 103.3, r: 2.8 }
@@ -362,12 +687,29 @@
     if (!p || p.dead || !G.started) return false;
     if (p.inCar) return false; // 차 안에서의 E는 하차 (게임 기본 동작)
     if (p.swim) return false;
+    // 길거리 파이터 / 버스
+    {
+      let fighter = null, fd = 3.2;
+      for (const q of G.people) {
+        if (!q.alive || !q.fighter || q.sparFoe) continue;
+        const d = U.dist(q.x, q.z, p.x, p.z);
+        if (d < fd) { fd = d; fighter = q; }
+      }
+      if (fighter) { sparStart('mma'); return true; }
+      for (const v of G.vehicles) {
+        if (v.tag === 'bus' && !v.dead && U.dist(v.x, v.z, p.x, p.z) < 6) { Game.boardBus(); return true; }
+      }
+    }
     const zn = zoneAt(p.x, p.z, false);
     if (!zn) return false;
     if (zn.kind === 'store') { openStore(); return true; }
     if (zn.kind === 'safe') { openSafe(); return true; }
     if (zn.kind === 'atm') { openATM(zn.id); return true; }
     if (zn.kind === 'tune') { tunePanel(); return true; }
+    if (zn.kind === 'train') { doTrain(zn.train); return true; }
+    if (zn.kind === 'spar') { sparPanel(); return true; }
+    if (zn.kind === 'club') { clubPanel(); return true; }
+    if (zn.kind === 'station') { stationPanel(zn.sid); return true; }
     return false;
   };
 
@@ -695,6 +1037,9 @@
       toast('👕 옷을 갈아입었다', 'good');
       Audio.play('door', { vol: 0.3 });
     }));
+    card.querySelectorAll('[data-spar]').forEach((b) => b.addEventListener('click', () => { closePanel(); sparStart(b.dataset.spar); }));
+    card.querySelectorAll('[data-clubbet]').forEach((b) => b.addEventListener('click', () => { closePanel(); clubStart(parseInt(b.dataset.clubbet, 10)); }));
+    card.querySelectorAll('[data-ride]').forEach((b) => b.addEventListener('click', () => rideTo(b.dataset.ride)));
     card.querySelectorAll('[data-tune]').forEach((b) => b.addEventListener('click', () => buyTune(b.dataset.tune)));
     card.querySelectorAll('[data-tunecolor]').forEach((b) => b.addEventListener('click', () => tuneColor(parseInt(b.dataset.tunecolor, 10))));
     card.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => {
@@ -775,7 +1120,8 @@
     if (S.phoneTab === 'home') {
       const apps = [
         ['vehicle', '🚗', '차량 소환'], ['911', '🚨', '911'], ['stock', '📈', '주식'],
-        ['roulette', '🎰', '룰렛'], ['weather', '🌤', '날씨'], ['goal', '🎯', '목표']
+        ['roulette', '🎰', '룰렛'], ['weather', '🌤', '날씨'], ['goal', '🎯', '목표'],
+        ['tube', '▶', '튜브'], ['vibe', '📸', '바이브그램'], ['msg', '💬', '메신저']
       ];
       body = '<div class="ph-grid">' + apps.map(([k, ic, nm]) => '<button class="ph-app" data-app="' + k + '"><b>' + ic + '</b><span>' + nm + '</span></button>').join('') + '</div>'
         + '<div class="ph-widget"><div><b>' + tod.icon + ' ' + tod.name + '</b><span>' + clockStr() + ' · ' + w.name + '</span></div>'
@@ -816,6 +1162,12 @@
         + '<div class="wx"><b>' + w.icon + '</b><div><strong>' + w.name + '</strong><span>' + clockStr() + ' · ' + tod.icon + ' ' + tod.name + '</span></div></div>'
         + '<div class="sb-note">' + (S.weather.kind === 'rain' || S.weather.kind === 'storm' ? '노면이 젖어 미끄럽다. 시야가 나빠지니 감속 주행.' : '주행하기 좋은 날씨다.') + '</div>'
         + '<div class="sb-note">바이스 시티 · 해수 24°C · 파고 0.6m</div>';
+    } else if (S.phoneTab === 'tube') {
+      body = tubeView();
+    } else if (S.phoneTab === 'vibe') {
+      body = vibeView();
+    } else if (S.phoneTab === 'msg') {
+      body = msgView();
     } else if (S.phoneTab === 'goal') {
       const list = SB.pois.map((q) => '<button class="sb-row" data-goal="' + q.id + '-' + Math.round(q.x) + '-' + Math.round(q.z) + '-' + q.label + '"><span>' + q.icon + ' ' + q.label + '</span><em>안내</em></button>').join('');
       body = '<div class="ph-title">빠른 목표 <button class="sb-link" data-app="home">‹ 뒤로</button></div>' + list
@@ -829,6 +1181,16 @@
       renderPhone();
     }));
     card.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => SB.closePhone()));
+    card.querySelectorAll('[data-watch]').forEach((b) => b.addEventListener('click', () => {
+      const v = S.social.videos[parseInt(b.dataset.watch, 10)];
+      if (v) { v.v += 1200; v.l += 40; S.social.followers += 3; toast('▶ ' + v.t + ' 재생 — 조회수 +1,200', 'info'); renderPhone(); }
+    }));
+    card.querySelectorAll('[data-like]').forEach((b) => b.addEventListener('click', () => {
+      const po = S.social.posts[parseInt(b.dataset.like, 10)];
+      if (po) { po.likes += 1; S.social.likes += 1; renderPhone(); }
+    }));
+    card.querySelectorAll('[data-thread]').forEach((b) => b.addEventListener('click', () => { S.phoneThread = b.dataset.thread || null; renderPhone(); }));
+    card.querySelectorAll('[data-msg]').forEach((b) => b.addEventListener('click', () => { replyMsg(b.dataset.msg); renderPhone(); }));
     card.querySelectorAll('[data-car]').forEach((b) => b.addEventListener('click', () => { SB.callVehicle(b.dataset.car); renderPhone(); }));
     card.querySelectorAll('[data-call]').forEach((b) => b.addEventListener('click', () => { SB.call911(b.dataset.call); renderPhone(); }));
     card.querySelectorAll('[data-stock]').forEach((b) => b.addEventListener('click', () => { SB.tradeStock(b.dataset.stock); renderPhone(); }));
@@ -1087,7 +1449,13 @@
     { id: 'gas', icon: '⛽', label: '주유소', x: 31.5, z: 131, color: [1, 0.6, 0.2] },
     { id: 'pier', icon: '🚁', label: '부두 헬리패드', x: 164, z: 100, color: [0.9, 0.9, 1] },
     { id: 'boat', icon: '🚤', label: '제트스키', x: 119.2, z: 34, color: [0.2, 0.85, 1] },
-    { id: 'roof', icon: '🚁', label: '옥상 헬리패드', x: 30, z: 100, color: [0.9, 0.9, 1] }
+    { id: 'roof', icon: '🚁', label: '옥상 헬리패드', x: 30, z: 100, color: [0.9, 0.9, 1] },
+    { id: 'gym', icon: '🏋', label: '머슬 비치 헬스장', x: 105.5, z: 57, color: [1, 0.72, 0.25] },
+    { id: 'dojo', icon: '🥊', label: '격투기 체육관', x: 30, z: -14, color: [1, 0.3, 0.35] },
+    { id: 'club', icon: '🩸', label: '지하 격투장', x: -96, z: 62, color: [1, 0.2, 0.25] },
+    { id: 'sub', icon: '🚇', label: '다운타운역', x: -70, z: -40, color: [0.6, 0.8, 1] },
+    { id: 'airport', icon: '✈', label: '레오니다 공항', x: -150, z: 146, color: [0.7, 0.9, 1] },
+    { id: 'swamp', icon: '🌿', label: '그래스리버 늪', x: -66, z: -186, color: [0.5, 0.9, 0.6] }
   ];
 
   // ---------------------------------------------------------------- 횡단보도 AI

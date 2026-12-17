@@ -1040,7 +1040,10 @@
   function sendChat() {
     const inp = $('chat-input');
     const t = inp.value.trim();
-    if (t) { Net.sendChat(t); inp.value = ''; }
+    if (t) {
+      if (VC6.Game && VC6.Game.command && t.length < 60 && Game.command(t)) { inp.value = ''; inp.blur(); return; }
+      Net.sendChat(t); inp.value = '';
+    }
     inp.blur();
   }
 

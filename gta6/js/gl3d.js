@@ -940,6 +940,115 @@
     const wallC = [0.32, 0.3, 0.38], wallD = [0.2, 0.19, 0.25], roofC = [0.14, 0.13, 0.18];
     const concrete = [0.42, 0.42, 0.46], metal = [0.55, 0.57, 0.62], dark = [0.09, 0.09, 0.12];
     for (const s of SB.structures) {
+      if (s.kind === 'gym') {
+        // ---- 머슬 비치 (야외 근력장) ----
+        const padC = [0.52, 0.50, 0.46], padD = [0.40, 0.38, 0.35];
+        const steel = [0.62, 0.64, 0.70], rubber = [0.12, 0.12, 0.14], accent = s.accent || [1, 0.72, 0.25];
+        flat(g, s.x0, s.x1, s.z0, s.z1, 0.04, padC, 0, 8, TX.CONCRETE, 4);
+        g.box(s.x0, s.x1, 0.04, 0.10, s.z0, s.z0 + 0.4, padD, 0);
+        g.box(s.x0, s.x1, 0.04, 0.10, s.z1 - 0.4, s.z1, padD, 0);
+        // 울타리 기둥
+        for (let x = s.x0; x <= s.x1; x += 3.5) {
+          for (const z of [s.z0, s.z1]) {
+            g.box(x - 0.1, x + 0.1, 0.1, 1.3, z - 0.1, z + 0.1, [0.35, 0.33, 0.3], 0);
+          }
+        }
+        // 간판
+        g.box(s.x0 + 4.4, s.x0 + 11.4, 2.3, 3.2, s.z0 - 0.2, s.z0 + 0.05, [0.12, 0.1, 0.14], 0.1);
+        g.box(s.x0 + 4.6, s.x0 + 11.2, 2.45, 3.05, s.z0 - 0.3, s.z0 - 0.2, accent, 0.85);
+        for (const bx of [s.x0 + 4.7, s.x0 + 10.6]) g.box(bx, bx + 0.2, 0, 2.3, s.z0 - 0.15, s.z0 + 0.05, [0.3, 0.28, 0.26], 0);
+        // 벤치프레스 (101.2, 55.5)
+        const bx = 101.2, bz = 55.5;
+        g.box(bx - 0.5, bx + 0.5, 0.42, 0.56, bz - 1.05, bz + 1.05, [0.15, 0.15, 0.18], 0.02);
+        for (const pz of [-0.85, 0.85]) g.box(bx - 0.18, bx + 0.18, 0.1, 0.42, bz + pz - 0.1, bz + pz + 0.1, steel, 0);
+        for (const pz of [-0.95, 0.95]) {
+          g.box(bx - 0.62, bx - 0.5, 0.1, 1.35, bz + pz - 0.08, bz + pz + 0.08, steel, 0);
+          g.box(bx + 0.5, bx + 0.62, 0.1, 1.35, bz + pz - 0.08, bz + pz + 0.08, steel, 0);
+        }
+        g.cyl('z', bx, 1.42, bz, 0.09, 0.09, 1.9, 8, [0.75, 0.76, 0.8], 0.05);
+        for (const pz of [-1.0, 1.0]) g.cyl('z', bx, 1.42, bz + pz * 0.86, 0.30, 0.30, 0.22, 12, rubber, 0);
+        // 샌드백 (106.5, 53.4)
+        const sx2 = 106.5, sz2 = 53.4;
+        g.box(sx2 - 1.6, sx2 + 1.6, 0.1, 0.22, sz2 - 0.9, sz2 + 0.9, [0.2, 0.2, 0.22], 0);
+        for (const dx of [-1.4, 1.4]) g.box(sx2 + dx - 0.09, sx2 + dx + 0.09, 0.2, 3.5, sz2 - 0.09, sz2 + 0.09, steel, 0);
+        g.box(sx2 - 1.5, sx2 + 1.5, 3.4, 3.55, sz2 - 0.1, sz2 + 0.1, steel, 0);
+        g.cyl('y', sx2, 2.35, sz2, 0.34, 0.30, 1.7, 12, [0.28, 0.16, 0.14], 0.02);
+        g.cyl('y', sx2, 1.42, sz2, 0.30, 0.34, 0.2, 12, [0.22, 0.12, 0.1], 0.02);
+        // 러닝머신 (110.0, 58.5)
+        const tx2 = 110.0, tz2 = 58.5;
+        g.box(tx2 - 0.75, tx2 + 0.75, 0.12, 0.34, tz2 - 1.4, tz2 + 1.4, [0.14, 0.14, 0.16], 0);
+        g.box(tx2 - 0.62, tx2 + 0.62, 0.34, 0.38, tz2 - 1.3, tz2 + 1.3, [0.09, 0.09, 0.11], 0);
+        for (const dx of [-0.66, 0.66]) g.box(tx2 + dx - 0.06, tx2 + dx + 0.06, 0.34, 1.25, tz2 - 1.42, tz2 - 1.3, steel, 0);
+        g.box(tx2 - 0.7, tx2 + 0.7, 1.2, 1.3, tz2 - 1.5, tz2 - 1.2, [0.1, 0.1, 0.12], 0.15);
+        g.box(tx2 - 0.5, tx2 + 0.5, 0.36, 0.42, tz2 + 1.2, tz2 + 1.36, accent, 0.5);
+        // 타이어 (104.0, 61.0)
+        const rx3 = 104.0, rz3 = 61.0;
+        g.cyl('y', rx3, 0.52, rz3, 0.95, 0.95, 0.42, 16, [0.09, 0.09, 0.11], 0.02);
+        g.cyl('y', rx3, 0.52, rz3, 0.62, 0.62, 0.46, 16, [0.5, 0.5, 0.45], 0);
+        // 덤벨 랙
+        g.box(s.x1 - 3.2, s.x1 - 0.4, 0.1, 0.9, s.z0 + 0.6, s.z0 + 1.4, [0.22, 0.22, 0.26], 0);
+        for (let k = 0; k < 5; k++) g.box(s.x1 - 3.0 + k * 0.55, s.x1 - 2.7 + k * 0.55, 0.9, 1.15, s.z0 + 0.9, s.z0 + 1.1, steel, 0.05);
+        // 벤치 근처 충돌
+        City.colliders.push({ x0: bx - 0.65, x1: bx + 0.65, z0: bz - 1.1, z1: bz + 1.1, tag: 'gym', h: 1.4 });
+        City.colliders.push({ x0: tx2 - 0.8, x1: tx2 + 0.8, z0: tz2 - 1.5, z1: tz2 + 1.5, tag: 'gym', h: 1.4 });
+      }
+      if (s.kind === 'dojo') {
+        // ---- 격투기 체육관 (복싱 링 + MMA 매트) ----
+        const wallC2 = [0.30, 0.24, 0.26], wallD2 = [0.18, 0.15, 0.17], accent = s.accent || [1, 0.3, 0.35];
+        const ringC = [0.16, 0.16, 0.20], ropeC = [0.95, 0.95, 0.98];
+        const matC = [0.22, 0.32, 0.42], matD = [0.16, 0.24, 0.34];
+        flat(g, s.x0, s.x1, s.z0, s.z1, 0.05, [0.26, 0.24, 0.24], 0, 10, TX.WOOD, 4);
+        const doorW = 3.2, dz = s.z1;
+        // 남쪽 벽 (출입구 포함), 나머지 벽
+        g.box(s.x0, (s.x0 + s.x1) / 2 - doorW / 2, 0, s.h, dz - 0.4, dz, wallC2, 0);
+        g.box((s.x0 + s.x1) / 2 + doorW / 2, s.x1, 0, s.h, dz - 0.4, dz, wallC2, 0);
+        g.box((s.x0 + s.x1) / 2 - doorW / 2, (s.x0 + s.x1) / 2 + doorW / 2, 3.0, s.h, dz - 0.4, dz, wallC2, 0);
+        g.box(s.x0, s.x1, 0, s.h, s.z0, s.z0 + 0.4, wallC2, 0);
+        g.box(s.x0, s.x0 + 0.4, 0, s.h, s.z0, dz, wallC2, 0);
+        g.box(s.x1 - 0.4, s.x1, 0, s.h, s.z0, dz, wallC2, 0);
+        // 지붕 + 네온 띠
+        g.box(s.x0 - 0.2, s.x1 + 0.2, s.h, s.h + 0.3, s.z0 - 0.2, dz + 0.2, [0.12, 0.11, 0.13], 0);
+        g.box(s.x0, s.x1, s.h - 0.5, s.h - 0.25, dz - 0.05, dz + 0.05, accent, 1);
+        g.box(s.x0 - 0.05, s.x0 + 0.05, s.h - 0.5, s.h - 0.25, s.z0, dz, accent, 1);
+        // 벽 충돌
+        City.colliders.push({ x0: s.x0, x1: (s.x0 + s.x1) / 2 - doorW / 2, z0: dz - 0.5, z1: dz, tag: 'dojo', h: s.h });
+        City.colliders.push({ x0: (s.x0 + s.x1) / 2 + doorW / 2, x1: s.x1, z0: dz - 0.5, z1: dz, tag: 'dojo', h: s.h });
+        City.colliders.push({ x0: s.x0, x1: s.x1, z0: s.z0, z1: s.z0 + 0.5, tag: 'dojo', h: s.h });
+        City.colliders.push({ x0: s.x0, x1: s.x0 + 0.5, z0: s.z0, z1: dz, tag: 'dojo', h: s.h });
+        City.colliders.push({ x0: s.x1 - 0.5, x1: s.x1, z0: s.z0, z1: dz, tag: 'dojo', h: s.h });
+        // 복싱 링 (30, -24)
+        const rx4 = 30, rz4 = -24, rw = 3.6;
+        g.box(rx4 - rw, rx4 + rw, 0.05, 0.65, rz4 - rw, rz4 + rw, ringC, 0.02);
+        g.box(rx4 - rw - 0.15, rx4 + rw + 0.15, 0.65, 0.78, rz4 - rw - 0.15, rz4 + rw + 0.15, [0.3, 0.3, 0.34], 0);
+        for (const [px3, pz3] of [[rx4 - rw, rz4 - rw], [rx4 + rw, rz4 - rw], [rx4 - rw, rz4 + rw], [rx4 + rw, rz4 + rw]]) {
+          g.cyl('y', px3, 1.6, pz3, 0.12, 0.12, 1.9, 8, [0.42, 0.42, 0.48], 0.05);
+          for (const ry2 of [0.9, 1.35, 1.8]) g.box(px3 - 0.15, px3 + 0.15, ry2 - 0.06, ry2 + 0.06, pz3 - 0.15, pz3 + 0.15, accent, 0.5);
+        }
+        for (const ry2 of [0.95, 1.45, 1.95]) {
+          g.box(rx4 - rw, rx4 + rw, ry2 - 0.03, ry2 + 0.03, rz4 - rw - 0.06, rz4 - rw + 0.02, ropeC, 0.15);
+          g.box(rx4 - rw, rx4 + rw, ry2 - 0.03, ry2 + 0.03, rz4 + rw - 0.02, rz4 + rw + 0.06, ropeC, 0.15);
+          g.box(rx4 - rw - 0.06, rx4 - rw + 0.02, ry2 - 0.03, ry2 + 0.03, rz4 - rw, rz4 + rw, ropeC, 0.15);
+          g.box(rx4 + rw - 0.02, rx4 + rw + 0.06, ry2 - 0.03, ry2 + 0.03, rz4 - rw, rz4 + rw, ropeC, 0.15);
+        }
+        City.colliders.push({ x0: rx4 - rw - 0.2, x1: rx4 + rw + 0.2, z0: rz4 - rw - 0.2, z1: rz4 + rw + 0.2, tag: 'ring', h: 0.9 });
+        // MMA 매트 (30, -14)
+        const mx = 30, mz = -14;
+        g.box(mx - 4.2, mx + 4.2, 0.05, 0.12, mz - 4.0, mz + 4.0, matC, 0.02);
+        g.box(mx - 4.0, mx + 4.0, 0.12, 0.14, mz - 3.8, mz + 3.8, matD, 0.02);
+        // 케이지 펜스 (뒤/좌/우)
+        for (let k = 0; k <= 8; k++) {
+          const px4 = mx - 4.2 + (8.4 * k) / 8;
+          g.cyl('y', px4, 1.2, mz - 4.2, 0.06, 0.06, 2.4, 6, [0.4, 0.4, 0.44], 0);
+        }
+        g.box(mx - 4.2, mx + 4.2, 2.3, 2.42, mz - 4.3, mz - 4.1, [0.35, 0.35, 0.4], 0.05);
+        // 펀칭백 2개 + 락커 + 코치 자리
+        g.cyl('y', s.x0 + 3, 1.5, s.z0 + 4, 0.32, 0.28, 2.2, 10, [0.24, 0.14, 0.12], 0.02);
+        g.cyl('y', s.x0 + 3, 3.0, s.z0 + 4, 0.06, 0.06, 1.2, 6, [0.4, 0.4, 0.44], 0);
+        for (let k = 0; k < 4; k++) g.box(s.x1 - 2.6, s.x1 - 1.6, 0.1 + k * 0.55, 0.5 + k * 0.55, s.z0 + 3, s.z0 + 4.2, [0.2, 0.24, 0.3], 0.02);
+        g.box(s.x0 + 1.2, s.x0 + 8.4, 3.4, 4.4, s.z0 + 0.45, s.z0 + 0.6, [0.1, 0.1, 0.12], 0.1);
+        g.box(s.x0 + 1.4, s.x0 + 8.2, 3.55, 4.25, s.z0 + 0.35, s.z0 + 0.45, accent, 0.8);
+      }
+
       if (s.kind === 'spray') {
         const ac = s.accent || [1, 0.32, 0.72];
         flat(g, -61, -39, 98.5, 111, 0.02, [0.36, 0.36, 0.4], 0.04, 6);
@@ -3574,6 +3683,19 @@
         lean = -0.06; arm = [0.30, 0.26]; elbow = [0.62, 0.58]; abduct = [0.12, 0.12];
         kneeOut = [0.10, 0.10];
         headPitch = (opts.headPitch || 0);
+      } else if (pose === 'bench') {
+        // 벤치프레스: 누워서 바를 미는 자세
+        hip = 0.56; bodyRz = -1.52; thigh = [0.55, 0.5]; knee = [-1.05, -1.0];
+        arm = [1.35 + Math.sin(t * 3 + seed) * 0.55, 1.35 + Math.sin(t * 3 + seed) * 0.55];
+        elbow = [0.75, 0.75]; abduct = [0.22, 0.22]; headPitch = -0.2;
+      } else if (pose === 'punch') {
+        hip = 0.92; lean = 0.10; twist = Math.sin(t * 7 + seed) * 0.18;
+        thigh = [0.35, -0.3]; knee = [-0.5, -0.35];
+        arm = [0.85 + Math.sin(t * 8 + seed) * 0.45, 0.7 + Math.cos(t * 8 + seed) * 0.45];
+        elbow = [1.25, 1.2]; armYaw = [0.25, 0.15]; abduct = [0.14, 0.14];
+      } else if (pose === 'lift') {
+        hip = 0.52; lean = 0.65; thigh = [1.05, 1.0]; knee = [-1.85, -1.8];
+        arm = [1.05, 1.0]; elbow = [0.35, 0.3]; abduct = [0.18, 0.18]; headPitch = -0.25;
       } else if (pose === 'cover') {
         hip = 0.60; thigh = [1.18, 0.70]; knee = [-1.62, -1.12];
         lean = 0.30; arm = [1.32, 1.26]; elbow = [0.38, 0.44]; abduct = [0.14, 0.26];
