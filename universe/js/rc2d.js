@@ -847,40 +847,38 @@
     var ul = Math.sqrt(ux * ux + uy * uy) || 1;
     ux /= ul; uy /= ul;
     var rng = U.mulberry32(((ct.lat * 99991 + ct.lon * 7717) | 0) ^ 0x5f3a);
+    var f = U.clamp(facing * 1.2, 0.15, 1);
     // 도시 빛무리
-    var g = ctx.createRadialGradient(x, y, 0, x, y, r * 3.0);
-    g.addColorStop(0, 'rgba(255,236,190,' + (0.30 * facing + 0.10) + ')');
-    g.addColorStop(0.32, 'rgba(' + colS + ',' + (0.22 * facing + 0.06) + ')');
+    var g = ctx.createRadialGradient(x, y, 0, x, y, r * 3.2);
+    g.addColorStop(0, 'rgba(255,238,196,' + (0.26 * f) + ')');
+    g.addColorStop(0.30, 'rgba(' + colS + ',' + (0.20 * f) + ')');
     g.addColorStop(1, 'rgba(' + colS + ',0)');
     ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(x, y, r * 3.0, 0, TAU); ctx.fill();
-    // 도로: 짧은 선 몇 개
-    ctx.strokeStyle = 'rgba(255,238,206,' + (0.13 * facing + 0.04) + ')';
-    ctx.lineWidth = Math.max(0.5, r * 0.09);
-    for (var i = 0; i < 4; i++) {
-      var a = i * 0.78 + (ct.lat + ct.lon) * 0.35;
-      var l1 = r * (0.8 + rng() * 0.7), l2 = r * (0.8 + rng() * 0.7);
+    ctx.beginPath(); ctx.arc(x, y, r * 3.2, 0, TAU); ctx.fill();
+    // 도로: 중심을 지나는 짧은 선
+    ctx.strokeStyle = 'rgba(255,238,206,' + (0.10 * f) + ')';
+    ctx.lineWidth = Math.max(0.5, r * 0.08);
+    for (var i = 0; i < 2; i++) {
+      var a = i * 1.1 + (ct.lat + ct.lon) * 0.35;
       ctx.beginPath();
-      ctx.moveTo(x + Math.cos(a) * l1, y + Math.sin(a) * l1);
-      ctx.lineTo(x - Math.cos(a) * l2, y - Math.sin(a) * l2);
+      ctx.moveTo(x + Math.cos(a) * r * 1.9, y + Math.sin(a) * r * 1.9);
+      ctx.lineTo(x - Math.cos(a) * r * 1.9, y - Math.sin(a) * r * 1.9);
       ctx.stroke();
     }
     // 건물 군집
-    var nb = 10 + Math.round(ct.size * 14);
-    ctx.fillStyle = 'rgba(255,248,228,' + (0.55 * facing + 0.15) + ')';
+    var nb = 9 + Math.round(ct.size * 12);
     for (var b = 0; b < nb; b++) {
-      var a2 = rng() * TAU, d = Math.sqrt(rng()) * r * 1.9;
-      var bx = x + Math.cos(a2) * d, by = y + Math.sin(a2) * d * 0.88;
-      var bh = Math.max(1.1, r * (0.25 + rng() * 0.55));
-      var bw = Math.max(0.9, r * 0.14);
-      ctx.fillRect(bx - ux * bh, by - uy * bh, bw, bw);
-      ctx.fillRect(bx - ux * bh * 0.9, by - uy * bh * 0.9, bh, bw);
+      var a2 = rng() * TAU, d = Math.sqrt(rng()) * r * 1.6;
+      var bx = x + Math.cos(a2) * d, by = y + Math.sin(a2) * d * 0.86;
+      var sz = Math.max(1, r * (0.14 + rng() * 0.22));
+      var br = 0.35 + rng() * 0.5;
+      ctx.fillStyle = 'rgba(255,246,224,' + (br * f) + ')';
+      ctx.fillRect(bx - sz * 0.5, by - sz * 0.5, sz, sz);
     }
-    // 중심 탑
-    var tw = Math.max(1.2, r * 0.16);
-    ctx.fillStyle = 'rgba(255,240,190,' + (0.9 * facing) + ')';
-    ctx.fillRect(x - ux * r * 1.3 - tw * 0.5, y - uy * r * 1.3 - tw * 0.5, tw, tw);
-    ctx.beginPath(); ctx.arc(x, y, Math.max(1.1, r * 0.26), 0, TAU); ctx.fill();
+    // 중심부
+    var cs = Math.max(1.1, r * 0.30);
+    ctx.fillStyle = 'rgba(255,240,196,' + (0.75 * f) + ')';
+    ctx.fillRect(x - cs * 0.5, y - cs * 0.5, cs, cs);
   }
 
   function drawPlanetShips(st, p, view, t) {
