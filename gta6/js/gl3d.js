@@ -3554,7 +3554,7 @@
         thigh = [0.02, -0.04]; knee = [-0.06, -0.02];
         if (opts.gun) {
           // 양손 사격 자세: 팔꿈치를 굽히고 총을 정면에 모은다
-          arm = [1.02, 1.12]; elbow = [0.55, 0.46]; armYaw = [0.34, -0.02];
+          arm = [0.62, 0.70]; elbow = [0.92, 0.84]; armYaw = [0.30, -0.02];
           abduct = [0.12, 0.30]; twist = 0.10; headPitch = 0.02;
         }
         if (opts.phone) {
@@ -3647,7 +3647,7 @@
         drawModel('p_farm', farmM, tint, skin);
         // 총기 (오른손)
         if (opts.gun && i === 1) {
-          drawModel('gun', m4part(farmM, 0.03, -0.295, 0, 0, 0.0, 1.35), [0.16, 0.17, 0.2], skin);
+          drawModel('gun', m4part(farmM, 0.02, -0.30, 0, 0, 0.0, 1.05), [0.16, 0.17, 0.2], skin);
         }
       }
       if (opts.name) pushLabel(opts.name, x, y + 2.05, z);
