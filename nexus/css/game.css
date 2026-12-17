@@ -267,6 +267,7 @@ html.input-touch #prompt{padding:6px 14px}
   #hint{display:none}
 }
 @media (max-height:430px) and (orientation:landscape){
+  #hint{display:none}
   .hud-top{align-items:center}
   #radio-panel{top:64px;width:40vw}
   .gauges{bottom:10px}
