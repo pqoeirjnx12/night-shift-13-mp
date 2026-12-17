@@ -265,16 +265,16 @@
       if (W.grid[z * WW + x] === 1) continue;
       // +x 이웃이 벽
       if (x + 1 < WW && W.grid[z * WW + x + 1] === 1) {
-        runsX.push({ x: x + 1, z: z, dir: -1, mat: W.wallMat[z * WW + x + 1] || 'corridor', h: W.ceilAt(x + 0.5, z + 0.5), side: 'e' });
+        runsX.push({ x: x + 1, z: z, dir: -1, mat: W.matAt(x + 0.5, z + 0.5), h: W.ceilAt(x + 0.5, z + 0.5), side: 'e' });
       }
       if (x - 1 >= 0 && W.grid[z * WW + x - 1] === 1) {
-        runsX.push({ x: x, z: z, dir: 1, mat: W.wallMat[z * WW + x - 1] || 'corridor', h: W.ceilAt(x + 0.5, z + 0.5), side: 'w' });
+        runsX.push({ x: x, z: z, dir: 1, mat: W.matAt(x + 0.5, z + 0.5), h: W.ceilAt(x + 0.5, z + 0.5), side: 'w' });
       }
       if (z + 1 < H && W.grid[(z + 1) * WW + x] === 1) {
-        runsZ.push({ z: z + 1, x: x, dir: -1, mat: W.wallMat[(z + 1) * WW + x] || 'corridor', h: W.ceilAt(x + 0.5, z + 0.5), side: 's' });
+        runsZ.push({ z: z + 1, x: x, dir: -1, mat: W.matAt(x + 0.5, z + 0.5), h: W.ceilAt(x + 0.5, z + 0.5), side: 's' });
       }
       if (z - 1 >= 0 && W.grid[(z - 1) * WW + x] === 1) {
-        runsZ.push({ z: z, x: x, dir: 1, mat: W.wallMat[(z - 1) * WW + x] || 'corridor', h: W.ceilAt(x + 0.5, z + 0.5), side: 'n' });
+        runsZ.push({ z: z, x: x, dir: 1, mat: W.matAt(x + 0.5, z + 0.5), h: W.ceilAt(x + 0.5, z + 0.5), side: 'n' });
       }
     }
     function merge(list, keyAxis) {
@@ -472,13 +472,13 @@
     W.lamps.forEach((l) => {
       if (l.flick) flickerLamps.push(l);
       // 라이트 샤프트 (반투명 원뿔)
-      if (l.y < 6 && l.room !== 'vent') {
+      if (l.y < 5.6 && l.y > 3.2 && l.room !== 'vent' && l.room !== 'corridor') {
         const h = l.y - 0.85;
         if (h < 0.6) return;
         const geo = new THREE.ConeGeometry(Math.max(0.8, l.r * 0.42), h, 12, 1, true);
         const mat = new THREE.MeshBasicMaterial({
           color: new THREE.Color(l.c[0], l.c[1], l.c[2]),
-          transparent: true, opacity: 0.055, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+          transparent: true, opacity: 0.022, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
         });
         const cone = new THREE.Mesh(geo, mat);
         cone.position.set(l.x, l.y - h / 2 - 0.2, l.z);
