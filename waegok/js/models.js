@@ -20,25 +20,39 @@
   }
 
   // ── 책상 ─────────────────────────────────────────────
+  function woodTop() { return MATC.woodTop || (MATC.woodTop = T.std(T.woodGrain(0x8a6544), { roughness: 0.62, metalness: 0.02, nrmStrength: 1.0, normalScale2: 0.5 })); }
   function buildDesk(p, tint) {
     const g = new THREE.Group();
-    const top = T.box(0.92, 0.05, 0.56, tint ? T.lam(tint) : wood(), 0, 0.74, 0, g);
-    T.box(0.86, 0.05, 0.5, woodD(), 0, 0.56, 0.02, g);
-    [[-0.4, -0.23], [0.4, -0.23], [-0.4, 0.23], [0.4, 0.23]].forEach((q) => T.box(0.045, 0.72, 0.045, metal(), q[0], 0.37, q[1], g));
-    T.box(0.9, 0.06, 0.03, metal(), 0, 0.62, 0.25, g);
     const h = hash(p);
-    // 책 / 필통
-    if (h > 0.45) {
-      const cols = [0x8a2b2b, 0x274d7c, 0xd0c8a8, 0x3c6b48];
-      T.box(0.22, 0.035, 0.3, T.lam(cols[Math.floor(h * 4) % 4]), -0.2 + h * 0.2, 0.785, -0.05, g).rotation.y = (h - 0.5) * 0.6;
-      if (h > 0.7) T.box(0.2, 0.02, 0.08, T.lam(0x9c2a3a), 0.22, 0.785, 0.12, g).rotation.y = 0.3;
+    // 상판: 나뭇결 + 모서리 마모 + 눌은 자국
+    const topM = tint ? T.lam(tint) : woodTop();
+    const top = T.box(0.94, 0.055, 0.58, topM, 0, 0.745, 0, g);
+    top.material = topM;
+    T.box(0.9, 0.03, 0.54, T.lam(0x3a2a1c), 0, 0.705, 0, g);
+    // 서랍/책넣는 칸 + 철제 다리
+    T.box(0.86, 0.05, 0.5, woodD(), 0, 0.56, 0.02, g);
+    T.box(0.8, 0.16, 0.02, T.lam(0x4a3524), 0, 0.63, 0.26, g);
+    [[-0.42, -0.24], [0.42, -0.24], [-0.42, 0.24], [0.42, 0.24]].forEach((q) => T.box(0.042, 0.72, 0.042, metal(), q[0], 0.36, q[1], g));
+    T.box(0.9, 0.045, 0.028, metal(), 0, 0.5, 0.24, g);
+    T.box(0.9, 0.045, 0.028, metal(), 0, 0.14, 0.24, g);
+    // 책 / 필통 / 물병 — 책상마다 다르게
+    if (h > 0.32) {
+      const cols = [0x8a2b2b, 0x274d7c, 0xd0c8a8, 0x3c6b48, 0x6a4a8a];
+      const bk = T.box(0.235, 0.038, 0.31, T.lam(cols[Math.floor(h * 5) % 5], { roughness: 0.8 }), -0.2 + h * 0.24, 0.79, -0.05, g);
+      bk.rotation.y = (h - 0.5) * 0.55;
+      T.box(0.215, 0.006, 0.29, T.lam(0xe0d8c0), -0.2 + h * 0.24, 0.812, -0.05, g).rotation.y = bk.rotation.y;
+      if (h > 0.64) T.box(0.2, 0.022, 0.075, T.lam(0x9c2a3a), 0.24, 0.79, 0.13, g).rotation.y = 0.32;
     }
+    if (h < 0.2) T.cyl(0.033, 0.03, 0.15, T.phong(0x8fb8c0, { transparent: true, opacity: 0.6 }), 0.28, 0.84, -0.14, g, 8);
     if (p.chair) {
       const c = new THREE.Group();
       c.position.set(0, 0, 0.62); g.add(c);
-      T.box(0.44, 0.045, 0.42, wood(), 0, 0.45, 0, c);
-      T.box(0.44, 0.42, 0.04, wood(), 0, 0.68, 0.19, c);
-      [[-0.18, -0.17], [0.18, -0.17], [-0.18, 0.17], [0.18, 0.17]].forEach((q) => T.box(0.035, 0.45, 0.035, metal(), q[0], 0.225, q[1], c));
+      T.box(0.46, 0.05, 0.44, wood(), 0, 0.45, 0, c);
+      T.box(0.46, 0.04, 0.42, T.lam(0x4a3a28), 0, 0.42, 0, c);
+      // 등받이 (곡면 느낌으로 두 판)
+      T.box(0.46, 0.3, 0.04, wood(), 0, 0.68, 0.2, c);
+      T.box(0.4, 0.16, 0.032, T.lam(0x5a4028), 0, 0.9, 0.2, c);
+      [[-0.19, -0.18], [0.19, -0.18], [-0.19, 0.18], [0.19, 0.18]].forEach((q) => T.box(0.032, 0.44, 0.032, metal(), q[0], 0.22, q[1], c));
       c.rotation.y = (h - 0.5) * 0.7;
     }
     return g;
@@ -89,16 +103,20 @@
   function buildBlackboard(p) {
     const g = new THREE.Group();
     const w = p.w || 3.0, h = p.h || 1.05;
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(w, h), T.texLam(T.board(p.text || '', p.bg)));
-    board.position.set(0, 0, 0.045); g.add(board);
-    // 나무 프레임
-    T.box(w + 0.14, 0.08, 0.09, T.lam(0x4a3320), 0, h / 2 + 0.02, 0.02, g);
-    T.box(w + 0.14, 0.08, 0.09, T.lam(0x4a3320), 0, -h / 2 - 0.02, 0.02, g);
-    T.box(0.08, h + 0.12, 0.09, T.lam(0x4a3320), -w / 2 - 0.03, 0, 0.02, g);
-    T.box(0.08, h + 0.12, 0.09, T.lam(0x4a3320), w / 2 + 0.03, 0, 0.02, g);
-    T.box(w + 0.16, 0.04, 0.14, T.lam(0x5a4028), 0, -h / 2 - 0.075, 0.06, g);
-    T.box(0.12, 0.025, 0.025, T.lam(0xf2efe0), -w * 0.22, -h / 2 - 0.045, 0.09, g);
-    T.box(0.1, 0.025, 0.025, T.lam(0xf2b8c0), w * 0.12, -h / 2 - 0.045, 0.09, g);
+    const bm = T.std(T.board(p.text || '', p.bg), { roughness: 0.55, metalness: 0.02, nrmStrength: 0.9, normalScale2: 0.45 });
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(w, h), bm);
+    board.position.set(0, 0, 0.045); board.receiveShadow = true; g.add(board);
+    // 나무 프레임 (겹친 몰딩 + 은못)
+    T.box(w + 0.16, 0.085, 0.11, T.lam(0x4a3320, { roughness: 0.7 }), 0, h / 2 + 0.02, 0.02, g);
+    T.box(w + 0.16, 0.085, 0.11, T.lam(0x4a3320, { roughness: 0.7 }), 0, -h / 2 - 0.02, 0.02, g);
+    T.box(0.085, h + 0.12, 0.11, T.lam(0x4a3320, { roughness: 0.7 }), -w / 2 - 0.03, 0, 0.02, g);
+    T.box(0.085, h + 0.12, 0.11, T.lam(0x4a3320, { roughness: 0.7 }), w / 2 + 0.03, 0, 0.02, g);
+    // 분필 받침 + 분필 / 지우개
+    T.box(w + 0.18, 0.045, 0.15, T.lam(0x5a4028), 0, -h / 2 - 0.08, 0.065, g);
+    T.box(0.12, 0.025, 0.025, T.lam(0xf2efe0), -w * 0.22, -h / 2 - 0.045, 0.1, g);
+    T.box(0.1, 0.025, 0.025, T.lam(0xf2b8c0), w * 0.12, -h / 2 - 0.045, 0.1, g);
+    const er = T.box(0.17, 0.055, 0.06, T.lam(0x3a3a40), w * 0.33, -h / 2 - 0.03, 0.1, g);
+    er.rotation.z = 0.04;
     return g;
   }
 
@@ -180,19 +198,22 @@
   function buildLocker(p) {
     const g = new THREE.Group();
     const tint = p.tint || 0x47606e;
-    const m = T.lam(tint), md = T.lam(0x1c2a32);
+    const m = T.std(T.lockerFront(tint), { roughness: 0.48, metalness: 0.38, nrmStrength: 1.6, normalScale2: 0.7 });
+    const md = T.lam(0x1c2a32, { roughness: 0.5, metalness: 0.5 });
     const w = 0.66, h = 1.92, d = 0.46;
-    T.box(w, h, d, m, 0, h / 2, 0, g);
-    T.box(w + 0.03, 0.05, d + 0.03, md, 0, h + 0.02, 0, g);
-    T.box(w - 0.08, 0.035, 0.01, md, 0, h - 0.18, d / 2 + 0.006, g);
-    for (let i = 0; i < 4; i++) T.box(w - 0.16, 0.022, 0.012, md, 0, h - 0.34 - i * 0.07, d / 2 + 0.006, g);
-    T.box(0.03, 0.22, 0.03, T.lam(0xa8b0b4), w / 2 - 0.1, h * 0.52, d / 2 + 0.025, g);
-    T.box(0.18, 0.1, 0.01, T.lam(0xc9c3a8), 0, h - 0.55, d / 2 + 0.008, g);
+    T.box(w, h, d, md, 0, h / 2, 0, g);
+    // 앞면만 철판 텍스처 판을 덧대어 문 느낌을 준다
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.02, h - 0.04), m);
+    face.position.set(0, h / 2, d / 2 + 0.004); face.castShadow = false; face.receiveShadow = true; g.add(face);
+    T.box(w + 0.035, 0.055, d + 0.035, md, 0, h + 0.02, 0, g);
+    T.box(w + 0.02, 0.03, d + 0.02, md, 0, 0.14, 0, g);
+    T.box(0.032, 0.24, 0.032, T.lam(0xa8b0b4, { roughness: 0.28, metalness: 0.85 }), w / 2 - 0.1, h * 0.52, d / 2 + 0.035, g);
+    T.box(0.2, 0.1, 0.01, T.lam(0xc9c3a8), 0, h - 0.55, d / 2 + 0.012, g);
     const hh = hash(p);
-    T.box(0.55, 0.008, 0.006, md, 0, h * 0.5 + (hh - 0.5) * 0.2, d / 2 + 0.004, g);
+    T.box(0.55, 0.008, 0.006, md, 0, h * 0.5 + (hh - 0.5) * 0.2, d / 2 + 0.008, g);
     if (p.glow) {
       const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.1), T.sprite(T.glow(), 0xffe08a, 0.32, true));
-      gl.position.set(0, 1.05, d / 2 + 0.06); g.add(gl);
+      gl.position.set(0, 1.05, d / 2 + 0.07); g.add(gl);
       g.userData.glowMat = gl.material;
     }
     g.userData.anim = function (t) { if (g.userData.glowMat) g.userData.glowMat.opacity = 0.25 + 0.14 * Math.sin(t * 3.1 + p.x); };
@@ -754,7 +775,7 @@
     const w = p.w || 0.6, h = p.h || 0.8;
     const kind = p.variant || 'notice';
     const tex = T.mkTex(160, 220, function (x, tw, th) {
-      const paper = kind === 'blood' ? '#7a1a1e' : (kind === 'talisman' ? '#e6d9a8' : '#ddd6c2');
+      const paper = kind === 'talisman' ? '#e6d9a8' : (kind === 'blood' ? '#cfc6b4' : '#ddd6c2');
       x.fillStyle = paper; x.fillRect(0, 0, tw, th);
       const r = T.rnd(31 + kind.length);
       if (kind === 'notice') {
@@ -770,12 +791,18 @@
         x.fillStyle = 'rgba(30,25,25,.55)';
         for (let i = 0; i < 6; i++) x.fillRect(16, 126 + i * 12, tw - 32 - r() * 24, 3);
       } else if (kind === 'blood') {
-        for (let i = 0; i < 26; i++) {
-          x.fillStyle = 'rgba(60,4,8,' + (0.1 + r() * 0.4) + ')';
-          x.beginPath(); x.arc(r() * tw, r() * th, 3 + r() * 22, 0, 7); x.fill();
+        // 종이 위에 번진 핏자국 + 손글씨 (통짜 빨강 판때기가 아니게)
+        for (let i = 0; i < 16; i++) {
+          x.fillStyle = 'rgba(90,8,12,' + (0.08 + r() * 0.3) + ')';
+          x.beginPath(); x.arc(r() * tw, r() * th, 2 + r() * 14, 0, 7); x.fill();
         }
-        x.fillStyle = '#d8c8c0'; x.font = '800 22px "Noto Sans CJK KR", sans-serif'; x.textAlign = 'center';
-        x.fillText('열지 마', tw / 2, th / 2);
+        for (let i = 0; i < 4; i++) {
+          x.strokeStyle = 'rgba(110,12,16,' + (0.3 + r() * 0.35) + ')'; x.lineWidth = 3 + r() * 5;
+          const sx = r() * tw, sy = 20 + r() * th * 0.3;
+          x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx + (r() - 0.5) * 20, sy + 40 + r() * 80); x.stroke();
+        }
+        x.fillStyle = '#3a0a0c'; x.font = '800 20px "Nanum Pen Script", "Noto Sans CJK KR", sans-serif'; x.textAlign = 'center';
+        x.fillText('열지 마', tw / 2, th / 2 + 8);
       } else {
         // 부적
         x.strokeStyle = '#9c1c24'; x.lineWidth = 4;
@@ -786,8 +813,8 @@
       // 낡음
       for (let i = 0; i < 10; i++) { x.fillStyle = 'rgba(80,60,30,' + (0.04 + r() * 0.1) + ')'; x.beginPath(); x.arc(r() * tw, r() * th, 2 + r() * 9, 0, 7); x.fill(); }
     });
-    const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), T.sprite(tex, 0xffffff, 1, false));
-    pl.position.z = 0.01; g.add(pl);
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), T.std(tex, { roughness: 0.95, metalness: 0.0, bump: false, side: THREE.DoubleSide }));
+    pl.position.z = 0.01; pl.receiveShadow = true; g.add(pl);
     g.userData.anim = function (t) { pl.rotation.z = Math.sin(t * 0.9 + p.x) * 0.012; };
     return g;
   }
@@ -937,16 +964,20 @@
   // 정수기
   function buildWaterCooler(p) {
     const g = new THREE.Group();
-    T.box(0.36, 0.92, 0.34, T.lam(0xc8ccc4), 0, 0.46, 0, g);
-    T.box(0.3, 0.2, 0.02, T.lam(0x3a4248), 0, 0.7, 0.175, g);
-    T.sph(0.05, T.bas(0x5cd8ff), -0.06, 0.7, 0.19, g, 8);
-    T.sph(0.05, T.bas(0xff5a4a), 0.06, 0.7, 0.19, g, 8);
-    T.box(0.3, 0.03, 0.16, T.lam(0x9aa39c), 0, 0.56, 0.12, g);
-    const bottle = T.cyl(0.14, 0.16, 0.42, T.phong(0x8fd8e8, { transparent: true, opacity: 0.55, emissive: 0x123c48 }), 0, 1.14, 0, g, 12);
-    T.cyl(0.05, 0.05, 0.08, T.lam(0xbfe8f0), 0, 0.9, 0, g, 8);
-    const gl = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0), T.sprite(T.glow(), 0x7fd8ff, 0.1, true));
-    gl.position.set(0, 0.7, 0.2); g.add(gl);
-    g.userData.anim = function (t) { gl.material.opacity = 0.06 + 0.04 * Math.sin(t * 2.2 + p.x); };
+    const body = T.lam(0xb8bcb4, { roughness: 0.42, metalness: 0.1 });
+    T.box(0.4, 0.94, 0.36, body, 0, 0.47, 0, g);
+    T.box(0.36, 0.05, 0.32, T.lam(0x2a3034), 0, 0.02, 0, g);
+    T.box(0.34, 0.22, 0.02, T.lam(0x2a3238, { roughness: 0.3, metalness: 0.6 }), 0, 0.72, 0.185, g);
+    T.sph(0.042, T.bas(0x5cd8ff), -0.07, 0.72, 0.2, g, 8);
+    T.sph(0.042, T.bas(0xff5a4a), 0.07, 0.72, 0.2, g, 8);
+    T.box(0.3, 0.03, 0.16, T.lam(0x6a7480, { metalness: 0.5, roughness: 0.4 }), 0, 0.57, 0.13, g);
+    // 물통 (반투명 플라스틱 + 수위)
+    const bottle = T.cyl(0.145, 0.17, 0.44, T.phong(0x9fdce8, { transparent: true, opacity: 0.45, emissive: 0x0a2a34, shininess: 90 }), 0, 1.16, 0, g, 14);
+    T.cyl(0.1, 0.145, 0.1, T.phong(0x9fdce8, { transparent: true, opacity: 0.45 }), 0, 0.94, 0, g, 12);
+    T.cyl(0.05, 0.05, 0.06, T.lam(0xcfdee2), 0, 1.4, 0, g, 8);
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.85), T.sprite(T.glow(), 0x7fd8ff, 0.06, true));
+    gl.position.set(0, 0.8, 0.22); g.add(gl);
+    g.userData.anim = function (t) { gl.material.opacity = 0.03 + 0.03 * Math.sin(t * 2.2 + p.x); };
     void bottle;
     return g;
   }
@@ -1079,7 +1110,8 @@
       const sw = st && st.swingT ? Math.max(0, st.swingT) : 0;
       const k = Math.sin(Math.min(1, sw / 0.34) * PI);          // 던지는 동작 0→1→0
       const hold = st && st.hold ? Math.min(1, st.hold) : 0;    // 부적을 떠오르게
-      arm.position.set(0.92 - k * 0.3, -0.98 + k * 0.26 - hold * 0.05, -1.6 - k * 0.34);
+      const swy = st && st.sway ? st.sway : 0;
+      arm.position.set(0.92 + swy * 1.4 - k * 0.3, -0.98 + k * 0.26 - hold * 0.05, -1.6 - k * 0.34);
       arm.rotation.set(-0.42 + Math.sin(t * 1.6) * 0.03 - k * 0.8, -0.16 + k * 0.22, -0.12 + k * 0.3);
       hand.rotation.x = -0.1 + k * 0.6;
       for (let i = 0; i < fingers.length; i++) {

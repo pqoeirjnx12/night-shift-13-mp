@@ -783,19 +783,26 @@
     const feelFlicker = 0.85 + 0.15 * Math.sin(G.t * 17) * Math.sin(G.t * 5.3);
     G.fx.flicker = feelFlicker * (1 - G.fx.blackout);
     G.fx.flashFlicker = (G.ch === 5 || G.ch === 3) && Math.random() < 0.012 ? 0.15 : (1 - G.fx.blackout * 0.9);
-    // 이동
-    let mx = 0, mz = 0;
-    if (input.fwd) mz -= 1;
-    if (input.back) mz += 1;
-    if (input.left) mx -= 1;
-    if (input.right) mx += 1;
+    // 이동 — 부드러운 가감속(관성) + 벽에 막힐 때 자연스러운 감쇠
+    let mx = 0, mz = 0, analogMag = 1;
+    if (input.ax != null && (Math.abs(input.ax) > 0.001 || Math.abs(input.ay) > 0.001)) {
+      // 아날로그 조이스틱: 기울인 만큼만 걷는다
+      mx = input.ax; mz = input.ay;
+      analogMag = Math.min(1, Math.hypot(mx, mz));
+    } else {
+      if (input.fwd) mz -= 1;
+      if (input.back) mz += 1;
+      if (input.left) mx -= 1;
+      if (input.right) mx += 1;
+    }
     const mag = Math.hypot(mx, mz);
-    const moving = mag > 0.01;
+    const moving = mag > 0.08;
     if (moving) { mx /= mag; mz /= mag; }
-    const sprint = input.run && !G.exhausted && moving;
-    let speed = sprint ? 3.5 : 2.0;
+    const sprint = input.run && !G.exhausted && moving && analogMag > 0.6;
+    let speed = (sprint ? 3.55 : 2.05) * (input.run && !G.exhausted ? Math.max(0.62, analogMag) : Math.max(0.45, analogMag));
     if (G.exhausted) speed *= 0.66;
-    if (waterAt(p.x, p.z)) speed *= 0.55;
+    const inWater = waterAt(p.x, p.z);
+    if (inWater) speed *= 0.55;
     if (sprint) {
       G.stamina -= dt * 0.30;
       if (G.stamina <= 0) { G.stamina = 0; G.exhausted = true; }
@@ -803,33 +810,62 @@
       G.stamina = Math.min(1, G.stamina + dt * 0.24);
       if (G.exhausted && G.stamina > 0.28) G.exhausted = false;
     }
+    let wx = 0, wz = 0;
     if (moving) {
       const sa = Math.sin(p.a), ca = Math.cos(p.a);
-      const dx = (mx * ca - mz * sa) * speed * dt;
-      const dz = (mx * sa + mz * ca) * speed * dt;
-      G.tryMove(dx, dz);
-      // 발소리 — 바닥 재질별로 다르게 (복도 타일 / 숲 / 젖은 수영장)
+      wx = (mx * ca - mz * sa) * speed;
+      wz = (mx * sa + mz * ca) * speed;
+    }
+    // 목표 속도로 지수 보간 (출발은 살짝 무겁게, 정지는 빠르게)
+    const accel = moving ? (G.exhausted ? 6.5 : (sprint ? 9.5 : 11.5)) : 15.0;
+    const ak = 1 - Math.exp(-dt * accel);
+    p.vx = (p.vx || 0) + (wx - (p.vx || 0)) * ak;
+    p.vz = (p.vz || 0) + (wz - (p.vz || 0)) * ak;
+    let wishSpd = Math.hypot(p.vx, p.vz);
+    if (wishSpd > 0.015) {
+      const bx = p.x, bz = p.z;
+      G.tryMove(p.vx * dt, p.vz * dt);
+      const realSpd = Math.hypot(p.x - bx, p.z - bz) / Math.max(dt, 1e-4);
+      if (realSpd < wishSpd * 0.45) { p.vx *= 0.35; p.vz *= 0.35; }
+      G.moveSpeed = realSpd;
+    } else {
+      G.moveSpeed = 0;
+    }
+    const actuallyMoving = G.moveSpeed > 0.25;
+    // 바닥 재질별 발소리 — 실제로 이동한 거리에 맞춰 한 걸음씩
+    if (actuallyMoving) {
       const surf = stepSurface(p.x, p.z);
-      G.stepT = (G.stepT || 0) + dt * (sprint ? 3.3 : 2.0);
-      if (G.stepT > 1) {
-        G.stepT = 0;
+      G.stepDist = (G.stepDist || 0) + G.moveSpeed * dt;
+      const stride = sprint ? 1.25 : 0.92;
+      if (G.stepDist > stride) {
+        G.stepDist = 0;
         WG.Audio.play(surf, sprint ? 0.42 : 0.26, 0.92 + Math.random() * 0.18);
-        if (surf === 'stepWet' && Math.random() < 0.4) WG.Audio.play('drop', 0.16, 1.1);
+        if (surf === 'stepWet' && Math.random() < 0.45) WG.Audio.play('drop', 0.16, 1.1);
+        if (G.flashOn && Math.random() < 0.12 && WG.GL && WG.GL.ok) WG.GL.burst('hit', p.x, p.z, 0x6a5a40, 0.12);
       }
       // 호흡 (달리면 거칠게)
       G.breathT = (G.breathT || 0) + dt * (sprint ? 1.35 : 0.55);
       if (G.breathT > 1) { G.breathT = 0; WG.Audio.play(sprint ? 'breathFast' : 'breath', sprint ? 0.28 : 0.16); }
     } else {
+      G.stepDist = 0;
       // 서 있을 때도 천천히 숨을 쉰다
       G.breathT = (G.breathT || 0) + dt * 0.32;
       if (G.breathT > 1) { G.breathT = 0; WG.Audio.play('breath', 0.13); }
     }
-    G.moving = moving;
-    // 시점 (터치/마우스 드래그는 UI에서 p.a, p.pitch 갱신) — 호흡·걷기 바운스
+    G.moving = actuallyMoving;
+    G.sprinting = sprint && actuallyMoving;
+    // 시점 바운스 — 걷기/달리기/물속을 구분한 헤드 바브 + 좌우 흔들림
     const breath = Math.sin(G.t * 1.35) * 0.012;
-    const bob = moving ? Math.sin(G.t * (sprint ? 11 : 7.4)) * (sprint ? 0.032 : 0.018) : 0;
+    G.bobPhase = (G.bobPhase || 0) + dt * (2.6 + G.moveSpeed * (inWater ? 1.4 : 2.35));
+    const bobAmp = inWater ? 0.026 : (sprint ? 0.037 : 0.017);
+    const bob = actuallyMoving ? Math.sin(G.bobPhase) * bobAmp : 0;
+    const bobSide = actuallyMoving ? Math.cos(G.bobPhase * 0.5) * (inWater ? 0.006 : 0.004) : 0;
     p.eye = U.EYE_H + breath + bob;
-    G.flashOn = input.flash != null ? input.flash : G.flashOn;
+    p.bobSide = bobSide;
+    p.swayX = (p.swayX || 0) + ((actuallyMoving ? Math.sin(G.bobPhase * 0.5) * 0.012 + (p.vx || 0) * 0.004 : 0) - (p.swayX || 0)) * Math.min(1, dt * 6);
+    // 손전등 상태는 UI/키 입력이 소유한다 (매 프레임 덮어쓰지 않는다)
+    if (G.input.flash !== G.flashOn) G.input.flash = G.flashOn;
+    if (G.phase === 'play' && G.input.flash === false && !G.flashOffNoted) { G.flashOffNoted = true; }
 
     // 부적 천천히 회복
     G.ammoT = (G.ammoT || 0) + dt;

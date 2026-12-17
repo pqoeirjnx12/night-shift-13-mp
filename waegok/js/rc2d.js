@@ -82,6 +82,26 @@
     }
   }
 
+  // 벽 텍스처 캔버스 (3D와 같은 절차적 표면을 2D에서도 샘플링)
+  const wallTexCache = {};
+  function wallCanvas(def) {
+    const key = def.ch;
+    if (wallTexCache[key]) return wallTexCache[key];
+    const c = document.createElement('canvas');
+    c.width = 192; c.height = 384;
+    const x = c.getContext('2d');
+    try {
+      const t = WG.T.wall(def.style.wall, def.pal);
+      if (t && t.image) x.drawImage(t.image, 0, 0, c.width, c.height);
+      else throw new Error('no tex');
+    } catch (e) {
+      x.fillStyle = '#6a7570'; x.fillRect(0, 0, c.width, c.height);
+      x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(0, c.height * 0.42, c.width, c.height * 0.58);
+    }
+    wallTexCache[key] = c;
+    return c;
+  }
+
   // 스프라이트(캐릭터) 큐를 위한 정보
   function collectSprites(G) {
     const out = [];
@@ -195,80 +215,170 @@
     }
     ctx.globalAlpha = 1;
 
-    // ── 벽 레이캐스팅 ──
-    const cols = Math.min(W, 460);
+    // ── 수영장 물 (원근 사각형 + 일렁이는 반사) ──
+    if (G.ch === 6 && play) {
+      const P = WG.POOL6 || { x0: 9, x1: 22, z0: 5, z1: 18 };
+      const corners = [[P.x0, P.z0], [P.x1, P.z0], [P.x0, P.z1], [P.x1, P.z1]];
+      const pr = corners.map(function (c) { return project(c[0], c[1], 0.24, camX, camZ, camA, horizon, scale); });
+      if (pr[0] && pr[1] && pr[2] && pr[3]) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(pr[0].sx, pr[0].sy);
+        ctx.lineTo(pr[1].sx, pr[1].sy);
+        ctx.lineTo(pr[3].sx, pr[3].sy);
+        ctx.lineTo(pr[2].sx, pr[2].sy);
+        ctx.closePath();
+        const depthC = pr[0].depth;
+        const wg = ctx.createLinearGradient(0, horizon, 0, H);
+        wg.addColorStop(0, 'rgba(10,52,66,0.92)');
+        wg.addColorStop(0.5, 'rgba(16,78,94,0.9)');
+        wg.addColorStop(1, 'rgba(8,40,52,0.95)');
+        ctx.fillStyle = wg;
+        ctx.fill();
+        ctx.clip();
+        // 물결 (시간에 따라 흐르는 밝은 선)
+        for (let i = 0; i < 16; i++) {
+          const yy = horizon + ((i / 16) * H * 0.9 + (t * 14 + i * 9) % 26);
+          ctx.strokeStyle = 'rgba(150,230,245,' + (0.03 + 0.05 * Math.abs(Math.sin(t * 0.9 + i))) + ')';
+          ctx.lineWidth = 1 + (i % 3);
+          ctx.beginPath();
+          for (let xx = 0; xx <= W; xx += 24) {
+            const wy = yy + Math.sin(xx * 0.02 + t * 1.4 + i) * (3 + i * 0.4);
+            if (xx === 0) ctx.moveTo(xx, wy); else ctx.lineTo(xx, wy);
+          }
+          ctx.stroke();
+        }
+        // 수면 반사광 (천장 등)
+        const rg = ctx.createRadialGradient(W * 0.5, horizon + H * 0.1, 4, W * 0.5, horizon + H * 0.1, H * 0.4);
+        rg.addColorStop(0, 'rgba(120,220,240,0.18)');
+        rg.addColorStop(1, 'rgba(120,220,240,0)');
+        ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+        void depthC;
+      }
+    }
+
+    // ── 벽 레이캐스팅 (실제 벽 텍스처 스트립 + 거리/손전등 셰이딩) ──
+    const stripW = W > 760 ? 3 : 2;
+    const cols = Math.min(340, Math.ceil(W / stripW));
     const cw = W / cols;
     const wc = wallColor(def);
     const flashOn = (G.flashOn !== false) && play;
     const flick = G.fx && G.fx.flashFlicker != null ? G.fx.flashFlicker : 1;
     const scale = (H * 0.5) / Math.tan(FOV / 2);
     const isRed = (def.ch === 5 || def.ch === 3);
+    const wallImg = wallCanvas(def);
+    const iw = wallImg.width, ih = wallImg.height;
+    const tintCol = isRed ? 'rgba(90,10,18,' : (def.ch === 4 ? 'rgba(70,40,120,' : (def.ch === 2 ? 'rgba(8,40,26,' : 'rgba(8,14,20,'));
     for (let i = 0; i < cols; i++) {
-      const a = camA - FOV / 2 + (i / cols) * FOV;
+      const a = camA - FOV / 2 + ((i + 0.5) / cols) * FOV;
       const r = castRay({ mapArr: G.mapArr, player: { x: camX, z: camZ }, doors: G.doors }, a);
       const d = Math.max(0.05, r.dist * C);
       zbuf[i] = d;
-      const hh = Math.min(H * 4, (WH / d) * scale);
       const yTop = horizon + (EH - WH) * scale / d;
       const yBot = horizon + EH * scale / d;
-      let k = U.clamp(1.12 - d * (def.style.ceil ? 0.058 : 0.024), 0.10, 0.98);
-      if (r.side === 1) k *= 0.82;
-      const cone = flashOn ? (0.72 + 0.5 * Math.exp(-Math.pow((i / cols - 0.5) * 3.1, 2))) * flick : 0.30;
-      k *= cone;
-      const base = r.door ? 0x54402a : U.mixHex(wc, p.accent, def.style.ceil ? 0.045 : 0.02);
-      const col1 = sh(base, k * 1.1);
-      const col2 = sh(base, k * 0.66);
-      const g2 = ctx.createLinearGradient(0, yTop, 0, yBot);
-      g2.addColorStop(0, col1); g2.addColorStop(0.66, col1); g2.addColorStop(0.74, col2); g2.addColorStop(1, col2);
-      ctx.fillStyle = g2;
-      ctx.fillRect(i * cw, yTop, cw + 1.2, Math.max(1, yBot - yTop));
-      // 벽 하단 걸레받이 / 상단 몰딩 (원근 보정)
-      const yWain = horizon + (EH - 0.92) * scale / d;
-      ctx.fillStyle = sh(base, k * 0.42);
-      ctx.fillRect(i * cw, yWain, cw + 1.2, Math.max(1, (0.06 * scale) / d));
-      const yTrim = horizon + (EH - (WH - 0.12)) * scale / d;
-      ctx.fillStyle = sh(base, k * 0.5);
-      ctx.fillRect(i * cw, yTrim, cw + 1.2, Math.max(1, (0.08 * scale) / d));
-      // 타일 줄눈 (0.45m 간격)
-      if (def.style.ceil && d < 12) {
-        ctx.fillStyle = 'rgba(0,0,0,0.1)';
-        for (let hgt = 0.45; hgt < WH; hgt += 0.62) {
-          const yy = horizon + (EH - hgt) * scale / d;
-          ctx.fillRect(i * cw, yy, cw + 1.2, Math.max(1, scale * 0.006 / d));
-        }
+      const hgt = Math.max(1, yBot - yTop);
+      let k = U.clamp(1.18 - d * (def.style.ceil ? 0.062 : 0.03), 0.06, 1.0);
+      if (r.side === 1) k *= 0.84;
+      // 손전등 원뿔 (중심이 가장 밝고, 가장자리로 갈수록 급격히 어두워진다)
+      let cone = 0.2;
+      if (flashOn) {
+        const cxN = (i + 0.5) / cols - 0.5;
+        cone = 0.2 + 1.0 * Math.exp(-Math.pow(cxN * 3.0, 2)) * flick;
       }
-      // 문 (히트 지점의 벽면 좌표로 프레임/손잡이 계산)
+      const lit = U.clamp(k * cone, 0, 1);
+      const x0 = i * cw;
       if (r.door) {
+        // 문은 텍스처 대신 나무 판으로
         const frac = r.side === 0 ? (r.hz - Math.floor(r.hz)) : (r.hx - Math.floor(r.hx));
         const doorTop = horizon + (EH - 2.12) * scale / d;
-        const doorBot = yBot;
+        const ph = Math.max(1, yBot - doorTop);
         const edge = (frac < 0.05 || frac > 0.95);
-        ctx.fillStyle = edge ? sh(0x2a1c10, k * 0.85) : sh(0x6a4a2c, k * 0.92);
-        ctx.fillRect(i * cw, doorTop, cw + 1.2, Math.max(1, doorBot - doorTop));
+        const woodBase = edge ? 0x2a1c10 : 0x6a4a2c;
+        ctx.fillStyle = sh(woodBase, 0.35 + lit * 0.9);
+        ctx.fillRect(x0, doorTop, cw + 1.2, ph);
         if (!edge) {
-          // 패널 2단 (가로 띠)
-          const ph = doorBot - doorTop;
-          ctx.fillStyle = sh(0x2f2113, k * 0.85);
-          ctx.fillRect(i * cw, doorTop + ph * 0.17, cw + 1.2, Math.max(1, ph * 0.22));
-          ctx.fillRect(i * cw, doorTop + ph * 0.52, cw + 1.2, Math.max(1, ph * 0.22));
-          // 손잡이
+          ctx.fillStyle = sh(0x2f2113, 0.35 + lit * 0.8);
+          ctx.fillRect(x0, doorTop + ph * 0.17, cw + 1.2, Math.max(1, ph * 0.22));
+          ctx.fillRect(x0, doorTop + ph * 0.52, cw + 1.2, Math.max(1, ph * 0.22));
           if (frac > 0.72 && frac < 0.84) {
-            ctx.fillStyle = sh(0xd8c8a0, k);
-            ctx.fillRect(i * cw, doorTop + ph * 0.47, cw + 1.2, Math.max(1.5, ph * 0.03));
+            ctx.fillStyle = sh(0xd8c8a0, Math.min(1.2, 0.4 + lit * 1.2));
+            ctx.fillRect(x0, doorTop + ph * 0.47, cw + 1.2, Math.max(1.5, ph * 0.03));
           }
-          // 유리창
           if (frac > 0.22 && frac < 0.78) {
-            ctx.fillStyle = sh(0x0d1418, k * 0.7);
-            ctx.fillRect(i * cw, doorTop + ph * 0.04, cw + 1.2, Math.max(1, ph * 0.1));
+            ctx.fillStyle = sh(0x0d1418, 0.35 + lit * 0.6);
+            ctx.fillRect(x0, doorTop + ph * 0.04, cw + 1.2, Math.max(1, ph * 0.1));
           }
+        }
+      } else {
+        // 벽면 텍스처 한 조각 (히트 지점의 벽 좌표)
+        const frac = r.side === 0 ? (r.hz - Math.floor(r.hz)) : (r.hx - Math.floor(r.hx));
+        const sx = U.clamp(Math.floor(frac * (iw - 2)), 0, iw - 2);
+        try { ctx.drawImage(wallImg, sx, 0, 2, ih, x0, yTop, cw + 1.2, hgt); }
+        catch (e) { ctx.fillStyle = sh(wc, 0.5); ctx.fillRect(x0, yTop, cw + 1.2, hgt); }
+        // 빛의 양만큼 어둡게 덮는다 (거리 + 원뿔)
+        if (lit < 0.995) {
+          ctx.fillStyle = 'rgba(3,5,9,' + (1 - lit).toFixed(3) + ')';
+          ctx.fillRect(x0, yTop, cw + 1.2, hgt);
+        }
+        // 색 보정 (붉은 왜곡 / 영혼계 보라 / 숲 초록)
+        ctx.fillStyle = tintCol + (0.06 + (1 - lit) * 0.2).toFixed(3) + ')';
+        ctx.fillRect(x0, yTop, cw + 1.2, hgt);
+        // 벽 하단 어두운 접지 (걸레받이 그림자)
+        if (d < 9) {
+          ctx.fillStyle = 'rgba(0,0,0,' + (0.3 * (1 - d / 9)).toFixed(3) + ')';
+          ctx.fillRect(x0, yBot - Math.max(1, scale * 0.1 / d), cw + 1.2, Math.max(1, scale * 0.1 / d));
         }
       }
       // 발광 악센트
       if (isRed) {
-        ctx.fillStyle = 'rgba(255,40,50,' + (0.014 + 0.012 * Math.sin(t * 2.4 + i * 0.06)) + ')';
-        ctx.fillRect(i * cw, yTop, cw + 1.2, Math.max(1, yBot - yTop));
+        ctx.fillStyle = 'rgba(255,40,50,' + (0.01 + 0.012 * Math.sin(t * 2.4 + i * 0.06)) + ')';
+        ctx.fillRect(x0, yTop, cw + 1.2, hgt);
       }
     }
+
+    // ── 벽·바닥에 번지는 등불 / 형광등 빛 (장면 깊이를 만든다) ──
+    if (def.lights && play) {
+      for (let li = 0; li < def.lights.length; li++) {
+        const L = def.lights[li];
+        const pr = project(L.x, L.z, L.y, camX, camZ, camA, horizon, scale);
+        if (!pr || pr.depth > 14) continue;
+        const rr = (L.d || 6) * C * scale / pr.depth * 0.55;
+        const cc = L.color;
+        const rgb = ((cc >> 16) & 255) + ',' + ((cc >> 8) & 255) + ',' + (cc & 255);
+        const fl2 = 0.8 + 0.2 * Math.sin(t * 9 + li * 2.3) + (L.flick ? Math.sin(t * 23 + li) * 0.12 : 0);
+        const g5 = ctx.createRadialGradient(pr.sx, pr.sy, rr * 0.05, pr.sx, pr.sy, rr);
+        g5.addColorStop(0, 'rgba(' + rgb + ',' + (0.14 * fl2).toFixed(3) + ')');
+        g5.addColorStop(0.45, 'rgba(' + rgb + ',' + (0.05 * fl2).toFixed(3) + ')');
+        g5.addColorStop(1, 'rgba(' + rgb + ',0)');
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = g5;
+        ctx.beginPath(); ctx.ellipse(pr.sx, pr.sy, rr, rr * 0.85, 0, 0, 7); ctx.fill();
+        // 천장 등기구 실루엣
+        ctx.fillStyle = 'rgba(' + rgb + ',' + (0.5 * fl2).toFixed(2) + ')';
+        ctx.fillRect(pr.sx - rr * 0.16, pr.sy - rr * 0.04, rr * 0.32, Math.max(1.5, rr * 0.035));
+        ctx.restore();
+      }
+    }
+
+    // ── 공기 중 먼지 (손전등 빛기둥 안에서만 보인다) ──
+    if (flashOn) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 46; i++) {
+        const ph = (t * 0.13 + i * 0.37) % 1;
+        const ang = (Math.sin(i * 12.9) * 0.5) + Math.sin(t * 0.3 + i) * 0.06;
+        const dd = 0.6 + ph * 6.5;
+        const sx2 = W / 2 + Math.tan(ang) / Math.tan(FOV / 2) * (W / 2);
+        const sy2 = horizon + Math.sin(t * 0.5 + i * 1.7) * 8 + (dd * 12);
+        const a2 = Math.max(0, 0.5 - dd * 0.06) * (0.4 + 0.6 * Math.abs(Math.sin(t + i)));
+        ctx.fillStyle = 'rgba(255,240,210,' + a2.toFixed(3) + ')';
+        ctx.beginPath(); ctx.arc(sx2, sy2, 1 + (i % 3) * 0.6, 0, 7); ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // ── 안개 (전체 오버레이: 스트라이프 방지) ──
     const fgrad = ctx.createLinearGradient(0, horizon - H * 0.3, 0, horizon + H * 0.35);
     const fc = p.fog;
@@ -391,6 +501,22 @@
         ctx.fillText('封', pr.sx, pr.sy + size * 0.02);
         ctx.restore();
       }
+    }
+
+    // ── 손전등 마스크: 원뿔 밖은 어둡게, 빛은 따뜻하게 ──
+    if (flashOn) {
+      const cx0 = W * 0.5, cy0 = horizon + H * 0.05;
+      const mg = ctx.createRadialGradient(cx0, cy0, H * 0.05, cx0, cy0, H * 0.9);
+      mg.addColorStop(0, 'rgba(0,0,0,0)');
+      mg.addColorStop(0.4, 'rgba(0,0,0,0.14)');
+      mg.addColorStop(0.72, 'rgba(0,0,0,0.58)');
+      mg.addColorStop(1, 'rgba(0,0,0,0.9)');
+      ctx.fillStyle = mg; ctx.fillRect(0, 0, W, H);
+      const wg2 = ctx.createRadialGradient(cx0, cy0, 2, cx0, cy0, H * 0.34);
+      wg2.addColorStop(0, 'rgba(255,236,200,' + (0.09 * flick).toFixed(3) + ')');
+      wg2.addColorStop(1, 'rgba(255,236,200,0)');
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = wg2; ctx.fillRect(0, 0, W, H); ctx.restore();
     }
 
     // ── 손전등 빛무리 / 비네트 / 그레인 ──

@@ -524,6 +524,14 @@
     W.props = W.props || [];
     const put = function (type, cell, rot, extra) {
       const p = cellAt(cell[0], cell[1]);
+      // 이미 사물함·창문 같은 소품이 붙은 벽면에는 포스터를 겹쳐 붙이지 않는다
+      if (type === 'poster' || type === 'vent' || type === 'hoseBox' || type === 'sign2') {
+        for (let i = 0; i < W.props.length; i++) {
+          const q = W.props[i];
+          if (q.x == null || q.z == null) continue;
+          if (Math.abs(q.x - p.x) < 0.95 && Math.abs(q.z - p.z) < 1.15) return;
+        }
+      }
       const off = 0.5 - 0.045;
       let x = p.x, z = p.z;
       if (type === 'poster' || type === 'vent' || type === 'hoseBox' || type === 'sign2') {
@@ -541,10 +549,10 @@
       // 벽면 포스터/환기구/소화전
       pick(wallN, W.kind === 'pool' ? 4 : 7, taken).forEach(function (c, i) {
         const kinds = ['poster', 'vent', 'hoseBox', 'poster', 'vent', 'poster', 'poster'];
-        put(kinds[i % kinds.length], c, 0, { variant: ['notice', 'wanted', 'talisman', 'blood'][i % 4], y: i % 3 === 0 ? 1.45 : 1.7, w: 0.5, h: 0.66 });
+        put(kinds[i % kinds.length], c, 0, { variant: ['notice', 'wanted', 'talisman', 'notice'][i % 4], y: i % 3 === 0 ? 1.45 : 1.7, w: 0.44, h: 0.58 });
       });
       pick(wallS, W.kind === 'pool' ? 3 : 5, taken).forEach(function (c, i) {
-        put(i % 2 ? 'poster' : 'vent', c, Math.PI, { variant: ['wanted', 'blood', 'notice'][i % 3], y: 1.55, w: 0.48, h: 0.62 });
+        put(i % 2 ? 'poster' : 'vent', c, Math.PI, { variant: ['wanted', 'notice', 'notice'][i % 3], y: 1.55, w: 0.42, h: 0.56 });
       });
       pick(wallW, 4, taken).forEach(function (c, i) {
         put(i % 2 ? 'hoseBox' : 'poster', c, Math.PI / 2, { variant: ['talisman', 'notice'][i % 2], y: 1.5, w: 0.46, h: 0.6 });

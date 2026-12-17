@@ -142,6 +142,15 @@
       setTimeout(function () { $('#hint-pc').classList.add('off'); }, 9000);
     }
     $('#crosshair').style.opacity = touchMode ? '0' : '0.6';
+    G.input.ax = 0; G.input.ay = 0;
+    G.input.fwd = G.input.back = G.input.left = G.input.right = false;
+    G.input.run = false;
+    const jg = $('#joy-guide');
+    if (jg) jg.classList.remove('off');
+    const jb = $('#joy');
+    if (jb) jb.classList.add('hidden');
+    UI._lastObj = null;
+    objShow();
   };
   UI.toLobby = function () {
     UI.inGame = false;
@@ -158,6 +167,17 @@
     if (WG.Net.connected) WG.Net.close();
     refreshLobby();
   };
+
+  function objShow() {
+    const el = $('#obj');
+    if (!el) return;
+    el.classList.remove('dim');
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+    clearTimeout(UI._objTimer);
+    UI._objTimer = setTimeout(function () { el.classList.add('dim'); }, 7000);
+  }
 
   UI.updateHud = function () {
     if (!UI.inGame) return;
@@ -192,7 +212,7 @@
     if (bl) bl.style.opacity = String(Math.min(1, G.fx.blackout));
     if (G.phase === 'play') {
       const o = G.objective();
-      if (o !== UI._lastObj) { UI._lastObj = o; $('#obj-text').textContent = o; }
+      if (o !== UI._lastObj) { UI._lastObj = o; $('#obj-text').textContent = o; objShow(); }
     }
   };
   function updateHearts() {
@@ -236,7 +256,7 @@
     d.textContent = text;
     box.appendChild(d);
     setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 6400);
-    while (box.children.length > 5) box.removeChild(box.firstChild);
+    while (box.children.length > 3) box.removeChild(box.firstChild);
   };
 
   UI.bossBar = function (name, hp, max, icon) {
@@ -388,17 +408,50 @@
     UI._cutActive = function () { return !!cut && !$('#cutscene').classList.contains('hidden'); };
   };
 
+  UI.showChapterCard = function (ch, done) {
+    const meta = WG.ChapterMeta[ch] || {};
+    const card = $('#chaptercard');
+    if (!card) { if (done) done(); return; }
+    const num = $('#cc-num'), title = $('#cc-title'), sub = $('#cc-sub');
+    if (num) num.textContent = (ch < 10 ? '0' : '') + ch;
+    if (title) title.textContent = meta.title || (ch + '장');
+    if (sub) sub.textContent = meta.sub || meta.full || '';
+    card.classList.remove('hidden', 'out', 'on');
+    void card.offsetWidth;
+    card.classList.add('on');
+    G.fx.blackout = 1;
+    setTimeout(function () {
+      card.classList.add('out');
+      G.fx.blackout = 0.85;
+    }, 1750);
+    setTimeout(function () {
+      card.classList.add('hidden');
+      card.classList.remove('on', 'out');
+      G.fx.blackout = 0;
+      if (done) done();
+    }, 2550);
+  };
+
+  UI.onChapterBegin = function (ch) {
+    // 챕터별 안내는 인트로 대사와 수첩에 있고, 화면에는 띄우지 않는다 (HUD 최소화)
+    void ch;
+  };
+
   UI.playChapterIntro = function (ch) {
     const st = WG.Story[ch];
-    if (!st || !st.intro) { G.phase = 'play'; return; }
-    G.phase = 'intro';
-    UI.showCutsceneLines(st.intro, function () {
+    // 검증용 빠른 시작 (?skipintro=1) — 카드/컷신을 건너뛴다
+    if (/[?&]skipintro/.test(location.search)) {
       G.phase = 'play';
-      UI.toast('목표: ' + G.objective(), 'note');
-      if (ch === 3) UI.toast('손박령은 천장을 기어 다니며 손톱을 긁는다. 빛을 비추면 움찔하지만, 오래 비추면 역습한다.', 'warn');
-      if (ch === 4) UI.toast('영혼에 닿으면 느려진다. 시네온나가 시선을 고정하면 마주 보지 마라 — 마주 보면 돌진, 피하면 순간이동.', 'warn');
-      if (ch === 6) UI.toast('물에 들어갈 수 없다. 수달귀가 잠수해 거품만 보이면 곧 솟구친다 — 물결 뒤 드러나는 이마의 인장을 노려라.', 'warn');
-      if (ch === 1) UI.toast('낮은 곳을 비추며 사물함·쪽지를 조사하라.', 'note');
+      setTimeout(function () { if (glOK) WG.GL.build(ch); }, 30);
+      return;
+    }
+    G.phase = 'intro';
+    UI.showChapterCard(ch, function () {
+      if (!st || !st.intro) { G.phase = 'play'; UI.onChapterBegin(ch); return; }
+      UI.showCutsceneLines(st.intro, function () {
+        G.phase = 'play';
+        UI.onChapterBegin(ch);
+      });
     });
     // 컷신 동안 스폰 시점의 시네마틱 카메라가 보이도록
     setTimeout(function () { if (glOK) WG.GL.build(ch); }, 40);
@@ -549,10 +602,19 @@
 
   // ════════════════ 입력 ════════════════
   const keyMap = {};
+  function facing(x, z, cosTol) {
+    const p = G.player;
+    if (!p) return false;
+    const dx = x - p.x, dz = z - p.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const fx = Math.sin(p.a), fz = -Math.cos(p.a);
+    return (dx / d) * fx + (dz / d) * fz > (cosTol == null ? 0.5 : cosTol);
+  }
   function bindInput() {
     window.addEventListener('keydown', function (e) {
       if (e.repeat) {
-        if (e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD') e.preventDefault();
+        if (e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD' ||
+          e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') e.preventDefault();
         return;
       }
       const k = e.code;
@@ -573,14 +635,11 @@
       if (k === 'KeyA' || k === 'ArrowLeft') { G.input.left = true; e.preventDefault(); }
       if (k === 'KeyD' || k === 'ArrowRight') { G.input.right = true; e.preventDefault(); }
       if (k === 'ShiftLeft' || k === 'ShiftRight') G.input.run = true;
-      if (k === 'KeyF' || k === 'KeyE') { G.interact(); }
-      if (k === 'KeyQ') G.throwTalisman();
-      if (k === 'KeyR') { G.flashOn = !G.flashOn; WG.Audio.play('click', 0.5); }
+      if (k === 'KeyF' || k === 'KeyE') { if (G.phase === 'play') G.interact(); }
+      if (k === 'KeyQ') { if (G.phase === 'play') G.throwTalisman(); }
+      if (k === 'KeyR') { G.flashOn = !G.flashOn; WG.Audio.unlock(); WG.Audio.play('click', 0.5); UI.updateHudLight(); }
       if (k === 'KeyJ') openJournal();
-      if (k === 'Space' && G.phase === 'play') {
-        // 스페이스: 조사도 가능
-        G.interact();
-      }
+      if (k === 'Space') { e.preventDefault(); if (G.phase === 'play') G.interact(); }
     });
     window.addEventListener('keyup', function (e) {
       const k = e.code;
@@ -590,78 +649,136 @@
       if (k === 'KeyD' || k === 'ArrowRight') G.input.right = false;
       if (k === 'ShiftLeft' || k === 'ShiftRight') G.input.run = false;
     });
-    window.addEventListener('blur', function () { G.input.fwd = G.input.back = G.input.left = G.input.right = false; G.input.run = false; });
+    window.addEventListener('blur', function () {
+      G.input.fwd = G.input.back = G.input.left = G.input.right = false; G.input.run = false;
+      G.input.ax = 0; G.input.ay = 0;
+    });
 
-    // 마우스 시점 (드래그 / 포인터락)
-    let dragging = false, lastX = 0, lastY = 0, locked = false;
-    const sensVal = function () { return 0.0032 * sens; };
+    // ── 마우스: 포인터락 1인칭 + 클릭 공격/상호작용 ──
+    let dragging = false, lastX = 0, lastY = 0, moved = 0;
+    const isLocked = function () { return document.pointerLockElement === cvs3d; };
+    cvs3d.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     cvs3d.addEventListener('mousedown', function (e) {
-      if (!UI.inGame || G.phase !== 'play') return;
-      if (!touchMode && !locked) {
-        try { cvs3d.requestPointerLock && cvs3d.requestPointerLock(); } catch (er) {}
-      }
-      dragging = true; lastX = e.clientX; lastY = e.clientY;
+      if (!UI.inGame || G.phase !== 'play' || e.button !== 0) return;
+      WG.Audio.unlock();
+      const near = G.nearestInteract ? G.nearestInteract() : null;
+      if (near && facing(near.x, near.z, 0.35)) { G.interact(); return; }
+      if (isLocked()) { G.throwTalisman(); return; }
+      try { if (cvs3d.requestPointerLock) cvs3d.requestPointerLock(); } catch (er) {}
+      dragging = true; lastX = e.clientX; lastY = e.clientY; moved = 0;
     });
     window.addEventListener('mouseup', function () { dragging = false; });
-    document.addEventListener('pointerlockchange', function () { locked = document.pointerLockElement === cvs3d; });
+    document.addEventListener('pointerlockchange', function () {
+      const on = isLocked();
+      document.body.classList.toggle('locked', on);
+      if (on && UI.inGame) UI.toast('마우스 고정 시점 — WASD 이동 · 클릭 부적 · Esc 해제', 'note');
+    });
     cvs3d.addEventListener('mousemove', function (e) {
       if (!UI.inGame || G.phase !== 'play') return;
-      if (locked) {
-        G.player.a += e.movementX * sensVal();
-        G.player.pitch = U.clamp(G.player.pitch - e.movementY * sensVal() * 0.8, -0.85, 0.85);
+      const s = 0.0030 * sens;
+      if (isLocked()) {
+        G.player.a += e.movementX * s;
+        G.player.pitch = U.clamp(G.player.pitch - e.movementY * s * 0.82, -0.85, 0.85);
       } else if (dragging) {
-        G.player.a += (e.clientX - lastX) * sensVal() * 1.2;
-        G.player.pitch = U.clamp(G.player.pitch - (e.clientY - lastY) * sensVal() * 0.9, -0.85, 0.85);
+        moved += Math.abs(e.clientX - lastX) + Math.abs(e.clientY - lastY);
+        G.player.a += (e.clientX - lastX) * s * 1.25;
+        G.player.pitch = U.clamp(G.player.pitch - (e.clientY - lastY) * s * 0.95, -0.85, 0.85);
         lastX = e.clientX; lastY = e.clientY;
       }
     });
-    // 휠 = 감도 x? 생략
+    // 휠: 부적 선택 대신 시점을 조금씩 (보조)
+    cvs3d.addEventListener('wheel', function (e) {
+      if (UI.inGame && G.phase === 'play') { e.preventDefault(); }
+    }, { passive: false });
 
-    // 모바일 시점 드래그 (오른쪽 영역, 버튼 제외)
-    let lookId = null, lx = 0, ly = 0;
-    const onStart = function (e) {
-      if (!UI.inGame) return;
-      const t = e.changedTouches ? e.changedTouches[0] : e;
-      const w = window.innerWidth;
-      if (t.clientX < w * 0.42) return;
-      if (e.target.closest && e.target.closest('.tbtn')) return;
-      lookId = t.identifier; lx = t.clientX; ly = t.clientY;
+    // ── 오른쪽 화면 드래그 시점 (멀티터치 분리) ──
+    let lookId = null, lx = 0, ly = 0, lookMoved = 0, lookT0 = 0;
+    const lookStart = function (e) {
+      if (!UI.inGame || G.phase !== 'play') return;
+      const list = e.changedTouches || [];
+      const target = e.target;
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i];
+        if (UI._joyId != null && t.identifier === UI._joyId) continue;
+        if (target && target.closest && (target.closest('.tbtn') || target.closest('button'))) continue;
+        if (target && target.closest && target.closest('#joyzone')) continue;
+        if (t.clientX < window.innerWidth * 0.46) continue;
+        if (lookId != null) continue;
+        lookId = t.identifier; lx = t.clientX; ly = t.clientY; lookMoved = 0; lookT0 = performance.now();
+      }
     };
-    const onMove = function (e) {
+    const lookMove = function (e) {
       if (lookId == null || !UI.inGame || G.phase !== 'play') return;
-      const list = e.changedTouches || [e];
+      const list = e.changedTouches || [];
       for (let i = 0; i < list.length; i++) {
         const t = list[i];
         if (t.identifier !== lookId) continue;
         const dx = t.clientX - lx, dy = t.clientY - ly;
         lx = t.clientX; ly = t.clientY;
-        G.player.a += dx * 0.0042 * sens;
-        G.player.pitch = U.clamp(G.player.pitch - dy * 0.0032 * sens, -0.85, 0.85);
+        lookMoved += Math.abs(dx) + Math.abs(dy);
+        G.player.a += dx * 0.0040 * sens;
+        G.player.pitch = U.clamp(G.player.pitch - dy * 0.0030 * sens, -0.85, 0.85);
       }
       if (e.cancelable) e.preventDefault();
     };
-    const onEnd = function (e) {
-      const list = e.changedTouches || [e];
-      for (let i = 0; i < list.length; i++) if (list[i].identifier === lookId) lookId = null;
+    const lookEnd = function (e) {
+      const list = e.changedTouches || [];
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i];
+        if (t.identifier !== lookId) continue;
+        const quick = (performance.now() - lookT0) < 280 && lookMoved < 16;
+        lookId = null;
+        // 살짝 탭 = 앞에 있는 것과 상호작용 (한 손 조작)
+        if (quick && G.phase === 'play') {
+          const near = G.nearestInteract ? G.nearestInteract() : null;
+          if (near && facing(near.x, near.z, 0.3)) { G.interact(); }
+        }
+      }
     };
-    window.addEventListener('touchstart', onStart, { passive: true });
-    window.addEventListener('touchmove', onMove, { passive: false });
-    window.addEventListener('touchend', onEnd);
-    window.addEventListener('touchcancel', onEnd);
+    window.addEventListener('touchstart', lookStart, { passive: true });
+    window.addEventListener('touchmove', lookMove, { passive: false });
+    window.addEventListener('touchend', lookEnd);
+    window.addEventListener('touchcancel', lookEnd);
   }
 
-  // 조이스틱 + 터치 버튼
+  // ── 플로팅 조이스틱 + 액션 버튼 ──
   function bindTouch() {
-    const zone = $('#joyzone'), joy = $('#joy'), knob = $('#joy-knob');
-    let jid = null, cx = 0, cy = 0, R = 52;
+    const zone = $('#joyzone'), joy = $('#joy'), knob = $('#joy-knob'), guide = $('#joy-guide');
+    let jid = null, cx = 0, cy = 0;
+    const R = 62, DEAD = 0.13;
+    const place = function (x, y) {
+      const m = 86; // 화면 가장자리 여백 (safe-area 포함)
+      const hw = 76, hh = 76;
+      cx = Math.min(window.innerWidth - hw - 8, Math.max(hw + 6, x));
+      cy = Math.min(window.innerHeight - hh - 10, Math.max(hh + 10, y));
+      if (joy) { joy.style.left = cx + 'px'; joy.style.top = cy + 'px'; }
+    };
+    const setStick = function (dx, dy) {
+      const d = Math.hypot(dx, dy);
+      let nx = 0, ny = 0, a = 0;
+      if (d > 0.001) {
+        nx = dx / d; ny = dy / d;
+        const n = Math.min(1, d / R);
+        a = n <= DEAD ? 0 : (n - DEAD) / (1 - DEAD);
+        a = Math.pow(a, 1.12); // 세밀한 조작은 부드럽게, 끝은 빠르게
+      }
+      const kx = nx * Math.min(d, R) * 1.0, ky = ny * Math.min(d, R) * 1.0;
+      if (knob) knob.style.transform = 'translate(' + kx.toFixed(1) + 'px,' + ky.toFixed(1) + 'px)';
+      G.input.ax = nx * a; G.input.ay = ny * a;
+      G.input.fwd = a > 0 && ny < -DEAD; G.input.back = a > 0 && ny > DEAD;
+      G.input.left = a > 0 && nx < -DEAD; G.input.right = a > 0 && nx > DEAD;
+    };
     const start = function (e) {
+      if (!UI.inGame || G.phase !== 'play') return;
       const t = e.changedTouches ? e.changedTouches[0] : e;
-      jid = t.identifier;
-      const r = zone.getBoundingClientRect();
-      cx = r.left + 76; cy = r.top + r.height - 86; R = 52;
-      joy.style.left = cx + 'px'; joy.style.top = cy + 'px';
-      joy.classList.remove('hidden');
+      if (jid != null) return;
+      jid = t.identifier; UI._joyId = jid;
+      place(t.clientX, t.clientY);
+      if (joy) joy.classList.remove('hidden');
+      if (guide) guide.classList.add('off');
+      setStick(0, 0);
       move(e);
+      if (e.cancelable) e.preventDefault();
     };
     const move = function (e) {
       if (jid == null) return;
@@ -669,47 +786,62 @@
       for (let i = 0; i < list.length; i++) {
         const t = list[i];
         if (t.identifier !== jid) continue;
-        let dx = t.clientX - cx, dy = t.clientY - cy;
-        const d = Math.hypot(dx, dy);
-        if (d > R) { dx = dx / d * R; dy = dy / d * R; }
-        knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-        const nx = dx / R, ny = dy / R;
-        G.input.left = nx < -0.22; G.input.right = nx > 0.22;
-        G.input.fwd = ny < -0.22; G.input.back = ny > 0.22;
-        if (Math.hypot(nx, ny) > 0.85) G.input.run = true; else G.input.run = false;
+        setStick(t.clientX - cx, t.clientY - cy);
       }
       if (e.cancelable) e.preventDefault();
     };
     const end = function (e) {
       if (jid == null) return;
       const list = e.changedTouches || [e];
-      for (let i = 0; i < list.length; i++) if (list[i].identifier === jid) {
-        jid = null; knob.style.transform = 'translate(0,0)';
-        joy.classList.add('hidden');
-        G.input.fwd = G.input.back = G.input.left = G.input.right = false; G.input.run = false;
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].identifier !== jid) continue;
+        jid = null; UI._joyId = null;
+        if (knob) knob.style.transform = 'translate(0,0)';
+        if (joy) joy.classList.add('hidden');
+        G.input.ax = 0; G.input.ay = 0;
+        G.input.fwd = G.input.back = G.input.left = G.input.right = false;
       }
     };
-    zone.addEventListener('touchstart', start, { passive: false });
-    zone.addEventListener('touchmove', move, { passive: false });
-    zone.addEventListener('touchend', end);
-    zone.addEventListener('touchcancel', end);
-    // 마우스로도 조이스틱 (데스크톱 테스트)
-    zone.addEventListener('mousedown', function (e) { start(e); });
-    window.addEventListener('mousemove', function (e) { if (jid != null) move(e); });
-    window.addEventListener('mouseup', function (e) { if (jid != null) end(e); });
-
+    if (zone) {
+      zone.addEventListener('touchstart', start, { passive: false });
+      zone.addEventListener('touchmove', move, { passive: false });
+      zone.addEventListener('touchend', end);
+      zone.addEventListener('touchcancel', end);
+      // 데스크톱에서도 좌클릭 드래그로 조이스틱 사용 (테스트/노트북)
+      zone.addEventListener('mousedown', function (e) { if (touchMode) return; e.preventDefault(); start(e); });
+      window.addEventListener('mousemove', function (e) { if (!touchMode && jid != null) move(e); });
+      window.addEventListener('mouseup', function (e) { if (!touchMode && jid != null) end(e); });
+    }
+    const buzz = function (ms) { try { if (navigator.vibrate) navigator.vibrate(ms || 8); } catch (e) {} };
     const tapBtn = function (id, fn) {
       const b = $(id);
       if (!b) return;
-      const h = function (e) { e.preventDefault(); e.stopPropagation(); WG.Audio.unlock(); fn(); };
+      let last = 0;
+      const h = function (e) {
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        const now = performance.now();
+        if (now - last < 120) return;
+        last = now;
+        WG.Audio.unlock();
+        buzz(8);
+        fn();
+      };
       b.addEventListener('touchstart', h, { passive: false });
-      b.addEventListener('click', function (e) { if (!touchMode) { e.preventDefault(); fn(); } });
+      b.addEventListener('mousedown', function (e) { if (!touchMode) h(e); });
     };
-    tapBtn('#btn-use', function () { G.interact(); });
-    tapBtn('#btn-tails', function () { G.throwTalisman(); });
-    tapBtn('#btn-run', function () { G.input.run = !G.input.run; $('#btn-run').classList.toggle('on', G.input.run); });
-    tapBtn('#btn-flash', function () { G.flashOn = !G.flashOn; $('#btn-flash').classList.toggle('off', !G.flashOn); });
+    tapBtn('#btn-use', function () { if (G.phase === 'play') G.interact(); });
+    tapBtn('#btn-tails', function () { if (G.phase === 'play') G.throwTalisman(); });
+    tapBtn('#btn-run', function () {
+      G.input.run = !G.input.run;
+      $('#btn-run').classList.toggle('on', G.input.run);
+    });
+    tapBtn('#btn-flash', function () {
+      G.flashOn = !G.flashOn;
+      $('#btn-flash').classList.toggle('off', !G.flashOn);
+    });
   }
+
 
   // ════════════════ 로비 바인딩 ════════════════
   let mode = 'solo', startOpt = 'resume', aiCount = 0;
