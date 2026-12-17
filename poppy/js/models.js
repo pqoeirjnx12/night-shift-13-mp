@@ -1257,7 +1257,7 @@
       glint2.scale.set(1, 1, 0.06);
       head.add(glint2);
       // 추격 시 번뜩이는 눈빛
-      const glow = sph(0.13, C.glowW, s * 0.35, 0.22, 0.825, 10);
+      const glow = sph(0.12, C.glowW, s * 0.35, 0.22, 0.862, 10);
       glow.scale.set(1, 1, 0.05);
       glow.visible = false;
       head.add(glow);

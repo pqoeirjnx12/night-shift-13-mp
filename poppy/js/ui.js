@@ -324,7 +324,7 @@
       src: '',
     },
     {
-      scene: 'letter', w: 720, h: 920, dur: 6.5, tag: 'PL AYTIME CO. · 소포',
+      scene: 'letter', w: 720, h: 920, dur: 6.5, tag: 'PLAYTIME CO. · 소포',
       cap: '문 앞에 놓인 소포',
       line: '택배 상자 하나. 로고가 찍혀 있었다. 안에는 편지 한 장과 오래된 VHS 테이프.',
       src: '',

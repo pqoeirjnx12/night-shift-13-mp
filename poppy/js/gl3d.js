@@ -813,8 +813,8 @@
         if (h.mode !== 'chase') huggyObj.userData.setRage(false);
         if (fit < 0.98) {
           const ud = huggyObj.userData;
-          ud.torso.rotation.x = 0.55 * (1 - fit) + 0.1;
-          ud.head.rotation.x = 0.45 * (1 - fit);
+          ud.torso.rotation.x = 0.34 * (1 - fit) + 0.08;
+          ud.head.rotation.x = 0.18 - 0.32 * (1 - fit);
           ud.arms.forEach((a) => {
             a.shoulder.rotation.x = -0.9 * (1 - fit);
             a.elbow.rotation.x = -1.2 * (1 - fit);
