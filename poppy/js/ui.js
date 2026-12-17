@@ -5,7 +5,7 @@
   const UI = (PT.UI = {});
   const $ = U.byId;
 
-  let started = false, sens = 1, bright = 1, touch = false;
+  let started = false, sens = 1, bright = 1, touch = false, introSeen = false;
   let last = 0, running = false;
   let tapeTimer = null, tapeLines = [], tapeIdx = 0, tapeDone = null, tapeColor = null;
   let jumpTimer = null;
@@ -270,13 +270,18 @@
     started = true;
     if (PT.Renderer && PT.Renderer.setQuality) PT.Renderer.setQuality(state.quality);
     if (PT.Net) PT.Net.start(cfg);
-    // 원작 오프닝: 편지 → 빈티지 VHS → 공장 입구
-    UI.playOpening(() => {
+    // 원작 오프닝: 편지 → 빈티지 VHS → 공장 입구 (한 번만)
+    const begin = () => {
       U.show($('hud'), true);
       PT.Game.start(cfg);
       if (!touch) setTimeout(() => requestLock($('view')), 200);
       if (state.mode === 'host' && PT.Net && PT.Net.isHost) showInvite(cfg.room);
-    });
+    };
+    if (introSeen) begin();
+    else {
+      introSeen = true;
+      UI.playOpening(begin);
+    }
   }
   function randomCode() {
     const s = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
