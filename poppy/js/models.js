@@ -1540,11 +1540,11 @@
           for (let i = 0; i < arms.length; i++) {
             const s = arms[i].side, ph = s > 0 ? Math.PI : 0;
             if (fast) {
-              // 추격: 양팔을 앞으로 뻗어 낚아채려는 자세
-              arms[i].shoulder.rotation.x = -1.1 + Math.sin(w + ph) * 0.5;
-              arms[i].shoulder.rotation.z = s * 0.26;
-              arms[i].elbow.rotation.x = -0.3 - Math.max(0, Math.sin(w + ph)) * 0.45;
-              arms[i].wrist.rotation.x = 0.18;
+              // 추격: 양팔을 크게 벌려 끌어안으려는 자세 (몸을 앞으로 숙이고)
+              arms[i].shoulder.rotation.x = -0.42 + Math.sin(w + ph) * 0.16;
+              arms[i].shoulder.rotation.z = s * (0.62 + Math.sin(w * 0.8 + ph) * 0.07);
+              arms[i].elbow.rotation.x = -0.5 - Math.max(0, Math.sin(w + ph)) * 0.22;
+              arms[i].wrist.rotation.x = 0.1;
             } else {
               arms[i].shoulder.rotation.x = 0.04 + Math.sin(w + ph) * 0.42;
               arms[i].shoulder.rotation.z = s * 0.17;
@@ -1552,9 +1552,9 @@
               arms[i].wrist.rotation.x = 0.06;
             }
           }
-          head.rotation.x = (fast ? 0.11 : 0.07) + Math.sin(w * 2) * 0.05;
+          head.rotation.x = (fast ? 0.14 : 0.07) + Math.sin(w * 2) * 0.05;
           head.rotation.z = Math.sin(w) * 0.06;
-          torso.rotation.x = (fast ? 0.16 : 0.07) + Math.sin(w * 2) * 0.03;
+          torso.rotation.x = (fast ? 0.22 : 0.07) + Math.sin(w * 2) * 0.03;
           mouth.scale.y = fast ? 1 + Math.sin(w * 3) * 0.05 : 1;
           if (fast) ud.setRage(true);
         } else if (mode === 'idle') {
