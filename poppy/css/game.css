@@ -209,9 +209,17 @@ body.touch.played .joy-hint { opacity: 0; }
 .hand-btn.l { width: 66px; height: 66px; right: 118px; bottom: 18px; border-color: rgba(120,170,255,0.65); color: #bad6ff; }
 .hand-btn.r { width: 66px; height: 66px; right: 40px; bottom: 74px; border-color: rgba(255,120,140,0.65); color: #ffc2c8; }
 .act-btn.use { width: 54px; height: 54px; right: 24px; bottom: 12px; border-color: rgba(232,195,58,0.6); color: #ffe9a8; }
-.act-btn.run { width: 50px; height: 50px; right: 104px; bottom: 96px; font-size: 18px; }
 .act-btn.light { width: 46px; height: 46px; right: 152px; bottom: 90px; font-size: 16px; }
-.act-btn.run.on { background: radial-gradient(circle at 38% 30%, rgba(232,195,58,0.6), rgba(10,14,20,0.7)); border-color: var(--gold); }
+/* 달리기 버튼은 없앰 — 조이스틱을 75% 이상 밀면 자동 달리기 (아래 .joy-base.run 표시) */
+.run-ind {
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; color: #ffe9a8;
+  padding: 2px 8px; border-radius: 99px; background: rgba(232,195,58,0.16); border: 1px solid rgba(232,195,58,0.45);
+  opacity: 0; transform: translateY(2px); transition: opacity 0.15s, transform 0.15s;
+}
+body.running .run-ind { opacity: 1; transform: none; }
+body.crouching .run-ind::after { content: ' · 숙임'; color: #9fd8ff; }
+.joy-base.run .joy-ring { border-color: rgba(255, 220, 120, 0.9); box-shadow: 0 0 18px rgba(255, 210, 90, 0.55), inset 0 0 14px rgba(255, 210, 90, 0.35); }
+.joy-base.run .joy-knob { background: radial-gradient(circle at 35% 30%, #fff3c4, #e8b83a); }
 body.touch.bigbtn #touch-actions { transform: scale(1.15); transform-origin: bottom right; }
 body.touch.smallbtn #touch-actions { transform: scale(0.86); transform-origin: bottom right; }
 
@@ -233,7 +241,6 @@ body.touch.smallbtn #touch-actions { transform: scale(0.86); transform-origin: b
   .hand-btn.l { right: 120px; bottom: 6px; width: 62px; height: 62px; }
   .hand-btn.r { right: 46px; bottom: 58px; width: 62px; height: 62px; }
   .act-btn.use { right: 14px; bottom: 4px; }
-  .act-btn.run { right: 112px; bottom: 78px; }
   .act-btn.light { right: 176px; bottom: 46px; }
   #prompt { bottom: calc(96px + var(--safe-b)); }
   .hud-left { max-width: 40%; }
@@ -457,42 +464,75 @@ body.touch.smallbtn #touch-actions { transform: scale(0.86); transform-origin: b
 #obj-list li.on { color: var(--gold); opacity: 1; font-weight: 700; }
 #obj-list li.done { text-decoration: line-through; opacity: 0.32; }
 
-/* ===================== 로비 ===================== */
-#lobby { position: absolute; inset: 0; z-index: 40; overflow-y: auto; }
-.lobby-bg {
-  position: fixed; inset: 0;
-  background:
-    radial-gradient(ellipse at 20% 10%, rgba(59,127,232,0.30), transparent 55%),
-    radial-gradient(ellipse at 82% 78%, rgba(200,52,47,0.26), transparent 60%),
-    radial-gradient(ellipse at 50% 120%, rgba(232,195,58,0.16), transparent 60%),
-    linear-gradient(160deg, #0d1524 0%, #0a0d14 45%, #120a0c 100%);
+/* ===================== 로비 — CRT 보안 모니터로 훔쳐보는 공장 ===================== */
+#lobby { position: absolute; inset: 0; z-index: 40; overflow-y: auto; overflow-x: hidden; }
+.lobby-crt { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+.crt-window {
+  position: absolute; left: 50%; top: calc(14px + var(--safe-t)); transform: translateX(-50%);
+  width: min(94vw, 780px, calc(44vh * 16 / 9)); aspect-ratio: 16 / 9;
+  border-radius: 20px / 16px; overflow: hidden;
+  border: 7px solid #0f1013; outline: 1.5px solid #2b2e34;
+  box-shadow: 0 0 0 3000px rgba(3,4,7,0.955), 0 0 0 8px #08090b, 0 14px 50px rgba(0,0,0,0.9),
+    inset 0 0 70px rgba(0,0,0,0.85), inset 0 0 14px rgba(130,205,255,0.16);
+  background: transparent;
 }
-.lobby-bg::after {
-  content: ""; position: absolute; inset: 0;
-  background-image:
-    radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px),
-    repeating-linear-gradient(90deg, rgba(255,255,255,0.022) 0 1px, transparent 1px 42px);
-  background-size: 4px 4px, auto;
-  opacity: 0.7;
+.crt-scanlines { position: absolute; inset: 0; z-index: 5; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,0.34) 0 1px, rgba(0,0,0,0.02) 1px 3px); }
+.crt-noise { position: absolute; inset: -30%; z-index: 4; pointer-events: none; opacity: 0.16; mix-blend-mode: screen;
+  background-repeat: repeat; animation: crtNoise 0.16s steps(2) infinite; }
+@keyframes crtNoise {
+  0% { transform: translate(0, 0); } 25% { transform: translate(-3%, 2%); } 50% { transform: translate(2%, -3%); }
+  75% { transform: translate(-2%, -2%); } 100% { transform: translate(3%, 1%); }
 }
-.lobby-shade { position: fixed; inset: 0; background: radial-gradient(ellipse at center, transparent 30%, rgba(0,0,0,0.72) 100%); }
-.lobby-inner { position: relative; max-width: 1020px; margin: 0 auto; padding: calc(28px + var(--safe-t)) 20px calc(36px + var(--safe-b)); display: flex; flex-direction: column; gap: 22px; }
-.brand-top { font-size: 10px; letter-spacing: 0.26em; opacity: 0.45; margin-bottom: 10px; }
-.logo { margin: 0; display: flex; flex-direction: column; line-height: 1; }
-.logo-small { font-size: clamp(14px, 2.4vw, 20px); letter-spacing: 0.5em; color: var(--gold); opacity: 0.9; }
-.logo-big { font-family: "Black Han Sans", "Jua", sans-serif; font-size: clamp(44px, 9vw, 86px); letter-spacing: -0.02em; color: #f6efdf; text-shadow: 0 6px 0 rgba(200,52,47,0.55), 0 18px 40px rgba(0,0,0,0.6); }
-.logo-en { font-family: "Barlow Condensed", "Pretendard", sans-serif; font-size: clamp(13px, 2vw, 19px); letter-spacing: 0.42em; opacity: 0.5; margin-top: 6px; }
-.sub { max-width: 720px; font-size: 12.5px; line-height: 1.85; opacity: 0.68; margin: 16px 0 0; }
-.sub b { color: var(--gold); font-weight: 700; }
+.crt-flicker { position: absolute; inset: 0; z-index: 6; pointer-events: none;
+  background: linear-gradient(180deg, rgba(150,200,255,0.10) 0%, rgba(150,200,255,0.0) 12%, rgba(0,0,0,0) 72%, rgba(0,0,0,0.5) 100%);
+  animation: crtFlick 3.7s infinite; }
+@keyframes crtFlick {
+  0%, 100% { opacity: 0.85; } 4% { opacity: 0.45; } 6% { opacity: 0.95; } 47% { opacity: 0.8; }
+  49% { opacity: 0.35; } 51% { opacity: 0.9; } 73% { opacity: 0.7; } 74% { opacity: 1; }
+}
+.crt-glitch { position: absolute; left: 0; right: 0; height: 8%; z-index: 7; pointer-events: none; opacity: 0;
+  background: linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(190,230,255,0.22) 45%, rgba(255,90,120,0.16) 55%, rgba(255,255,255,0) 100%);
+  mix-blend-mode: screen; animation: crtGlitch 5.3s infinite; }
+@keyframes crtGlitch {
+  0%, 86%, 100% { opacity: 0; top: 10%; }
+  87% { opacity: 0.85; top: 22%; } 88% { opacity: 0.2; top: 25%; } 89% { opacity: 0.8; top: 60%; }
+  90% { opacity: 0; top: 62%; } 93% { opacity: 0.6; top: 40%; } 94% { opacity: 0; }
+}
+.crt-vig { position: absolute; inset: 0; z-index: 8; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 48%, rgba(0,0,0,0.62) 100%);
+  box-shadow: inset 0 0 90px 24px rgba(0,0,0,0.8); }
+.crt-glass { position: absolute; inset: 0; z-index: 9; pointer-events: none;
+  background: linear-gradient(115deg, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0.02) 22%, transparent 40%),
+    radial-gradient(ellipse at 50% 0%, rgba(180,220,255,0.10), transparent 55%); }
+.crt-osd { position: absolute; z-index: 10; font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 700;
+  font-size: clamp(9px, 1.35vw, 12.5px); letter-spacing: 0.13em; color: #d6efff;
+  text-shadow: 0 0 8px rgba(120,200,255,0.75), 0 1px 2px rgba(0,0,0,0.9); opacity: 0.9; white-space: nowrap; }
+.crt-osd.tl { top: 12px; left: 14px; } .crt-osd.tr { top: 12px; right: 14px; }
+.crt-osd.bl { bottom: 12px; left: 14px; opacity: 0.7; } .crt-osd.br { bottom: 12px; right: 14px; opacity: 0.7; }
+.crt-osd .rec { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ff3b3b;
+  box-shadow: 0 0 10px #ff3030; margin-right: 5px; vertical-align: -1px; animation: recBlink 1.1s steps(1) infinite; }
+@keyframes recBlink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0.15; } }
+.lobby-inner { position: relative; z-index: 2; max-width: 780px; margin: 0 auto;
+  padding: calc(min(44vh, calc(min(94vw, 780px) * 0.5625)) + 44px + var(--safe-t)) 20px calc(34px + var(--safe-b));
+  display: flex; flex-direction: column; gap: 16px; }
+.brand { text-align: center; }
+.brand-top { font-size: 9.5px; letter-spacing: 0.34em; opacity: 0.45; margin-bottom: 8px; }
+.logo { margin: 0; display: flex; flex-direction: column; align-items: center; line-height: 1; }
+.logo-small { font-size: clamp(13px, 2.2vw, 18px); letter-spacing: 0.55em; color: var(--gold); opacity: 0.92; text-indent: 0.55em; }
+.logo-big { font-family: "Black Han Sans", "Jua", sans-serif; font-size: clamp(40px, 8.4vw, 72px); letter-spacing: -0.01em; color: #f6efdf;
+  text-shadow: 0 4px 0 rgba(200,52,47,0.58), 0 16px 36px rgba(0,0,0,0.75), 0 0 24px rgba(120,170,255,0.14); }
+.logo-en { font-family: "Barlow Condensed", "Pretendard", sans-serif; font-size: clamp(12px, 1.8vw, 16px); letter-spacing: 0.46em; opacity: 0.5; margin-top: 6px; text-indent: 0.46em; }
 .lobby-card {
   padding: 16px; border-radius: 18px;
-  background: linear-gradient(180deg, rgba(18,22,30,0.9), rgba(9,11,16,0.94));
-  border: 1px solid var(--line); box-shadow: var(--shadow);
+  background: linear-gradient(180deg, rgba(16,20,27,0.86), rgba(8,10,14,0.92));
+  border: 1px solid rgba(150,190,230,0.18);
+  box-shadow: 0 18px 50px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05);
   backdrop-filter: blur(10px);
 }
 .mode-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
 .mtab { flex: 1; padding: 10px 8px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: rgba(242,232,210,0.6); font-family: inherit; font-size: 12.5px; cursor: pointer; }
-.mtab.active { background: rgba(59,127,232,0.18); border-color: rgba(120,170,255,0.5); color: #eaf2ff; font-weight: 700; }
+.mtab.active { background: rgba(59,127,232,0.2); border-color: rgba(120,170,255,0.55); color: #eaf2ff; font-weight: 700; }
 .lobby-opts { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
 .opt-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .opt-row > label { font-size: 11.5px; opacity: 0.62; min-width: 108px; }
@@ -507,7 +547,6 @@ body.touch.smallbtn #touch-actions { transform: scale(0.86); transform-origin: b
 .lobby-status { margin-left: auto; }
 .help { margin-top: 12px; padding: 12px; border-radius: 10px; background: rgba(0,0,0,0.35); border: 1px solid var(--line); font-size: 11px; line-height: 1.8; opacity: 0.75; }
 .help b { color: var(--gold); }
-.lobby-ver { font-size: 9.5px; letter-spacing: 0.2em; opacity: 0.28; text-align: center; }
 
 /* 초대 */
 .invite-note { font-size: 12px; opacity: 0.65; line-height: 1.6; }

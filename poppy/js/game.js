@@ -74,7 +74,8 @@
     Object.assign(G, {
       running: false, paused: false, over: false, won: false, t: 0,
       cfg: Object.assign({}, Game.DEFAULTS),
-      player: { x: Wd.spawn.x, z: Wd.spawn.z, yaw: Wd.spawn.yaw, pitch: 0, py: 0, bob: 0, speed: 0, roll: 0, shake: 0 },
+      player: { x: Wd.spawn.x, z: Wd.spawn.z, yaw: Wd.spawn.yaw, pitch: 0, py: 0, bob: 0, speed: 0, roll: 0, shake: 0, lift: 0, crouch: 0, vault: null },
+      inputMode: null, isRunning: false, crouched: false, jump: null,
       hasBlue: false, hasRed: false,
       flashlightOn: false, flash: 0, danger: 0, powerOut: false, powered: false,
       statueGone: false, blackoutT: 0,
@@ -107,6 +108,7 @@
   Game.start = function (cfg) {
     Game.boot();
     G.cfg = Object.assign({}, Game.DEFAULTS, cfg || {});
+    G.inputMode = G.inputMode || (U.isTouch() ? 'touch' : 'pc');
     G.running = true;
     G.startTime = U.now();
     G.player.x = Wd.spawn.x; G.player.z = Wd.spawn.z; G.player.yaw = Wd.spawn.yaw; G.player.pitch = Wd.spawn.pitch || 0;
@@ -115,6 +117,7 @@
     setStep(1);
     A.init();
     A.resume();
+    if (A.setBgm) A.setBgm('explore', false);
     if (PT.UI) PT.UI.onStart();
     if (PT.Net) PT.Net.onStart();
   };
@@ -128,14 +131,18 @@
 
   function spawnAllies(n) {
     G.allies = [];
+    G.allyClaims = {};
     n = U.clamp(n | 0, 0, 29);
     for (let i = 0; i < n; i++) {
       const sp = Wd.allySpawns[(i * 7 + 3) % Wd.allySpawns.length];
+      const ax = sp[0] + (Math.random() - 0.5) * 0.5, az = sp[1] + (Math.random() - 0.5) * 0.5;
       G.allies.push({
-        id: 'ai' + i, name: NAMES[i % NAMES.length], x: sp[0] + (Math.random() - 0.5) * 0.5, z: sp[1] + (Math.random() - 0.5) * 0.5,
-        yaw: Math.random() * 6.28, state: 'follow', speed: 0, downT: 0,
-        color: ALLY_COLORS[i % ALLY_COLORS.length], lag: 4 + i * 3, offset: (Math.random() - 0.5) * 1.6,
-        think: Math.random() * 0.6, line: 0,
+        id: 'ai' + i, name: NAMES[i % NAMES.length], x: ax, z: az, y: 0,
+        yaw: Math.random() * 6.28, state: 'explore', speed: 0, downT: 0,
+        color: ALLY_COLORS[i % ALLY_COLORS.length], role: i % 3 === 0 ? 'collector' : (i % 3 === 1 ? 'scout' : 'tech'),
+        think: U.rand(0.2, 1.8), line: 0,
+        goal: null, visited: {}, workT: 0, followT: 0, claimKey: null,
+        stuckT: 0, lastX: ax, lastZ: az, fleeT: 0, hide: false,
       });
     }
   }
@@ -200,6 +207,9 @@
   Game.onKey = function (e, down) {
     const k = e.key ? e.key.toLowerCase() : '';
     keys[k] = down;
+    if (k === 'control' || k === 'c' || k === 'shift' || k === 'w' || k === 'a' || k === 's' || k === 'd' || k === ' ' || k.indexOf('arrow') === 0) {
+      if (down) G.inputMode = 'pc';
+    }
     if (!G.running || G.paused || G.over) return;
     if (G.cut) { if (down && (k === 'f' || k === ' ' || k === 'enter')) Game.advanceCut(); return; }
     if (down) {
@@ -207,12 +217,18 @@
       if (k === 'e') Game.shoot('R');
       if (k === 'q') Game.shoot('L');
       if (k === 'r') Game.toggleFlashlight();
+      if (k === ' ' || k === 'spacebar') Game.jump();
       if (k === 'escape' || k === 'p') Game.togglePause();
       if (k === 'tab') { e.preventDefault(); if (PT.UI) PT.UI.toggleMap(); }
     } else {
       if (k === 'e') Game.release('R');
       if (k === 'q') Game.release('L');
     }
+  };
+  Game.setInputMode = function (m) {
+    if (G.inputMode === m) return;
+    G.inputMode = m;
+    if (m === 'pc') move.run = false;
   };
 
   let mouseDown = { 0: false, 2: false };
@@ -408,7 +424,7 @@
         if (G.wires[wireKeyFor(n.id)]) return;
         if (U.dist2(p.x, p.z, n.x, n.z) < 2.4) {
           G.wires[wireKeyFor(n.id)] = true;
-          A.zap();
+          if (A.wireWrap) A.wireWrap(); else A.zap();
           Game.msg('전선을 ' + n.label + '에 감았다!');
           if (PT.UI) PT.UI.flashWire(n.id);
           checkCircuits();
@@ -627,12 +643,12 @@
       let t = 0;
       const iv = setInterval(() => { t += 0.06; PT.GL3D.applyCaseOpen(Math.min(1, t)); if (t >= 1) clearInterval(iv); }, 30);
     }
-    A.switchClick();
-    A.tapeOn();
+    A.caseOpen ? A.caseOpen() : (A.switchClick(), A.tapeOn());
     // 원작 엔딩: 케이스를 열자 전등이 파도처럼 꺼지고, 인형의 눈이 뜬다.
     setTimeout(() => {
       G.poppyAwake = true;
       G.poppyAwakeT = G.t;
+      if (A.setBgm) A.setBgm('poppy', false);
       const seq = () => {
         Game.playCut([
           { t: '…네가 내 케이스를 열었구나.', en: '…You opened my case.' },
@@ -704,7 +720,7 @@
         A.scanner();
         Wd.setDoor('mafDoor', true);
         A.doorSlide();
-        Game.msg('스캔 통과. 문이 열린다… 저 안쪽에서 무언가 움직였다.', 3.4);
+        Game.msg('캣비를 저울에 올렸다. “딩—” 저울이 무게를 확인하고 문을 연다… 저 안쪽에서 무언가 움직였다.', 3.6);
         setStep(15);
         break;
       case 'vent':
@@ -718,8 +734,14 @@
         }
         break;
       case 'clue':
+        if (A.trainWhistle) A.trainWhistle();
         Game.msg('장난감 기차 칸 색: 초록 · 분홍 · 노랑 · 빨강', 5);
         if (!G.notes.train) { G.notes.train = true; A.pickup(); setStep(2); }
+        break;
+      case 'nameplate':
+        if (A.nameplate) A.nameplate();
+        Game.msg('명판을 누르자 오르골 멜로디가 울려 퍼진다 — “It’s Playtime!”', 4);
+        if (PT.UI && PT.UI.shake) PT.UI.shake(0.12);
         break;
       case 'turnstile':
         Game.msg('개찰구를 넘어 로비 문 앞으로 갔다.');
@@ -732,7 +754,7 @@
   function pickupTape(n) {
     n.taken = true;
     G.tapes[n.color] = true;
-    A.pickup();
+    if (A.tapePick) A.tapePick(); else A.pickup();
     const names = { green: '초록', blue: '파란', yellow: '노란', pink: '분홍', gray: '회색' };
     Game.msg(names[n.color] + ' VHS 테이프를 주웠다. 같은 색 VCR에 넣자.', 3.4);
     if (n.color === 'blue') setStep(2);
@@ -813,21 +835,28 @@
       Game.msg('가진 퓨즈가 없다. 창고 바닥과 상자, 선반을 찾아보자. (' + G.panelFill + '/4)', 3.4);
       return;
     }
+    chargePanel();
+  }
+
+  // 퓨즈를 제어반에 장전 (플레이어·AI 동료 공용)
+  function chargePanel(byAlly) {
     const need = Math.min(G.fusesCarried, 4 - G.panelFill);
+    if (need <= 0) return 0;
     G.fusesCarried -= need;
     G.panelFill += need;
     A.switchClick();
-    Game.msg('퓨즈 장전 (' + G.panelFill + '/4)');
+    if (!byAlly) Game.msg('퓨즈 장전 (' + G.panelFill + '/4)');
     if (G.panelFill >= 4 && !G.redHandReady) {
       G.redHandReady = true;
       A.machine(1.8);
       A.powerOn();
       const rh = Wd.node('redHand');
       if (rh) rh.hidden = false;
-      Game.msg('크레인이 빨간 손을 컨베이어로 내려놓았다!', 4);
-      setStep(10);
+      Game.msg((byAlly ? byAlly.name + '가 퓨즈를 모두 끼웠다! ' : '') + '크레인이 빨간 손을 컨베이어로 내려놓았다!', 4);
+      setStep(Math.max(G.step, 10));
     }
     if (PT.Net) PT.Net.pushState();
+    return need;
   }
 
   /* ================= 키패드 ================= */
@@ -953,6 +982,7 @@
     if (G.stepAudioT <= 0) {
       G.stepAudioT = U.rand(0.32, 0.5);
       A.ventCrawl();
+      if (pd < 26 && A.chaseStep) A.chaseStep();
     }
   }
 
@@ -961,6 +991,7 @@
     G.over = true;
     G.deaths++;
     A.stinger(); A.roar();
+    if (A.setBgm) A.setBgm('explore');
     if (PT.UI) { PT.UI.showJumpscare(); PT.UI.showResult(false, why); }
     G.chase.active = false;
     if (PT.Net) PT.Net.pushState();
@@ -975,6 +1006,8 @@
     G.player.py = 0;
     G.invuln = 3.5;
     G.danger = 0;
+    G.jump = null;
+    G.player.lift = 0; G.player.crouch = 0; G.player.vault = null;
     G.huggy.active = false;
     G.huggy.y = 0;
     G.huggy.mode = 'off';
@@ -982,7 +1015,8 @@
     G.chaseTrail = [];
     G.flash = 0;
     G.stamina = 1;
-    G.allies.forEach((a) => { a.state = 'follow'; a.downT = 0; });
+    G.allies.forEach((a) => { a.state = 'explore'; a.downT = 0; a.goal = null; a.workT = 0; a.followT = 0; a.fleeT = 0; a.hide = false; });
+    G.allyClaims = {};
     if (wasChase) {
       G.step = Math.min(G.step, 16);
       Wd.setDoor('mafDoor', true);
@@ -996,7 +1030,7 @@
       setStep(17);
       Game.msg('환기구 안에서 다시 시작한다. 뛰어!', 4);
       A.startChase();
-    }
+    } else if (A.setBgm) A.setBgm('explore', false);
     if (PT.UI) PT.UI.hideResult();
     if (PT.UI) PT.UI.onRespawn();
     if (PT.Net) PT.Net.pushState();
@@ -1008,60 +1042,384 @@
     return best;
   }
 
-  /* ================= 동료 ================= */
+  /* ================= 동료 (자율 AI) ================= */
+  // 각 동료는 플레이어를 따라다니지 않는다.
+  //  - 평상시: 공장 구역을 스스로 수색(explore) → 테이프·퓨즈를 실제로 줍거나 제어반에 끼우고,
+  //    단서·기계 지점을 살펴 무전으로 알린다.
+  //  - 추격 시: 허기에게서 멀어지는 대피 지점으로 흩어져 도주(flee) 후 숨는다(hide).
+  //  - 플레이어가 "따라와/모여"라고 말할 때만 잠시 따라온다(follow).
+  const ALLY_SAFE_SPOTS = [
+    [43.5, 69.8], [53.5, 69.8], [43, 63.4], [53, 63.4],
+    [59, 69], [69, 69], [59, 63.6], [69, 63.6],
+    [27, 69.4], [38.6, 69.4], [27.6, 64.4],
+    [31.5, 39], [64.5, 39], [31.5, 57], [64.5, 57], [31, 47], [65, 47],
+    [15, 43], [25.5, 51.5], [14.8, 51.5], [26, 43],
+    [23.6, 25.6], [29, 32], [25, 17],
+    [55, 13], [51.6, 2.2], [27, 13], [17.8, 13], [33, 5.2],
+    [55.4, 6.2], [73.6, 12.4], [75.2, 6.2],
+    [77.6, 31], [105.2, 31], [77.6, 2.6], [104.4, 2.8], [85.4, 24], [99.5, 24],
+    [108, 7.2], [119, 11.2],
+    [145.4, 48], [148.4, 42], [153, 54.5], [154, 42], [157, 54.8],
+  ];
+  const ALLY_HINTS = {
+    train: '장난감 기차다! 저 칸들 색을 기억해 둬.',
+    clue: '기차 색은 초록·분홍·노랑·빨강이야! 키패드에 넣자.',
+    keypad: '색상 키패드가 여기 있어. 기차 색 4개를 넣으면 돼.',
+    vcr_green: '초록 VCR가 있어. 초록 테이프를 넣으면 되겠다.',
+    vcr_blue: '파란 VCR가 있어. 보안실 테이프는… 무서운데.',
+    vcr_pink: '분홍 VCR가 2층 위에 있어!',
+    vcr_gray: '회색 VCR… “프로토타입” 테이프가 들어 있겠지.',
+    grabpack_blue: '그랩팩 보관함이 열렸어! 파란 손이다!',
+    grabpack_red: '빨간 손이 크레인 밑에 내려왔어!',
+    huggyKey: '동상 손에 노란 열쇠가 걸려 있어!',
+    powerDoorLock: '전원실 문이 잠겨 있어. 노란 열쇠가 필요해.',
+    socketCover: '전력 소켓 덮개가 있어. 손으로 당겨 열자.',
+    breaker: '차단기 레버가 있어. 전원이 여기로 모이는구나.',
+    fusePanel: '크레인 제어반이다! 퓨즈 4개를 꽂아야 크레인이 움직여.',
+    scanner: '검수 스캐너네. 만든 장난감을 넣으면 문이 열려.',
+    console: 'Make-A-Friend 콘솔 버튼이야!',
+    lever_1: '레버가 셋이나 있어!', lever_2: '레버가 셋이나 있어!', lever_3: '레버가 셋이나 있어!',
+    crate: '천장에 노란 상자가 매달려 있어!',
+    flowerDoor: '양귀비 꽃 문이다… “꽃을 찾으라”던 게 이건가?',
+    poppyCase: '유리 진열장 안에 인형이 있어…',
+  };
+
+  function allyDistCellOk(field, x, z) {
+    const cx = Math.floor(x), cz = Math.floor(z);
+    if (cx < 0 || cz < 0 || cx >= Wd.W || cz >= Wd.H) return false;
+    return field && field.ok && field.dist[cz * Wd.W + cx] >= 0;
+  }
+  function allyReleaseClaim(a) {
+    if (a.claimKey && G.allyClaims && G.allyClaims[a.claimKey] === a.id) delete G.allyClaims[a.claimKey];
+    a.claimKey = null;
+  }
+  function allyClaim(key, a) {
+    if (!G.allyClaims) G.allyClaims = {};
+    const cur = G.allyClaims[key];
+    if (cur && cur !== a.id) return false;
+    G.allyClaims[key] = a.id;
+    a.claimKey = key;
+    return true;
+  }
+
+  // 동료가 다음에 할 일을 고른다 — 한 번의 BFS로 지금 닿는 곳만 후보
+  function pickAllyGoal(a, i) {
+    allyReleaseClaim(a);
+    a.workT = 0;
+    const from = Wd.field(a.x, a.z);
+    if (!from || !from.ok) return;
+    const px = G.player.x, pz = G.player.z;
+    const cands = [];
+    const push = (kind, x, z, w, extra) => {
+      if (!allyDistCellOk(from, x, z)) return;
+      const cx = Math.floor(x), cz = Math.floor(z);
+      const cells = from.dist[cz * Wd.W + cx];
+      const dPlayer = U.dist2(x, z, px, pz);
+      let score = w + 18 / (1 + cells * 0.22) + Math.random() * 2.6;
+      if (dPlayer < 3.2) score *= 0.35;
+      cands.push(Object.assign({ kind, x, z, score }, extra || {}));
+    };
+    const palette = a.role === 'collector' ? 1.35 : a.role === 'tech' ? 1.1 : 1.2;
+    Wd.nodes.forEach((n) => {
+      if (n.taken || n.hidden) return;
+      const key = 'node:' + n.id;
+      if (G.allyClaims && G.allyClaims[key] && G.allyClaims[key] !== a.id) return;
+      if (n.kind === 'fuse' && n.id.indexOf('fuse_') === 0) {
+        push('fuse', n.x, n.z, 9.0 * palette, { nodeId: n.id, key });
+      } else if (n.kind === 'tape') {
+        push('tape', n.x, n.z, 7.2 * (a.role === 'scout' ? 1.25 : 1), { nodeId: n.id, key });
+      } else if (n.kind === 'panel' && G.fusesCarried > 0 && G.panelFill < 4) {
+        push('panel', n.x, n.z, 12.0, { nodeId: n.id, key });
+      } else if ((n.kind === 'clue' || n.kind === 'keypad' || n.kind === 'vcr' || n.kind === 'scanner' || n.kind === 'console' || n.kind === 'lever' || n.kind === 'door' || n.kind === 'grabpack' || n.kind === 'case' || n.kind === 'crate' || n.kind === 'key' || n.kind === 'cover' || n.kind === 'breaker' || n.kind === 'keylock') && !a.visited[n.id]) {
+        if (n.kind === 'grabpack' && n.hand === 'red' && !G.redHandReady) return;
+        if (n.kind === 'lever' && !G.consoleOn) return;
+        if (n.kind === 'door' && n.id !== 'flowerDoor') return;
+        if (n.kind === 'crate' && !G.chase.started) return;
+        if (n.kind === 'case' && G.step < 18) return;
+        push('inspect', n.x, n.z, 3.6 * palette, { nodeId: n.id, key });
+      }
+    });
+    // 구역 순찰 지점 — 지도 전역으로 흩어진다
+    for (let k = 0; k < ALLY_SAFE_SPOTS.length; k += 2) {
+      const sp = ALLY_SAFE_SPOTS[(k + i * 5) % ALLY_SAFE_SPOTS.length];
+      const key = 'pt:' + sp[0] + ',' + sp[1];
+      if (G.allyClaims && G.allyClaims[key] && G.allyClaims[key] !== a.id) continue;
+      push('roam', sp[0], sp[1], 1.2, { key });
+    }
+    if (!cands.length) { a.goal = null; return; }
+    cands.sort((x, y) => y.score - x.score);
+    const top = cands.slice(0, Math.min(3, cands.length));
+    const g = top[Math.floor(Math.random() * top.length)];
+    if (!allyClaim(g.key, a)) { a.goal = null; a.think = 0.4; return; }
+    a.goal = g;
+    a.stuckT = 0; a.lastX = a.x; a.lastZ = a.z;
+  }
+
+  // 대피 지점: 허기에게서 멀고, 지금 서 있는 곳에서 닿는 곳
+  function pickAllyHideSpot(a) {
+    const h = G.huggy;
+    const from = Wd.field(a.x, a.z);
+    let best = null, bestScore = -1e9;
+    if (from && from.ok) {
+      for (let k = 0; k < ALLY_SAFE_SPOTS.length; k++) {
+        const sp = ALLY_SAFE_SPOTS[k];
+        if (!allyDistCellOk(from, sp[0], sp[1])) continue;
+        const dh = U.dist2(sp[0], sp[1], h.x, h.z);
+        const da = U.dist2(sp[0], sp[1], a.x, a.z);
+        if (dh < 9) continue;
+        const score = Math.min(dh, 40) - da * 0.18 + Math.random() * 3.0;
+        if (score > bestScore) { bestScore = score; best = sp; }
+      }
+    }
+    if (!best) best = ALLY_SAFE_SPOTS[Math.floor(Math.random() * ALLY_SAFE_SPOTS.length)];
+    a.goal = { kind: 'flee', x: best[0] + U.rand(-0.5, 0.5), z: best[1] + U.rand(-0.5, 0.5) };
+    a.fleeT = U.rand(2.2, 3.2);
+  }
+
+  function allyStepMove(a, tx, tz, spd, dt) {
+    const d = U.dist2(a.x, a.z, tx, tz);
+    if (d < 0.04) { a.speed = 0; return true; }
+    let ang = Math.atan2(tx - a.x, tz - a.z);
+    const stepLen = Math.min(spd * dt, d);
+    let nx = a.x + Math.sin(ang) * stepLen, nz = a.z + Math.cos(ang) * stepLen;
+    let ok = Wd.canStand(nx, nz, 0.26);
+    if (ok && Math.abs(Wd.groundAt(nx, nz) - (a.y || 0)) > 0.7) ok = false;
+    if (!ok) {
+      const s = Wd.stepToward(a.x, a.z, tx, tz, 0.45);
+      if (!s) { a.speed = 0; return false; }
+      ang = Math.atan2(s.x - a.x, s.z - a.z);
+      const sd = Math.hypot(s.x - a.x, s.z - a.z);
+      const sl = Math.min(spd * dt, Math.max(0.05, sd));
+      nx = a.x + Math.sin(ang) * sl; nz = a.z + Math.cos(ang) * sl;
+      if (Wd.canStand(nx, nz, 0.26) && Math.abs(Wd.groundAt(nx, nz) - (a.y || 0)) <= 0.7) ok = true;
+    }
+    if (ok) {
+      a.x = nx; a.z = nz; a.yaw = ang; a.speed = spd;
+      a.y = Wd.groundAt(a.x, a.z);
+    } else a.speed = 0;
+    return false;
+  }
+
   function updateAllies(dt) {
     const p = G.player;
-    const trail = G.chaseTrail || [];
+    const inChase = G.chase.active && G.huggy && G.huggy.active && G.huggy.mode === 'chase';
     G.allies.forEach((a, i) => {
-      a.think -= dt;
       if (a.state === 'down') { a.speed = 0; return; }
-      let tx = p.x, tz = p.z;
-      if (trail.length > 12) {
-        const idx = Math.max(0, trail.length - 8 - (i + 1) * 5);
-        const pt = trail[Math.min(trail.length - 1, idx)];
-        if (pt) { tx = pt.x + Math.cos(i * 2.4) * 0.8; tz = pt.z + Math.sin(i * 2.4) * 0.8; }
-      } else {
-        const ang = (i / Math.max(1, G.allies.length)) * 6.2832;
-        const rad = 1.6 + (i % 5) * 0.4;
-        tx = p.x + Math.cos(ang) * rad; tz = p.z + Math.sin(ang) * rad;
+      if (a.followT > 0) a.followT -= dt;
+      if (a.chatT == null) a.chatT = U.rand(8, 22);
+      a.chatT -= dt;
+      // ---- 추격: 각자 흩어져 도주 · 은신 ----
+      if (inChase) {
+        a.fleeT -= dt;
+        const dh = U.dist2(a.x, a.z, G.huggy.x, G.huggy.z);
+        if (a.state !== 'flee' && a.state !== 'hide') { allyReleaseClaim(a); a.state = 'flee'; a.goal = null; pickAllyHideSpot(a); }
+        if (a.state !== 'hide' && (!a.goal || a.goal.kind !== 'flee' || a.fleeT <= 0)) pickAllyHideSpot(a);
+        if (a.state === 'hide') {
+          a.speed = 0;
+          if (dh < 4.5) { a.state = 'flee'; pickAllyHideSpot(a); }
+          else if (a.chatT <= 0) { a.chatT = U.rand(5, 10); if (PT.UI) PT.UI.allyChat(a.name, U.pick(['…숨 죽여.', '여기 조용해…', '아직 안 갔어?', '제발…'])); }
+        } else if (a.goal) {
+          allyStepMove(a, a.goal.x, a.goal.z, 4.7 + (i % 3) * 0.25, dt);
+          if (U.dist2(a.x, a.z, a.goal.x, a.goal.z) < 1.2 || a.fleeT < 0.35) { a.state = 'hide'; a.speed = 0; a.goal = null; }
+        }
+        if (a.chatT <= 0 && dh < 26) {
+          a.chatT = U.rand(4.5, 8);
+          if (PT.UI) PT.UI.allyChat(a.name, U.pick(['뛰어!!', '이쪽은 내가 숨을게!', '흩어져!!', '환기구로 가!!', '뒤에 있어!!']));
+        }
+        a.y = Wd.groundAt(a.x, a.z);
+        return;
       }
-      const d = U.dist2(a.x, a.z, tx, tz);
-      if (d > 0.35) {
-        const ang = Math.atan2(tx - a.x, tz - a.z);
-        const spd = Math.min(d * 2.2, (G.chase.active ? 5.0 : 3.2));
-        const nx = a.x + Math.sin(ang) * spd * dt;
-        const nz = a.z + Math.cos(ang) * spd * dt;
-        if (Wd.canStand(nx, nz, 0.3)) { a.x = nx; a.z = nz; a.yaw = ang; a.speed = spd; }
-        else {
-          // 장애물 회피
-          const s = Wd.stepToward(a.x, a.z, tx, tz, 0.4);
-          if (s) {
-            const aa = Math.atan2(s.x - a.x, s.z - a.z);
-            a.x += Math.sin(aa) * Math.min(spd, 2.4) * dt;
-            a.z += Math.cos(aa) * Math.min(spd, 2.4) * dt;
-            a.yaw = aa; a.speed = spd;
-          } else a.speed = 0;
+      // 추격이 끝나면 다시 움직인다
+      if (a.state === 'flee' || a.state === 'hide') { a.state = 'explore'; a.goal = null; allyReleaseClaim(a); }
+      // ---- 플레이어 명령: "따라와" (일시적) ----
+      if (a.followT > 0) {
+        if (a.state !== 'follow') { allyReleaseClaim(a); a.state = 'follow'; a.goal = null; }
+        const ang = (i / Math.max(1, G.allies.length)) * 6.2832 + 0.6;
+        const rad = 1.8 + (i % 5) * 0.35;
+        const tx = p.x + Math.cos(ang) * rad, tz = p.z + Math.sin(ang) * rad;
+        const d = U.dist2(a.x, a.z, tx, tz);
+        if (d > 0.7) allyStepMove(a, tx, tz, Math.min(4.0, 1.6 + d * 1.2), dt);
+        else a.speed = 0;
+        a.y = Wd.groundAt(a.x, a.z);
+        return;
+      }
+      if (a.state === 'follow') { a.state = 'explore'; a.goal = null; }
+      // ---- 평상시: 자율 수색 ----
+      a.state = 'explore';
+      if (a.workT > 0) {
+        a.workT -= dt; a.speed = 0;
+        if (a.workT <= 0) { a.goal = null; allyReleaseClaim(a); a.think = U.rand(0.1, 0.6); }
+        a.y = Wd.groundAt(a.x, a.z);
+        return;
+      }
+      if (!a.goal) {
+        a.think -= dt;
+        if (a.think > 0) { a.speed = 0; return; }
+        pickAllyGoal(a, i);
+        if (!a.goal) { a.think = 0.8; a.speed = 0; return; }
+      }
+      const g = a.goal;
+      const d = U.dist2(a.x, a.z, g.x, g.z);
+      const arrive = g.nodeId ? 1.25 : 0.9;
+      if (d > arrive) {
+        allyStepMove(a, g.x, g.z, g.kind === 'roam' ? 2.05 : 2.45, dt);
+        a.stuckT += dt;
+        if (a.stuckT > 1.6) {
+          if (U.dist2(a.x, a.z, a.lastX, a.lastZ) < 0.35) {
+            if (g.nodeId) a.visited[g.nodeId] = true;
+            allyReleaseClaim(a); a.goal = null; a.think = U.rand(0.25, 0.8); a.speed = 0;
+            a.lastX = a.x; a.lastZ = a.z;
+            a.y = Wd.groundAt(a.x, a.z);
+            return;
+          }
+          a.stuckT = 0; a.lastX = a.x; a.lastZ = a.z;
         }
-      } else a.speed = 0;
+      } else {
+        // 도착 — 실제 행동
+        a.speed = 0;
+        if (g.kind === 'roam') {
+          allyReleaseClaim(a); a.goal = null; a.think = U.rand(1.2, 3.2);
+        } else if (g.kind === 'fuse') {
+          const n = Wd.node(g.nodeId);
+          if (n && !n.taken) {
+            n.taken = true; G.fusesCarried++;
+            A.pickup();
+            Game.msg(a.name + '가 퓨즈를 찾았다! (' + G.fusesCarried + '/4)', 3.0);
+            if (PT.UI) PT.UI.allyChat(a.name, U.pick(['여기 퓨즈 하나!', '바닥에서 퓨즈 찾았어!', '이거 퓨즈 맞지?']));
+          }
+          allyReleaseClaim(a); a.goal = null; a.think = U.rand(0.3, 0.9);
+        } else if (g.kind === 'tape') {
+          const n = Wd.node(g.nodeId);
+          if (n && !n.taken) {
+            n.taken = true; G.tapes[n.color] = true;
+            if (A.tapePick) A.tapePick(); else A.pickup();
+            const nm = { green: '초록', blue: '파란', yellow: '노란', pink: '분홍', gray: '회색' }[n.color] || '';
+            Game.msg(a.name + '가 ' + nm + ' VHS 테이프를 찾았다!', 3.0);
+            if (n.color === 'blue' && G.step < 2) setStep(2);
+          }
+          allyReleaseClaim(a); a.goal = null; a.think = U.rand(0.4, 1.0);
+        } else if (g.kind === 'panel') {
+          if (G.fusesCarried > 0 && G.panelFill < 4) {
+            const n = chargePanel(a);
+            if (n) Game.msg(a.name + '가 제어반에 퓨즈를 끼웠다! (' + G.panelFill + '/4)', 3.0);
+          }
+          allyReleaseClaim(a); a.goal = null; a.think = U.rand(0.5, 1.2);
+        } else if (g.kind === 'inspect') {
+          const hint = ALLY_HINTS[g.nodeId] || ALLY_HINTS[(Wd.node(g.nodeId) || {}).kind];
+          a.visited[g.nodeId] = true;
+          if (hint && PT.UI) PT.UI.allyChat(a.name, hint);
+          allyReleaseClaim(a); a.goal = null; a.think = U.rand(1.4, 2.8);
+          a.workT = 0.9;
+        }
+      }
       a.y = Wd.groundAt(a.x, a.z);
-      // 위층에 있는데 아래로 떨어지지 않도록
-      if (a.y > 1 && !Wd.platformAt(a.x, a.z)) a.y = 0;
-      // 대사
-      if (a.think <= 0) {
-        a.think = U.rand(9, 20);
-        if (G.chase.active) {
-          if (Math.random() < 0.5) if (PT.UI) PT.UI.allyChat(a.name, U.pick(['뛰어!!', '이쪽이야!', '환기구로 가!', '뒤에 있어!!']));
-        } else if (Math.random() < 0.25) {
-          if (PT.UI) PT.UI.allyChat(a.name, U.pick(['여기 진짜 폐쇄된 거 맞아?', '동상이 조금 이상한데…', '발소리 들었어?', '조심해, 바닥이 삐걱거려.']));
-        }
+      if (a.chatT <= 0) {
+        a.chatT = U.rand(11, 26);
+        if (Math.random() < 0.32 && PT.UI) PT.UI.allyChat(a.name, U.pick(['여기 진짜 폐쇄된 거 맞아?', '동상이 조금 이상한데…', '발소리 들었어?', '조심해, 바닥이 삐걱거려.', '누가 이렇게 어질러 놨어…', '발자국이 계속 이어져 있어.']));
       }
     });
   }
 
-  /* ================= 플레이어 이동 ================= */
+  /* ================= 플레이어 이동 · 점프 · 숙이기 ================= */
+  // 넘어갈 수 있는 낮은 장애물(높이 m). PC는 Space 점프 중에만, 모바일은 전진 중 자동으로 넘어간다.
+  const VAULT_H = { bench: 0.85, palletStack: 0.95, chair: 0.9, trash: 0.82, barrel: 1.1, toyHeap: 0.55, huggyBox: 0.95, blockLetter: 1.05, conveyorBelt: 1.05, mafBelt: 1.0, desk: 1.15, secDesk: 1.08, giftCounter: 1.15, counterLong: 1.15, turnstile: 0.95 };
+  function propVaultHeight(p) {
+    if (VAULT_H[p.t] == null) return 0;
+    if (p.t === 'conveyorBelt') return (p.y || 0.8) + 0.2;
+    if (p.t === 'huggyBox') return p.h || 0.9;
+    if (p.t === 'blockLetter') return p.s || 1.05;
+    if (p.t === 'desk' || p.t === 'secDesk' || p.t === 'giftCounter' || p.t === 'counterLong') return (p.h || 1.1) + 0.05;
+    return VAULT_H[p.t];
+  }
+  function vaultPropAt(x, z, r) {
+    r = r == null ? 0.34 : r;
+    for (let i = 0; i < Wd.props.length; i++) {
+      const p = Wd.props[i];
+      const h = propVaultHeight(p);
+      if (!h || h > 1.35) continue;
+      if (p.y && p.y > 0.6) continue;
+      const s = Wd.propSolid(p);
+      if (!s) continue;
+      if (Math.abs(p.x - x) < s[0] + r && Math.abs(p.z - z) < s[1] + r) return { p, h, s };
+    }
+    return null;
+  }
+  // 장애물을 넘어 착지할 지점까지 계산
+  function planVault(dirX, dirZ) {
+    const p = G.player;
+    const len = Math.hypot(dirX, dirZ) || 1;
+    dirX /= len; dirZ /= len;
+    let hit = null, hd = 0;
+    for (let d = 0.3; d <= 6; d += 0.25) {
+      const v = vaultPropAt(p.x + dirX * d, p.z + dirZ * d, 0.32);
+      if (v) { hit = v; hd = d; break; }
+      if (Wd.isBlocked(p.x + dirX * d, p.z + dirZ * d)) return null;
+    }
+    if (!hit) return null;
+    let landD = hd + 0.5;
+    for (let d = hd; d <= 7; d += 0.2) {
+      if (!vaultPropAt(p.x + dirX * d, p.z + dirZ * d, 0.42)) { landD = d + 0.6; break; }
+      landD = d + 0.6;
+    }
+    const lx = p.x + dirX * landD, lz = p.z + dirZ * landD;
+    if (!Wd.canStand(lx, lz, 0.3) || Wd.isBlocked(lx, lz)) return null;
+    const gy = Wd.groundAt(lx, lz);
+    if (Math.abs(gy - (p.py || 0)) > 1.0) return null;
+    if (vaultPropAt(lx, lz, 0.36)) return null;
+    return { x1: lx, z1: lz, h: hit.h, dur: U.clamp(0.34 + landD * 0.09, 0.42, 0.85) };
+  }
+  function startVault(dirX, dirZ) {
+    const p = G.player, plan = planVault(dirX, dirZ);
+    if (!plan) return false;
+    p.vault = { t: 0, dur: plan.dur, x0: p.x, z0: p.z, x1: plan.x1, z1: plan.z1, h: plan.h, y0: p.py || 0, y1: Wd.groundAt(plan.x1, plan.z1) };
+    G.jump = null;
+    if (A.jump) A.jump(1);
+    if (PT.UI && PT.UI.shake) PT.UI.shake(0.18);
+    return true;
+  }
+  // PC 개인기가 아닌 명령(키)으로 점프 — Space
+  Game.jump = function () {
+    if (!G.running || G.paused || G.over || G.cut) return;
+    const p = G.player;
+    if (p.vault) return;
+    if (G.jump && G.jump.t < G.jump.dur * 0.85) return;
+    G.jump = { t: 0, dur: 0.6, h: 0.9 };
+    if (A.jump) A.jump(0);
+  };
+
   function updatePlayer(dt) {
     const p = G.player;
     if (G.cut) { p.speed = 0; return; }
+    const mode = G.inputMode || (U.isTouch() ? 'touch' : 'pc');
+    // ---- 장애물 넘기(볼트) 진행 중 ----
+    if (p.vault) {
+      const v = p.vault;
+      v.t += dt;
+      const k = U.clamp(v.t / v.dur, 0, 1);
+      const e = k * k * (3 - 2 * k);
+      p.x = U.lerp(v.x0, v.x1, e);
+      p.z = U.lerp(v.z0, v.z1, e);
+      p.py = U.lerp(v.y0, v.y1, e);
+      p.lift = Math.sin(k * Math.PI) * (v.h + 0.3);
+      p.bob = 0; p.speed = 4.2;
+      G.isRunning = false; G.crouched = false;
+      if (k >= 1) {
+        p.vault = null; p.lift = 0; p.py = v.y1;
+        if (A.land) A.land();
+        if (PT.UI && PT.UI.shake) PT.UI.shake(0.14);
+      }
+      return;
+    }
+    // ---- 점프(Space) 수직 도약 ----
+    let jumpLift = 0;
+    if (G.jump) {
+      G.jump.t += dt;
+      const k = U.clamp(G.jump.t / G.jump.dur, 0, 1);
+      jumpLift = Math.sin(k * Math.PI) * G.jump.h;
+      if (k >= 1) { G.jump = null; if (A.land) A.land(); }
+    }
+    p.lift = jumpLift;
+
     let mx = move.x, mz = move.y;
     // 키보드
     if (keys['w'] || keys['arrowup']) mz -= 1;
@@ -1070,6 +1428,19 @@
     if (keys['d'] || keys['arrowright']) mx += 1;
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
+
+    // ---- 숙이기: 모바일은 낮은 천장(환기구)에서 자동, PC는 Ctrl(또는 C) 누르는 동안 ----
+    const ceilHere = Wd.ceilAt(p.x, p.z);
+    const fx0 = -Math.sin(p.yaw), fz0 = -Math.cos(p.yaw);
+    const ceilAhead = Wd.ceilAt(p.x + fx0 * 1.1, p.z + fz0 * 1.1);
+    let wantCrouch;
+    if (mode === 'touch') wantCrouch = ceilHere < 2.5 || (ceilAhead < 2.5 && len > 0.1);
+    else wantCrouch = !!(keys['control'] || keys['c']);
+    p.crouch = U.damp(p.crouch || 0, wantCrouch ? 1 : 0, 11, dt);
+    if (p.crouch < 0.003) p.crouch = 0;
+    if (p.crouch > 0.997) p.crouch = 1;
+    G.crouched = p.crouch > 0.5;
+
     const wantRun = (move.run || keys['shift']) && len > 0.1;
     // 스태미나
     const stam = G.diff.stamina;
@@ -1081,35 +1452,40 @@
     G.exhausted = G.stamina <= 0.01;
     let speed = (wantRun && !G.exhausted ? 5.6 : 2.9);
     if (G.stamina < 0.2) speed *= 0.85;
-    // 시야 방향 기준 이동
+    if (p.crouch > 0.02) speed *= wantRun ? (1 - 0.12 * p.crouch) : (1 - 0.3 * p.crouch);
+    G.isRunning = wantRun && !G.exhausted && len > 0.1;
+
+    // 시야 방향 기준 이동 — 카메라가 바라보는 정면(-sin yaw, -cos yaw)이 '앞'
+    // 입력 규약: mx>0 오른쪽, mz<0 앞 (W/↑ = -1, 조이스틱 위로 밀기 = -1)
     const yaw = p.yaw;
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    const vx = (fx * -mz + rx * mx) * speed;
-    const vz = (fz * -mz + rz * mx) * speed;
+    const fwd = -mz;
+    const vx = (fx * fwd + rx * mx) * speed;
+    const vz = (fz * fwd + rz * mx) * speed;
     const moving = Math.hypot(vx, vz) > 0.05;
     if (moving) {
+      const mlen = Math.hypot(vx, vz);
       const nx = p.x + vx * dt, nz = p.z + vz * dt;
-      stepMove(nx, nz, dt);
+      stepMove(nx, nz, dt, vx / mlen, vz / mlen, fwd);
       p.speed = speed;
       // 발소리
-      G.footPhase += dt * speed * 1.5;
+      G.footPhase += dt * speed * (wantRun ? 1.7 : 1.4);
       if (G.footPhase > 1) {
         G.footPhase = 0;
         const mat = Wd.matAt(p.x, p.z);
         const surf = mat === 'convey' || mat === 'vent' || mat === 'catwalk' ? 'metal' : mat === 'gift' ? 'carpet' : mat === 'poppyroom' ? 'carpet' : 'stone';
         A.footstep(surf, wantRun);
       }
-    } else p.speed = U.damp(p.speed, 0, 8, dt);
+    } else { p.speed = U.damp(p.speed, 0, 8, dt); G.isRunning = false; }
     p.bob = moving ? Math.sin(G.t * (wantRun ? 14 : 9)) * (wantRun ? 0.055 : 0.03) : U.damp(p.bob, 0, 6, dt);
-    // 손전등 배터리 없음 — 무제한
     // 지면 높이
     const gh = Wd.groundAt(p.x, p.z);
     p.py = U.damp(p.py, gh, 12, dt);
     if (Math.abs(p.py - gh) > 0.05) p.py = U.lerp(p.py, gh, 0.25);
   }
 
-  function stepMove(nx, nz, dt) {
+  function stepMove(nx, nz, dt, dirX, dirZ, fwd) {
     const p = G.player;
     const py = p.py || 0;
     const gh = Wd.groundAt(nx, nz);
@@ -1127,7 +1503,19 @@
     } else {
       if (gh > py + 0.9) return; // 위층으로 바로 못 올라감
     }
+    // PC는 낮은 천장(환기구)을 숙이지 않고는 지나갈 수 없다 — Ctrl(누르고)
+    const mode = G.inputMode || (U.isTouch() ? 'touch' : 'pc');
+    if (mode === 'pc' && p.crouch < 0.55 && Wd.ceilAt(nx, nz) < 2.35) {
+      if (G.msgT <= 0) Game.msg('낮은 천장이다 — Ctrl(또는 C)을 누른 채 숙여서 지나가자.', 2.2);
+      return;
+    }
     if (!Wd.canStand(nx, nz, 0.32)) {
+      // 낮은 장애물: 모바일은 앞으로 밀면 자동 볼트, PC는 Space 점프 중에만
+      const vp = vaultPropAt(nx, nz, 0.36);
+      if (vp) {
+        const auto = mode === 'touch' && (fwd || 0) > 0.2 && p.crouch < 0.4;
+        if ((auto || G.jump) && startVault(dirX, dirZ)) return;
+      }
       // 벽에 붙어 미끄러지기
       if (Wd.canStand(nx, p.z, 0.32)) { p.x = nx; return; }
       if (Wd.canStand(p.x, nz, 0.32)) { p.z = nz; return; }
@@ -1148,7 +1536,7 @@
   }
 
   /* ================= 프롬프트 · 구역 이벤트 ================= */
-  const F_KINDS = ['tape', 'vcr', 'grabpack', 'keypad', 'keylock', 'fuse', 'panel', 'console', 'toy', 'scanner', 'door', 'clue', 'turnstile'];
+  const F_KINDS = ['tape', 'vcr', 'grabpack', 'keypad', 'keylock', 'fuse', 'panel', 'console', 'toy', 'scanner', 'door', 'clue', 'turnstile', 'nameplate'];
   function updatePrompt() {
     const p = G.player;
     let best = null, bd = 2.8;
@@ -1181,10 +1569,11 @@
       case 'panel': return '제어반에 퓨즈 장전 (' + G.panelFill + '/4)';
       case 'console': return '콘솔 버튼 누르기';
       case 'toy': return '캣비 줍기';
-      case 'scanner': return '스캐너에 장난감 넣기';
+      case 'scanner': return '캣비를 저울에 올리기';
       case 'door': return '문 열기';
       case 'clue': return '기차 색 확인';
       case 'turnstile': return '개찰구 넘기';
+      case 'nameplate': return '동상 명판 누르기';
       default: return n.label || '';
     }
   }
@@ -1233,6 +1622,7 @@
     if (p.x > 152 && !G.peekDone.room) {
       G.peekDone.room = true;
       A.whisper();
+      if (A.setBgm) A.setBgm('poppy');
       Game.msg('아이 방 같다. …유리 진열장 안에 인형이 있다.', 4);
     }
     // 동료 센서
@@ -1363,9 +1753,15 @@
     const allies = G.allies || [];
     if (!allies.length) return;
     const replies = [];
-    if (/따라|모여|붙어/.test(t)) replies.push('알겠어, 붙어 있을게!', '뒤에 붙었어!', '떨어지지 마!');
-    else if (/조심|위험/.test(t)) replies.push('응, 조심할게.', '발밑 조심해.', '무서운데…');
-    else if (/뛰|도망/.test(t)) replies.push('뛰어!!', '따라와!', '숨이 차…');
+    if (/따라|모여|붙어|이리|와봐/.test(t)) {
+      allies.forEach((a) => { if (a.state !== 'down') a.followT = 20; });
+      replies.push('알겠어, 이리 올게!', '붙을게!', '기다려, 금방 가!');
+    } else if (/흩어|탐색|수색|알아서|가서/.test(t)) {
+      allies.forEach((a) => { a.followT = 0; if (a.state === 'follow') { a.state = 'explore'; a.goal = null; } });
+      replies.push('알았어, 각자 찾아볼게!', '흩어져서 수색한다!', '내 쪽은 맡아둘게!');
+    } else if (/조심|위험/.test(t)) replies.push('응, 조심할게.', '발밑 조심해.', '무서운데…');
+    else if (/뛰|도망|숨어|숨어/.test(t)) replies.push('뛰어!!', '알아, 숨을게!', '숨이 차…');
+    else if (/거기|뭐|찾/.test(t)) replies.push('여기 살펴보는 중이야.', '아직 아무것도 못 찾았어.', '뭔가 있을 것 같아…');
     else replies.push('…응?', '들었어.', '여기 어두워.', '무슨 소리야?');
     const who = allies[Math.floor(Math.random() * allies.length)];
     if (PT.UI) PT.UI.allyChat(who.name, U.pick(replies));

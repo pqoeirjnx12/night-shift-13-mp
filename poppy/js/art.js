@@ -255,6 +255,39 @@
   }
   Art.mascotSilhouette = mascotSilhouette;
 
+  /* 붉은 벽돌 공장 외벽 — 타이틀 CRT 및 외관용 */
+  function brickWall(opts) {
+    opts = opts || {};
+    const S = 512, c = cv(S), ctx = c.getContext('2d');
+    const r = U.rng(opts.seed || 81);
+    ctx.fillStyle = '#2a1a16'; ctx.fillRect(0, 0, S, S);
+    const rows = 16, bw = S / 8, bh = S / rows;
+    for (let y = 0; y < rows; y++) {
+      const off = (y % 2) * (bw / 2);
+      for (let x = -1; x < 9; x++) {
+        const v = (r() - 0.5) * 34;
+        const base = [138 + v, 52 + v * 0.5, 40 + v * 0.4];
+        ctx.fillStyle = 'rgb(' + base.map((q) => Math.max(0, Math.min(255, Math.round(q)))).join(',') + ')';
+        ctx.fillRect(x * bw + off + 2, y * bh + 2, bw - 4, bh - 4);
+        ctx.fillStyle = 'rgba(255,220,190,0.06)';
+        ctx.fillRect(x * bw + off + 2, y * bh + 2, bw - 4, 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        ctx.fillRect(x * bw + off + 2, y * bh + bh - 4, bw - 4, 2);
+      }
+    }
+    blotches(ctx, S, S, 22, 'rgba(12,10,8,0.95)', (opts.seed || 81) + 4, 0.28, 0.3);
+    blotches(ctx, S, S, 8, 'rgba(40,60,30,0.9)', (opts.seed || 81) + 8, 0.18, 0.2);
+    for (let i = 0; i < 14; i++) {
+      const x = r() * S, y = r() * S * 0.5, w = 6 + r() * 16, h = 60 + r() * 160;
+      const g = ctx.createLinearGradient(0, y, 0, y + h);
+      g.addColorStop(0, 'rgba(0,0,0,0.42)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    }
+    cracks(ctx, S, S, 10, (opts.seed || 81) + 2, 'rgba(0,0,0,0.32)');
+    grain(ctx, S, S, 18, (opts.seed || 81) + 6);
+    return c;
+  }
+
   function concreteWall(opts) {
     const S = 512, c = cv(S), ctx = c.getContext('2d');
     ctx.fillStyle = opts.base || '#5b6058'; ctx.fillRect(0, 0, S, S);
@@ -932,6 +965,30 @@
       ctx.fillText('AIM AND FIRE · HOLD TO PULL · WALK TO KEEP TENSION', W / 2, 428);
       ctx.fillText('NEVER TOUCH A LIVE SOCKET WITH BARE HANDS', W / 2, 454);
       torn(ctx, W, H, 44);
+    } else if (kind === 'bron') {
+      // 'Eat healthy like Bron' — 초록 브론 캐릭터 영양 포스터
+      posterBase(ctx, W, H);
+      ctx.fillStyle = '#1f5a3a'; ctx.fillRect(10, 10, W - 20, H - 20);
+      ctx.save(); ctx.translate(W / 2, 295);
+      ctx.fillStyle = '#6fd06a'; ctx.beginPath(); ctx.ellipse(0, 20, 98, 86, 0, 0, 6.2832); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -70, 66, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = '#3f9a4a';
+      ctx.beginPath(); ctx.ellipse(0, 30, 64, 46, 0, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = '#fff'; for (let s = -1; s <= 1; s += 2) { ctx.beginPath(); ctx.arc(s * 26, -82, 20, 0, 6.2832); ctx.fill(); }
+      ctx.fillStyle = '#10241a'; for (let s = -1; s <= 1; s += 2) { ctx.beginPath(); ctx.arc(s * 26, -80, 9, 0, 6.2832); ctx.fill(); }
+      ctx.strokeStyle = '#10241a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, -58, 28, 0.2, Math.PI - 0.2); ctx.stroke();
+      // 사과
+      ctx.fillStyle = '#d1333f'; ctx.beginPath(); ctx.arc(92, 24, 26, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = '#3f9a4a'; ctx.beginPath(); ctx.ellipse(100, 0, 12, 6, 0.6, 0, 6.2832); ctx.fill();
+      ctx.restore();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#eaffd0'; ctx.font = '900 40px ' + FONT_DISPLAY;
+      ctx.fillText('EAT HEALTHY', W / 2, 78);
+      ctx.fillStyle = '#ffd94a'; ctx.font = '900 54px ' + FONT_DISPLAY;
+      ctx.fillText('LIKE BRON!', W / 2, 138);
+      ctx.fillStyle = 'rgba(220,255,200,0.78)'; ctx.font = '600 20px ' + FONT_READ;
+      ctx.fillText('A TOY FOR A HEALTHY DAY', W / 2, 470);
+      torn(ctx, W, H, 23);
     } else if (kind === 'nobody') {
       const c2 = cv(512, 256), x2 = c2.getContext('2d');
       x2.fillStyle = '#e9e2c8'; x2.fillRect(0, 0, 512, 256);
@@ -1451,6 +1508,9 @@
     'floor.poppyroom': () => woodFloor({ base: '#7a5636', seed: 34 }),
 
     'wall.generic': () => concreteWall({ base: '#6e7672', seed: 41 }),
+    'wall.brick': () => brickWall({ seed: 81 }),
+    'prop.brick': () => brickWall({ seed: 83 }),
+    'floor.exterior': () => concreteWall({ base: '#23282a', seed: 87 }),
     'floor.generic': () => floorTiles({ base: '#8a8e88', n: 4, seed: 42 }),
 
     'prop.crate': () => woodFloor({ base: '#a87c48', seed: 45 }),
@@ -1543,21 +1603,90 @@
     return cache[key];
   };
 
+  /* ================= PBR 보조 맵 (노멀 · 러프니스) — 알베도 캔버스에서 절차적으로 유도 ================= */
+  const pbrCache = Object.create(null);
+  function pbrSource(key) {
+    const c = Art.get(key);
+    return c;
+  }
+  // 알베도 밝기(요철) + 시드 노이즈로 노멀 맵 생성
+  Art.getNormal = function (key, strength) {
+    const id = 'N|' + key + '|' + (strength || 2.4);
+    if (pbrCache[id]) return pbrCache[id];
+    const src = pbrSource(key);
+    const S = 256, c = cv(S), ctx = c.getContext('2d');
+    ctx.drawImage(src, 0, 0, S, S);
+    const img = ctx.getImageData(0, 0, S, S), d = img.data;
+    const h = new Float32Array(S * S);
+    const rng = U.rng((U.hash ? U.hash(key) : 7) + 3);
+    for (let i = 0; i < S * S; i++) {
+      const lum = (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11) / 255;
+      h[i] = lum * 0.72 + rng() * 0.28;
+    }
+    const out = ctx.createImageData(S, S), o = out.data;
+    const st = strength || 2.4;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const xl = (x - 1 + S) % S, xr = (x + 1) % S, yu = (y - 1 + S) % S, yd = (y + 1) % S;
+      const dx = (h[y * S + xr] - h[y * S + xl]) * st;
+      const dy = (h[yd * S + x] - h[yu * S + x]) * st;
+      let nx = -dx, ny = dy, nz = 1;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      const i = (y * S + x) * 4;
+      o[i] = (nx / len * 0.5 + 0.5) * 255;
+      o[i + 1] = (ny / len * 0.5 + 0.5) * 255;
+      o[i + 2] = (nz / len * 0.5 + 0.5) * 255;
+      o[i + 3] = 255;
+    }
+    ctx.putImageData(out, 0, 0);
+    pbrCache[id] = c;
+    return c;
+  };
+  // 러프니스 맵: 밝을수록 거칠고 어두울수록 번들거림 (물기·기름때 얼룩)
+  Art.getRough = function (key) {
+    const id = 'R|' + key;
+    if (pbrCache[id]) return pbrCache[id];
+    const src = pbrSource(key);
+    const S = 256, c = cv(S), ctx = c.getContext('2d');
+    ctx.drawImage(src, 0, 0, S, S);
+    const img = ctx.getImageData(0, 0, S, S), d = img.data;
+    const rng = U.rng((U.hash ? U.hash(key) : 11) + 19);
+    for (let i = 0; i < S * S; i++) {
+      const lum = (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11) / 255;
+      // 밝은 곳은 살짝 거칠고, 어두운 얼룩은 번들거리게(낮은 값)
+      let v = 150 + (lum - 0.5) * 70 + (rng() - 0.5) * 70;
+      v = Math.max(35, Math.min(250, v));
+      d[i * 4] = v; d[i * 4 + 1] = v; d[i * 4 + 2] = v; d[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    pbrCache[id] = c;
+    return c;
+  };
+
   /* THREE 텍스처 */
   Art.tex = function (key, rx, ry, opts) {
     opts = opts || {};
     rx = rx == null ? 1 : rx; ry = ry == null ? 1 : ry;
-    const id = key + '|' + rx + '|' + ry + '|' + (opts.srgb === false ? 0 : 1);
+    const kind = opts.kind || 'map';
+    const id = key + '|' + rx + '|' + ry + '|' + (opts.srgb === false ? 0 : 1) + '|' + kind;
     if (texCache[id]) return texCache[id];
     if (!window.THREE) return null;
-    const t = new THREE.CanvasTexture(Art.get(key));
+    const canvas = kind === 'normal' ? Art.getNormal(key, opts.strength) : kind === 'rough' ? Art.getRough(key) : Art.get(key);
+    const t = new THREE.CanvasTexture(canvas);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(rx, ry);
-    t.anisotropy = 4;
-    if (opts.srgb !== false && THREE.sRGBEncoding) t.encoding = THREE.sRGBEncoding;
+    t.anisotropy = kind === 'map' ? 4 : 1;
+    if (kind === 'map' && opts.srgb !== false && THREE.sRGBEncoding) t.encoding = THREE.sRGBEncoding;
     t.needsUpdate = true;
     texCache[id] = t;
     return t;
+  };
+  // PBR 텍스처 세트를 한 번에: { map, normalMap, roughnessMap }
+  Art.pbr = function (key, rx, ry) {
+    return {
+      map: Art.tex(key, rx, ry),
+      normalMap: Art.tex(key, rx, ry, { kind: 'normal' }),
+      roughnessMap: Art.tex(key, rx, ry, { kind: 'rough' }),
+    };
   };
 
   /* 재질 → 벽/바닥 키 */

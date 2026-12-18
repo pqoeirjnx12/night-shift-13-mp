@@ -210,7 +210,8 @@
     node({ id: 'vcr_green', kind: 'vcr', color: 'green', x: 54.6, z: 64.4, y: 1.30, rot: -Math.PI / 2, label: '초록 VCR', range: 2.6 });
     node({ id: 'keypad', kind: 'keypad', x: 41.0, z: 68.4, y: 1.35, rot: Math.PI / 2, label: '색상 키패드', range: 2.8 });
     node({ id: 'lobbySensor', kind: 'sensor', hand: 'L', x: 48.0, z: 60.4, y: 2.45, label: '파란 손 센서', range: 9.5, hold: 1.4 });
-    node({ id: 'turnstile', kind: 'turnstile', x: 44.0, z: 62.2, y: 0.9, label: '개찰구', range: 2.4 });
+    node({ id: 'turnstile', kind: 'turnstile', x: 44.0, z: 62.2, y: 0.95, label: '개찰구', range: 2.6 });
+    node({ id: 'nameplate', kind: 'nameplate', x: 48.0, z: 46.45, y: 0.78, label: '허기워기 명판', range: 3.2 });
 
     node({ id: 'train', kind: 'clue', x: 64.0, z: 66.6, y: 3.6, label: '장난감 기차', range: 5.5 });
     node({ id: 'tape_pink', kind: 'tape', color: 'pink', x: 101.4, z: 28.8, y: 4.72, label: '분홍 VHS 테이프', range: 2.8 });
@@ -256,7 +257,7 @@
     node({ id: 'lever_2', kind: 'lever', hand: 'any', x: 84.2, z: 21.4, y: 1.55, label: '레버 2', range: 9.0, pull: 0.55 });
     node({ id: 'lever_3', kind: 'lever', hand: 'any', x: 84.2, z: 23.6, y: 1.55, label: '레버 3', range: 9.0, pull: 0.55 });
     node({ id: 'toy', kind: 'toy', x: 90.0, z: 25.4, y: 1.05, label: '캣비 인형', range: 2.8, hidden: true });
-    node({ id: 'scanner', kind: 'scanner', x: 103.4, z: 14.2, y: 1.5, label: '검수 스캐너', range: 2.8 });
+    node({ id: 'scanner', kind: 'scanner', x: 103.4, z: 14.2, y: 1.5, label: '출구 저울 · Nobody leaves without making a toy', range: 2.8 });
     node({ id: 'ventEntry', kind: 'vent', x: 84.5, z: 33.8, y: 0.6, label: '환기구', range: 2.8 });
 
     node({ id: 'crate', kind: 'crate', hand: 'both', x: 114.0, z: 46.0, y: 4.55, label: '노란 철제 상자', range: 11.0, pull: 1.6 });
@@ -305,6 +306,7 @@
     prop('toyHeap', 61.4, 68.4, { r: 1.3 });
     prop('toyHeap', 67.4, 68.0, { r: 1.2 });
     prop('poster', 64.0, 61.05, { y: 2.2, w: 1.7, h: 2.2, kind: 'makefriend' });
+    prop('poster', 57.05, 64.8, { y: 2.1, w: 1.5, h: 2.0, kind: 'bron', rot: Math.PI / 2 });
     prop('poster', 57.05, 67.0, { y: 2.1, w: 1.5, h: 2.0, kind: 'poppy', rot: Math.PI / 2 });
     prop('postersRow', 60.5, 61.05, { y: 2.2, w: 1.5, h: 2.0, gap: 1.9, kinds: ['boogie', 'candycat'] });
     prop('postersRow', 67.5, 61.05, { y: 2.2, w: 1.5, h: 2.0, gap: 1.9, kinds: ['kissy', 'catbee'] });

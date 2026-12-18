@@ -1270,25 +1270,36 @@
     const cavity = sph(0.4, MAT.black(), 0, 0, 0.12, 14);
     cavity.scale.set(1.12, 0.66, 0.45);
     mouth.add(cavity);
+    // 잇몸 · 혀 (어둡고 축축한 음영)
+    const gum = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.05, 6, 26), M.mat('hGum', { color: 0x6a0d14, rough: 0.45, standard: true }));
+    gum.scale.set(1.2, 0.84, 1.0); gum.position.set(0, 0, 0.2); mouth.add(gum);
+    const tongue = sph(0.2, M.mat('hTongue', { color: 0x7a1820, rough: 0.35, standard: true }), 0, -0.1, 0.16, 10);
+    tongue.scale.set(1.0, 0.35, 0.9); mouth.add(tongue);
     const lips = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.07, 8, 30), C.lips);
     lips.scale.set(1.2, 0.84, 1.15);
     lips.position.set(0, 0, 0.24);
     mouth.add(lips);
-    // 이빨 두 줄 (위·아래)
+    // 이빨 두 줄 (위·아래) — 길이·굵기를 다듬고 작은 이빨 추가
     const teeth = new THREE.Group();
-    for (let i = 0; i < 9; i++) {
-      const x = -0.35 + (i / 8) * 0.7;
+    for (let i = 0; i < 11; i++) {
+      const x = -0.38 + (i / 10) * 0.76;
       const zz = 0.22 + Math.abs(x) * 0.18;
-      const up = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.135, 4), C.teeth);
+      const len = 0.12 + (i % 2 ? 0.035 : 0);
+      const up = new THREE.Mesh(new THREE.ConeGeometry(0.024, len, 4), C.teeth);
       up.position.set(x, 0.1, zz);
       up.rotation.x = Math.PI;
       teeth.add(up);
-      const dn = new THREE.Mesh(new THREE.ConeGeometry(0.023, 0.12, 4), C.teeth);
+      const dn = new THREE.Mesh(new THREE.ConeGeometry(0.022, len * 0.9, 4), C.teeth);
       dn.position.set(x, -0.12, zz);
       teeth.add(dn);
     }
     mouth.add(teeth);
     head.add(mouth);
+    // 입꼬리 침 방울
+    for (let s = -1; s <= 1; s += 2) {
+      const dr = sph(0.022, M.mat('hDrool', { color: 0xdfe8f0, rough: 0.08, transparent: true, opacity: 0.6, standard: true }), s * 0.36, -0.24, 0.68, 6);
+      dr.scale.set(0.8, 1.6, 0.8); head.add(dr);
+    }
     g.add(head);
 
     // ---- 팔 (어깨 → 팔꿈치 → 손목, 아주 김) ----
@@ -1296,21 +1307,40 @@
     for (let s = -1; s <= 1; s += 2) {
       const shoulder = new THREE.Group();
       shoulder.position.set(s * 0.56, 4.0, 0);
+      shoulder.add(sph(0.17, C.furD, 0, 0, 0, 10));
+      for (let k = 0; k < 3; k++) {
+        const tf = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.26, 5), C.fur);
+        tf.position.set(s * (0.1 + k * 0.03), 0.12 - k * 0.07, -0.08 + k * 0.08);
+        tf.rotation.z = s * (0.5 + k * 0.2);
+        shoulder.add(tf);
+      }
       const upper = cyl(0.125, 0.105, 1.45, 10, C.fur, 0, -0.725, 0);
       shoulder.add(upper);
+      for (let k = 0; k < 4; k++) {
+        const a = k * 1.6;
+        const hf = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.24, 4), C.furD);
+        hf.position.set(Math.cos(a) * 0.1, -0.5 - k * 0.22, Math.sin(a) * 0.1);
+        hf.rotation.z = Math.cos(a) * 0.5; hf.rotation.x = Math.sin(a) * 0.5;
+        shoulder.add(hf);
+      }
       const elbow = new THREE.Group();
       elbow.position.set(0, -1.45, 0);
+      elbow.add(sph(0.12, C.furD, 0, 0, 0, 10));
       elbow.add(cyl(0.105, 0.09, 1.45, 10, C.fur, 0, -0.725, 0));
       const wrist = new THREE.Group();
       wrist.position.set(0, -1.45, 0);
-      // 노란 장갑 손
+      wrist.add(sph(0.13, C.furD, 0, 0.04, 0, 10));
       const palm = sph(0.17, C.paw, 0, -0.1, 0.02, 12);
       palm.scale.set(1.05, 0.85, 1.25);
       wrist.add(palm);
       for (let f = 0; f < 4; f++) {
-        const fing = cyl(0.042, 0.035, 0.34, 6, C.paw, -0.1 + f * 0.066, -0.3, 0.03);
-        fing.rotation.x = 0.08;
-        wrist.add(fing);
+        const fx = -0.1 + f * 0.066;
+        const f1 = cyl(0.04, 0.036, 0.17, 6, C.paw, fx, -0.22, 0.03);
+        const f2 = cyl(0.036, 0.028, 0.16, 6, C.paw, fx, -0.36, 0.06);
+        f2.rotation.x = 0.35;
+        wrist.add(f1); wrist.add(f2);
+        const claw = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.1, 5), M.mat('hClaw', { color: 0x201a12, rough: 0.35, metal: 0.2, standard: true }));
+        claw.position.set(fx, -0.48, 0.09); claw.rotation.x = 3.5; wrist.add(claw);
       }
       const thumb = cyl(0.045, 0.038, 0.24, 6, C.paw, s * 0.15, -0.16, 0.02);
       thumb.rotation.z = s * 0.7;
@@ -1321,6 +1351,14 @@
       shoulder.add(elbow);
       g.add(shoulder);
       arms.push({ shoulder, elbow, wrist, side: s });
+    }
+    // 목 둘레 털 깃
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * 6.2832;
+      const tf = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.3, 5), C.furD);
+      tf.position.set(Math.cos(a) * 0.3, 4.18 - Math.abs(Math.cos(a)) * 0.05, 0.02 + Math.sin(a) * 0.26);
+      tf.rotation.z = -Math.cos(a) * 0.75; tf.rotation.x = Math.sin(a) * 0.6;
+      g.add(tf);
     }
 
     // ---- 자세 ----
@@ -1333,7 +1371,13 @@
         a.elbow.rotation.x = -0.06;
         a.wrist.rotation.x = 0.05;
       });
-      const hand = arms[0].wrist; // 오른손(로컬 +x)
+      // 원작 동상: 한쪽 손을 높이 치올려 흔드는 포즈 (키는 다른 손에 걸려 있다)
+      const raised = arms[1];
+      raised.shoulder.rotation.x = -2.5;
+      raised.shoulder.rotation.z = 0.42;
+      raised.elbow.rotation.x = -0.35;
+      raised.wrist.rotation.x = 0.2;
+      const hand = arms[0].wrist; // 열쇠가 걸린 손 (키 위치는 world.js huggyKey 노드와 일치)
       keyObj = M.buildKey();
       keyObj.scale.setScalar(2.3);
       keyObj.position.set(0.0, -0.78, 0.34);
@@ -1404,24 +1448,45 @@
   M.buildHand = function (color, opts) {
     opts = opts || {};
     const g = new THREE.Group();
-    const m = color === 'red' ? MAT.red() : MAT.blue();
-    const glow = color === 'red' ? 0xff5a6a : 0x5a9aff;
-    const palm = box(0.24, 0.3, 0.12, m, 0, 0, 0);
+    const red = color === 'red';
+    const m = M.mat('handHull' + color, { color: red ? 0xc8283a : 0x2a62c8, rough: 0.36, metal: 0.25, standard: true, emissive: red ? 0x2a0408 : 0x061a3a, ei: 0.55 });
+    const mDark = M.mat('handDark' + color, { color: red ? 0x5a1018 : 0x12305c, rough: 0.5, metal: 0.4, standard: true });
+    const glow = red ? 0xff5a6a : 0x5affc8;
+    // 둥근 손바닥 외곽 쉘
+    const shell = sph(0.19, m, 0, 0.02, 0, 14);
+    shell.scale.set(0.95, 1.15, 0.52);
+    g.add(shell);
+    const palm = box(0.26, 0.3, 0.13, m, 0, 0.02, 0.02);
     g.add(palm);
+    // 손등 리브 · 관절
+    for (let i = 0; i < 3; i++) g.add(box(0.24, 0.025, 0.16, mDark, 0, -0.08 + i * 0.1, 0.0));
+    // 손가락 2관절 × 4개 + 엄지
     for (let i = 0; i < 4; i++) {
-      const f = box(0.05, 0.2, 0.07, m, -0.085 + i * 0.057, 0.23, 0);
-      f.rotation.z = (i - 1.5) * 0.07;
-      g.add(f);
+      const fx = -0.09 + i * 0.06;
+      const tilt = (i - 1.5) * 0.08;
+      const k1 = new THREE.Group(); k1.position.set(fx, 0.19, 0); k1.rotation.z = tilt;
+      const f1 = cyl(0.032, 0.03, 0.13, 8, m, 0, 0.065, 0); k1.add(f1);
+      k1.add(sph(0.034, mDark, 0, 0.13, 0, 8));
+      const k2 = new THREE.Group(); k2.position.set(0, 0.13, 0); k2.rotation.x = 0.28;
+      const f2 = cyl(0.03, 0.024, 0.12, 8, m, 0, 0.06, 0); k2.add(f2);
+      k2.add(sph(0.026, mDark, 0, 0.125, 0, 8));
+      k1.add(k2);
+      g.add(k1);
     }
-    const thumb = box(0.06, 0.15, 0.07, m, 0.15, 0.03, 0);
-    thumb.rotation.z = 0.7;
-    g.add(thumb);
-    // 손바닥 발광부
-    const core = new THREE.Mesh(new THREE.CircleGeometry(0.07, 12), new THREE.MeshBasicMaterial({ color: glow }));
-    core.position.set(0, 0, 0.065);
+    const th = new THREE.Group(); th.position.set(0.16, 0.02, 0); th.rotation.z = 0.8;
+    th.add(cyl(0.034, 0.028, 0.16, 8, m, 0, 0.07, 0));
+    th.add(sph(0.03, mDark, 0, 0.16, 0, 8));
+    g.add(th);
+    // 손바닥 발광 링 + 코어 (그랩팩 인터페이스)
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.014, 6, 20), M.mat('handRing' + color, { color: glow, emissive: glow, ei: 1.6, rough: 0.3 }));
+    ring.position.set(0, 0.02, 0.075); g.add(ring);
+    const core = new THREE.Mesh(new THREE.CircleGeometry(0.062, 16), new THREE.MeshBasicMaterial({ color: glow }));
+    core.position.set(0, 0.02, 0.078);
     g.add(core);
-    // 케이블 연결부
-    g.add(cyl(0.04, 0.05, 0.12, 6, MAT.darkMetal(), 0, -0.18, 0));
+    // 손목 커프 · 케이블 소켓
+    const cuff = cyl(0.07, 0.085, 0.09, 10, mDark, 0, -0.17, 0);
+    g.add(cuff);
+    g.add(cyl(0.035, 0.045, 0.15, 8, M.mat('handCable', { color: 0x17181c, rough: 0.7 }), 0, -0.27, 0));
     g.userData.color = color;
     return g;
   };

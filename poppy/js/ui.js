@@ -16,6 +16,7 @@
     touch = U.isTouch();
     if (touch) document.body.classList.add('touch');
     A.init();
+    setupCrtNoise();
     // 렌더러 선택
     const canvas = $('view');
     let ok = false;
@@ -46,6 +47,34 @@
     // 로비 미리보기 렌더
     loop(performance.now());
   };
+
+  /* ================= 타이틀 CRT 노이즈 · 시계 ================= */
+  function setupCrtNoise() {
+    try {
+      const n = document.getElementById('crt-noise');
+      if (!n) return;
+      const c = U.makeCanvas(96, 96), g = c.getContext('2d');
+      const img = g.createImageData(96, 96), d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const v = Math.random() * 255;
+        d[i] = v; d[i + 1] = v; d[i + 2] = v; d[i + 3] = 120 + Math.random() * 110;
+      }
+      g.putImageData(img, 0, 0);
+      n.style.backgroundImage = 'url(' + c.toDataURL('image/png') + ')';
+    } catch (e) {}
+  }
+  let crtT0 = performance.now();
+  function tickCrtClock() {
+    const el = document.getElementById('crt-time');
+    if (!el) return;
+    const s = Math.floor((performance.now() - crtT0) / 1000);
+    const hh = String(Math.floor(s / 3600) + 1).padStart(2, '0');
+    const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    el.textContent = hh + ':' + mm + ':' + ss;
+    const code = document.getElementById('crt-code');
+    if (code && Math.random() < 0.08) code.textContent = Math.random() < 0.5 ? 'CH 01' : 'CH 01 · REC';
+  }
 
   /* ================= 바인딩 ================= */
   function bindAll() {
@@ -126,15 +155,17 @@
         if (PT.Renderer && PT.Renderer.setBrightness) PT.Renderer.setBrightness(bright);
       });
     }
-    // 키보드
+    // 키보드 — 키보드를 쓰면 하이브리드 노트북에서도 PC 규칙(Shift 달리기 · Space 점프 · Ctrl 숙이기)으로 전환
     U.on(window, 'keydown', (e) => {
       if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+      PT.Game.setInputMode && PT.Game.setInputMode('pc');
       if (e.key === 'Escape') {
         if (PT.G && PT.G.keypadOpen) { PT.Game.closeKeypad(); return; }
         if (PT.G && PT.G.tapeOpen) { skipTape(); return; }
       }
       PT.Game.onKey(e, true);
       if (['tab', ' '].indexOf((e.key || '').toLowerCase()) >= 0) e.preventDefault();
+      if ((e.key || '').toLowerCase() === 'control') e.preventDefault();
     });
     U.on(window, 'keyup', (e) => PT.Game.onKey(e, false));
     // 마우스 · 포인터락
@@ -175,18 +206,20 @@
     const app = $('app');
     let joyId = null, lookId = null, joyStart = { x: 0, y: 0 }, lookLast = { x: 0, y: 0 };
     const joy = $('joy'), knob = $('joy-knob');
-    let runToggle = false;
 
     function hideJoy() {
       joyId = null;
       U.show(joy, false);
+      joy.classList.remove('run');
       PT.Game.setMove(0, 0);
+      PT.Game.setRun(false);
     }
 
     U.on(app, 'pointerdown', (e) => {
       if (!started || PT.G.paused || PT.G.over) return;
       if (e.target.closest('button, input, .overlay, #chat-drawer, #objectives, #dialogue')) return;
       if (e.pointerType === 'mouse' && !touch) return;
+      if (e.pointerType === 'touch') { PT.Game.setInputMode && PT.Game.setInputMode('touch'); touch = true; document.body.classList.add('touch'); }
       const w = window.innerWidth;
       if (e.clientX < w * 0.54 && joyId === null) {
         joyId = e.pointerId;
@@ -211,10 +244,14 @@
         if (d > max) { dx = (dx / d) * max; dy = (dy / d) * max; }
         knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
         const nx = dx / max, ny = dy / max;
-        const dz = -ny;
+        // 위로 밀면 dy<0 → move.y<0 (W키와 같은 부호 = 전진). 예전에는 -ny 로 뒤집혀서 위로 밀면 뒷걸음질쳤다.
+        const dz = ny;
         const len = Math.hypot(nx, dz);
         PT.Game.setMove(len > 0.12 ? nx / Math.max(1, len) : 0, len > 0.12 ? dz / Math.max(1, len) : 0);
-        if (len > 0.72 && !runToggle) { PT.Game.setRun(true); } else if (len < 0.72) PT.Game.setRun(runToggle);
+        // 달리기 버튼 없음 — 조이스틱을 75% 이상 끝까지 밀면 자동 달리기
+        const running = len >= 0.75;
+        joy.classList.toggle('run', running);
+        PT.Game.setRun(running);
       } else if (e.pointerId === lookId) {
         const dx = e.clientX - lookLast.x, dy = e.clientY - lookLast.y;
         lookLast = { x: e.clientX, y: e.clientY };
@@ -242,12 +279,6 @@
     bindHold($('btn-hand-l'), () => PT.Game.shoot('L'), () => PT.Game.releaseSoft('L'));
     bindHold($('btn-hand-r'), () => PT.Game.shoot('R'), () => PT.Game.releaseSoft('R'));
     U.on($('btn-use'), 'pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); PT.Game.interact(); });
-    U.on($('btn-run'), 'pointerdown', (e) => {
-      e.preventDefault(); e.stopPropagation();
-      runToggle = !runToggle;
-      $('btn-run').classList.toggle('on', runToggle);
-      PT.Game.setRun(runToggle);
-    });
     U.on($('btn-light'), 'pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); PT.Game.toggleFlashlight(); });
   }
 
@@ -323,74 +354,51 @@
   /* ================= 오프닝 (편지 · 빈티지 VHS) ================= */
   const OPENING = [
     {
-      scene: 'door', w: 960, h: 540, dur: 6.5, tag: 'PROLOGUE · 2005',
-      cap: 'PLAYTIME CO. 폐쇄 10년 후',
-      line: '플레이타임 Co. 공장. 10년 전, 직원들이 모두 사라졌다.',
-      src: '',
+      scene: 'vhs', w: 960, h: 540, dur: 8.5, vhs: true, ad: 0, tag: 'PLAYTIME CO. · 1950 TV SPOT',
+      cap: '엘리엇 루드비히 — 플레이타임 Co. 창립자',
+      line: '“지금부터 세상에서 가장 놀라운 인형, 포피를 보시게 됩니다. 아이와 대화를 나누는 세계 최초의 지능형 인형입니다.”',
+      src: '“You are about to see the most incredible doll ever invented. Her name is Poppy.” — 아이들 합창: “파피 플레이타임!”',
     },
     {
-      scene: 'letter', w: 720, h: 920, dur: 6.5, tag: 'PLAYTIME CO. · 소포',
-      cap: '문 앞에 놓인 소포',
-      line: '택배 상자 하나. 로고가 찍혀 있었다. 안에는 편지 한 장과 오래된 VHS 테이프.',
-      src: '',
+      scene: 'vhs', w: 960, h: 540, dur: 8.0, vhs: true, ad: 1, tag: 'THE MOST INCREDIBLE DOLL · 1950',
+      cap: '포피: “안녕! 내 이름은 포피야! 사랑해. 구두 닦는 것 좀 도와줄래?”',
+      line: '나레이터: “머리카락이 튼튼해서 빗어도 빠지지 않고, 양귀비 꽃 향기가 난답니다! 하고 싶은 말 있니, 포피?”',
+      src: '포피: “난 진짜 여자아이야, 너처럼.” (“I’m a real girl, just like you.”)',
     },
     {
-      scene: 'letter', w: 720, h: 920, dur: 9.5, tag: 'THE LETTER',
+      scene: 'vhs', w: 960, h: 540, dur: 7.0, vhs: true, ad: 2, tag: 'THE MOST INCREDIBLE DOLL · 1950',
+      cap: '“지금 몇 시지?” — 아이들 합창: “플레이타임!”',
+      line: '포피: “난 진짜 여자아이야, 너처럼.” — 포피의 머리카락은 빗어도 빠지지 않고, 양귀비 꽃 향기가 난답니다.',
+      src: '“영원히 당신의 친구가 되어 줄게.”',
+    },
+    {
+      scene: 'vhs', w: 960, h: 540, dur: 7.0, vhs: true, ad: 3, tag: 'PLAYTIME CO. · FACTORY TOUR',
+      cap: '“1인당 단돈 2.99달러에 플레이타임 공장 투어를!”',
+      line: '“전국의 인기 장난감이 어떻게 만들어지는지 보고 싶다면, 어서 방문하세요! 우린—”',
+      src: '— 화면이 지지직 끊긴다.',
+    },
+    {
+      scene: 'glitch', w: 960, h: 540, dur: 4.2, vhs: true, tag: 'TRACKING ERROR',
+      cap: '', line: '…1950년의 광고가 끊기고, 다른 영상이 덧대어져 있다.', src: '2005 · PLAYTIME CO. FACTORY',
+    },
+    {
+      scene: 'flower', w: 960, h: 540, dur: 6.0, vhs: true, tag: '2005 · FIND THE FLOWER',
+      cap: '폐공장 내부 — 양귀비 꽃이 그려진 문',
+      line: '…꽃 안에 문이 있다. “FIND THE FLOWER.”', src: 'RUN · GO BACK · STOP · DANGER · TURN AROUND',
+    },
+    {
+      scene: 'letter', w: 720, h: 920, dur: 8.0, tag: 'THE LETTER · 2005',
       cap: '크레용으로 눌러쓴 편지',
       line: '“EVERYONE THINKS THE STAFF DISAPPEARED 10 YEARS AGO. WE’RE STILL HERE. FIND THE FLOWER.”',
-      src: '— 맞춤법이 틀린, 아이의 필체로',
+      src: '— 1995년 8월 8일 공장이 문을 닫은 뒤, 10년. 맞춤법이 틀린 아이의 필체로',
     },
     {
-      scene: 'letter', w: 720, h: 920, dur: 6.0, tag: 'THE LETTER',
-      cap: '',
-      line: '편지 아래엔 붉은 양귀비꽃 그림. 그리고… 마른 붉은 얼룩.',
-      src: '',
-    },
-    {
-      scene: 'vhs', w: 960, h: 540, dur: 6.5, vhs: true, tag: 'VINTAGE POPPY COMMERCIAL · VHS',
-      cap: '테이프를 돌리자, 30년도 더 된 광고가 흘러나온다',
-      line: '“You are about to see the most incredible doll ever invented. Her name is Poppy.”',
-      src: '— 그녀는 세계 최초의 진짜 지능을 가진 인형입니다.',
-    },
-    {
-      scene: 'vhs', w: 960, h: 540, dur: 6.5, vhs: true, tag: 'VINTAGE POPPY COMMERCIAL · VHS',
-      cap: '',
-      line: '“She is the first truly intelligent doll in the world. A little girl can talk to her — and Poppy gives her answers.”',
-      src: '— 아이가 말을 걸면, 포피가 대답합니다. 진짜 여자아이처럼.',
-    },
-    {
-      scene: 'vhs', w: 960, h: 540, dur: 5.0, vhs: true, tag: 'VINTAGE POPPY COMMERCIAL · VHS',
-      cap: '',
-      line: '“Her hair is sturdy and won’t come out when you brush it. And it smells just like a poppy flower.”',
-      src: '— 머리카락은 튼튼해서 빗어도 빠지지 않고, 양귀비꽃 냄새가 납니다.',
-    },
-    {
-      scene: 'vhs', w: 960, h: 540, dur: 6.5, vhs: true, tag: 'VINTAGE POPPY COMMERCIAL · VHS',
-      cap: '',
-      line: '“And if you’ve ever wanted to see how the nation’s favorite toys were created — Playtime Co. is now offering factory tours at just $2.99 a person.”',
-      src: '— 가장 마법 같은 장난감 공장에서, 한 시간 동안.',
-    },
-    {
-      scene: 'glitch', w: 960, h: 540, dur: 3.5, vhs: true, tag: 'TRACKING ERROR',
-      cap: '',
-      line: '…광고가 끊긴다. 테이프 어딘가에 다른 화면이 덧대어져 있다.',
-      src: '',
-    },
-    {
-      scene: 'flower', w: 960, h: 540, dur: 6.5, vhs: true, tag: 'FIND THE FLOWER',
-      cap: '벽에 그려진 거대한 양귀비꽃',
-      line: '편지 속 그림과 똑같은 꽃. …그 꽃 안에 문이 있다.',
-      src: 'RUN · GO BACK · STOP · DANGER · TURN AROUND',
-    },
-    {
-      scene: 'black', w: 960, h: 540, dur: 5.0, tag: 'CHAPTER 1 · A TIGHT SQUEEZE',
-      cap: '',
-      line: '직원들은 아직 거기 있다고 했다. …가 봐야겠다.',
-      src: 'PLAYTIME CO. FACTORY · MAIN ENTRANCE',
+      scene: 'letter', w: 720, h: 920, dur: 5.5, tag: 'THE LETTER · 2005',
+      cap: '', line: '편지 아래엔 붉은 양귀비꽃 그림. 그리고… 마른 붉은 얼룩.', src: '',
     },
   ];
 
-  let openSteps = null, openIdx = 0, openTimer = null, openRaf = 0, openDone = null, openT = 0;
+  let openSteps = null, openIdx = 0, openTimer = null, openRaf = 0, openDone = null, openT = 0, openingFilmOn = false;
   UI.playOpening = function (done) {
     openDone = done || null;
     openSteps = OPENING;
@@ -411,10 +419,29 @@
     $('open-line').textContent = st.line || '';
     $('open-src').textContent = st.src || '';
     openT = 0;
+    // 오프닝 전용 사운드: 광고 VHS엔 오르골 자장가, 글리치 순간엔 테이프 끊김 + 공포음
+    try {
+      if (st.scene === 'vhs') {
+        if (A.setBgm) A.setBgm('off');
+        if (!openingFilmOn && A.sfxFile) { openingFilmOn = true; A.sfxFile('film_1940s', 0.95); }
+      } else if (st.scene === 'glitch') {
+        if (A.setBgm) A.setBgm('off');
+        if (A.stopFilm && openingFilmOn) { A.stopFilm(); openingFilmOn = false; }
+        A.sfxFile && A.sfxFile('static', 0.95); A.sfxFile && A.sfxFile('stinger', 0.9);
+      } else if (st.scene === 'flower') {
+        if (A.setBgm) A.setBgm('off');
+        if (A.whisper) A.whisper();
+        if (A.thud) A.thud();
+      } else if (st.scene === 'letter') {
+        if (A.setBgm) A.setBgm('off');
+        if (A.stopFilm && openingFilmOn) { A.stopFilm(); openingFilmOn = false; }
+        if (A.whisper) A.whisper();
+      }
+    } catch (e) {}
     cancelAnimationFrame(openRaf);
     const loop = () => {
       openT += 0.033;
-      try { drawOpenFrame(cv.getContext('2d'), cv.width, cv.height, st.scene, openT); } catch (e) {}
+      try { drawOpenFrame(cv.getContext('2d'), cv.width, cv.height, st, openT); } catch (e) {}
       openRaf = requestAnimationFrame(loop);
     };
     loop();
@@ -427,27 +454,303 @@
     openIdx++;
     showOpenStep();
   }
+  function ad0(st) { return (st.ad || 0) === 0; }
   function endOpening() {
     clearTimeout(openTimer);
     cancelAnimationFrame(openRaf);
     openSteps = null;
     U.show($('opening'), false);
+    try { if (openingFilmOn && A.stopFilm) A.stopFilm(); openingFilmOn = false; if (A.setBgm) A.setBgm('explore', false); } catch (e) {}
     const cb = openDone;
     openDone = null;
     if (cb) cb();
   }
 
-  function drawOpenFrame(ctx, w, h, scene, t) {
+  /* 빈티지 포피 인형 TV 광고 — 움직이는 시네마틱 VHS 필름 */
+  function drawVhsAd(ctx, w, h, t, ad) {
+    // TV 베젤 (어두운 방 안 브라운관)
+    ctx.fillStyle = '#050608'; ctx.fillRect(0, 0, w, h);
+    const bx = w * 0.045, by = h * 0.05, bw = w * 0.91, bh = h * 0.90;
+    ctx.fillStyle = '#141519';
+    U.roundRect(ctx, bx, by, bw, bh, 26); ctx.fill();
+    ctx.strokeStyle = '#2a2c33'; ctx.lineWidth = 3; U.roundRect(ctx, bx, by, bw, bh, 26); ctx.stroke();
+    const vx = bx + bw * 0.045, vy = by + bh * 0.055, vw = bw * 0.91, vh = bh * 0.79;
+    ctx.save();
+    ctx.beginPath(); U.roundRect(ctx, vx, vy, vw, vh, 22); ctx.clip();
+    // 1940년대 필름 게이트 지터 — 화면이 미세하게 흔들리고 들썩인다
+    const jx = Math.sin(t * 37.1) * 1.4 + Math.sin(t * 13.7) * 1.1 + (Math.sin(t * 7.3) > 0.94 ? 3.2 : 0);
+    const jy = Math.cos(t * 29.3) * 1.3;
+    ctx.translate(vx + vw / 2 + jx, vy + vh / 2 + jy);
+    ctx.scale(1.025, 1.025);
+    ctx.translate(-(vx + vw / 2), -(vy + vh / 2));
+    // 필름 색감 (따뜻한 세피아·골드)
+    const film = ctx.createLinearGradient(0, vy, 0, vy + vh);
+    if (ad === 0) { film.addColorStop(0, '#f4dfa8'); film.addColorStop(0.55, '#e6b860'); film.addColorStop(1, '#8a5a22'); }
+    else if (ad === 1) { film.addColorStop(0, '#3a2438'); film.addColorStop(0.5, '#5a3040'); film.addColorStop(1, '#1c0f18'); }
+    else { film.addColorStop(0, '#f6e2c0'); film.addColorStop(0.6, '#e0a8a0'); film.addColorStop(1, '#6a2a30'); }
+    ctx.fillStyle = film; ctx.fillRect(vx, vy, vw, vh);
+    const cx = vx + vw / 2, cy = vy + vh / 2;
+    if (ad === 0) {
+      // 1) 선라이즈 버스트 + PLAYTIME CO. 빈티지 로고
+      ctx.save(); ctx.translate(cx, cy);
+      const rays = 18, rot = t * 0.18;
+      for (let i = 0; i < rays; i++) {
+        const a0 = rot + (i / rays) * 6.2832, a1 = a0 + 0.13;
+        ctx.fillStyle = i % 2 ? 'rgba(255,246,214,0.30)' : 'rgba(255,214,120,0.20)';
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a0) * vw, Math.sin(a0) * vw); ctx.lineTo(Math.cos(a1) * vw, Math.sin(a1) * vw); ctx.closePath(); ctx.fill();
+      }
+      // 별 반짝임
+      for (let i = 0; i < 16; i++) {
+        const a = i * 0.9 + t * 0.25, r = vh * (0.12 + (i % 5) * 0.09);
+        const sx = Math.cos(a) * r * 1.25, sy = Math.sin(a * 1.3) * r * 0.8;
+        Star4(ctx, sx, sy, 5 + 6 * Math.abs(Math.sin(t * 2.2 + i)), 'rgba(255,252,230,0.85)');
+      }
+      // 로고 판
+      const pop = 1 + Math.min(0.08, t * 0.012);
+      ctx.scale(pop, pop);
+      ctx.fillStyle = 'rgba(24,44,92,0.92)';
+      U.roundRect(ctx, -vw * 0.30, -vh * 0.16, vw * 0.60, vh * 0.32, 18); ctx.fill();
+      ctx.strokeStyle = '#ffd94a'; ctx.lineWidth = 5; U.roundRect(ctx, -vw * 0.30, -vh * 0.16, vw * 0.60, vh * 0.32, 18); ctx.stroke();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      // 아르데코 장식 프레임 (양쪽 계단형 라인)
+      ctx.strokeStyle = 'rgba(255,244,214,0.9)'; ctx.lineWidth = 4;
+      for (let k = 0; k < 3; k++) {
+        const w2 = vw * (0.33 + k * 0.028), h2 = vh * (0.20 + k * 0.02);
+        ctx.strokeRect(-w2, -h2, w2 * 2, h2 * 2);
+      }
+      ctx.fillStyle = '#0f1f42';
+      ctx.fillRect(-vw * 0.30, -vh * 0.16, vw * 0.60, vh * 0.32);
+      ctx.strokeStyle = '#f4e6c0'; ctx.lineWidth = 5; ctx.strokeRect(-vw * 0.30 + 4, -vh * 0.16 + 4, vw * 0.60 - 8, vh * 0.32 - 8);
+      ctx.fillStyle = '#f4e6c0';
+      ctx.font = '700 ' + Math.round(vh * 0.135) + 'px "Bodoni Moda","Playfair Display",Georgia,serif';
+      ctx.fillText('P L A Y T I M E', 0, -vh * 0.035);
+      ctx.fillStyle = '#e8d8b4'; ctx.font = '700 ' + Math.round(vh * 0.055) + 'px "Bodoni Moda","Playfair Display",Georgia,serif';
+      ctx.fillText('C O M P A N Y', 0, vh * 0.075);
+      ctx.fillStyle = 'rgba(244,230,192,0.95)'; ctx.font = '700 ' + Math.round(vh * 0.042) + 'px "Bodoni Moda",Georgia,serif';
+      ctx.fillText('— 1 9 5 0 —', 0, vh * 0.125);
+      ctx.restore();
+      // 아래 자막 띠
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(vx, vy + vh * 0.86, vw, vh * 0.14);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff2c8'; ctx.font = '700 ' + Math.round(vh * 0.052) + 'px "Pretendard","Apple SD Gothic Neo",sans-serif';
+      ctx.fillText('A PLAYTIME PICTURE · 1950 · A TOY FOR EVERY CHILD', cx, vy + vh * 0.93);
+    } else if (ad === 1) {
+      // 2) 포피 인형 광고 컷 — 스포트라이트가 움직이고, 인형이 고개를 돌린다
+      // 커튼
+      ctx.fillStyle = 'rgba(120,24,36,0.85)';
+      for (let i = 0; i < 12; i++) {
+        const cwid = vw / 12;
+        ctx.fillRect(vx + i * cwid, vy, cwid * 0.52, vh);
+        ctx.fillStyle = i % 2 ? 'rgba(150,40,52,0.55)' : 'rgba(96,16,26,0.55)';
+      }
+      // 스포트라이트 콘 (좌우로 천천히 스윕)
+      const spotX = cx + Math.sin(t * 0.5) * vw * 0.16;
+      const sg = ctx.createRadialGradient(spotX, vy + vh * 0.30, 10, spotX, vy + vh * 0.55, vh * 0.72);
+      sg.addColorStop(0, 'rgba(255,236,190,0.62)'); sg.addColorStop(0.55, 'rgba(255,220,160,0.18)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sg; ctx.beginPath(); ctx.moveTo(cx, vy - 10); ctx.lineTo(vx + vw * (0.18 + 0.1 * Math.sin(t * 0.5)), vy + vh); ctx.lineTo(vx + vw * (0.82 + 0.1 * Math.sin(t * 0.5)), vy + vh); ctx.closePath(); ctx.fill();
+      // 원형 무대
+      ctx.fillStyle = 'rgba(60,30,28,0.9)';
+      ctx.beginPath(); ctx.ellipse(cx, vy + vh * 0.86, vw * 0.22, vh * 0.07, 0, 0, 6.2832); ctx.fill();
+      ctx.strokeStyle = 'rgba(232,195,58,0.8)'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(cx, vy + vh * 0.86, vw * 0.22, vh * 0.07, 0, 0, 6.2832); ctx.stroke();
+      // 포피 인형 (천천히 줌인 + 좌우 흔들림 + 고개 끄덕임)
+      const zoom = 0.9 + Math.min(0.28, t * 0.035);
+      const sway = Math.sin(t * 0.9) * 0.035;
+      const dollH = vh * 0.62 * zoom;
+      ctx.save();
+      ctx.translate(cx + Math.sin(t * 0.6) * vw * 0.025, vy + vh * 0.84);
+      ctx.rotate(sway);
+      Art.drawPoppyDoll(ctx, 0, -dollH * 0.5, dollH / 2.15, Math.sin(t * 3) > 0.93, true);
+      ctx.restore();
+      // 반짝이는 먼지 · 보케
+      for (let i = 0; i < 18; i++) {
+        const px = vx + ((i * 137 + t * 18) % vw), py = vy + vh * 0.2 + ((i * 71 + Math.sin(t + i) * 24) % (vh * 0.65));
+        const br = 0.25 + 0.25 * Math.sin(t * 2 + i * 1.7);
+        ctx.fillStyle = 'rgba(255,240,200,' + br.toFixed(2) + ')';
+        ctx.beginPath(); ctx.arc(px, py, 2 + (i % 4) * 1.4, 0, 6.2832); ctx.fill();
+      }
+      // 광고 카피 (타자기처럼 한 글자씩)
+      const copy = '1 9 5 0  ·  THE MOST INCREDIBLE DOLL  ·  POPPY';
+      const n = Math.min(copy.length, Math.floor(t * 22));
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(vx, vy + vh * 0.88, vw, vh * 0.12);
+      ctx.fillStyle = '#f4e6c4'; ctx.font = '700 ' + Math.round(vh * 0.058) + 'px "Bodoni Moda","Playfair Display",Georgia,serif';
+      ctx.fillText(copy.slice(0, n), cx, vy + vh * 0.945);
+    } else if (ad === 3) {
+      // 4) 1950년대 공장 투어 광고 — 장난감 공장 입구로 카메라가 다가가고, '우린—'에서 끊긴다
+      const zoom = 1 + Math.min(0.3, t * 0.05);
+      ctx.save(); ctx.translate(cx, vy + vh * 0.62); ctx.scale(zoom, zoom); ctx.translate(-cx, -(vy + vh * 0.62));
+      // 하늘
+      const sk = ctx.createLinearGradient(0, vy, 0, vy + vh * 0.6);
+      sk.addColorStop(0, '#d8c8b0'); sk.addColorStop(1, '#8a7a90');
+      ctx.fillStyle = sk; ctx.fillRect(vx - 40, vy - 40, vw + 80, vh + 80);
+      // 공장 건물 원근
+      ctx.fillStyle = '#6a4a48';
+      ctx.beginPath(); ctx.moveTo(vx + vw * 0.1, vy + vh * 0.66); ctx.lineTo(vx + vw * 0.28, vy + vh * 0.34); ctx.lineTo(vx + vw * 0.72, vy + vh * 0.34); ctx.lineTo(vx + vw * 0.9, vy + vh * 0.66); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#4a3230';
+      ctx.fillRect(vx + vw * 0.2, vy + vh * 0.66, vw * 0.6, vh * 0.20);
+      // 굴뚝 · 창문
+      ctx.fillStyle = '#5a3f3d'; ctx.fillRect(vx + vw * 0.32, vy + vh * 0.1, vw * 0.05, vh * 0.26); ctx.fillRect(vx + vw * 0.62, vy + vh * 0.16, vw * 0.045, vh * 0.2);
+      for (let r = 0; r < 2; r++) for (let c2 = 0; c2 < 6; c2++) {
+        ctx.fillStyle = (r + c2) % 3 === 0 ? 'rgba(255,220,150,0.85)' : 'rgba(30,24,30,0.8)';
+        ctx.fillRect(vx + vw * (0.26 + c2 * 0.085), vy + vh * (0.44 + r * 0.10), vw * 0.05, vh * 0.07);
+      }
+      // 정문 · 길
+      ctx.fillStyle = '#2a2224'; ctx.fillRect(vx + vw * 0.44, vy + vh * 0.64, vw * 0.12, vh * 0.16);
+      ctx.fillStyle = '#8a7a72';
+      ctx.beginPath(); ctx.moveTo(cx - vw * 0.03, vy + vh * 0.8); ctx.lineTo(cx + vw * 0.03, vy + vh * 0.8); ctx.lineTo(cx + vw * 0.2, vy + vh); ctx.lineTo(cx - vw * 0.2, vy + vh); ctx.closePath(); ctx.fill();
+      // 1950년대식 르네상스 인물 실루엣(관객) — 작게
+      ctx.fillStyle = 'rgba(20,16,20,0.75)';
+      for (let i = 0; i < 5; i++) { const px = vx + vw * (0.1 + i * 0.2); ctx.beginPath(); ctx.arc(px, vy + vh * 0.82, 12, 0, 6.2832); ctx.fill(); ctx.fillRect(px - 14, vy + vh * 0.84, 28, 40); }
+      // 간판
+      ctx.fillStyle = '#2a2038'; ctx.fillRect(cx - vw * 0.16, vy + vh * 0.26, vw * 0.32, vh * 0.075);
+      ctx.fillStyle = '#f4e6c4'; ctx.font = '700 ' + Math.round(vh * 0.05) + 'px "Bodoni Moda",Georgia,serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('PLAYTIME CO. FACTORY TOURS', cx, vy + vh * 0.298);
+      ctx.restore();
+      // 가격표 팝업
+      ctx.save(); ctx.translate(vx + vw * 0.80, vy + vh * 0.24); ctx.rotate(Math.sin(t * 1.4) * 0.05);
+      ctx.fillStyle = '#f4e6c4'; U.roundRect(ctx, -vh * 0.11, -vh * 0.08, vh * 0.22, vh * 0.16, 10); ctx.fill();
+      ctx.strokeStyle = '#2a2038'; ctx.lineWidth = 3; U.roundRect(ctx, -vh * 0.11, -vh * 0.08, vh * 0.22, vh * 0.16, 10); ctx.stroke();
+      ctx.fillStyle = '#2a2038'; ctx.font = '700 ' + Math.round(vh * 0.065) + 'px "Bodoni Moda",Georgia,serif'; ctx.fillText('$2.99', 0, 2);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.fillRect(vx, vy + vh * 0.88, vw, vh * 0.12);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f4e6c4'; ctx.font = '700 ' + Math.round(vh * 0.055) + 'px "Bodoni Moda","Playfair Display",Georgia,serif';
+      ctx.fillText('VISIT PLAYTIME CO. FACTORY TOURS — $2.99!', cx, vy + vh * 0.945);
+    } else {
+      // 3) 클로즈업 팬 — 포피 머리카락과 양귀비 꽃, 꽃잎이 흩날린다
+      const panX = cx + Math.sin(t * 0.35) * vw * 0.10;
+      ctx.save();
+      ctx.translate(panX, vy + vh * 0.62);
+      const s2 = 1.6 + Math.min(0.2, t * 0.02);
+      Art.drawPoppyDoll(ctx, 0, -vh * 0.42, vh * 0.42 * s2, Math.sin(t * 4) > 0.9, true);
+      ctx.restore();
+      // 양귀비 꽃잎
+      for (let i = 0; i < 22; i++) {
+        const fx = vx + ((i * 151 + t * 42 + Math.sin(t + i) * 30) % vw);
+        const fy = vy + ((i * 83 + t * 26) % vh);
+        ctx.save(); ctx.translate(fx, fy); ctx.rotate(t * 0.8 + i);
+        ctx.fillStyle = i % 3 ? 'rgba(210,40,50,0.75)' : 'rgba(255,120,130,0.6)';
+        ctx.beginPath(); ctx.ellipse(0, 0, 9 + (i % 3) * 3, 4.5, 0, 0, 6.2832); ctx.fill();
+        ctx.restore();
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(vx, vy + vh * 0.88, vw, vh * 0.12);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f4e6c4'; ctx.font = '700 ' + Math.round(vh * 0.056) + 'px "Bodoni Moda","Playfair Display",Georgia,serif';
+      ctx.fillText('Her hair smells just like a poppy flower.', cx, vy + vh * 0.945);
+    }
+
+    // ===== VHS 아티팩트: 트래킹 노이즈 · 색수차 · 스캔라인 · 스크래치 · 글리치 =====
+    for (let i = 0; i < 60; i++) {
+      const ny = vy + Math.random() * vh;
+      if (Math.random() < 0.6) { ctx.fillStyle = 'rgba(255,255,255,' + (Math.random() * 0.10).toFixed(2) + ')'; ctx.fillRect(vx, ny, vw, 1 + Math.random() * 2); }
+    }
+    // 트래킹 띠 (위에서 아래로 흐름)
+    for (let k = 0; k < 2; k++) {
+      const bandY = vy + ((t * (34 + k * 22) + k * vh * 0.5) % vh);
+      const tg = ctx.createLinearGradient(0, bandY - 16, 0, bandY + 16);
+      tg.addColorStop(0, 'rgba(255,255,255,0)'); tg.addColorStop(0.5, 'rgba(255,255,255,0.12)'); tg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = tg; ctx.fillRect(vx, bandY - 16, vw, 32);
+      for (let j = 0; j < 10; j++) { ctx.fillStyle = 'rgba(255,255,255,' + (Math.random() * 0.25).toFixed(2) + ')'; ctx.fillRect(vx + Math.random() * vw, bandY - 8 + Math.random() * 16, 20 + Math.random() * 80, 1.5); }
+    }
+    // 색수차 고스팅 (좌우 붉/파 얇은 띠)
+    ctx.save(); ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = 'rgba(255,40,60,0.05)'; ctx.fillRect(vx, vy, vw * 0.5, vh);
+    ctx.fillStyle = 'rgba(40,120,255,0.05)'; ctx.fillRect(vx + vw * 0.5, vy, vw * 0.5, vh);
+    ctx.restore();
+    // 지지직 글리치 컷 (가끔 수평으로 어긋남)
+    const gl = Math.sin(t * 17.3) * Math.sin(t * 5.1);
+    if (gl > 0.86) {
+      const gy = vy + Math.random() * vh * 0.9, gh = 6 + Math.random() * 30;
+      try { const img = ctx.getImageData(vx, gy, vw, gh); ctx.putImageData(img, vx + (Math.random() - 0.5) * 26, gy + (Math.random() - 0.5) * 6); } catch (e) {}
+      ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(vx, gy, vw, 2);
+    }
+    // ===== 1940년대 흑백·빛바랜 세피아 영사기 톤 =====
+    try {
+      ctx.save();
+      ctx.globalCompositeOperation = 'saturation';
+      ctx.fillStyle = 'hsl(0,0%,50%)';
+      ctx.fillRect(vx, vy, vw, vh);
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.fillStyle = 'rgba(176,142,186,0.92)';
+      ctx.fillRect(vx, vy, vw, vh);
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = 'rgba(255,238,240,0.9)';
+      ctx.fillRect(vx, vy, vw, vh);
+      ctx.restore();
+    } catch (e) {}
+    // 세로 필름 스크래치 (매 프레임 위치가 바뀐다)
+    for (let i = 0; i < 4; i++) {
+      const sx = vx + ((Math.sin(t * 3.1 + i * 7) * 0.5 + 0.5) * vw);
+      ctx.fillStyle = 'rgba(255,250,235,' + (0.10 + 0.2 * Math.abs(Math.sin(t * 11 + i))) + ')';
+      ctx.fillRect(sx, vy, 1.2, vh);
+    }
+    // 필름 먼지 · 화이트 스펙 · 헤어
+    for (let i = 0; i < 26; i++) {
+      const dx = vx + Math.random() * vw, dy = vy + Math.random() * vh;
+      if (i % 5 === 0) { ctx.strokeStyle = 'rgba(255,250,235,0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(dx, dy); ctx.quadraticCurveTo(dx + 10, dy + 8, dx + 22, dy - 4); ctx.stroke(); }
+      else { ctx.fillStyle = 'rgba(255,250,235,' + (0.15 + Math.random() * 0.35) + ')'; ctx.beginPath(); ctx.arc(dx, dy, Math.random() * 2.2, 0, 6.2832); ctx.fill(); }
+    }
+    // 노출 플리커
+    const flk = Math.sin(t * 23) * Math.sin(t * 7.7);
+    ctx.fillStyle = flk > 0 ? 'rgba(255,244,220,' + (0.05 * flk).toFixed(3) + ')' : 'rgba(0,0,0,' + (0.08 * -flk).toFixed(3) + ')';
+    ctx.fillRect(vx, vy, vw, vh);
+    // 스캔라인
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    for (let yy = vy; yy < vy + vh; yy += 3) ctx.fillRect(vx, yy, vw, 1);
+    // 스크린 곡률 비네트
+    const vig = ctx.createRadialGradient(cx, cy, vh * 0.30, cx, cy, vw * 0.62);
+    vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(0,0,0,0.62)');
+    ctx.fillStyle = vig; ctx.fillRect(vx, vy, vw, vh);
+    ctx.restore();
+
+    // TV 아래쪽 — VCR 표시등 · 타임코드
+    ctx.fillStyle = '#0e0f12'; ctx.fillRect(bx + bw * 0.06, by + bh * 0.865, bw * 0.88, bh * 0.10);
+    ctx.fillStyle = 'rgba(230,240,255,0.65)';
+    ctx.font = '600 ' + Math.round(bh * 0.045) + 'px "JetBrains Mono",monospace';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('▶ PLAY', bx + bw * 0.09, by + bh * 0.915);
+    ctx.fillStyle = '#ff5a4a';
+    ctx.beginPath(); ctx.arc(bx + bw * 0.09 + 92, by + bh * 0.915, 4, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = 'rgba(230,240,255,0.65)';
+    ctx.textAlign = 'right';
+    const sec = Math.floor(t) % 60;
+    ctx.fillText('SP  00:0' + Math.floor(t / 60) + ':' + String(sec).padStart(2, '0'), bx + bw * 0.91, by + bh * 0.915);
+  }
+  function Star4(ctx, x, y, r, col) {
+    ctx.save(); ctx.translate(x, y); ctx.fillStyle = col; ctx.beginPath();
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i % 2 ? r * 0.32 : r; i ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+
+  function drawOpenFrame(ctx, w, h, st, t) {
+    const scene = typeof st === 'string' ? st : st.scene;
     ctx.clearRect(0, 0, w, h);
     if (scene === 'letter') {
+      // 편지 클로즈업 — 천천히 줌인 + 흔들리는 손전등 빛 + 먼지
+      const zoom = 1 + Math.min(0.14, t * 0.018);
+      ctx.save();
+      ctx.translate(w / 2, h / 2); ctx.scale(zoom, zoom); ctx.translate(-w / 2, -h / 2);
       const c = Art.letterNote();
       ctx.drawImage(c, 0, 0, w, h);
-      // 손전등처럼 훑는 빛
-      const g = ctx.createRadialGradient(w * (0.3 + Math.sin(t * 0.3) * 0.2), h * 0.3, 40, w * 0.5, h * 0.4, h * 0.9);
-      g.addColorStop(0, 'rgba(255,240,200,0.10)');
-      g.addColorStop(1, 'rgba(0,0,0,0.45)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+      const lx = w * (0.5 + Math.sin(t * 0.5) * 0.18), ly = h * (0.38 + Math.cos(t * 0.37) * 0.12);
+      const g = ctx.createRadialGradient(lx, ly, 30, lx, ly, h * 0.78);
+      g.addColorStop(0, 'rgba(255,236,190,0.20)');
+      g.addColorStop(0.45, 'rgba(255,225,170,0.05)');
+      g.addColorStop(1, 'rgba(0,0,0,0.62)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      // 종이 위를 스치는 먼지
+      for (let i = 0; i < 14; i++) {
+        const dx = (w * 0.1 + ((i * 97 + t * 12) % (w * 0.8)));
+        const dy = h * 0.1 + ((i * 173 + Math.sin(t + i) * 20 + (h * 0.7))) % (h * 0.8);
+        ctx.fillStyle = 'rgba(255,240,210,' + (0.08 + 0.08 * Math.sin(t * 2 + i)) + ')';
+        ctx.beginPath(); ctx.arc(dx, dy, 1.5 + (i % 3), 0, 6.2832); ctx.fill();
+      }
+      // 비네트
+      const vg = ctx.createRadialGradient(w / 2, h / 2, h * 0.28, w / 2, h / 2, h * 0.72);
+      vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)');
+      ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
       return;
     }
     if (scene === 'door') {
@@ -490,41 +793,7 @@
       return;
     }
     if (scene === 'vhs') {
-      ctx.fillStyle = '#08090c'; ctx.fillRect(0, 0, w, h);
-      // TV 화면 영역
-      const vx = w * 0.13, vy = h * 0.14, vw = w * 0.74, vh = h * 0.66;
-      const g2 = ctx.createLinearGradient(vx, vy, vx, vy + vh);
-      g2.addColorStop(0, '#2a2430'); g2.addColorStop(0.5, '#1a1620'); g2.addColorStop(1, '#100c14');
-      ctx.fillStyle = g2; ctx.fillRect(vx, vy, vw, vh);
-      // 커튼 · 조명
-      ctx.fillStyle = 'rgba(200,160,120,0.10)';
-      ctx.beginPath(); ctx.moveTo(vx + vw / 2, vy); ctx.lineTo(vx + vw * 0.24, vy + vh); ctx.lineTo(vx + vw * 0.76, vy + vh); ctx.closePath(); ctx.fill();
-      // 포피 인형
-      Art.drawPoppyDoll(ctx, vx + vw / 2, vy + vh * 0.66, Math.min(vw, vh) * 0.34, false, true);
-      // 자막판
-      ctx.fillStyle = 'rgba(240,230,210,0.92)';
-      ctx.fillRect(vx + vw * 0.12, vy + vh * 0.06, vw * 0.4, vh * 0.09);
-      ctx.fillStyle = '#1a1620';
-      ctx.font = '900 ' + Math.round(vh * 0.06) + 'px "Black Han Sans","Jua",sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText('POPPY PLAYTIME', vx + vw * 0.14, vy + vh * 0.125);
-      // 스캔라인 · 트래킹
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      for (let y = vy; y < vy + vh; y += 3) ctx.fillRect(vx, y, vw, 1);
-      const bandY = vy + ((t * 90) % vh);
-      const tail = ctx.createLinearGradient(0, bandY - 14, 0, bandY + 14);
-      tail.addColorStop(0, 'rgba(255,255,255,0)');
-      tail.addColorStop(0.5, 'rgba(255,255,255,0.08)');
-      tail.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = tail; ctx.fillRect(vx, bandY - 14, vw, 28);
-      // 테두리 · 타임코드
-      ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 2;
-      ctx.strokeRect(vx, vy, vw, vh);
-      ctx.fillStyle = 'rgba(230,240,255,0.6)';
-      ctx.font = '600 14px "JetBrains Mono",monospace';
-      ctx.fillText('▶ PLAY  SP', vx + 12, vy + vh - 14);
-      ctx.textAlign = 'right';
-      ctx.fillText('0' + (1 + Math.floor(t / 6)) + ':12', vx + vw - 12, vy + vh - 14);
+      drawVhsAd(ctx, w, h, t, (typeof st === 'object' && st.ad) || 0);
       return;
     }
     if (scene === 'glitch') {
@@ -856,7 +1125,7 @@
       if (scene === 0) {
         ctx.fillStyle = '#e8c33a'; ctx.fillRect(40, 90, w - 80, 110);
         T('PLAYTIME CO.', 66, 168, 58, '#101a3a', '"Black Han Sans","Jua",sans-serif');
-        T('SECURITY ORIENTATION · INTERNAL TAPE 1989', 66, 232, 15, 'rgba(240,235,210,0.75)');
+        T('SECURITY ORIENTATION · CLOSING DAY 1995.08.08', 66, 232, 15, 'rgba(240,235,210,0.75)');
         Art.drawHuggyHead(ctx, w - 120, 300, 54, { body: false });
         T('PLAYTIME TOY FACTORY · LEVEL 1', 66, 340, 14, 'rgba(200,220,255,0.6)', 'monospace');
       } else if (scene === 1) {
@@ -948,7 +1217,7 @@
       });
       T('CAM 03 · WAREHOUSE', 40, 44, 16, 'rgba(180,240,210,0.8)', 'monospace');
       T('REC ●', w - 90, 44, 15, 'rgba(255,80,70,0.9)', 'monospace');
-      T('1994 · 02:14 AM', 40, h - 26, 12, 'rgba(180,200,220,0.6)', 'monospace');
+      T('1995.08.08 · 02:14 AM', 40, h - 26, 12, 'rgba(180,200,220,0.6)', 'monospace');
     } else if (tapeColor === 'pink') {
       // 인터뷰 룸
       ctx.fillStyle = '#25101c'; ctx.fillRect(0, 0, w, h);
@@ -1140,6 +1409,8 @@
     // 스태미나
     const sf = $('stam-fill');
     if (sf) { sf.style.width = (G.stamina * 100) + '%'; sf.style.filter = G.exhausted ? 'grayscale(0.6)' : ''; }
+    document.body.classList.toggle('running', !!G.isRunning);
+    document.body.classList.toggle('crouching', !!G.crouched);
     // 손
     const hl = $('hand-l'), hr = $('hand-r');
     if (hl) hl.classList.toggle('on', G.hasBlue);
@@ -1187,9 +1458,15 @@
     if (!PT.G) return;
     if (started) {
       PT.Game.update(dt);
-    } else if (PT.Renderer && PT.GL3D && PT.Renderer === PT.GL3D) {
-      // 로비에서도 살짝 돌려 둔다 (배경)
-      try { PT.Renderer.update(PT.G, dt); } catch (e) {}
+    } else {
+      if (PT.Renderer && PT.GL3D && PT.Renderer === PT.GL3D) {
+        // 타이틀: 3D 공장 외관을 보안 카메라 시점으로 그린다 (CRT 창 너머로 보임)
+        try { PT.Renderer.update(PT.G, dt); } catch (e) {}
+      } else if (PT.Renderer && PT.Renderer === PT.RC2D && PT.Renderer.updateLobby) {
+        // 2D 폴백: 캔버스에 직접 CCTV 공장 외관을 그린다
+        try { PT.Renderer.updateLobby(PT.G, dt); } catch (e) {}
+      }
+      if (!document.getElementById('lobby').classList.contains('hidden')) tickCrtClock();
     }
   }
 
