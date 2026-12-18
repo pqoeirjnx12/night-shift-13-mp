@@ -93,6 +93,36 @@
     text-shadow:0 0 18px rgba(120,180,255,.5),0 2px 8px rgba(0,0,0,.9);}
   .plabel .sub{font-size:9px;color:#9fb0cc;margin-top:2px;letter-spacing:.05em;}
   .plabel .go2{font-size:9px;color:var(--gold);margin-top:3px;letter-spacing:.02em;opacity:.9;}
+  .plabel .nbtn{display:inline-block;margin-top:4px;padding:3px 9px;border-radius:9px;font-size:9.5px;
+    color:#ffeec8;background:rgba(233,197,131,.15);border:1px solid rgba(233,197,131,.45);
+    pointer-events:auto;cursor:pointer;letter-spacing:.02em;}
+  .plabel .nbtn:active{background:rgba(233,197,131,.32);}
+
+  /* ---------- 국가·영토 ---------- */
+  .nrow{padding:7px 4px 8px;border-bottom:1px solid rgba(255,255,255,.06);cursor:pointer;border-radius:8px;}
+  .nrow:active{background:rgba(233,197,131,.1);}
+  .nrow.sel{background:rgba(233,197,131,.12);border-bottom-color:rgba(233,197,131,.35);}
+  .nrow .n1{display:flex;align-items:center;gap:6px;}
+  .nrow .dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto;box-shadow:0 0 8px currentColor;}
+  .nrow .nm{font-size:12px;font-weight:700;color:#f2f6ff;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .nrow .dip{font-size:8.5px;padding:1px 6px;border-radius:6px;white-space:nowrap;border:1px solid rgba(255,255,255,.14);}
+  .nrow .dip.war{color:#ffb09a;background:rgba(255,90,60,.18);border-color:rgba(255,120,90,.55);}
+  .nrow .dip.ally{color:#a4f6d6;background:rgba(80,230,170,.14);border-color:rgba(120,240,200,.45);}
+  .nrow .dip.neutral{color:#a9b8d2;background:rgba(255,255,255,.05);}
+  .nrow .pct{font-size:11.5px;font-weight:700;color:#ffe6a8;font-variant-numeric:tabular-nums;min-width:44px;text-align:right;}
+  .nrow .nbar{height:4px;border-radius:2px;background:rgba(255,255,255,.08);margin:5px 0 4px 15px;overflow:hidden;}
+  .nrow .nbar i{display:block;height:100%;border-radius:2px;opacity:.92;}
+  .nrow .n2{font-size:9px;color:#8a9ab8;padding-left:15px;line-height:1.4;}
+  .ntip{font-size:9px;color:#7d8cab;padding:8px 2px 2px;line-height:1.5;}
+
+  /* ---------- 축소 전환 힌트 ---------- */
+  .zhint{position:absolute;left:50%;bottom:calc(var(--sab) + 122px);transform:translateX(-50%);
+    padding:5px 12px 6px;border-radius:11px;background:rgba(8,12,26,.82);border:1px solid var(--line);
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#d6e2fa;font-size:9.5px;
+    text-align:center;pointer-events:none;opacity:0;transition:opacity .25s;z-index:6;}
+  .zhint.on{opacity:1;}
+  .zhint .zt{height:3px;width:110px;border-radius:2px;background:rgba(255,255,255,.12);margin:0 auto 4px;overflow:hidden;}
+  .zhint .zt i{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,#7fe6ff,#e9c583);transition:width .12s linear;}
 
   /* ---------- 하단 팔레트 ---------- */
   .palw{position:absolute;left:0;right:0;bottom:0;padding:8px 0 calc(var(--sab) + 8px);
@@ -224,6 +254,7 @@
     .pw{width:46px;padding:4px 2px 3px;}
     .pw .ic{font-size:14px;}
     .zoom{top:auto;bottom:calc(var(--sab) + 108px);}
+    .zhint{bottom:calc(var(--sab) + 86px);}
     .toast{bottom:calc(var(--sab) + 116px);}
     .paltitle{padding-bottom:3px;}
   }
@@ -236,6 +267,7 @@
     .pw{width:62px;}
     .zoom{bottom:auto;top:calc(var(--sat) + 320px);}
     .toast{bottom:auto;top:calc(var(--sat) + 76px);}
+    .zhint{bottom:calc(var(--sab) + 122px);}
   }
 </style>
 </head>
@@ -270,6 +302,7 @@
 
   <div class="tools">
     <button class="tool" id="tCiv">🪐<span>문명</span></button>
+    <button class="tool" id="tNation">🏳️<span>국가</span></button>
     <button class="tool" id="tGal">🌌<span>은하</span></button>
     <button class="tool" id="tLog">📜<span>연대기</span></button>
     <button class="tool" id="tHelp">?</button>
@@ -280,7 +313,9 @@
     <button class="zb" id="zOut">−</button>
   </div>
 
-  <div class="plabel hide" id="plabel"><div class="box"><div class="nm" id="pname"></div><div class="sub" id="psub"></div><div class="go2" id="pgoal"></div></div></div>
+  <div class="plabel hide" id="plabel"><div class="box"><div class="nm" id="pname"></div><div class="sub" id="psub"></div><div class="go2" id="pgoal"></div><div class="nbtn hide" id="pnbtn"></div></div></div>
+
+  <div class="zhint" id="zhint"></div>
 
   <div class="palw" id="palw">
     <div class="paltitle"><span id="palTitle">신의 권능</span><span class="hint" id="palHint"></span></div>
@@ -306,22 +341,22 @@
       <button class="go" id="startBtn">창세를 시작한다</button>
       <div class="tips">
         <div class="tip"><b>은하로 들어가기</b>빛나는 은하를 눌러 항성계로</div>
+        <div class="tip"><b>☀ 태양계</b>은하수의 태양계를 누르면 실제 태양계 8행성이 보입니다</div>
         <div class="tip"><b>행성 착륙</b>행성을 누르면 3D 구체 표면</div>
+        <div class="tip"><b>🏳️ 국가와 영토</b>표면의 국경선·국명을 보고 국가 목록도 확인</div>
         <div class="tip"><b>권능 쓰기</b>아래 팔레트에서 골라 땅을 누르기</div>
         <div class="tip"><b>표면 돌리기</b>드래그로 행성 회전·집기</div>
-        <div class="tip"><b>계속 축소</b>끝까지 당기면 행성계·은하·우주로</div>
-        <div class="tip"><b>이미 있는 문명</b>백여 개의 문명이 먼저 살고 있다</div>
       </div>
     </div>
   </div>
 </div>
 
 <script src="js/vendor/three.min.js"></script>
-<script src="js/util.js"></script>
-<script src="js/data.js"></script>
-<script src="js/sim.js"></script>
-<script src="js/gl3d.js"></script>
-<script src="js/rc2d.js"></script>
-<script src="js/ui.js"></script>
+<script src="js/util.js?v=5"></script>
+<script src="js/data.js?v=5"></script>
+<script src="js/sim.js?v=5"></script>
+<script src="js/gl3d.js?v=5"></script>
+<script src="js/rc2d.js?v=5"></script>
+<script src="js/ui.js?v=5"></script>
 </body>
 </html>

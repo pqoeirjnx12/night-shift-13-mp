@@ -8,6 +8,7 @@
   var CAM = { yaw: 0.62, pitch: 0.60, dist: 66, spin: 0 };
   var TG = { yaw: 0.62, pitch: 0.60, dist: 66, spin: 0 };
   var FOV = 52 * Math.PI / 180;
+  var selectedCiv = 0;
   function fitDist(Rw) {
     var tanh = Math.tan(FOV / 2), aspect = (R.w || window.innerWidth) / (R.h || window.innerHeight);
     return Rw / (tanh * Math.min(1, aspect));
@@ -16,6 +17,18 @@
     var f = ((R.h || window.innerHeight) / 2) / Math.tan(FOV / 2);
     var Rt = Math.min(R.w || window.innerWidth, R.h || window.innerHeight) * 0.345;
     return Math.sqrt(1 + (f / Rt) * (f / Rt));
+  }
+  function sysFitRadius(sys) {
+    var r = 1.6;
+    if (sys) sys.planets.forEach(function (p) {
+      var extra = p.ring ? p.radius * 0.28 * (p.ringOuter || 2.1) : p.radius * 0.28;
+      if (p.orbitR + extra + 0.45 > r) r = p.orbitR + extra + 0.45;
+    });
+    return r * 1.06;
+  }
+  function curSysR() {
+    var ref = SIM.systemRef(st, VIEW.sid);
+    return ref ? sysFitRadius(ref.sys) : 3.4;
   }
   var DEF = { universe: 0, galaxy: 0, planet: 0 };
   var last = 0, t0 = 0, hudT = 0, saveT = 0, started = false;
@@ -84,8 +97,8 @@
   }
 
   /* ================= 저장 ================= */
-  var SKEY = 'universe-god-save-v4';
-  var OLDKEY = 'universe-god-save-v3';
+  var SKEY = 'universe-god-save-v5';
+  var OLDKEY = 'universe-god-save-v4';
   function oldGodName() {
     try {
       var raw = localStorage.getItem(OLDKEY);
@@ -118,7 +131,8 @@
   function refit() {
     if (VIEW.level === 'universe') { TG.dist = fitDist(12.6); CAM.dist = TG.dist; }
     else if (VIEW.level === 'galaxy') { TG.dist = fitDist(3.4); CAM.dist = TG.dist; }
-    else if (VIEW.level === 'planet') { TG.dist = planetDist(); CAM.dist = TG.dist; RC2D.invalidateSurface && RC2D.invalidateSurface(); }
+    else if (VIEW.level === 'system') { TG.dist = fitDist(curSysR()); CAM.dist = TG.dist; }
+    else if (VIEW.level === 'planet') { TG.dist = Math.min(TG.dist, maxDist()); TG.dist = Math.max(minDist(), TG.dist); CAM.dist = TG.dist; RC2D.invalidateSurface && RC2D.invalidateSurface(); }
   }
 
   /* ================= 이동 ================= */
@@ -136,8 +150,8 @@
   function enterGalaxy(gid, instant, far) {
     var gal = SIM.galaxy(st, gid);
     if (!gal) return;
-    VIEW.level = 'galaxy'; VIEW.gid = gid; VIEW.pid = 0;
-    VIEW.dist = far ? maxDistFor('galaxy') * 0.94 : fitDist(3.4);
+    VIEW.level = 'galaxy'; VIEW.gid = gid; VIEW.pid = 0; VIEW.sid = 0;
+    VIEW.dist = far ? maxDistFor('galaxy') * 0.82 : fitDist(3.4);
     TG.dist = VIEW.dist; TG.pitch = 0.55; TG.yaw = 0.4;
     if (instant) { CAM.dist = TG.dist; CAM.pitch = TG.pitch; }
     ZOOM.push = 0; ZOOM.lock = U.now() + 900;
@@ -150,17 +164,39 @@
     updateCrumbs(); updatePaletteState(); updatePlabel();
     refreshSheet();
   }
+  function enterSystem(sid, instant, far) {
+    var ref = SIM.systemRef(st, sid);
+    if (!ref) return;
+    VIEW.level = 'system'; VIEW.sid = sid; VIEW.gid = ref.gal.id; VIEW.pid = 0;
+    VIEW.dist = far ? maxDistFor('system') * 0.82 : fitDist(sysFitRadius(ref.sys));
+    TG.dist = VIEW.dist; TG.pitch = 0.42; TG.yaw = 0.35;
+    if (instant) { CAM.dist = TG.dist; CAM.pitch = TG.pitch; CAM.yaw = TG.yaw; }
+    ZOOM.push = 0; ZOOM.lock = U.now() + 900;
+    st.visited[ref.gal.id] = true;
+    SIM.checkObjectives(st);
+    if (useGL) GL3D.buildSystem(st, ref.sys, ref.gal); else RC2D.buildSystem(st, ref.sys, ref.gal);
+    R.invalidateSurface && R.invalidateSurface();
+    U.audio.play('warp');
+    flash();
+    updateCrumbs(); updatePaletteState(); updatePlabel();
+    refreshSheet();
+  }
   function enterPlanet(pid, instant) {
     var ref = SIM.planetRef(st, pid);
     if (!ref) return;
     VIEW.level = 'planet'; VIEW.pid = pid; VIEW.gid = ref.gal.id; VIEW.sid = ref.sys.id;
     VIEW.dist = planetDist(); VIEW.spin = VIEW.spin || 0;
     TG.dist = VIEW.dist; TG.pitch = 0.18; TG.yaw = 0;
-    if (instant) { CAM.dist = TG.dist; CAM.pitch = 0.18; CAM.yaw = 0; }
+    var startSpin = ref.p.earth ? 2.50 : (ref.p.spot ? -2.45 : 0);
+    TG.spin = startSpin; // 지구는 아시아(대한민국), 목성은 대적점이 먼저 보이게
+    if (instant) { CAM.dist = TG.dist; CAM.pitch = 0.18; CAM.yaw = 0; CAM.spin = startSpin; }
     ref.p.explored = true;
     var civHere = ref.p.civs.some(function (cid) { var cc = SIM.civ(st, cid); return cc && cc.alive; });
     if (civHere) st.observedCiv = true;
+    SIM.ensureSurface(ref.p);
+    SIM.ensureTerritory(st, ref.p);
     SIM.rebuildLights(st, ref.p);
+    selectedCiv = 0;
     if (useGL) GL3D.buildPlanet(st, ref.p); else RC2D.buildPlanet(st, ref.p);
     R.setView && R.setView(VIEW);
     U.audio.play('warp');
@@ -205,7 +241,7 @@
       }
     }
     st._curObj = cur;
-    $('#objCard').classList.toggle('hide', VIEW.level === 'planet');
+    $('#objCard').classList.toggle('hide', VIEW.level === 'planet' || VIEW.level === 'system');
     if (cur) {
       $('#objTxt').textContent = cur.text;
       $('#objHint').textContent = cur.hint || '';
@@ -223,6 +259,16 @@
     });
     if (st.goalToast) { toast('🏆 ' + st.goalToast, true); st.goalToast = null; }
     if (st.sfxWar) { st.sfxWar = false; U.audio.play('war'); }
+    // 축소 전환 힌트
+    var zh = $('#zhint');
+    if (zh) {
+      if (VIEW.level !== 'universe' && TG.dist >= maxDist() * 0.996) {
+        var names = { planet: '항성계로', system: '은하로', galaxy: '우주로' };
+        var pct = Math.min(100, ZOOM.push / ZOOM.need * 100);
+        zh.innerHTML = '<div class="zt"><i style="width:' + pct.toFixed(0) + '%"></i></div><span>' + (pct >= 99 ? '다시 축소하면 ' : '계속 축소하면 ') + names[VIEW.level] + ' 물러납니다</span>';
+        zh.classList.add('on');
+      } else zh.classList.remove('on');
+    }
   }
 
   var toastTimer = null;
@@ -253,9 +299,16 @@
       parts.push('<span class="sep">›</span>');
       if (VIEW.level === 'galaxy') parts.push('<b>' + gal.name + '</b>');
       else parts.push('<span class="crumb" data-lv="galaxy">' + gal.name + '</span>');
-      if (VIEW.level === 'planet') {
-        var ref = SIM.planetRef(st, VIEW.pid);
+      if (VIEW.level === 'system') {
+        var sref = SIM.systemRef(st, VIEW.sid);
         parts.push('<span class="sep">›</span>');
+        parts.push('<b>' + (sref ? sref.sys.name : '') + '</b>');
+      } else if (VIEW.level === 'planet') {
+        var sref2 = SIM.systemRef(st, VIEW.sid);
+        parts.push('<span class="sep">›</span>');
+        parts.push('<span class="crumb" data-lv="system">' + (sref2 ? sref2.sys.name : '항성계') + '</span>');
+        parts.push('<span class="sep">›</span>');
+        var ref = SIM.planetRef(st, VIEW.pid);
         parts.push('<b>' + (ref ? ref.p.name : '') + '</b>');
       }
     }
@@ -265,12 +318,24 @@
         var lv = el.getAttribute('data-lv');
         if (lv === 'universe') enterUniverse();
         else if (lv === 'galaxy') enterGalaxy(VIEW.gid);
+        else if (lv === 'system') enterSystem(VIEW.sid);
       });
     });
   }
 
   function updatePlabel() {
     var el = $('#plabel');
+    var nav = $('#pnbtn');
+    if (VIEW.level === 'system') {
+      var sref = SIM.systemRef(st, VIEW.sid);
+      if (!sref) { el.classList.add('hide'); return; }
+      el.classList.remove('hide');
+      $('#pname').textContent = sref.sys.name;
+      $('#psub').textContent = (sref.sys.sol ? '우리 태양계 · ' : '항성계 · ') + '행성 ' + sref.sys.planets.length + '개';
+      $('#pgoal').textContent = '행성을 누르면 착륙 · 더 축소하면 은하로';
+      if (nav) nav.classList.add('hide');
+      return;
+    }
     if (VIEW.level !== 'planet' || !VIEW.pid) { el.classList.add('hide'); return; }
     var ref = SIM.planetRef(st, VIEW.pid);
     if (!ref) { el.classList.add('hide'); return; }
@@ -278,9 +343,17 @@
     el.classList.remove('hide');
     $('#pname').textContent = p.name;
     var t = DATA.TYPE_BY_ID[p.typeId];
-    $('#psub').textContent = (t ? t.name : '') + ' · ' + p.temp + ' · 지형 ' + Math.round(p.hab * 100) + '%';
+    $('#psub').textContent = (p.earth ? '지구 · ' : '') + (t ? t.name : '') + ' · ' + p.temp + ' · 지형 ' + Math.round(p.hab * 100) + '%';
     var cur = st._curObj;
     $('#pgoal').textContent = cur ? '목표 · ' + cur.text : '';
+    if (nav) {
+      var alive = 0;
+      p.civs.forEach(function (cid) { var cc = SIM.civ(st, cid); if (cc && cc.alive) alive++; });
+      if (alive) {
+        nav.textContent = '🏳️ 국가 ' + alive + '개 · 영토 보기';
+        nav.classList.remove('hide');
+      } else nav.classList.add('hide');
+    }
   }
 
   /* ================= 권능 팔레트 ================= */
@@ -373,9 +446,12 @@
     $$('.sp').forEach(function (b) {
       b.addEventListener('click', function () { setSpeed(parseInt(b.getAttribute('data-sp'), 10)); });
     });
-    $('#zIn').addEventListener('click', function () { zoom(0.72); });
-    $('#zOut').addEventListener('click', function () { zoom(1.38); });
+    $('#zIn').addEventListener('click', function () { applyZoom(0.926); });
+    $('#zOut').addEventListener('click', function () { applyZoom(1.08); });
+    var pn = $('#pnbtn');
+    if (pn) pn.addEventListener('click', function () { openSheet('nation'); });
     $('#tCiv').addEventListener('click', function () { openSheet('civ'); });
+    $('#tNation').addEventListener('click', function () { openSheet('nation'); });
     $('#tGal').addEventListener('click', function () { openSheet('gal'); });
     $('#tLog').addEventListener('click', function () { openSheet('log'); });
     $('#tHelp').addEventListener('click', function () { openSheet('help'); });
@@ -419,13 +495,14 @@
     window.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         if ($('#sheet').classList.contains('open')) closeSheet();
-        else if (VIEW.level === 'planet') enterGalaxy(VIEW.gid);
+        else if (VIEW.level === 'planet') enterSystem(VIEW.sid);
+        else if (VIEW.level === 'system') enterGalaxy(VIEW.gid);
         else if (VIEW.level === 'galaxy') enterUniverse();
         return;
       }
       if (e.key === ' ') { e.preventDefault(); setSpeed(st.paused ? st.speed || 2 : 0); return; }
-      if (e.key === '+' || e.key === '=') { zoom(0.82); return; }
-      if (e.key === '-' || e.key === '_') { zoom(1.22); return; }
+      if (e.key === '+' || e.key === '=') { applyZoom(0.926); return; }
+      if (e.key === '-' || e.key === '_') { applyZoom(1.08); return; }
       var n = parseInt(e.key, 10);
       if (!isNaN(n)) {
         if (e.shiftKey || VIEW.level !== 'planet') { setSpeed(n === 1 ? 1 : (n === 2 ? 2 : 5)); return; }
@@ -448,46 +525,57 @@
     U.audio.play('tap');
   }
 
-  /* ---------- 줌: 한계를 넘겨 계속 축소하면 상위 단계로 ---------- */
-  var ZOOM = { push: 0, lock: 0 };
-  function zoom(f) {
+  /* ---------- 줌: 감도를 낮추고, 한계를 넘겨 계속 축소하면 상위 단계로 부드럽게 ---------- */
+  var ZOOM = { push: 0, lock: 0, need: 0.55, decay: 0.12 };
+  function applyZoom(f) {
+    if (!(f > 0)) return;
     var mx = maxDist(), mn = minDist();
-    var atMax = TG.dist >= mx * 0.9994;
-    TG.dist = U.clamp(TG.dist * f, mn, mx);
+    var raw = TG.dist * f;
     if (f > 1) {
-      if (atMax) {
-        ZOOM.push += Math.log(f);
-        if (ZOOM.push >= 0.40) zoomOutLevel();
+      if (raw > mx) {
+        var over = Math.log(raw / mx);
+        TG.dist = mx;
+        ZOOM.push += over;
+        if (ZOOM.push >= ZOOM.need && U.now() > ZOOM.lock) zoomOutLevel();
+      } else {
+        TG.dist = U.clamp(raw, mn, mx);
       }
-    } else if (f < 1) {
+    } else {
+      TG.dist = U.clamp(raw, mn, mx);
       ZOOM.push = 0;
     }
   }
+  function zoom(f) { applyZoom(f); }
   function zoomOutLevel() {
     var now = U.now();
     if (now < ZOOM.lock) return;
     ZOOM.lock = now + 1200;
     ZOOM.push = 0;
     if (VIEW.level === 'planet') {
-      var galId = VIEW.gid;
-      toast('행성계로 물러납니다');
+      toast('항성계로 물러닑니다');
       U.audio.play('warp');
-      enterGalaxy(galId, false, true);
+      enterSystem(VIEW.sid, false, true);
+    } else if (VIEW.level === 'system') {
+      toast('은하로 물러닑니다');
+      U.audio.play('warp');
+      enterGalaxy(VIEW.gid, false, true);
     } else if (VIEW.level === 'galaxy') {
-      toast('은하 바깥 · 우주로 물러납니다');
+      toast('은하 바깥 · 우주로 물러닑니다');
       U.audio.play('warp');
       enterUniverse(false, true);
     }
   }
   function minDistFor(level) {
-    if (level === 'planet') return Math.max(1.45, planetDist() * 0.30);
+    if (level === 'planet') return Math.max(1.45, planetDist() * 0.26);
+    if (level === 'system') return fitDist(curSysR()) * 0.14;
     if (level === 'galaxy') return fitDist(3.4) * 0.20;
     return fitDist(13.0) * 0.42;
   }
   function maxDistFor(level) {
-    if (level === 'planet') return planetDist() * 1.62;
-    if (level === 'galaxy') return fitDist(3.4) * 2.6;
-    return fitDist(13.0) * 2.0;
+    if (level === 'planet') return planetDist() * 2.45;
+    if (level === 'system') return fitDist(curSysR()) * 2.3;
+    if (level === 'galaxy') return fitDist(3.4) * 2.3;
+    return fitDist(13.0) * 1.9;
   }
   function minDist() { return minDistFor(VIEW.level); }
   function maxDist() { return maxDistFor(VIEW.level); }
@@ -523,12 +611,9 @@
       var k = Object.keys(ptrs);
       var d = dist2(ptrs[k[0]], ptrs[k[1]]);
       if (pinchD > 0) {
-        var f = pinchD / Math.max(1, d);
-        TG.dist = U.clamp(TG.dist * f, minDist(), maxDist());
-        if (f > 1) {
-          ZOOM.push += Math.log(f);
-          if (ZOOM.push >= 0.40) zoomOutLevel();
-        } else if (f < 1) ZOOM.push = 0;
+        var ratio = pinchD / Math.max(1, d);
+        // 핀치 비율을 완만하게(0.45제곱) 반영해 살짝 벌려도 축소가 서서히
+        applyZoom(Math.pow(ratio, 0.45));
       }
       pinchD = d;
       return;
@@ -566,8 +651,8 @@
 
   function onWheel(e) {
     e.preventDefault();
-    var f = Math.exp(U.clamp(e.deltaY, -140, 140) * 0.0013);
-    zoom(f);
+    var f = Math.exp(U.clamp(e.deltaY, -120, 120) * 0.00060);
+    applyZoom(f);
   }
 
   function isBrush(id) { var d = DATA.POWER_BY_ID[id]; return d && d.kind === 'brush'; }
@@ -597,10 +682,12 @@
       var t2 = pickAt(x, y);
       if (!t2) return;
       if (t2.kind === 'planet') { enterPlanet(t2.id); }
-      else if (t2.kind === 'system') {
-        var ref = SIM.systemRef(st, t2.id);
-        if (ref) { TG.dist = U.clamp(TG.dist * 0.62, minDist(), maxDist()); toast(ref.sys.name + ' · 행성 ' + ref.sys.planets.length + '개'); }
-      }
+      else if (t2.kind === 'system') { enterSystem(t2.id); }
+      return;
+    }
+    if (VIEW.level === 'system') {
+      var t3 = pickAt(x, y);
+      if (t3 && t3.kind === 'planet') { enterPlanet(t3.id); }
       return;
     }
     if (VIEW.level === 'planet') {
@@ -610,8 +697,9 @@
         var ref2 = SIM.planetRef(st, VIEW.pid);
         var c = SIM.nearestCiv(st, ref2.p, ll.lat, ll.lon);
         if (c) {
+          selectedCiv = c.id;
           toast(SPEC_ICON(c.species) + ' ' + c.name + ' · ' + DATA.STAGES[c.stage].name + ' · ' + U.fmtPop(c.pop));
-          openSheet('civ');
+          openSheet('nation');
         } else {
           var s = SIM.sample(SIM.ensureSurface(ref2.p), ll.lat, ll.lon);
           toast(s.h < ref2.p.sea ? '바다 · 깊이 ' + Math.round((ref2.p.sea - s.h) * 100) : '대지 · 고도 ' + Math.round((s.h - ref2.p.sea) * 100));
@@ -639,6 +727,7 @@
       else if (id === 'lightning') U.audio.play('lightning');
       else if (id === 'bless') U.audio.play('bless');
       else if (id === 'plague' || id === 'beast') U.audio.play('dark');
+      else if (id === 'conquer') U.audio.play('war');
       if (id !== 'raise' && id !== 'lower' && id !== 'ocean' && id !== 'forest' && id !== 'mountain') {
         setTimeout(function () { setPower('observe'); }, 420);
       }
@@ -667,7 +756,7 @@
   function refreshSheet() {
     if (!$('#sheet').classList.contains('open')) return;
     var tabs = [
-      { id: 'civ', name: '문명' }, { id: 'gal', name: '은하' }, { id: 'plan', name: '행성' },
+      { id: 'civ', name: '문명' }, { id: 'nation', name: '국가' }, { id: 'gal', name: '은하' }, { id: 'plan', name: '행성' },
       { id: 'log', name: '연대기' }, { id: 'help', name: '도움말' }
     ];
     var tb = $('#tabs');
@@ -683,10 +772,89 @@
     body.innerHTML = '';
     var title = $('#sheetTitle');
     if (sheetTab === 'civ') { title.textContent = '문명 현황'; renderCivs(body); }
+    else if (sheetTab === 'nation') { title.textContent = '국가 · 영토'; renderNations(body); }
     else if (sheetTab === 'gal') { title.textContent = '은하 지도'; renderGals(body); }
     else if (sheetTab === 'plan') { title.textContent = '행성 정보'; renderPlanet(body); }
     else if (sheetTab === 'log') { title.textContent = st.godName ? st.godName + '의 연대기' : '연대기'; renderLog(body); }
     else { title.textContent = '신의 안내'; renderHelp(body); }
+  }
+
+  /* ---------- 국가 · 영토 탭 ---------- */
+  function selectCiv(id) {
+    var c = SIM.civ(st, id); if (!c) return;
+    selectedCiv = id;
+    if (g.GL3D) g.GL3D.selCiv = id;
+    var ref = SIM.planetRef(st, c.planetId);
+    if (ref && VIEW.level === 'planet' && VIEW.pid === c.planetId) {
+      var target = -Math.PI / 2 - c.homeLon;
+      target = ((target % U.TAU) + U.TAU) % U.TAU;
+      while (target - TG.spin > Math.PI) target -= U.TAU;
+      while (target - TG.spin < -Math.PI) target += U.TAU;
+      TG.spin = target;
+      TG.pitch = U.clamp(c.homeLat * 0.8, -0.6, 0.6);
+      TG.dist = Math.min(TG.dist, planetDist() * 0.68);
+      toast('🏳️ ' + c.name + ' 수도로 이동');
+      U.audio.play('tap');
+    } else if (ref) {
+      goPlanet(c.planetId);
+    }
+    refreshSheet();
+  }
+
+  function renderNations(box) {
+    if (VIEW.level !== 'planet') {
+      box.innerHTML = '<div class="empty">행성에 착륙하면 그 행성의 국가 목록과<br>영토 점유율이 나타납니다.</div>';
+      if (st.earthId) {
+        var b = document.createElement('button');
+        b.className = 'go';
+        b.textContent = '🌍 지구 국가들 보기';
+        b.addEventListener('click', function () { goPlanet(st.earthId); sheetTab = 'nation'; refreshSheet(); });
+        box.appendChild(b);
+      }
+      return;
+    }
+    var ref = SIM.planetRef(st, VIEW.pid);
+    if (!ref) return;
+    var p = ref.p;
+    SIM.ensureTerritory(st, p);
+    var stats = SIM.territoryStats(st, p);
+    var claimed = SIM.territoryClaimed(p);
+    var head = document.createElement('div');
+    head.className = 'kv';
+    head.innerHTML = '<span>' + (p.earth ? '🌍 ' : '') + p.name + ' · 국가 ' + stats.length + '개</span><b>육지 점유 ' + claimed.toFixed(1) + '%</b>';
+    box.appendChild(head);
+    if (!stats.length) {
+      var emp = document.createElement('div');
+      emp.className = 'empty';
+      emp.innerHTML = '이 행성에는 아직 나라가 없습니다.<br>✨ 문명 창조로 첫 국가를 세워보세요.';
+      box.appendChild(emp);
+      return;
+    }
+    var maxCells = 1;
+    stats.forEach(function (s) { if (s.cells > maxCells) maxCells = s.cells; });
+    stats.forEach(function (s) {
+      var c = s.civ;
+      var dip = SIM.civDiplomacy(st, c);
+      var row = document.createElement('div');
+      row.className = 'nrow' + (selectedCiv === c.id ? ' sel' : '');
+      var wnames = dip.wars.map(function (x) { return x.name; }).join(', ');
+      var anames = dip.allies.map(function (x) { return x.name; }).join(', ');
+      row.innerHTML =
+        '<div class="n1"><span class="dot" style="background:' + c.color + ';color:' + c.color + '"></span>' +
+        '<span class="nm">' + c.name + '</span>' +
+        '<span class="dip ' + dip.code + '">' + dip.icon + ' ' + dip.label + '</span>' +
+        '<span class="pct">' + s.share.toFixed(1) + '%</span></div>' +
+        '<div class="nbar"><i style="width:' + Math.max(2, s.cells / maxCells * 100) + '%;background:' + c.color + '"></i></div>' +
+        '<div class="n2">' + SPEC_ICON(c.species) + ' ' + DATA.STAGES[c.stage].name + ' · ' + U.fmt(c.pop) + '명 · 영토 ' + s.cells + '칸' +
+        (wnames ? ' · <b style="color:#ff9a7a">⚔ ' + wnames + '</b>' : '') +
+        (anames ? ' · <b style="color:#8ef2c8">🤝 ' + anames + '</b>' : '') + '</div>';
+      row.addEventListener('click', function () { selectCiv(c.id); });
+      box.appendChild(row);
+    });
+    var tip = document.createElement('div');
+    tip.className = 'ntip';
+    tip.textContent = '국가를 누르면 그 나라 수도로 행성이 돌아갑니다. 시간이 흐르면 전쟁·개척으로 국경이 변합니다.';
+    box.appendChild(tip);
   }
 
   function renderCivs(box) {
@@ -759,20 +927,29 @@
       '<div class="kv"><span>위성</span><b>' + (p.moons ? p.moons.length : 0) + '개' + (p.ring ? ' · 고리' : '') + '</b></div>';
     box.appendChild(kv);
     var alive = p.civs.map(function (id) { return SIM.civ(st, id); }).filter(function (c) { return c && c.alive; });
+    if (alive.length) {
+      var claimed = SIM.territoryClaimed(p);
+      var th = document.createElement('div');
+      th.className = 'kv';
+      th.innerHTML = '<span>국가</span><b>' + alive.length + '개 · 육지 점유 ' + claimed.toFixed(1) + '%</b>';
+      box.appendChild(th);
+    }
     if (!alive.length) {
       box.innerHTML += '<div class="empty">이 행성에는 아직 생명이 없다.<br>✨ 문명 창조로 첫 종족을 불러보세요.</div>';
     } else {
-      alive.forEach(function (c) {
+      var stats = SIM.territoryStats(st, p);
+      stats.forEach(function (stt) {
+        var c = stt.civ;
         var row = document.createElement('div');
         row.className = 'row';
         row.innerHTML = '<span class="dot" style="background:' + c.color + ';color:' + c.color + '"></span>' +
           '<span class="nm">' + SPEC_ICON(c.species) + ' ' + c.name + '</span>' +
-          '<span class="st">' + DATA.STAGES[c.stage].name + '</span><span class="sub">' + U.fmt(c.pop) + '명</span>';
+          '<span class="st">' + DATA.STAGES[c.stage].name + '</span><span class="sub">' + U.fmt(c.pop) + '명 · 영토 ' + stt.share.toFixed(1) + '%</span>';
         box.appendChild(row);
         var bar = document.createElement('div');
         bar.style.cssText = 'height:3px;border-radius:2px;background:rgba(255,255,255,.08);margin:2px 0 6px 16px';
         var fill = document.createElement('div');
-        fill.style.cssText = 'height:100%;border-radius:2px;background:' + c.color + ';width:' + Math.min(100, c.tech / 1.1 * 100) + '%';
+        fill.style.cssText = 'height:100%;border-radius:2px;background:' + c.color + ';width:' + Math.min(100, stt.share * 2) + '%';
         bar.appendChild(fill);
         box.appendChild(bar);
       });
@@ -793,13 +970,15 @@
   function renderHelp(box) {
     box.innerHTML =
       '<div class="kv" style="display:block;line-height:1.7;color:#b9c8e0;font-size:10.5px">' +
-      '<b style="color:#ffe6a8">은하 → 항성계 → 행성</b><br>은하를 누르면 그 은하의 항성계가 펼쳐지고, 행성을 누르면 3D 구체 표면에 착륙합니다.<br><br>' +
+      '<b style="color:#ffe6a8">우주 → 은하 → 항성계 → 행성</b><br>은하를 누르면 항성계들이 펼쳐지고, 항성계를 누르면 태양과 행성들이 도는 모습이 보입니다. 행성을 누르면 3D 구체 표면에 착륙합니다.<br><br>' +
+      '<b style="color:#ffe6a8">☀ 우리 태양계</b> : 은하수 안에 수성·금성·지구(달)·화성·목성(대적점)·토성(고리)·천왕성·해왕성이 실제처럼 돕니다.<br><br>' +
       '<b style="color:#ffe6a8">드래그</b> : 행성 회전 (표면이 손끝을 따라옵니다) / 우주 시점 회전<br>' +
-      '<b style="color:#ffe6a8">핀치 · 휠 · +/−</b> : 확대·축소 — 행성에서 끝까지 줄이면 행성계로, 행성계에서 더 줄이면 우주로 물러납니다<br>' +
-      '<b style="color:#ffe6a8">이미 있는 문명</b> : 은하 곳곳에 고대·중세·산업·현대·우주 시대의 문명이 먼저 살고 있습니다. 지구만 비어 있습니다.<br>' +
-      '<b style="color:#ffe6a8">권능</b> : 아래 팔레트에서 고르고 땅을 누르기 (브러시 권능은 드래그)<br>' +
+      '<b style="color:#ffe6a8">핀치 · 휠 · +/−</b> : 확대·축소 — 천천히, 최대까지 줄인 뒤 계속 줄이면 항성계 → 은하 → 우주로 물러납니다<br>' +
+      '<b style="color:#ffe6a8">🏳️ 국가와 영토</b> : 행성 표면에 나라별 색 영토·국경선·수도 별표·국명이 보입니다. 시간이 지나면 개척과 전쟁으로 국경이 변하고, 나라가 합병되기도 합니다. 지구에는 대한민국을 비롯한 10개 나라가 살고 있습니다.<br>' +
+      '<b style="color:#ffe6a8">노란/빨간 테두리</b> : 동맹(🤝)·전쟁(⚔) 상태 — 국가 탭에서 확인<br>' +
+      '<b style="color:#ffe6a8">권능</b> : 아래 팔레트에서 고르고 땅을 누르기 (브러시 권능은 드래그). ⚔️ 정복은 누른 나라가 이웃을 침략하게 합니다.<br>' +
       '<b style="color:#ffe6a8">배속</b> : 상단 ❚❚ / 1× / 2× / 5×, 스페이스로 정지<br><br>' +
-      '<b style="color:#ffe6a8">키보드</b> : Space 정지 · [ ] 배속 · +/− 확대 · 1~9 권능 · Esc 위로<br><br>' +
+      '<b style="color:#ffe6a8">키보드</b> : Space 정지 · +/− 확대 · 1~9 권능 · Esc 위로<br><br>' +
       '<b style="color:#ffe6a8">신성력</b> : 시간이 지나면 스스로 회복됩니다. 목표를 이루면 보너스.<br><br>' +
       '진행 상황은 자동으로 저장됩니다.' +
       '</div>';
@@ -842,15 +1021,16 @@
     last = now;
     var dts = Math.min(0.1, dt);
     SIM.step(st, dts);
-    if (ZOOM.push > 0) ZOOM.push = Math.max(0, ZOOM.push - dts * 0.22);
+    if (ZOOM.push > 0) ZOOM.push = Math.max(0, ZOOM.push - dts * ZOOM.decay);
 
     // 카메라 부드럽게
     var k = Math.min(1, dts * 7.5);
     CAM.yaw += (TG.yaw - CAM.yaw) * k;
     CAM.pitch += (TG.pitch - CAM.pitch) * k;
     CAM.dist += (TG.dist - CAM.dist) * k;
+    CAM.spin += (TG.spin - CAM.spin) * Math.min(1, dts * 8.5);
     VIEW.yaw = CAM.yaw; VIEW.pitch = CAM.pitch; VIEW.dist = CAM.dist;
-    VIEW.spin = TG.spin;
+    VIEW.spin = CAM.spin;
 
     // 표면/불빛 갱신
     if (VIEW.level === 'planet' && VIEW.pid) {
@@ -883,5 +1063,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 
-  g.APP = { st: function () { return st; }, view: VIEW, enterGalaxy: enterGalaxy, enterPlanet: enterPlanet, enterUniverse: enterUniverse, onPowerTap: onPowerTap, setSpeed: setSpeed, applyPower: applyPower, useGL: function () { return useGL; } };
+  g.APP = { st: function () { return st; }, view: VIEW, tg: TG, zoomState: ZOOM, enterGalaxy: enterGalaxy, enterSystem: enterSystem, enterPlanet: enterPlanet, enterUniverse: enterUniverse, onPowerTap: onPowerTap, setSpeed: setSpeed, applyPower: applyPower, applyZoom: applyZoom, openSheet: openSheet, selectCiv: selectCiv, useGL: function () { return useGL; }, refreshSheet: refreshSheet };
 })(window);

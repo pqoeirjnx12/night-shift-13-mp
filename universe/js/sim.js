@@ -27,6 +27,7 @@
   /* 방향벡터 기반 3D 노이즈 → 경도 0/2π 이음매도, 좌우 대칭도 없는 대륙 */
   SIM.rawH = function (p, lat, lon, f) {
     f = f || fieldOf(p);
+    if (p.earth) return earthH(lat, lon);
     var cl = Math.cos(lat), sl = Math.sin(lat);
     var sx = cl * Math.cos(lon), sy = sl, sz = cl * Math.sin(lon);
     var n = U.fbm3(sx * 2.1 * f.cont + f.ox, sy * 2.1 * f.cont + f.oy, sz * 2.1 * f.cont + f.oz, 4, 0.52);
@@ -40,6 +41,7 @@
   /* 표면을 통째로 만들지 않고 육지/바다를 가리는 기준값 (문명 배치용, 빠름) */
   SIM.landRef = function (p) {
     var f = fieldOf(p);
+    if (p.earth) { f.seaRaw = 0.42; f.spread = 1; f.hiRaw = 1; return f; }
     if (f.seaRaw !== undefined) return f;
     var vals = [], i = 0, x, y, lat, lon;
     for (y = 0; y < 30; y++) {
@@ -62,6 +64,134 @@
     var f = SIM.landRef(p);
     return SIM.rawH(p, lat, lon, f) > f.seaRaw + f.spread * 0.035;
   };
+  SIM.earthMaskAt = function (lat, lon) { return sampleMask(lat, lon); };
+  SIM.earthVAt = function (lat, lon) { return earthV(lat, lon); };
+
+  /* ================= 지구 실제 지형 ================= */
+  var EG = null;
+  function earthMask() {
+    if (EG) return EG;
+    var W = 720, H = 360;
+    var land = new Float32Array(W * H);
+    function pxx(lon) { return ((lon + 180) / 360) * W; }
+    function pyy(lat) { return ((90 - lat) / 180) * H; }
+    DATA.EARTH_LAND.forEach(function (poly) {
+      var n = poly.length / 2, i;
+      var latMin = 90, latMax = -90;
+      for (i = 0; i < n; i++) { var la = poly[i * 2 + 1]; if (la < latMin) latMin = la; if (la > latMax) latMax = la; }
+      var y0 = Math.max(0, Math.floor(pyy(latMax))), y1 = Math.min(H - 1, Math.ceil(pyy(latMin)));
+      for (var y = y0; y <= y1; y++) {
+        var lat = 90 - (y + 0.5) / H * 180;
+        var xs = [];
+        for (i = 0; i < n; i++) {
+          var x1 = poly[i * 2], y1v = poly[i * 2 + 1];
+          var x2 = poly[((i + 1) % n) * 2], y2v = poly[((i + 1) % n) * 2 + 1];
+          if ((y1v <= lat && y2v > lat) || (y2v <= lat && y1v > lat)) {
+            xs.push(x1 + (lat - y1v) / (y2v - y1v) * (x2 - x1));
+          }
+        }
+        xs.sort(function (a, b) { return a - b; });
+        for (i = 0; i + 1 < xs.length; i += 2) {
+          var xa = Math.max(0, Math.ceil(pxx(xs[i]) - 0.5)), xb = Math.min(W - 1, Math.floor(pxx(xs[i + 1]) - 0.5));
+          for (var x = xa; x <= xb; x++) land[y * W + x] = 1;
+        }
+      }
+    });
+    // 남극 대륙
+    for (var y2 = 0; y2 < H; y2++) {
+      var lat2 = 90 - (y2 + 0.5) / H * 180;
+      for (var x3 = 0; x3 < W; x3++) {
+        var lon2 = (x3 + 0.5) / W * 360 - 180;
+        var edge = -66 + Math.sin(lon2 * Math.PI / 180 * 3) * 2.2 + Math.cos(lon2 * Math.PI / 180 * 5) * 1.8 + Math.sin(lon2 * Math.PI / 180 * 9) * 1.0;
+        if (lat2 < edge) land[y2 * W + x3] = 1;
+      }
+    }
+    // 해안선 부드럽게(박스 블러 1회 — 좁은 바다가 이어지지 않을 정도로만)
+    var tmp = new Float32Array(W * H), m = land;
+    for (var pass = 0; pass < 1; pass++) {
+      for (var yy = 0; yy < H; yy++) {
+        var row = yy * W;
+        for (var xx = 0; xx < W; xx++) {
+          var a = m[row + ((xx + W - 1) % W)], b = m[row + xx], c = m[row + ((xx + 1) % W)];
+          tmp[row + xx] = (a + b + c) / 3;
+        }
+      }
+      for (var yy2 = 0; yy2 < H; yy2++) {
+        var r2 = yy2 * W, up = Math.max(0, yy2 - 1) * W, dn = Math.min(H - 1, yy2 + 1) * W;
+        for (var xx2 = 0; xx2 < W; xx2++) m[r2 + xx2] = (tmp[up + xx2] + tmp[r2 + xx2] * 2 + tmp[dn + xx2]) / 4;
+      }
+    }
+    EG = { w: W, h: H, mask: m };
+    return EG;
+  }
+  function sampleMask(lat, lon) {
+    var E = earthMask();
+    var fx = ((lon + Math.PI) / U.TAU) * E.w, fy = ((Math.PI / 2 - lat) / Math.PI) * E.h;
+    var x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+    x0 = ((x0 % E.w) + E.w) % E.w; var x1 = (x0 + 1) % E.w;
+    y0 = U.clamp(y0, 0, E.h - 1); var y1 = U.clamp(y0 + 1, 0, E.h - 1);
+    var M = E.mask;
+    return (M[y0 * E.w + x0] * (1 - tx) + M[y0 * E.w + x1] * tx) * (1 - ty) + (M[y1 * E.w + x0] * (1 - tx) + M[y1 * E.w + x1] * tx) * ty;
+  }
+  function blobIn(lat, lon, list) {
+    var best = 0, latD = lat * 57.2958, lonD = lon * 57.2958;
+    for (var i = 0; i < list.length; i++) {
+      var z = list[i];
+      var dLat = latD - z[0], dLon = (lonD - z[1]) * Math.max(0.25, Math.cos(lat));
+      var d2 = dLat * dLat + dLon * dLon, r2 = z[2] * z[2];
+      if (d2 < r2 * 4) { var g = Math.exp(-d2 / r2); if (g * z[3] > best) best = g * z[3]; }
+    }
+    return best;
+  }
+  function earthH(lat, lon) {
+    var cl = Math.cos(lat), sx = cl * Math.cos(lon), sy = Math.sin(lat), sz = cl * Math.sin(lon);
+    var m = sampleMask(lat, lon);
+    var n1 = U.fbm3(sx * 3.1 + 3.7, sy * 3.1 + 8.1, sz * 3.1 + 1.9, 4, 0.52);
+    var ms = m + (n1 - 0.5) * 0.20;
+    if (ms <= 0.5) {
+      var depth = U.sat((0.5 - ms) * 2.2);
+      return 0.30 - depth * 0.24 + (n1 - 0.5) * 0.04;
+    }
+    var t = U.sat((ms - 0.5) * 2.4);
+    var rid = U.fbm3(sx * 6.1 + 17.3, sy * 6.1 + 4.1, sz * 6.1 + 9.7, 4, 0.5);
+    var ridge = 1 - Math.abs(rid * 2 - 1);
+    var mount = blobIn(lat, lon, DATA.EARTH_MOUNTAIN);
+    var ice = Math.max(0, (Math.abs(lat) - 1.12) / 0.35);
+    var h = 0.437 + t * 0.085 + Math.pow(ridge, 3) * (0.035 + mount * 0.9) + mount * 0.10 + (n1 - 0.5) * 0.03 + ice * 0.22;
+    return U.clamp(h, 0.428, 0.99);
+  }
+  function earthV(lat, lon) {
+    var cl = Math.cos(lat), sx = cl * Math.cos(lon), sy = Math.sin(lat), sz = cl * Math.sin(lon);
+    var n = U.fbm3(sx * 2.2 + 41.7, sy * 2.2 + 7.3, sz * 2.2 + 21.1, 3, 0.5);
+    var latD = Math.abs(lat) * 57.2958, lonD = lon * 57.2958;
+    var v = 0.80 - latD / 90 * 0.28 + (n - 0.5) * 0.26;
+    var dry = 0;
+    for (var i = 0; i < DATA.EARTH_DESERT.length; i++) {
+      var z = DATA.EARTH_DESERT[i];
+      var dLat = latD - z[0], dLon = (lonD - z[1]) * Math.max(0.25, Math.cos(lat));
+      var d2 = dLat * dLat + dLon * dLon, r2 = z[2] * z[2];
+      if (d2 < r2 * 2.4) dry = Math.max(dry, Math.exp(-d2 / r2 * 1.6));
+    }
+    v = v * (1 - dry * 0.95) - dry * 0.10;
+    var mount = blobIn(lat, lon, DATA.EARTH_MOUNTAIN);
+    v -= mount * 0.30;
+    if (latD > 60) v -= (latD - 60) / 22 * 0.35;
+    return U.clamp(v, 0.02, 1);
+  }
+  /* 지구 가까운 바다/육지 판정 (가벼움) */
+  function earthSnap(lat, lon) {
+    if (sampleMask(lat, lon) > 0.58) return { lat: lat, lon: lon };
+    for (var r = 1; r <= 8; r++) {
+      for (var k = 0; k < 16; k++) {
+        var a = k * Math.PI / 8;
+        var dd = r * 0.035;
+        var la = U.clamp(lat + Math.cos(a) * dd, -1.4, 1.4);
+        var lo = lon + Math.sin(a) * dd / Math.max(0.2, Math.cos(lat));
+        if (sampleMask(la, lo) > 0.58) return { lat: la, lon: lo };
+      }
+    }
+    return { lat: lat, lon: lon };
+  }
 
   /* ================= 지형 생성 ================= */
   SIM.ensureSurface = function (p) {
@@ -77,6 +207,10 @@
       var cl = Math.cos(lat), sl = Math.sin(lat);
       for (x = 0; x < SW; x++) {
         var lon = ((x + 0.5) / SW) * U.TAU - Math.PI;
+        if (p.earth) {
+          h[i] = earthH(lat, lon); v[i] = earthV(lat, lon); i++;
+          continue;
+        }
         var sx = cl * Math.cos(lon), sy = sl, sz = cl * Math.sin(lon);
         var n = U.fbm3(sx * 2.1 * cont + ox, sy * 2.1 * cont + oy, sz * 2.1 * cont + oz, 4, 0.52);
         var rid = U.fbm3(sx * 4.4 + ox2, sy * 4.4 + oy, sz * 4.4 + oz2, 4, 0.5);
@@ -92,8 +226,9 @@
         i++;
       }
     }
+    if (p.earth) { min = 0; max = 1; }
     var sc = 1 / Math.max(0.0001, (max - min));
-    for (i = 0; i < h.length; i++) h[i] = U.sat((h[i] - min) * sc);
+    if (!p.earth) for (i = 0; i < h.length; i++) h[i] = U.sat((h[i] - min) * sc);
 
     var surf = { w: SW, h: SH, hgt: h, v: v, light: light, dirty: true, lv: 0, ev: 0, troops: null, mn: min, mx: max };
     p.surf = surf;
@@ -250,16 +385,19 @@
       if (gi === 0) nSys = 9;
       var layout = DATA.systemLayout(gal.type, nSys, rng);
       for (var si = 0; si < nSys; si++) {
+        if (gal.name === '은하수' && si === 0) {
+          gal.systems.push(makeSolarSystem(st, rng, gal));
+          continue;
+        }
         var star = U.pick(rng, DATA.STAR_COLORS);
         var lp = layout[si];
         var sys = {
-          id: st.idc++, name: (gal.name === '은하수' && si === 0) ? '태양계' : U.pick(rng, DATA.STAR_NAMES) + ' ' + (si + 1) + '계',
+          id: st.idc++, name: U.pick(rng, DATA.STAR_NAMES) + ' ' + (si + 1) + '계',
           x: lp.x * gal.radius, y: lp.y * gal.radius, z: lp.z * gal.radius,
           starColor: star.c, starName: star.name, starTemp: star.temp, seed: (rng() * 1e9) | 0,
           planets: [], galaxyId: gal.id
         };
         var nPl = U.rint(rng, 2, 4);
-        if (gal.name === '은하수' && si === 0) nPl = 4;
         for (var pi = 0; pi < nPl; pi++) {
           sys.planets.push(makePlanet(st, rng, gal, sys, pi, nPl));
         }
@@ -269,11 +407,9 @@
     }
     // 지구 지정
     var home = st.galaxies[0], sun = home.systems[0];
-    var earth = sun.planets[0];
+    var earth = null;
+    for (var ei = 0; ei < sun.planets.length; ei++) if (sun.planets[ei].earth) earth = sun.planets[ei];
     st.earthId = earth.id;
-    earth.typeId = 'earth'; earth.name = '지구'; earth.hab = 1.0; earth.sea = 0.52;
-    earth.icon = '🌍'; earth.temp = '온화'; earth.radius = 1;
-    if (!earth.moons || !earth.moons.length) earth.moons = [{ dist: 2.2, r: 0.16, speed: 0.55, phase: 0.4, color: '#cfd6e0' }];
 
     buildIndex(st);
     seedLife(st, rng);
@@ -287,6 +423,34 @@
 
   function countSystems(st) { var c = 0; st.galaxies.forEach(function (g) { c += g.systems.length; }); return c; }
   SIM.countSystems = countSystems;
+
+  /* ================= 우리 태양계 ================= */
+  function makeSolarSystem(st, rng, gal) {
+    var sun = DATA.SOLAR_SUN;
+    var sys = {
+      id: st.idc++, name: '태양계',
+      x: Math.cos(0.9) * 0.40 * gal.radius, y: 0, z: Math.sin(0.9) * 0.40 * gal.radius,
+      starColor: sun.color, starName: '황색 항성', starTemp: 1.0, seed: (rng() * 1e9) | 0,
+      planets: [], galaxyId: gal.id, sol: 1, orbitK: 0.085
+    };
+    for (var i = 0; i < DATA.SOLAR_PLANETS.length; i++) {
+      var d = DATA.SOLAR_PLANETS[i];
+      var t = DATA.TYPE_BY_ID[d.typeId] || DATA.PLANET_TYPES[0];
+      var p = {
+        id: st.idc++, name: d.name, typeId: d.typeId, icon: d.earth ? '🌍' : t.icon,
+        hab: d.hab, sea: d.earth ? 0.42 : t.sea, radius: d.radius,
+        orbitR: d.orbitR, orbitA: d.orbitA, orbitSpeed: d.orbitSpeed, incl: d.incl || 0.04,
+        seed: (rng() * 1e9) | 0, galaxyId: gal.id, sysId: sys.id,
+        civs: [], surf: null, edits: [], gas: d.gas ? 1 : 0, ring: !!d.ring,
+        ringInner: d.ringInner || 1.4, ringOuter: d.ringOuter || 2.1, ringTilt: d.ringTilt || 0.35, ringFaint: d.ringFaint || 0,
+        moons: (d.moons || []).map(function (m) { return { dist: m.dist, r: m.r, speed: m.speed, phase: m.phase, color: m.color }; }),
+        temp: d.temp, surfDirty: true, explored: false, sol: 1,
+        earth: d.earth ? 1 : 0, spot: d.spot || 0
+      };
+      sys.planets.push(p);
+    }
+    return sys;
+  }
 
   function makePlanet(st, rng, gal, sys, idx, total) {
     var types = DATA.PLANET_TYPES;
@@ -384,7 +548,7 @@
     st.galaxies.forEach(function (gal) {
       gal.systems.forEach(function (sys) {
         sys.planets.forEach(function (p) {
-          if (p.id === st.earthId) return;            // 지구는 플레이어의 몫
+          if (p.sol) return;                 // 태양계 행성들은 실제 모습대로 — 외계 문명은 지구 국가들만
           if (p.gas) return;
           if (p.hab > 0.26) cands.push(p);
         });
@@ -409,18 +573,7 @@
       for (var j = want; j < local.length; j++) pool.push(local[j]);
     });
 
-    /* 지구 주변: 태양계의 다른 행성과 이웃 항성계에도 이미 발달한 문명 */
-    var sol = st.galaxies[0].systems[0];
-    var nearPlanets = sol.planets.filter(function (p) { return p.id !== st.earthId && !p.gas; });
-    if (nearPlanets.length < 2) nearPlanets = sol.planets.filter(function (p) { return p.id !== st.earthId; });
-    var nearStage = [5, 4, 3];
-    for (var n = 0; n < Math.min(3, nearPlanets.length); n++) {
-      var np = nearPlanets[n];
-      if (st._used[np.id]) continue;
-      var stage2 = nearStage[n % nearStage.length];
-      var c = developCiv(st, np, U.pick(rng, DATA.SPECIES).id, techForStage(stage2, rng), popForStage(stage2, rng, np.hab) * 1.4, rng, 'sol');
-      c.tag = '가까운 이웃';
-    }
+    /* 지구 주변: 이웃 항성계에도 이미 발달한 문명 */
     var homeGal = st.galaxies[0];
     for (var s2 = 1; s2 < Math.min(4, homeGal.systems.length); s2++) {
       var sy = homeGal.systems[s2];
@@ -466,9 +619,55 @@
         }
       }
     });
+    /* 지구: 실제 나라들 (기본 국가) */
+    seedEarthNations(st);
+
     st.shipDirty = true;
     st.stageDirty = true;
     st.surfDirty = true;
+  }
+
+  /* ================= 지구의 기본 국가들 ================= */
+  function seedEarthNations(st) {
+    var earth = null;
+    st.galaxies[0].systems.forEach(function (sy) { sy.planets.forEach(function (p) { if (p.earth) earth = p; }); });
+    if (!earth) return null;
+    var byName = {};
+    DATA.EARTH_NATIONS.forEach(function (n) {
+      var tech = n.tech, stage = DATA.stageOf(tech);
+      var pos = earthSnap(n.lat * U.DEG, n.lon * U.DEG);
+      var civ = {
+        id: st.idc++, name: n.name, species: 'human', planetId: earth.id, pop: n.pop, tech: tech, stage: stage,
+        born: st.time, alive: true, relation: {}, cities: [],
+        color: n.color, lastLaunch: st.time + 9999, bless: 0,
+        homeLat: pos.lat, homeLon: pos.lon, parent: 0, wars: 0, kills: 0, mine: 0, earthNation: 1,
+        cores: n.cores ? n.cores.map(function (c) { return { lat: c[0] * U.DEG, lon: c[1] * U.DEG }; }) : null
+      };
+      earth.civs.push(civ.id);
+      st.civs.push(civ);
+      if (st._c) st._c[civ.id] = civ;
+      addCity(st, civ, earth, pos.lat, pos.lon, 0.85 + tech * 0.35);
+      byName[n.name] = civ;
+    });
+    DATA.EARTH_NATIONS.forEach(function (n) {
+      var a = byName[n.name];
+      if (!a || !n.rel) return;
+      for (var k in n.rel) {
+        var b = byName[k]; if (!b) continue;
+        a.relation[b.id] = n.rel[k];
+      }
+    });
+    // 반대 방향 관계도 채운다
+    DATA.EARTH_NATIONS.forEach(function (n) {
+      var a = byName[n.name]; if (!a) return;
+      DATA.EARTH_NATIONS.forEach(function (m) {
+        var b = byName[m.name]; if (!b || b === a) return;
+        if (a.relation[b.id] === undefined && b.relation[a.id] !== undefined) a.relation[b.id] = b.relation[a.id];
+        if (a.relation[b.id] === undefined) a.relation[b.id] = 0;
+      });
+    });
+    st._used = st._used || {}; st._used[earth.id] = 1;
+    return earth;
   }
 
   SIM.pickLand = function (st, p, rng, near) {
@@ -512,7 +711,10 @@
       if (!civ || !civ.alive) continue;
       for (var k = 0; k < civ.cities.length; k++) {
         var c = civ.cities[k];
-        splatLight(s, c.lat, c.lon, Math.min(0.075, 0.022 + c.size * 0.038), Math.min(255, 90 + c.size * 130));
+        var rad = Math.min(0.075, 0.022 + c.size * 0.038);
+        var amp = Math.min(255, 90 + c.size * 130);
+        if (p.earth) { rad *= 0.55; amp = 60 + c.size * 55; }
+        splatLight(s, c.lat, c.lon, rad, amp);
       }
     }
     s.dirty = true;
@@ -629,7 +831,7 @@
               civ.pop *= (1 - dmg); other.pop *= (1 - dmg * 0.8);
               civ.wars++; other.wars++; st.wars++;
               var lp = civ.cities[0] || { lat: civ.homeLat, lon: civ.homeLon };
-              SIM.addEffect(st, { type: 'battle', planetId: p.id, lat: lp.lat, lon: lp.lon, dur: 2.4, color: '#ff8a5a' });
+              SIM.addEffect(st, { type: 'battle', planetId: p.id, lat: lp.lat, lon: lp.lon, dur: 2.4, color: '#ff8a5a', small: 1 });
               SIM.log(st, '⚔ ' + civ.name + '과(와) ' + other.name + '이(가) ' + p.name + '에서 충돌했다.', 'war');
               SIM.sfxWar = true;
               break;
@@ -670,6 +872,7 @@
     }
 
     SIM.checkObjectives(st);
+    terrStep(st);
     if (Math.floor(st.time) % 25 === 0) st.surfDirty = true;
   };
 
@@ -821,7 +1024,8 @@
           if (!found2) return { ok: false, msg: '가까운 곳에 대륙이 없습니다. 다른 곳을 눌러보세요.' };
           lat = found2.lat; lon = found2.lon;
         }
-        if (p.civs.filter(function (cid) { var c = SIM.civ(st, cid); return c && c.alive; }).length >= 4) return { ok: false, msg: '이 행성은 이미 문명이 가득합니다.' };
+        var aliveN = p.civs.filter(function (cid) { var c = SIM.civ(st, cid); return c && c.alive; }).length;
+        if (aliveN >= (p.earth ? 16 : 6)) return { ok: false, msg: '이 행성은 이미 문명이 가득합니다.' };
         st.power -= def.cost;
         var sp = speciesId || DATA.SPECIES[Math.floor(Math.random() * DATA.SPECIES.length)].id;
         var c2 = makeCiv(st, p, sp, lat, lon, 0.02, 800);
@@ -831,6 +1035,8 @@
           var o = SIM.civ(st, cid);
           if (o && o.id !== c2.id && o.alive) { setRel(c2, o, -8); }
         });
+        SIM.ensureTerritory(st, p);
+        claimAround(st, p, c2, lat, lon, 34);
         SIM.addEffect(st, { type: 'birth', planetId: p.id, lat: lat, lon: lon, dur: 3.0, color: SPEC(sp).color });
         SIM.log(st, '✨ ' + SPEC(sp).name + ' 「' + c2.name + '」이(가) ' + p.name + '에 창조되었다.', 'create');
         p.surfDirty = true; st.stageDirty = true;
@@ -841,6 +1047,11 @@
         if (!c3) return { ok: false, msg: '축복할 문명이 근처에 없습니다.' };
         st.power -= def.cost;
         c3.pop *= 1.8; c3.tech = Math.min(1.35, c3.tech + 0.05); c3.bless = 26;
+        if (p.terr && p.terr._land) {
+          var Lb = p.terr.lists[c3.id] || [];
+          for (var gb = 0; gb < 8; gb++) if (claimFrontier(p.terr, c3.id, Lb) < 0) break;
+          updateCentroids(p); markTerr(p);
+        }
         SIM.addEffect(st, { type: 'bless', planetId: p.id, lat: lat, lon: lon, dur: 3.2, color: '#ffe08a' });
         SIM.log(st, '🌟 ' + c3.name + '에 축복이 내렸다.', 'bless');
         return { ok: true, msg: c3.name + ' 축복', civ: c3 };
@@ -850,6 +1061,7 @@
         paintRaw(s, 'crater', lat, lon, 0.13);
         SIM.addEffect(st, { type: 'meteor', planetId: p.id, lat: lat, lon: lon, dur: 2.6, seed: Math.random() * 100 });
         killNearby(st, p, lat, lon, 0.2, 0.18);
+        territoryDamage(st, p, lat, lon, 0.26, 0.55);
         SIM.log(st, '☄️ 거대한 운석이 ' + p.name + '에 떨어졌다.', 'disaster');
         return { ok: true, msg: '운석 충돌! 분화구가 생겼습니다' };
       }
@@ -858,6 +1070,7 @@
         paintRaw(s, 'volcano', lat, lon, 0.1);
         SIM.addEffect(st, { type: 'volcano', planetId: p.id, lat: lat, lon: lon, dur: 4.0 });
         killNearby(st, p, lat, lon, 0.16, 0.12);
+        territoryDamage(st, p, lat, lon, 0.2, 0.4);
         SIM.log(st, '🌋 ' + p.name + '에서 화산이 폭발했다.', 'disaster');
         return { ok: true, msg: '화산 폭발! 용암이 흐릅니다' };
       }
@@ -880,6 +1093,11 @@
         if (!c4) return { ok: false, msg: '병들 문명이 근처에 없습니다.' };
         st.power -= def.cost;
         c4.pop *= 0.45; c4.tech = Math.max(0.02, c4.tech - 0.02);
+        if (p.terr && p.terr._land && p.terr.lists[c4.id]) {
+          var Lp = p.terr.lists[c4.id], drop = Math.max(1, Math.floor(Lp.length * 0.22));
+          for (var pp = 0; pp < drop && Lp.length; pp++) terrRemove(p.terr, Lp[(Math.random() * Lp.length) | 0], c4.id);
+          updateCentroids(p); markTerr(p);
+        }
         SIM.addEffect(st, { type: 'plague', planetId: p.id, lat: lat, lon: lon, dur: 5.0 });
         SIM.log(st, '🦠 ' + c4.name + '에 전염병이 퍼졌다.', 'disaster');
         return { ok: true, msg: c4.name + ' 전염병', civ: c4 };
@@ -889,8 +1107,22 @@
         var ef = SIM.addEffect(st, { type: 'blackhole', planetId: p.id, lat: lat, lon: lon, dur: 9.0, seed: Math.random() * 100 });
         paintRaw(s, 'blackhole', lat, lon, 0.16);
         killNearby(st, p, lat, lon, 0.22, 0.35);
+        territoryDamage(st, p, lat, lon, 0.3, 0.85);
         SIM.log(st, '🕳 소형 블랙홀이 ' + p.name + '의 땅을 집어삼키기 시작했다.', 'disaster');
         return { ok: true, msg: '블랙홀 생성! 공간이 휘어집니다' };
+      }
+      case 'conquer': {
+        var cw = SIM.nearestCiv(st, p, lat, lon);
+        if (!cw) return { ok: false, msg: '전쟁을 일으킬 문명이 근처에 없습니다.' };
+        var foe0 = SIM.findNearestOtherCiv(st, p, cw, cw.homeLat, cw.homeLon);
+        if (!foe0) return { ok: false, msg: '이 행성에는 정복할 이웃 나라가 없습니다.' };
+        st.power -= def.cost;
+        setRel(cw, foe0, -200);
+        cw.conquerT = 42;
+        SIM.addEffect(st, { type: 'battle', planetId: p.id, lat: foe0.homeLat, lon: foe0.homeLon, dur: 3.0, color: '#ff8a5a', small: 1 });
+        SIM.log(st, '⚔ 신의 명으로 ' + cw.name + '이(가) ' + foe0.name + '에게 전쟁을 선포했다!', 'war');
+        st.sfxWar = true;
+        return { ok: true, msg: cw.name + ' → ' + foe0.name + ' 정복 전쟁 시작', civ: cw };
       }
       case 'beast': {
         var c5 = SIM.nearestCiv(st, p, lat, lon);
@@ -967,6 +1199,496 @@
     return out;
   };
 
+  /* ================= 문명·국가 영토 시스템 ================= */
+  var TW = 240, TH = 120;
+  SIM.TW = TW; SIM.TH = TH;
+  var TERR_TICK = 6; /* 게임 시간 단위마다 영토 갱신 */
+
+  function terrOf(p) {
+    if (!p.terr) p.terr = { w: TW, h: TH, owner: new Int16Array(TW * TH), lists: {}, land: 0, claimed: 0, version: 0, borders: null, _land: null, counts: {}, centroid: {} };
+    return p.terr;
+  }
+  SIM.terrOf = terrOf;
+
+  function cellIndex(p, lat, lon) {
+    var x = Math.floor(((lon + Math.PI) / U.TAU) * TW); x = ((x % TW) + TW) % TW;
+    var y = U.clamp(Math.floor(((Math.PI / 2 - lat) / Math.PI) * TH), 0, TH - 1);
+    return y * TW + x;
+  }
+  function cellLat(i) { return (0.5 - (Math.floor(i / TW) + 0.5) / TH) * Math.PI; }
+  function cellLon(i) { return (((i % TW) + 0.5) / TW) * U.TAU - Math.PI; }
+  SIM.cellLL = function (i) { return { lat: cellLat(i), lon: cellLon(i) }; };
+  SIM.cellIndex = function (p, lat, lon) { return cellIndex(p, lat, lon); };
+  SIM.cellMeta = function (i) { return { x: i % TW, y: Math.floor(i / TW) }; };
+
+  function buildLand(T, p) {
+    if (T._land) return;
+    var s = SIM.ensureSurface(p);
+    var L = new Uint8Array(TW * TH), n = 0;
+    for (var y = 0; y < TH; y++) {
+      var lat = (0.5 - (y + 0.5) / TH) * Math.PI;
+      for (var x = 0; x < TW; x++) {
+        var lon = ((x + 0.5) / TW) * U.TAU - Math.PI;
+        var sm = SIM.sample(s, lat, lon);
+        if (sm.h > p.sea + 0.022) { L[y * TW + x] = 1; n++; }
+      }
+    }
+    T._land = L; T.land = n;
+  }
+
+  function neighbors4(i) {
+    var x = i % TW, y = Math.floor(i / TW);
+    var out = [y * TW + ((x + 1) % TW), y * TW + ((x + TW - 1) % TW)];
+    if (y > 0) out.push((y - 1) * TW + x);
+    if (y < TH - 1) out.push((y + 1) * TW + x);
+    return out;
+  }
+
+  function terrAdd(T, i, id) {
+    T.owner[i] = id;
+    var L = T.lists[id] || (T.lists[id] = []);
+    L.push(i);
+    T.counts[id] = (T.counts[id] || 0) + 1;
+  }
+  function terrRemove(T, i, id) {
+    T.owner[i] = 0;
+    var L = T.lists[id]; if (!L) return;
+    for (var k = 0; k < L.length; k++) if (L[k] === i) { L[k] = L[L.length - 1]; L.pop(); break; }
+    T.counts[id] = Math.max(0, (T.counts[id] || 1) - 1);
+  }
+
+  function nearestLandCell(T, ci) {
+    if (T._land[ci]) return ci;
+    var x0 = ci % TW, y0 = Math.floor(ci / TW);
+    for (var r = 1; r <= 9; r++) {
+      var best = -1, bd = 1e9;
+      for (var dy = -r; dy <= r; dy++) {
+        var y = y0 + dy; if (y < 0 || y >= TH) continue;
+        for (var dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          var x = ((x0 + dx) % TW + TW) % TW;
+          var i = y * TW + x;
+          if (!T._land[i]) continue;
+          var cl = Math.max(0.25, Math.cos((0.5 - (y + 0.5) / TH) * Math.PI));
+          var d = dx * cl * dx * cl + dy * dy;
+          if (d < bd) { bd = d; best = i; }
+        }
+      }
+      if (best >= 0) return best;
+    }
+    return ci;
+  }
+
+  function claimQuotas(T, civs) {
+    var ws = [], sum = 0, i;
+    for (i = 0; i < civs.length; i++) {
+      var w = Math.pow(Math.max(1000, civs[i].pop), 0.24) * (0.55 + civs[i].tech);
+      ws.push(w); sum += w;
+    }
+    var out = [];
+    for (i = 0; i < civs.length; i++) out.push(Math.max(12, Math.round(T.land * 0.62 * ws[i] / Math.max(1e-6, sum))));
+    return out;
+  }
+
+  function landCellCount(p) {
+    var T = terrOf(p);
+    if (!T._land) buildLand(T, p);
+    return T.land;
+  }
+  SIM.landCellCount = function (p) { return landCellCount(p); };
+
+  function updateCentroids(p) {
+    var T = p.terr; if (!T) return;
+    T.centroid = {};
+    for (var id in T.lists) {
+      var L = T.lists[id]; if (!L || !L.length) continue;
+      var sx = 0, sy = 0, sz = 0;
+      for (var k = 0; k < L.length; k++) {
+        var i = L[k], lat = cellLat(i), lon = cellLon(i), cl = Math.cos(lat);
+        sx += cl * Math.cos(lon); sy += Math.sin(lat); sz += cl * Math.sin(lon);
+      }
+      var len = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1;
+      T.centroid[id] = { lat: Math.asin(U.clamp(sy / len, -1, 1)), lon: Math.atan2(sz / len, sx / len), n: L.length };
+    }
+  }
+
+  function markTerr(p) {
+    var T = p.terr; if (!T) return;
+    T.claimed = 0;
+    for (var id in T.counts) T.claimed += T.counts[id];
+    T.version++;
+    T.borders = null;
+    p.surfDirty = true;
+    p.terrDirty = true;
+  }
+
+  SIM.ensureTerritory = function (st, p) {
+    if (p.terr) {
+      if (!p.terr._land) {
+        if (p.gas) { p.terr._land = new Uint8Array(TW * TH); p.terr.land = 0; }
+        else { buildLand(p.terr, p); rebuildListsFromOwner(st, p); }
+      }
+      st._terrP = st._terrP || {}; st._terrP[p.id] = p;
+      return p.terr;
+    }
+    var T = terrOf(p);
+    st._terrP = st._terrP || {}; st._terrP[p.id] = p;
+    if (p.gas) { T._land = new Uint8Array(TW * TH); T.land = 0; return T; }
+    buildLand(T, p);
+    SIM.rebuildTerritory(st, p, true);
+    return T;
+  };
+
+  function rebuildListsFromOwner(st, p) {
+    var T = p.terr; if (!T) return;
+    T.lists = {}; T.counts = {}; T.claimed = 0;
+    for (var i = 0; i < T.owner.length; i++) {
+      var o = T.owner[i]; if (!o) continue;
+      (T.lists[o] || (T.lists[o] = [])).push(i);
+      T.counts[o] = (T.counts[o] || 0) + 1; T.claimed++;
+    }
+    for (var k = 0; k < p.civs.length; k++) {
+      var c = SIM.civ(st, p.civs[k]); if (!c) continue;
+      if (c.capitalCell === undefined) c.capitalCell = cellIndex(p, c.homeLat, c.homeLon);
+    }
+    updateCentroids(p);
+    T.borders = null;
+    T.version++;
+  }
+
+  SIM.rebuildTerritory = function (st, p, clear) {
+    var T = p.terr; if (!T) return;
+    var owner = T.owner, i, k;
+    if (clear) { owner.fill(0); T.lists = {}; T.counts = {}; }
+    var civs = p.civs.map(function (id) { return SIM.civ(st, id); }).filter(function (c) { return c && c.alive; });
+    if (!civs.length) { T.claimed = 0; T.version++; return; }
+    var quotas = claimQuotas(T, civs);
+    var queues = [], claimed = [], seeds = [];
+    var seen = [];
+    for (i = 0; i < civs.length; i++) seen.push(new Uint8Array(TW * TH));
+    for (i = 0; i < civs.length; i++) {
+      var c = civs[i];
+      var ci = nearestLandCell(T, cellIndex(p, c.homeLat, c.homeLon));
+      seeds.push(ci); c.capitalCell = ci;
+      c.homeLat = cellLat(ci); c.homeLon = cellLon(ci);
+      if (c.cities.length) { c.cities[0].lat = c.homeLat; c.cities[0].lon = c.homeLon; }
+      var q0 = [ci];
+      if (c.cores) {
+        for (var ck = 0; ck < c.cores.length; ck++) {
+          var qi = nearestLandCell(T, cellIndex(p, c.cores[ck].lat, c.cores[ck].lon));
+          if (q0.indexOf(qi) < 0) q0.push(qi);
+        }
+      }
+      queues.push(q0); claimed.push(0);
+    }
+    // 다중 시작 BFS(물결 확장): 모든 나라의 씨앗에서 매 물결마다 한 겹씩 넓히고 먼저 닿는 나라가 가져간다
+    var front = [], nCiv = civs.length;
+    for (i = 0; i < nCiv; i++) front.push([]);
+    for (i = 0; i < nCiv; i++) {
+      var q0 = queues[i];
+      for (var s0 = 0; s0 < q0.length; s0++) {
+        var c0 = q0[s0];
+        if (T._land[c0] && owner[c0] === 0) { terrAdd(T, c0, civs[i].id); claimed[i]++; front[i].push(c0); }
+      }
+    }
+    var wave = 0, guard = 4000;
+    while (guard-- > 0) {
+      var any = false, nextF = [];
+      for (i = 0; i < nCiv; i++) nextF.push([]);
+      for (var kk = 0; kk < nCiv; kk++) {
+        var k2 = (kk + wave) % nCiv;
+        if (claimed[k2] >= quotas[k2] || !front[k2].length) continue;
+        var f2 = front[k2];
+        for (var fi = 0; fi < f2.length && claimed[k2] < quotas[k2]; fi++) {
+          var cur2 = f2[fi];
+          var nb2 = neighbors4(cur2);
+          for (var m2 = 0; m2 < nb2.length && claimed[k2] < quotas[k2]; m2++) {
+            var j2 = nb2[m2];
+            if (T._land[j2] && owner[j2] === 0) {
+              terrAdd(T, j2, civs[k2].id); claimed[k2]++; nextF[k2].push(j2); any = true;
+            }
+          }
+        }
+      }
+      front = nextF;
+      wave++;
+      if (!any) break;
+    }
+    // 수도가 남의 영토에 밀려 빈 영토가 된 나라
+    for (k = 0; k < civs.length; k++) {
+      if ((T.counts[civs[k].id] || 0) === 0) {
+        var si = seeds[k];
+        if (owner[si] !== 0) terrRemove(T, si, owner[si]);
+        terrAdd(T, si, civs[k].id);
+      }
+    }
+    // 영토 안에 도시들을 흩어 놓는다(도시 불빛·수도 표시용)
+    for (k = 0; k < civs.length; k++) {
+      var cv = civs[k], L = T.lists[cv.id] || [];
+      var want = Math.min(8, 1 + Math.round(cv.tech * 5));
+      var tries = 0;
+      while (cv.cities.length < want && L.length > 4 && tries++ < 60) {
+        var cell = L[(Math.random() * L.length) | 0];
+        var la = cellLat(cell), lo = cellLon(cell);
+        var dup = false;
+        for (var d2 = 0; d2 < cv.cities.length; d2++) {
+          var ct = cv.cities[d2];
+          if (Math.abs(ct.lat - la) < 0.12 && Math.abs(ct.lon - lo) < 0.12) { dup = true; break; }
+        }
+        if (!dup) addCity(st, cv, p, la, lo, (p.earth ? 0.28 : 0.35) + cv.tech * (p.earth ? 0.32 : 0.6) + Math.random() * 0.12);
+      }
+      // 도시가 영토 밖이면 영토 안으로
+      for (var c2 = 1; c2 < cv.cities.length; c2++) {
+        var city = cv.cities[c2];
+        if (owner[cellIndex(p, city.lat, city.lon)] !== cv.id && L.length) {
+          var cl2 = L[(Math.random() * L.length) | 0];
+          city.lat = cellLat(cl2); city.lon = cellLon(cl2);
+        }
+      }
+    }
+    updateCentroids(p);
+    markTerr(p);
+  };
+
+  function claimFrontier(T, civId, L) {
+    var tries = Math.min(L.length, 26);
+    for (var t = 0; t < tries; t++) {
+      var idx = L[(Math.random() * L.length) | 0];
+      var nb = neighbors4(idx);
+      if (Math.random() < 0.5) { var sw = nb[0]; nb[0] = nb[1]; nb[1] = sw; }
+      if (Math.random() < 0.5) { var sw2 = nb[2]; nb[2] = nb[3]; nb[3] = sw2; }
+      for (var k = 0; k < nb.length; k++) {
+        var j = nb[k];
+        if (T._land[j] && T.owner[j] === 0) { terrAdd(T, j, civId); return j; }
+      }
+    }
+    return -1;
+  }
+
+  function captureCell(T, attId, defId) {
+    var LA = T.lists[attId], LD = T.lists[defId];
+    if (!LA || !LD || !LA.length || !LD.length) return -1;
+    var t, k, idx, nb;
+    for (t = 0; t < 36; t++) {
+      idx = LD[(Math.random() * LD.length) | 0];
+      nb = neighbors4(idx);
+      for (k = 0; k < nb.length; k++) {
+        if (T.owner[nb[k]] === attId) { terrRemove(T, idx, defId); terrAdd(T, idx, attId); return idx; }
+      }
+    }
+    for (t = 0; t < 36; t++) {
+      idx = LA[(Math.random() * LA.length) | 0];
+      nb = neighbors4(idx);
+      for (k = 0; k < nb.length; k++) {
+        if (T.owner[nb[k]] === defId) { var j = nb[k]; terrRemove(T, j, defId); terrAdd(T, j, attId); return j; }
+      }
+    }
+    return -1;
+  }
+
+  function annexCiv(st, p, att, def) {
+    if (!def.alive) return;
+    var T = p.terr;
+    var L = T.lists[def.id] || [];
+    for (var k = L.length - 1; k >= 0; k--) {
+      var i = L[k]; terrRemove(T, i, def.id); terrAdd(T, i, att.id);
+    }
+    def.alive = false;
+    def.annexedBy = att.id;
+    att.pop += def.pop * 0.6;
+    att.wars++; def.wars++; st.wars++;
+    def.cities = [];
+    SIM.log(st, '🏴 ' + att.name + '이(가) ' + def.name + '을(를) 전쟁으로 합병했다! ' + p.name + ' 영토가 하나로 합쳐졌다.', 'war');
+    SIM.addEffect(st, { type: 'battle', planetId: p.id, lat: def.homeLat, lon: def.homeLon, dur: 3.2, color: '#ff8a5a', small: 1 });
+    st.sfxWar = true;
+    p.surfDirty = true; st.stageDirty = true;
+  }
+
+  function territoryTick(st, p) {
+    var T = p.terr; if (!T || !T._land || !T.land) return;
+    var civs = p.civs.map(function (id) { return SIM.civ(st, id); }).filter(function (c) { return c && c.alive; });
+    var changed = false, i, k;
+    // 멸망한 나라 영토 정리
+    for (i = 0; i < p.civs.length; i++) {
+      var cd = SIM.civ(st, p.civs[i]);
+      if (cd && !cd.alive && T.lists[cd.id] && T.lists[cd.id].length) {
+        var Ld = T.lists[cd.id];
+        while (Ld.length) terrRemove(T, Ld[Ld.length - 1], cd.id);
+        changed = true;
+      }
+    }
+    if (!civs.length) { if (changed) { updateCentroids(p); markTerr(p); } return; }
+    var quotas = claimQuotas(T, civs), quotaById = {};
+    for (i = 0; i < civs.length; i++) quotaById[civs[i].id] = quotas[i];
+
+    // 1) 개척·성장: 빈 땅으로 영토 확장
+    for (k = 0; k < civs.length; k++) {
+      var c = civs[k];
+      if (c.conquerT > 0) c.conquerT -= TERR_TICK;
+      var L = T.lists[c.id] || (T.lists[c.id] = []);
+      if (!L.length) continue;
+      var want = 1 + (c.tech > 0.55 ? 1 : 0) + (c.bless > 0 ? 3 : 0) + (c.pop > 5e8 ? 1 : 0);
+      if (L.length >= quotaById[c.id]) want = 0;
+      for (var g = 0; g < want; g++) {
+        if (claimFrontier(T, c.id, L) < 0) break;
+        changed = true;
+      }
+    }
+    // 2) 전쟁: 국경을 밀고 상대 영토를 점령
+    for (var a = 0; a < civs.length; a++) {
+      var att = civs[a];
+      if (!att.alive) continue;
+      for (var b = 0; b < civs.length; b++) {
+        if (a === b) continue;
+        var def = civs[b];
+        if (!def.alive) continue;
+        if (SIM.rel(att, def) > -30) continue;
+        var pa = Math.pow(Math.max(1000, att.pop), 0.30) * (0.55 + att.tech) * (att.conquerT > 0 ? 2.4 : 1) * (0.78 + Math.random() * 0.44);
+        var pb = Math.pow(Math.max(1000, def.pop), 0.30) * (0.55 + def.tech) * (def.conquerT > 0 ? 2.4 : 1) * (0.78 + Math.random() * 0.44);
+        if (pa <= pb) continue;
+        var cell = captureCell(T, att.id, def.id);
+        if (cell < 0) continue;
+        changed = true;
+        att.wars++; def.wars++; st.wars++;
+        def.pop *= 0.992;
+        if (Math.random() < 0.4) {
+          var ll = SIM.cellLL(cell);
+          SIM.addEffect(st, { type: 'battle', planetId: p.id, lat: ll.lat, lon: ll.lon, dur: 2.4, color: '#ff8a5a', small: 1 });
+        }
+        if (Math.random() < 0.45) SIM.log(st, '⚔ ' + att.name + '이(가) ' + def.name + '의 국경을 밀어냈다. (남은 영토 ' + (T.counts[def.id] || 0) + '칸)', 'war');
+        if ((T.counts[def.id] || 0) <= 0 || (def.capitalCell !== undefined && T.owner[def.capitalCell] === att.id)) {
+          annexCiv(st, p, att, def);
+        }
+      }
+    }
+    if (changed) {
+      updateCentroids(p);
+      markTerr(p);
+      st.stageDirty = true;
+    }
+    T._lastT = st.time;
+  }
+
+  /* 영토 손실(재앙): 반경 안의 땅을 빈 땅으로 */
+  function territoryDamage(st, p, lat, lon, rad, frac) {
+    var T = p.terr; if (!T || !T._land || !T.land) return;
+    var changed = false, x, y;
+    var cr = Math.cos(rad);
+    for (y = 0; y < TH; y++) {
+      var la = (0.5 - (y + 0.5) / TH) * Math.PI;
+      var cl = Math.cos(la), sl = Math.sin(la);
+      for (x = 0; x < TW; x++) {
+        var i = y * TW + x, o = T.owner[i];
+        if (!o) continue;
+        var lo = ((x + 0.5) / TW) * U.TAU - Math.PI;
+        var dot = sl * Math.sin(lat) + cl * Math.cos(lat) * Math.cos(lo - lon);
+        if (dot < cr) continue;
+        if (Math.random() < frac) { terrRemove(T, i, o); changed = true; }
+      }
+    }
+    if (changed) { updateCentroids(p); markTerr(p); }
+  }
+
+  /* 새 나라/문명의 영토를 수도 주변에 세우고, 빈 땅(모자라면 이웃 영토)을 조금씩 가져온다 */
+  function claimAround(st, p, civ, lat, lon, n) {
+    var T = p.terr; if (!T || !T._land) return;
+    var start = nearestLandCell(T, cellIndex(p, lat, lon));
+    civ.capitalCell = start;
+    civ.homeLat = cellLat(start); civ.homeLon = cellLon(start);
+    if (civ.cities.length) { civ.cities[0].lat = civ.homeLat; civ.cities[0].lon = civ.homeLon; }
+    if (T.owner[start] && T.owner[start] !== civ.id) terrRemove(T, start, T.owner[start]);
+    if (T.owner[start] !== civ.id) terrAdd(T, start, civ.id);
+    var seen = new Uint8Array(TW * TH);
+    var q = [start], got = 1, guard = 1200;
+    seen[start] = 1;
+    while (q.length && got < n && guard-- > 0) {
+      var cur = q.shift();
+      var nb = neighbors4(cur);
+      if (Math.random() < 0.5) { var sw = nb[0]; nb[0] = nb[1]; nb[1] = sw; }
+      for (var k = 0; k < nb.length; k++) {
+        var j = nb[k];
+        if (seen[j] || !T._land[j]) continue;
+        seen[j] = 1;
+        q.push(j);
+        var o = T.owner[j];
+        if (o === civ.id) continue;
+        if (o) terrRemove(T, j, o);
+        terrAdd(T, j, civ.id);
+        got++;
+        if (got >= n) break;
+      }
+    }
+    updateCentroids(p);
+    markTerr(p);
+  }
+
+  function terrStep(st) {
+    if (!st._terrP) return;
+    for (var id in st._terrP) {
+      var p = st._terrP[id];
+      if (!p || !p.terr) continue;
+      if (st.time - (p.terr._lastT || 0) < TERR_TICK) continue;
+      territoryTick(st, p);
+    }
+  }
+
+  /* 영토 점유율 통계 (UI·렌더용) */
+  SIM.territoryStats = function (st, p) {
+    var out = [];
+    if (!p) return out;
+    var T = p.terr;
+    var includeAlive = function (c) { return c && c.alive; };
+    var civs = p.civs.map(function (id) { return SIM.civ(st, id); }).filter(includeAlive);
+    if (!T || !T._land) {
+      civs.forEach(function (c) { out.push({ civ: c, cells: 0, share: 0, rate: 0 }); });
+      return out;
+    }
+    var total = Math.max(1, T.land), claimed = 0, i;
+    for (i = 0; i < civs.length; i++) claimed += (T.counts[civs[i].id] || 0);
+    for (i = 0; i < civs.length; i++) {
+      var c2 = civs[i], cells = T.counts[c2.id] || 0;
+      out.push({ civ: c2, cells: cells, share: cells / total * 100, rate: claimed ? cells / claimed * 100 : 0 });
+    }
+    out.sort(function (a, b) { return b.cells - a.cells; });
+    return out;
+  };
+  SIM.territoryClaimed = function (p) {
+    if (!p || !p.terr || !p.terr._land || !p.terr.land) return 0;
+    return p.terr.claimed / p.terr.land * 100;
+  };
+
+  /* 외교 상태 */
+  SIM.diploClass = function (v) {
+    if (v <= -30) return { code: 'war', label: '전쟁', icon: '⚔', color: '#ff8a6a' };
+    if (v >= 25) return { code: 'ally', label: '동맹', icon: '🤝', color: '#8ef2c8' };
+    return { code: 'neutral', label: '중립', icon: '·', color: '#9fb0cc' };
+  };
+  SIM.civDiplomacy = function (st, civ) {
+    var wars = [], allies = [];
+    var ref = st._p[civ.planetId];
+    var list = ref ? ref.p.civs : [];
+    for (var i = 0; i < list.length; i++) {
+      var o = SIM.civ(st, list[i]);
+      if (!o || !o.alive || o.id === civ.id) continue;
+      var v = SIM.rel(civ, o);
+      if (v <= -30) wars.push(o); else if (v >= 25) allies.push(o);
+    }
+    var code = wars.length ? 'war' : (allies.length ? 'ally' : 'neutral');
+    var d = SIM.diploClass(code === 'war' ? -50 : (code === 'ally' ? 40 : 0));
+    d.wars = wars; d.allies = allies;
+    return d;
+  };
+  SIM.findNearestOtherCiv = function (st, p, civ, lat, lon) {
+    var best = null, bd = 1e9;
+    for (var i = 0; i < p.civs.length; i++) {
+      var c = SIM.civ(st, p.civs[i]);
+      if (!c || !c.alive || c.id === civ.id) continue;
+      var d = Math.acos(U.clamp(Math.sin(lat) * Math.sin(c.homeLat) + Math.cos(lat) * Math.cos(c.homeLat) * Math.cos(c.homeLon - lon), -1, 1));
+      if (d < bd) { bd = d; best = c; }
+    }
+    return best;
+  };
+
   /* ================= 목표 ================= */
   SIM.resetObjectives = function (st) {
     st.objectives = [
@@ -1021,13 +1743,32 @@
   };
 
   /* ================= 저장 ================= */
+  function rleEncode(arr) {
+    var out = [], i = 0, n = arr.length;
+    while (i < n) {
+      var v = arr[i], j = i + 1;
+      while (j < n && arr[j] === v) j++;
+      out.push((j - i) + ':' + v);
+      i = j;
+    }
+    return out.join(',');
+  }
+  function rleDecode(str, out) {
+    var parts = (str || '').split(','), pos = 0;
+    for (var i = 0; i < parts.length; i++) {
+      var kv = parts[i].split(':');
+      var cnt = parseInt(kv[0], 10) | 0, v = parseInt(kv[1], 10) | 0;
+      for (var k = 0; k < cnt && pos < out.length; k++) out[pos++] = v;
+    }
+  }
   SIM.serialize = function (st) {
     var civs = st.civs.map(function (c) {
       return {
         id: c.id, n: c.name, sp: c.species, pid: c.planetId, pop: Math.round(c.pop), tech: +c.tech.toFixed(4),
         st: c.stage, born: Math.round(c.born), alive: c.alive, rel: c.relation, col: c.color,
         ci: c.cities.map(function (x) { return [ +x.lat.toFixed(3), +x.lon.toFixed(3), +x.size.toFixed(2) ]; }),
-        hl: [+c.homeLat.toFixed(3), +c.homeLon.toFixed(3)], ll: Math.round(c.lastLaunch), pa: c.parent || 0, mi: c.mine ? 1 : 0
+        hl: [+c.homeLat.toFixed(3), +c.homeLon.toFixed(3)], ll: Math.round(c.lastLaunch), pa: c.parent || 0, mi: c.mine ? 1 : 0,
+        en: c.earthNation ? 1 : 0
       };
     });
     var ships = st.ships.slice(0, 40).map(function (s) {
@@ -1035,16 +1776,21 @@
     });
     var edits = {};
     st.galaxies.forEach(function (gl) { gl.systems.forEach(function (sy) { sy.planets.forEach(function (p) { if (p.edits && p.edits.length) edits[p.id] = p.edits.slice(-400); }); }); });
+    var terr = {};
+    for (var tid in (st._terrP || {})) {
+      var tp = st._terrP[tid];
+      if (tp && tp.terr && tp.terr._land && tp.terr.claimed > 0) terr[tid] = rleEncode(tp.terr.owner);
+    }
     return {
-      v: 4, seed: st.seed, god: st.godName, time: Math.round(st.time), power: Math.round(st.power),
-      idc: st.idc, civs: civs, ships: ships, edits: edits, obj: st.objDone,
+      v: 5, seed: st.seed, god: st.godName, time: Math.round(st.time), power: Math.round(st.power),
+      idc: st.idc, civs: civs, ships: ships, edits: edits, terr: terr, obj: st.objDone,
       visited: st.visited, wars: st.wars, colonies: st.colonies, kills: st.kills,
       log: st.log.slice(-40), created: st.createdAt
     };
   };
 
   SIM.applySave = function (st, sv) {
-    if (!sv || sv.v !== 4) return st;
+    if (!sv || sv.v !== 5) return st;
     try {
       st.godName = sv.god || '';
       st.time = sv.time || 0;
@@ -1060,7 +1806,7 @@
         if (ref) { ref.p.edits = sv.edits[pid]; ref.p.surf = null; }
       }
       // 기존 초기 문명 제거 후 저장된 문명으로 교체
-      st.galaxies.forEach(function (gl) { gl.systems.forEach(function (sy) { sy.planets.forEach(function (p) { p.civs = []; p.surfDirty = true; }); }); });
+      st.galaxies.forEach(function (gl) { gl.systems.forEach(function (sy) { sy.planets.forEach(function (p) { p.civs = []; p.surfDirty = true; p.terr = null; }); }); });
       st.civs = [];
       (sv.civs || []).forEach(function (c) {
         var ref = st._p[c.pid]; if (!ref) return;
@@ -1068,7 +1814,7 @@
           id: c.id, name: c.n, species: c.sp, planetId: c.pid, pop: c.pop, tech: c.tech, stage: c.st,
           born: c.born, alive: c.alive, relation: c.rel || {}, cities: (c.ci || []).map(function (x) { return { lat: x[0], lon: x[1], size: x[2], t: 0 }; }),
           color: c.col, homeLat: c.hl ? c.hl[0] : 0, homeLon: c.hl ? c.hl[1] : 0, lastLaunch: c.ll || 0,
-          bless: 0, parent: c.pa || 0, wars: 0, kills: 0, mine: c.mi || 0
+          bless: 0, parent: c.pa || 0, wars: 0, kills: 0, mine: c.mi || 0, earthNation: c.en || 0
         };
         ref.p.civs.push(civ.id);
         st.civs.push(civ);
@@ -1078,6 +1824,17 @@
       });
       SIM.reindexCivs(st);
       st.galaxies.forEach(function (gl) { gl.systems.forEach(function (sy) { sy.planets.forEach(function (p) { p.edits = p.edits || []; }); }); });
+      // 저장된 영토 복원
+      st._terrP = {};
+      for (var tpid in (sv.terr || {})) {
+        var tref = st._p[tpid]; if (!tref) continue;
+        var p2 = tref.p;
+        var T = terrOf(p2);
+        T.owner = new Int16Array(TW * TH);
+        rleDecode(sv.terr[tpid], T.owner);
+        T._land = null; T.borders = null; T.version++;
+        st._terrP[p2.id] = p2;
+      }
       st.surfDirty = true; st.stageDirty = true; st.logDirty = true;
     } catch (e) { }
     return st;

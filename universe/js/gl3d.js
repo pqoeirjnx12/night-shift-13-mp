@@ -121,6 +121,7 @@
       G.gal = new THREE.Group(); G.root.add(G.gal);
       G.pl = new THREE.Group(); G.root.add(G.pl);
       G.fx = new THREE.Group(); G.pl.add(G.fx);
+      G.sysG = new THREE.Group(); G.root.add(G.sysG); G.sysG.visible = false;
       G.bg = new THREE.Group(); G.root.add(G.bg);
       buildStarfield();
       buildFarGalaxies();
@@ -276,6 +277,7 @@
     });
     G.level = 'universe';
     G.pl.visible = false; G.gal.visible = false; G.uni.visible = true;
+    if (G.sysG) G.sysG.visible = false;
   };
 
   /* ---------- 은하(항성계) 뷰 ---------- */
@@ -299,45 +301,58 @@
       sp.position.set(sys.x * SC_G, sys.y * SC_G, sys.z * SC_G);
       G.gal.add(sp);
       // 궤도
+      var orbK = sys.orbitK || 0.22;
       sys.planets.forEach(function (p, i) {
-        var orb = new THREE.Mesh(new THREE.RingGeometry(p.orbitR * 0.22 * 0.96, p.orbitR * 0.22 + 0.004, 48),
+        var orb = new THREE.Mesh(new THREE.RingGeometry(p.orbitR * orbK * 0.96, p.orbitR * orbK + 0.003, 48),
           new THREE.MeshBasicMaterial({ color: 0x8fb4ff, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
         orb.rotation.x = Math.PI / 2 + p.incl;
         orb.position.copy(sp.position);
         G.gal.add(orb);
-        var pm = new THREE.Mesh(new THREE.SphereGeometry(0.026 + p.radius * 0.020, 12, 10),
+        var pm = new THREE.Mesh(new THREE.SphereGeometry(0.020 + p.radius * 0.014, 12, 10),
           new THREE.MeshBasicMaterial({ color: new THREE.Color((DATA.TYPE_BY_ID[p.typeId] || {}).layers ? DATA.TYPE_BY_ID[p.typeId].layers[5] : '#9ab') }));
+        if (p.earth) pm.material.color.set(0x5fb4ff);
         G.gal.add(pm);
-        p._mesh = pm; p._orb = orb;
+        p._mesh = pm; p._orb = orb; p._orbK = orbK;
         G.pickables.push({ kind: 'planet', id: p.id, obj: pm, r: 0.05 });
       });
       G.pickables.push({ kind: 'system', id: sys.id, obj: sp, r: sz * 1.3 });
-      var lb = labelTex(sys.name, 'rgba(200,220,255,0.8)');
-      var ls = new THREE.Sprite(new THREE.SpriteMaterial({ map: lb.tex, transparent: true, depthWrite: false, depthTest: false, opacity: 0.72, sizeAttenuation: false }));
-      ls.scale.set(0.028 * lb.aspect, 0.028, 1);
-      ls.position.set(sys.x * SC_G, sys.y * SC_G - 0.18, sys.z * SC_G);
+      if (sys.sol) {
+        var hl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffd27a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 }));
+        hl.scale.setScalar(sz * 3.4);
+        hl.position.copy(sp.position);
+        G.gal.add(hl);
+      }
+      var lb = sys.sol ? labelTex2('☀ 태양계', '우리 태양계 · 행성 8개', '#ffe6a8', '#9fe4ff') : labelTex(sys.name, 'rgba(200,220,255,0.8)');
+      var ls = new THREE.Sprite(new THREE.SpriteMaterial({ map: lb.tex, transparent: true, depthWrite: false, depthTest: false, opacity: sys.sol ? 0.95 : 0.72, sizeAttenuation: false }));
+      ls.scale.set((sys.sol ? 0.036 : 0.028) * lb.aspect, sys.sol ? 0.036 : 0.028, 1);
+      ls.position.set(sys.x * SC_G, sys.y * SC_G - (sys.sol ? 0.24 : 0.18), sys.z * SC_G);
       G.gal.add(ls);
     });
     G.level = 'galaxy';
     G.galGalaxy = gal;
     G.pl.visible = false; G.uni.visible = false; G.gal.visible = true;
+    if (G.sysG) G.sysG.visible = false;
   };
 
   /* ---------- 행성 뷰 ---------- */
-  var planetShader = null;
-  function planetMaterial(t, surf, sunDir) {
-    var pal = (t.layers || DATA.PLANET_TYPES[0].layers).map(function (h) { return new THREE.Color(h); });
+  function planetMaterial(t, surf, sunDir, p) {
+    var palHex = (p && p.earth) ? DATA.EARTH_PALETTE : (t.layers || DATA.PLANET_TYPES[0].layers);
+    var pal = palHex.map(function (h) { return new THREE.Color(h); });
     while (pal.length < 10) pal.push(pal[pal.length - 1]);
     var mat = new THREE.ShaderMaterial({
       uniforms: {
         uH: { value: surf.tex },
         uSun: { value: sunDir },
-        uSea: { value: t.sea },
+        uSea: { value: p ? p.sea : t.sea },
         uDisp: { value: t.gas ? 0.0 : 0.055 },
         uTime: { value: 0 },
         uAtmo: { value: new THREE.Color(t.atmo || '#7fb4ff') },
         uGas: { value: t.gas ? 1 : 0 },
         uZoom: { value: 8.0 },
+        uEarth: { value: p && p.earth ? 1 : 0 },
+        uSpot: { value: p && p.spot ? 1 : 0 },
+        uTerrOn: { value: 0 },
+        uTerr: { value: null },
         uP0: { value: pal[0] }, uP1: { value: pal[1] }, uP2: { value: pal[2] }, uP3: { value: pal[3] },
         uP4: { value: pal[4] }, uP5: { value: pal[5] }, uP6: { value: pal[6] }, uP7: { value: pal[7] },
         uP8: { value: pal[8] }, uP9: { value: pal[9] }
@@ -356,10 +371,10 @@
         '}'
       ].join('\n'),
       fragmentShader: [
-        'uniform sampler2D uH; uniform vec3 uSun; uniform float uSea; uniform float uTime; uniform float uGas;',
+        'uniform sampler2D uH; uniform sampler2D uTerr; uniform vec3 uSun; uniform float uSea; uniform float uTime; uniform float uGas;',
         'uniform vec3 uAtmo;',
         'uniform vec3 uP0,uP1,uP2,uP3,uP4,uP5,uP6,uP7,uP8,uP9;',
-        'uniform float uZoom;',
+        'uniform float uZoom; uniform float uEarth; uniform float uSpot; uniform float uTerrOn;',
         'varying vec2 vUv; varying vec3 vN; varying vec3 vP;',
         'float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }',
         'float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
@@ -380,14 +395,51 @@
         '  float sea = uSea;',
         '  vec3 col;',
         '  if(uGas > 0.5){',
-        '    float band = sin((vUv.y-0.5)*36.0 + sin(vUv.x*8.0)*0.6) * 0.5 + 0.5;',
-        '    col = mix(uP1, uP4, band*0.75 + h*0.35);',
-        '    col = mix(col, uP6, smoothstep(0.55,0.9,band)*0.3);',
+        '    float by = (vUv.y-0.5)*34.0 + sin(vUv.x*8.0)*0.55 + (h-0.5)*7.0;',
+        '    float band = sin(by) * 0.5 + 0.5;',
+        '    float band2 = sin(by*2.6 + 1.3) * 0.5 + 0.5;',
+        '    col = mix(uP1, uP4, band);',
+        '    col = mix(col, uP2, smoothstep(0.5, 0.88, band2) * 0.55);',
+        '    col = mix(col, uP6, smoothstep(0.62, 0.95, band) * 0.38);',
+        '    if (uSpot > 0.5) {',
+        '      float sdx = abs(vUv.x - 0.64); sdx = min(sdx, 1.0 - sdx);',
+        '      float sdy = vUv.y - 0.40;',
+        '      float sr = sqrt((sdx/0.032)*(sdx/0.032) + (sdy/0.018)*(sdy/0.018));',
+        '      float sp = smoothstep(1.05, 0.45, sr);',
+        '      col = mix(col, vec3(0.93, 0.84, 0.72), smoothstep(1.35, 0.95, sr) * (1.0 - sp) * 0.25);',
+        '      col = mix(col, vec3(0.78, 0.30, 0.17), sp * 0.88);',
+        '    }',
         '  } else {',
         '    float t = (h - sea) / max(0.001, 1.0-sea);',
         '    if(h < sea){ t = h/sea*0.30; } else { t = 0.30 + pow(t, 0.45)*0.70; }',
         '    col = ramp(t);',
-        '    col = mix(col, ramp(0.42 + veg*0.22), smoothstep(sea+0.004, sea+0.05, h) * 0.55 * (0.35+veg));',
+        '    if (uEarth > 0.5) {',
+        '      if (h < sea) {',
+        '        float dpt = clamp((sea - h) / max(0.001, sea), 0.0, 1.0);',
+        '        col = mix(uP2, uP0, pow(dpt, 0.55));',
+        '      } else {',
+        '        float mm = clamp((h - sea) / max(0.001, 1.0 - sea), 0.0, 1.0);',
+        '        float dry = 1.0 - smoothstep(0.12, 0.62, veg);',
+        '        col = mix(uP4, uP5, smoothstep(0.18, 0.85, veg));',
+        '        col = mix(col, uP3, dry * 0.72);',
+        '        col = mix(col, uP7, smoothstep(0.42, 0.72, mm) * 0.9);',
+        '        col = mix(col, uP8, smoothstep(0.66, 0.82, mm));',
+        '        col = mix(col, uP9, smoothstep(0.84, 0.96, mm));',
+        '      }',
+        '    }',
+        '  }',
+        '  if (uEarth > 0.5) {',
+        '    float latN = (vUv.y - 0.5) * 3.14159265;',
+        '    float nI = vn(vUv * vec2(64.0, 32.0));',
+        '    float ice = smoothstep(1.10, 1.28, abs(latN) + (nI - 0.5) * 0.12);',
+        '    col = mix(col, vec3(0.84, 0.91, 1.0), ice * 0.95);',
+        '  }',
+        '  if (uTerrOn > 0.5) {',
+        '    vec4 tt = texture2D(uTerr, vec2(vUv.x, 1.0 - vUv.y));',
+        '    if (tt.a > 0.01) {',
+        '      float hatch = 0.975 + 0.05 * vn(vUv * vec2(52.0, 26.0));',
+        '      col = mix(col, tt.rgb * hatch, tt.a * 0.38);',
+        '    }',
         '  }',
         '  vec3 N = normalize(vN);',
         '  // 미세 기복 음영',
@@ -399,19 +451,19 @@
         '  float rel = 1.0 - smoothstep(sea, sea+0.03, h);',
         '  vec3 tx = normalize(cross(vec3(0.0,1.0,0.0), normalize(vP)) + vec3(0.0001));',
         '  vec3 ty = normalize(cross(normalize(vP), tx));',
-        '  N = normalize(N + (tx*(hL-hR) + ty*(hD-hU)) * 5.0 * (1.0-rel));',
-        '  float det = smoothstep(4.4, 2.0, uZoom);',
+        '  N = normalize(N + (tx*(hL-hR) + ty*(hD-hU)) * (uEarth > 0.5 ? 0.5 : 5.0) * (1.0-rel));',
+        '  float det = smoothstep(4.4, 2.0, uZoom) * (1.0 - uEarth);',
         '  if (det > 0.002) {',
         '    float landm = smoothstep(sea - 0.004, sea + 0.03, h);',
         '    vec2 qd = vUv * vec2(760.0, 380.0);',
         '    float n1 = vn(qd);',
         '    float n2 = vn(qd * 3.1);',
-        '    col *= 1.0 + ((n1 - 0.5) * 0.40 + (n2 - 0.5) * 0.22) * det * landm;',
+        '    col *= 1.0 + ((n1 - 0.5) * 0.14 + (n2 - 0.5) * 0.08) * det * landm;',
         '    float gx = vn(qd + vec2(1.4, 0.0)) - vn(qd - vec2(1.4, 0.0));',
         '    float gy = vn(qd + vec2(0.0, 1.4)) - vn(qd - vec2(0.0, 1.4));',
         '    vec3 tx2 = normalize(cross(vec3(0.0, 1.0, 0.0), normalize(vP)) + vec3(0.0001));',
         '    vec3 ty2 = normalize(cross(normalize(vP), tx2));',
-        '    N = normalize(N + (tx2 * gx + ty2 * gy) * 2.6 * det * landm);',
+        '    N = normalize(N + (tx2 * gx + ty2 * gy) * 1.6 * det * landm);',
         '    float waterm = 1.0 - smoothstep(sea - 0.004, sea + 0.008, h);',
         '    col = mix(col, col * (1.0 + (vn(vUv * vec2(2400.0, 1200.0)) - 0.5) * 0.26), waterm * det);',
         '  }',
@@ -451,53 +503,422 @@
     });
   }
 
+  /* ---------- 고리 셰이더(매의 띠) ---------- */
+  function ringMaterial(inner, outer, colorA, colorB, op) {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uInner: { value: inner }, uOuter: { value: outer },
+        uC1: { value: new THREE.Color(colorA) }, uC2: { value: new THREE.Color(colorB) },
+        uOp: { value: op === undefined ? 0.9 : op }
+      },
+      vertexShader: 'varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: [
+        'uniform float uInner; uniform float uOuter; uniform vec3 uC1; uniform vec3 uC2; uniform float uOp;',
+        'varying vec3 vPos;',
+        'void main(){',
+        '  float r = length(vPos.xy);',
+        '  float t = clamp((r - uInner) / max(0.0001, uOuter - uInner), 0.0, 1.0);',
+        '  float b1 = sin(t * 46.0 + sin(t * 21.0) * 1.4) * 0.5 + 0.5;',
+        '  float b2 = sin(t * 97.0 + 1.3) * 0.5 + 0.5;',
+        '  float a = (0.42 + 0.58 * b1) * (0.74 + 0.26 * b2);',
+        '  float gap = 1.0 - smoothstep(0.0, 0.045, abs(t - 0.63)) * 0.88;',
+        '  a *= gap;',
+        '  a = clamp(a * 1.55, 0.0, 1.0);',
+        '  a *= smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.95, 1.0, t));',
+        '  vec3 col = mix(uC1, uC2, b1 * 0.65 + t * 0.35);',
+        '  gl_FragColor = vec4(col, a * uOp);',
+        '}'
+      ].join('\n'),
+      transparent: true, depthWrite: false, side: THREE.DoubleSide
+    });
+  }
+
+  function flareTex() {
+    if (P.flare) return P.flare;
+    var c = document.createElement('canvas'); c.width = c.height = 128;
+    var x = c.getContext('2d');
+    x.translate(64, 64);
+    var gr = x.createRadialGradient(0, 0, 0, 0, 0, 62);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.22, 'rgba(255,226,160,0.9)');
+    gr.addColorStop(0.55, 'rgba(255,140,60,0.35)'); gr.addColorStop(1, 'rgba(255,100,40,0)');
+    x.fillStyle = gr;
+    for (var i = 0; i < 14; i++) {
+      x.save(); x.rotate(i * Math.PI / 7 + (i % 2) * 0.17);
+      x.beginPath(); x.moveTo(0, 0);
+      x.quadraticCurveTo(14, 20, 0, 42 + (i % 3) * 9);
+      x.quadraticCurveTo(-14, 20, 0, 0); x.fill();
+      x.restore();
+    }
+    P.flare = new THREE.CanvasTexture(c);
+    return P.flare;
+  }
+
+  function sunTexture() {
+    if (P.sun) return P.sun;
+    var w = 256, h = 128, c = document.createElement('canvas'); c.width = w; c.height = h;
+    var x = c.getContext('2d'), img = x.createImageData(w, h);
+    for (var y = 0; y < h; y++) {
+      for (var xx = 0; xx < w; xx++) {
+        var lat = (0.5 - (y + 0.5) / h) * Math.PI, lon = ((xx + 0.5) / w) * U.TAU - Math.PI;
+        var cl = Math.cos(lat), sx = cl * Math.cos(lon), sy = Math.sin(lat), sz = cl * Math.sin(lon);
+        var n = U.fbm3(sx * 5 + 3, sy * 5 + 7, sz * 5 + 1, 4, 0.55);
+        var n2 = U.fbm3(sx * 14 + 11, sy * 14 + 2, sz * 14 + 5, 3, 0.5);
+        var b = 0.72 + n * 0.42 + (n2 - 0.5) * 0.3;
+        var spot = U.sat((0.42 - n) * 3.5);
+        var o = (y * w + xx) * 4;
+        img.data[o] = U.clamp(255 * b, 0, 255);
+        img.data[o + 1] = U.clamp(190 * b * (0.82 + n * 0.3) - spot * 40, 0, 255);
+        img.data[o + 2] = U.clamp(70 * b * (0.7 + n * 0.4) - spot * 30, 0, 255);
+        img.data[o + 3] = 255;
+      }
+    }
+    x.putImageData(img, 0, 0);
+    P.sun = new THREE.CanvasTexture(c);
+    return P.sun;
+  }
+
+  var sysTexCache = {};
+  function planetTex3D(typeId, isEarth) {
+    var key = typeId + (isEarth ? '_e' : '');
+    if (sysTexCache[key]) return sysTexCache[key];
+    var w = 256, h = 128, c = document.createElement('canvas'); c.width = w; c.height = h;
+    var x = c.getContext('2d');
+    var t = DATA.TYPE_BY_ID[typeId] || DATA.PLANET_TYPES[0];
+    var pal = (isEarth ? DATA.EARTH_PALETTE : t.layers).map(U.hexC);
+    if (isEarth) {
+      for (var yy = 0; yy < h; yy++) {
+        var la = (0.5 - (yy + 0.5) / h) * Math.PI;
+        for (var xx = 0; xx < w; xx++) {
+          var lo = ((xx + 0.5) / w) * U.TAU - Math.PI;
+          var m = SIM.earthMaskAt ? SIM.earthMaskAt(la, lo) : 0;
+          var v = SIM.earthVAt ? SIM.earthVAt(la, lo) : 0.5;
+          var col;
+          if (m > 0.5) {
+            col = U.mixC(pal[4], pal[5], U.sat(v * 1.1));
+            if (v < 0.25) col = U.mixC(pal[3], pal[4], U.sat(v * 2.2));
+            if (Math.abs(la) > 1.1) col = U.mixC(col, pal[9], U.sat((Math.abs(la) - 1.1) * 5));
+          } else {
+            col = U.mixC(pal[1], pal[2], U.sat(1 - (0.5 - m) * 2.4));
+          }
+          x.fillStyle = U.rgb(col); x.fillRect(xx, yy, 1, 1);
+        }
+      }
+    } else if (t.gas) {
+      for (var y = 0; y < h; y++) {
+        var lat = (0.5 - (y + 0.5) / h);
+        var band = Math.sin(lat * 34 + Math.sin(lat * 11) * 1.5) * 0.5 + 0.5;
+        var col2 = U.mixC(pal[1], pal[4], band * 0.8 + 0.1);
+        col2 = U.mixC(col2, pal[6], U.sat((band - 0.62) * 2) * 0.5);
+        x.fillStyle = U.rgb(col2); x.fillRect(0, y, w, 1);
+      }
+      if (typeId === 'jupiter') {
+        x.save(); x.translate(w * 0.64, h * 0.60); x.scale(1, 0.5);
+        var gr = x.createRadialGradient(0, 0, 1, 0, 0, 26);
+        gr.addColorStop(0, 'rgba(190,70,40,0.95)'); gr.addColorStop(0.55, 'rgba(200,110,70,0.65)'); gr.addColorStop(1, 'rgba(200,110,70,0)');
+        x.fillStyle = gr; x.fillRect(-26, -26, 52, 52); x.restore();
+      }
+    } else {
+      var rng = U.mulberry32((typeId.length * 7919 + 13) | 0);
+      for (var y2 = 0; y2 < h; y2++) {
+        for (var x2 = 0; x2 < w; x2++) {
+          var la2 = (0.5 - (y2 + 0.5) / h) * Math.PI, lo2 = ((x2 + 0.5) / w) * U.TAU - Math.PI;
+          var cl2 = Math.cos(la2);
+          var nn = U.fbm3(cl2 * Math.cos(lo2) * 4 + 1, Math.sin(la2) * 4 + 3, cl2 * Math.sin(lo2) * 4 + 5, 4, 0.55);
+          var col3 = U.mixC(pal[3], pal[6], nn);
+          if (typeId === 'mars' && Math.abs(la2) > 1.25) col3 = U.mixC(col3, [240, 235, 225], 0.75);
+          if (typeId === 'venus') col3 = U.mixC(pal[3], pal[6], U.sat(nn * 0.6 + 0.4));
+          x.fillStyle = U.rgb(col3); x.fillRect(x2, y2, 1, 1);
+        }
+      }
+      // 크레이터 몇 개
+      if (typeId === 'mercury') {
+        for (var k = 0; k < 26; k++) {
+          var cx2 = rng() * w, cy2 = rng() * h, cr = 2 + rng() * 6;
+          var g2 = x.createRadialGradient(cx2, cy2, 0, cx2, cy2, cr);
+          g2.addColorStop(0, 'rgba(40,42,48,0.55)'); g2.addColorStop(0.7, 'rgba(120,124,132,0.3)'); g2.addColorStop(1, 'rgba(120,124,132,0)');
+          x.fillStyle = g2; x.beginPath(); x.arc(cx2, cy2, cr, 0, U.TAU); x.fill();
+        }
+      }
+    }
+    var tex = new THREE.CanvasTexture(c);
+    sysTexCache[key] = tex;
+    return tex;
+  }
+
+  /* ---------- 행성 뷰 ---------- */
   G.buildPlanet = function (st, p) {
     while (G.pl.children.length) { var c = G.pl.children.pop(); if (c !== G.fx) disposeTree(c); }
-    if (G.fx) { while (G.fx.children.length) { var f0 = G.fx.children.pop(); disposeTree(f0); } }
     G.pickables = [];
     G.surfGroup = new THREE.Group();
     G.pl.add(G.surfGroup);
     G.fx = new THREE.Group();
     G.surfGroup.add(G.fx);
+    G.terrTex = null; G.terrBorders = null; G.terrLabels = null; G.terrCaps = null; G.terrVer = -1;
     var surf = SIM.ensureSurface(p);
     uploadSurface(surf, true);
     var t = DATA.TYPE_BY_ID[p.typeId] || DATA.PLANET_TYPES[0];
     var sunDir = new THREE.Vector3(0.74, 0.34, 0.58).normalize();
     var geo = new THREE.SphereGeometry(1, 256, 160);
-    var mat = planetMaterial(t, surf, sunDir);
+    var mat = planetMaterial(t, surf, sunDir, p);
     var globe = new THREE.Mesh(geo, mat);
     globe.userData.globe = true;
     G.surfGroup.add(globe);
     G.globe = globe; G.globeMat = mat; G.surf = surf; G.planet = p;
     // 바다 반짝임용 보조 (대기)
     var atmo = new THREE.Mesh(new THREE.SphereGeometry(1.045, 48, 32), atmoMaterial(t.atmo || '#7fb4ff'));
-    G.pl.add(atmo);
+    G.pl.add(atmo); G.atmo = atmo;
     // 구름
     if (!t.gas && p.typeId !== 'barren' && p.typeId !== 'lava') {
       var cl = new THREE.Mesh(new THREE.SphereGeometry(1.022, 64, 40),
-        new THREE.MeshBasicMaterial({ map: cloudTex(), transparent: true, opacity: 0.13 + (t.cloud || 0.5) * 0.16, depthWrite: false, color: 0xffffff }));
+        new THREE.MeshBasicMaterial({ map: cloudTex(), transparent: true, opacity: p.earth ? 0.24 : 0.13 + (t.cloud || 0.5) * 0.16, depthWrite: false, color: 0xffffff }));
       G.surfGroup.add(cl); G.clouds = cl;
     } else G.clouds = null;
-    // 고리
+    // 고리 (입체 띠 고리 — 토성 등)
     if (p.ring) {
-      var rg = new THREE.RingGeometry(1.42, 2.1, 96, 1);
-      var rm = new THREE.MeshBasicMaterial({ color: t.gas ? 0xe8d0a0 : 0xbfd4e8, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
-      var ring = new THREE.Mesh(rg, rm);
-      ring.rotation.x = Math.PI / 2 - 0.35;
+      var rIn = p.ringInner || 1.42, rOut = p.ringOuter || 2.1;
+      var rm = (p.gas && !p.ringFaint) ? ringMaterial(rIn, rOut, 0xdcc493, 0xfff3d6, 0.95) :
+        (p.ringFaint ? ringMaterial(rIn, rOut, 0x9fd8e8, 0xd8f4ff, 0.32) : ringMaterial(rIn, rOut, 0xbfc8dc, 0xe8f0ff, 0.55));
+      var ring = new THREE.Mesh(new THREE.RingGeometry(rIn, rOut, 128, 1), rm);
+      ring.rotation.x = Math.PI / 2 - (p.ringTilt || 0.35);
       G.pl.add(ring);
     }
-    // 위성
+    // 위성 + 달 궤도선
     G.moons = [];
     (p.moons || []).forEach(function (m) {
-      var mm = new THREE.Mesh(new THREE.SphereGeometry(m.r, 14, 12), new THREE.MeshStandardMaterial({ color: 0xb9c2cf, roughness: 1, metalness: 0 }));
+      var mm = new THREE.Mesh(new THREE.SphereGeometry(m.r, 20, 14), new THREE.MeshStandardMaterial({ color: new THREE.Color(m.color || '#cfd6e0'), roughness: 0.95, metalness: 0 }));
       G.pl.add(mm); G.moons.push({ mesh: mm, data: m });
+      var mr = Math.max(1.25, m.dist * 0.62);
+      var oring = new THREE.Mesh(new THREE.RingGeometry(mr - 0.003, mr + 0.003, 96, 1),
+        new THREE.MeshBasicMaterial({ color: 0x9fc4ff, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+      oring.rotation.x = Math.PI / 2 - 0.30;
+      G.pl.add(oring);
+      G.moons[G.moons.length - 1].ring = oring;
     });
-    G.amb = new THREE.AmbientLight(0x7788aa, 0.25);
+    // 먼곳의 태양 (빛나는 별)
+    var sunSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffdca0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, opacity: 0.95 }));
+    sunSp.scale.setScalar(12);
+    sunSp.position.copy(sunDir).multiplyScalar(70);
+    G.pl.add(sunSp);
+    G.amb = new THREE.AmbientLight(0x7788aa, 0.32);
     G.pl.add(G.amb);
+    var dl = new THREE.DirectionalLight(0xfff0d8, 2.2);
+    dl.position.copy(sunDir).multiplyScalar(10);
+    G.pl.add(dl); G.sunLight = dl;
     G.pickables.push({ kind: 'globe', id: p.id, obj: globe, r: 1.05 });
     rebuildCities(st, p);
+    // 영토 표시
+    G.planetBaseDist = 6;
+    if (G.w && G.h) {
+      var ff = (G.h / 2) / Math.tan(52 * Math.PI / 360);
+      var Rt = Math.min(G.w, G.h) * 0.345;
+      G.planetBaseDist = Math.sqrt(1 + (ff / Rt) * (ff / Rt));
+    }
+    if (p.terr && p.terr._land) {
+      G.globeMat.uniforms.uTerrOn.value = 1;
+      uploadTerritoryTex(st, p);
+      G.globeMat.uniforms.uTerr.value = G.terrTex;
+      G.terrVer = p.terr.version;
+      rebuildTerrDecor(st, p);
+    }
     G.level = 'planet';
     G.pl.visible = true; G.uni.visible = false; G.gal.visible = false;
+    if (G.sysG) G.sysG.visible = false;
+  };
+
+  /* ---------- 영토 텍스처·국경선·수도·국명 ---------- */
+  function uploadTerritoryTex(st, p) {
+    var T = p.terr; if (!T) return;
+    var W = T.w, H = T.h;
+    if (!G.terrData || G.terrData.length !== W * H * 4) G.terrData = new Uint8Array(W * H * 4);
+    var d = G.terrData, cols = {};
+    for (var i = 0; i < T.owner.length; i++) {
+      var o = T.owner[i], o4 = i * 4;
+      if (!o) { d[o4 + 3] = 0; continue; }
+      var c = cols[o];
+      if (c === undefined) {
+        var civ = SIM.civ(st, o);
+        c = civ && civ.alive ? U.hexC(civ.color || '#8fd8ff') : [0, 0, 0];
+        cols[o] = c;
+      }
+      d[o4] = c[0]; d[o4 + 1] = c[1]; d[o4 + 2] = c[2]; d[o4 + 3] = 255;
+    }
+    if (!G.terrTex) {
+      G.terrTex = new THREE.DataTexture(d, W, H, THREE.RGBAFormat);
+      G.terrTex.minFilter = THREE.LinearFilter;
+      G.terrTex.magFilter = THREE.LinearFilter;
+      G.terrTex.wrapS = THREE.RepeatWrapping;
+      G.terrTex.wrapT = THREE.ClampToEdgeWrapping;
+    }
+    G.terrTex.needsUpdate = true;
+    if (G.globeMat) {
+      G.globeMat.uniforms.uTerr.value = G.terrTex;
+      G.globeMat.uniforms.uTerrOn.value = 1;
+    }
+  }
+
+  function buildBorders(st, p) {
+    var T = p.terr; if (!T || !T._land) return;
+    var pos = [], col = [], W = T.w, H = T.h, cols = {};
+    function colorOf(o) {
+      var c = cols[o];
+      if (!c) {
+        var civ = SIM.civ(st, o);
+        var rgb = civ && civ.alive ? U.hexC(civ.color || '#8fd8ff') : [200, 200, 200];
+        c = [Math.min(255, rgb[0] * 0.35 + 170), Math.min(255, rgb[1] * 0.35 + 170), Math.min(255, rgb[2] * 0.35 + 170)];
+        cols[o] = c;
+      }
+      return c;
+    }
+    function seg(lat1, lon1, lat2, lon2, c) {
+      var a = llPos(lat1, lon1, 1.0065), b = llPos(lat2, lon2, 1.0065);
+      pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
+      col.push(c[0] / 255, c[1] / 255, c[2] / 255, c[0] / 255, c[1] / 255, c[2] / 255);
+    }
+    for (var y = 0; y < H; y++) {
+      var latT = (0.5 - y / H) * Math.PI, latB = (0.5 - (y + 1) / H) * Math.PI;
+      for (var x = 0; x < W; x++) {
+        var i = y * W + x, o = T.owner[i]; if (!o) continue;
+        var c = colorOf(o);
+        var ir = y * W + ((x + 1) % W);
+        if (T._land[ir] && T.owner[ir] !== o) {
+          var lonR = ((x + 1) / W) * U.TAU - Math.PI;
+          seg(latT, lonR, latB, lonR, c);
+        }
+        if (y < H - 1) {
+          var idn = (y + 1) * W + x;
+          if (T._land[idn] && T.owner[idn] !== o) {
+            var lonL = (x / W) * U.TAU - Math.PI, lonRR = ((x + 1) / W) * U.TAU - Math.PI;
+            seg(latB, lonL, latB, lonRR, c);
+          }
+        }
+      }
+    }
+    if (G.terrBorders) { G.surfGroup.remove(G.terrBorders); G.terrBorders.geometry.dispose(); G.terrBorders.material.dispose(); G.terrBorders = null; }
+    if (!pos.length) return;
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    var mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95 });
+    G.terrBorders = new THREE.LineSegments(geo, mat);
+    G.surfGroup.add(G.terrBorders);
+  }
+
+  function starTexture() {
+    if (P.star) return P.star;
+    var c = document.createElement('canvas'); c.width = c.height = 64;
+    var x = c.getContext('2d'); x.translate(32, 32);
+    var g = x.createRadialGradient(0, 0, 0, 0, 0, 30);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.beginPath(); x.arc(0, 0, 30, 0, U.TAU); x.fill();
+    x.fillStyle = 'rgba(255,255,255,0.98)';
+    x.beginPath();
+    for (var i = 0; i < 8; i++) {
+      var a = i * Math.PI / 4, rr = (i % 2 === 0) ? 26 : 8;
+      if (i === 0) x.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); else x.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    x.closePath(); x.fill();
+    P.star = new THREE.CanvasTexture(c);
+    return P.star;
+  }
+
+  function rebuildTerrDecor(st, p) {
+    buildBorders(st, p);
+    // 수뇌 별표
+    if (G.terrCaps) { G.surfGroup.remove(G.terrCaps); G.terrCaps.geometry.dispose(); G.terrCaps.material.dispose(); G.terrCaps = null; }
+    if (G.terrLabels) { G.terrLabels.forEach(function (s) { G.surfGroup.remove(s); if (s.material.map) s.material.map.dispose(); s.material.dispose(); }); }
+    G.terrLabels = [];
+    var T = p.terr; if (!T || !T._land) return;
+    var stats = SIM.territoryStats(st, p);
+    var cpos = [], ccol = [];
+    for (var i = 0; i < stats.length; i++) {
+      var c = stats[i].civ;
+      var cv = llPos(c.homeLat, c.homeLon, 1.03);
+      cpos.push(cv.x, cv.y, cv.z);
+      var rgb = U.hexC(c.color || '#8fd8ff');
+      ccol.push(Math.min(255, rgb[0] * 0.45 + 150) / 255, Math.min(255, rgb[1] * 0.45 + 150) / 255, Math.min(255, rgb[2] * 0.45 + 150) / 255);
+      var cen = T.centroid[c.id];
+      if (!cen) continue;
+      var lb = labelTex2(c.name, '영토 ' + stats[i].share.toFixed(1) + '%', '#ffffff', lightHex(c.color || '#8fd8ff'));
+      var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: lb.tex, transparent: true, depthWrite: false, depthTest: true, opacity: 0.96, sizeAttenuation: true }));
+      sp.position.copy(llPos(cen.lat, cen.lon, 1.075));
+      sp.userData = { aspect: lb.aspect, civId: c.id };
+      G.surfGroup.add(sp);
+      G.terrLabels.push(sp);
+    }
+    if (cpos.length) {
+      var g2 = new THREE.BufferGeometry();
+      g2.setAttribute('position', new THREE.Float32BufferAttribute(cpos, 3));
+      g2.setAttribute('color', new THREE.Float32BufferAttribute(ccol, 3));
+      var m2 = new THREE.PointsMaterial({ size: 0.085, map: starTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+      G.terrCaps = new THREE.Points(g2, m2);
+      G.surfGroup.add(G.terrCaps);
+    }
+  }
+  function lightHex(h) {
+    var c = U.hexC(h);
+    return 'rgb(' + Math.min(255, c[0] * 0.5 + 140 | 0) + ',' + Math.min(255, c[1] * 0.5 + 140 | 0) + ',' + Math.min(255, c[2] * 0.5 + 140 | 0) + ')';
+  }
+
+  /* ---------- 항성계 뷰 ---------- */
+  G.buildSystem = function (st, sys, gal) {
+    while (G.sysG.children.length) { var c0 = G.sysG.children.pop(); disposeTree(c0); }
+    G.pickables = [];
+    var root = G.sysG;
+    G.sys = sys; G.sysGal = gal;
+    root.add(new THREE.PointLight(0xfff2d8, 2.6, 0, 1));
+    root.add(new THREE.AmbientLight(0x8899cc, 0.8));
+    // 태양
+    var SR = 0.62;
+    var sun = new THREE.Mesh(new THREE.SphereGeometry(SR, 48, 32), new THREE.MeshBasicMaterial({ map: sunTexture(), color: 0xffffff }));
+    root.add(sun); G.sunMesh = sun;
+    var corona = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffc45a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.95 }));
+    corona.scale.setScalar(SR * 6.0); root.add(corona);
+    var corona2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff8a3a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 }));
+    corona2.scale.setScalar(SR * 11); root.add(corona2);
+    // 플레어(홍염)
+    G.flares = [];
+    for (var fi = 0; fi < 8; fi++) {
+      var fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTex(), color: [0xffd27a, 0xff9a4a, 0xffe9b0][fi % 3], transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 }));
+      fl.userData = { a: fi * 0.82 + 0.3, sp: 0.22 + (fi % 3) * 0.14, ph: fi * 1.7, elev: 0.25 + (fi % 2) * 0.45 };
+      root.add(fl); G.flares.push(fl);
+    }
+    // 행성들 + 궤도
+    G.sysPlanets = [];
+    sys.planets.forEach(function (p) {
+      var pts = [], N = 128;
+      for (var k = 0; k <= N; k++) {
+        var a = k / N * U.TAU;
+        pts.push(new THREE.Vector3(Math.cos(a) * p.orbitR, Math.sin(a) * p.orbitR * Math.sin(p.incl) * 0.7, Math.sin(a) * p.orbitR));
+      }
+      var og = new THREE.BufferGeometry().setFromPoints(pts);
+      var ol = new THREE.Line(og, new THREE.LineBasicMaterial({ color: p.earth ? 0x9fd8ff : 0x7d9bd8, transparent: true, opacity: p.earth ? 0.55 : 0.28 }));
+      root.add(ol);
+      var R3 = p.radius * 0.28;
+      var mesh = new THREE.Mesh(new THREE.SphereGeometry(R3, 40, 28), new THREE.MeshStandardMaterial({ map: planetTex3D(p.typeId, p.earth), roughness: 0.92, metalness: 0 }));
+      root.add(mesh);
+      if (p.ring) {
+        var ri = p.ringInner * R3, ro = p.ringOuter * R3;
+        var rm = (p.gas && !p.ringFaint) ? ringMaterial(ri, ro, 0xdcc493, 0xfff3d6, 0.95) :
+          (p.ringFaint ? ringMaterial(ri, ro, 0x9fd8e8, 0xd8f4ff, 0.32) : ringMaterial(ri, ro, 0xbfc8dc, 0xe8f0ff, 0.55));
+        var ring = new THREE.Mesh(new THREE.RingGeometry(ri, ro, 96, 1), rm);
+        ring.rotation.x = Math.PI / 2 - (p.ringTilt || 0.35);
+        mesh.add(ring);
+      }
+      var moons = [];
+      (p.moons || []).forEach(function (m) {
+        var mm = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.028, m.r * R3 * 1.5), 12, 10), new THREE.MeshStandardMaterial({ color: new THREE.Color(m.color || '#cfd6e0'), roughness: 1 }));
+        root.add(mm);
+        moons.push({ mesh: mm, data: m });
+      });
+      var lb = labelTex(p.name, p.earth ? '#bfe8ff' : '#e8f0ff');
+      var ls = new THREE.Sprite(new THREE.SpriteMaterial({ map: lb.tex, transparent: true, depthWrite: false, depthTest: true, opacity: 0.92, sizeAttenuation: true }));
+      ls.userData = { aspect: lb.aspect };
+      root.add(ls);
+      G.sysPlanets.push({ p: p, mesh: mesh, orbit: ol, moons: moons, label: ls, R3: R3 });
+      G.pickables.push({ kind: 'planet', id: p.id, obj: mesh, r: Math.max(0.16, R3 * 2.0) });
+    });
+    G.level = 'system';
+    G.pl.visible = false; G.uni.visible = false; G.gal.visible = false; G.sysG.visible = true;
   };
 
   function SW_H(surf) { return surf.w * surf.h; }
@@ -555,12 +976,14 @@
         // 도시 건물 군집: 조금씩 흩어진 작은 불빛
         var rng = U.mulberry32(((ct.lat * 99991 + ct.lon * 7717) | 0) ^ 0x2545);
         var nb = 6 + Math.round(ct.size * 10);
+        if (p.earth) nb = 3 + Math.round(ct.size * 4);
         for (var n = 0; n < nb; n++) {
           var dl = ct.lat + (rng() - 0.5) * (0.006 + ct.size * 0.010);
           var dn = ct.lon + (rng() - 0.5) * (0.008 + ct.size * 0.014) / Math.max(0.2, Math.cos(ct.lat));
           var dv = llPos(dl, dn, 1.012);
           dotPos.push(dv.x, dv.y, dv.z);
           var lb = 0.55 + rng() * 0.65;
+          if (p.earth) lb *= 0.55;
           dotCol.push(1 * lb, 0.86 * lb, 0.55 * lb);
         }
       }
@@ -569,14 +992,14 @@
       var geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-      G.cityPts = new THREE.Points(geo, ptsMaterial(0.042));
+      G.cityPts = new THREE.Points(geo, ptsMaterial(p.earth ? 0.030 : 0.042));
       (G.surfGroup || G.pl).add(G.cityPts);
     }
     if (dotPos.length) {
       var geo2 = new THREE.BufferGeometry();
       geo2.setAttribute('position', new THREE.Float32BufferAttribute(dotPos, 3));
       geo2.setAttribute('color', new THREE.Float32BufferAttribute(dotCol, 3));
-      var m2 = ptsMaterial(0.013);
+      var m2 = ptsMaterial(p.earth ? 0.0095 : 0.013);
       m2.opacity = 0.9;
       G.cityDots = new THREE.Points(geo2, m2);
       (G.surfGroup || G.pl).add(G.cityDots);
@@ -771,15 +1194,47 @@
           if (!p._mesh || !p._orb) return;
           var a = p.orbitA + st.time * p.orbitSpeed * 0.35;
           var sc = G.galScale;
+          var orbK = sys.orbitK || 0.22;
           p._mesh.position.set(
-            sys.x * sc + Math.cos(a) * p.orbitR * 0.22,
-            sys.y * sc + Math.sin(a) * p.orbitR * 0.22 * Math.sin(p.incl + 0.4) * 0.5,
-            sys.z * sc + Math.sin(a) * p.orbitR * 0.22
+            sys.x * sc + Math.cos(a) * p.orbitR * orbK,
+            sys.y * sc + Math.sin(a) * p.orbitR * orbK * Math.sin(p.incl + 0.4) * 0.5,
+            sys.z * sc + Math.sin(a) * p.orbitR * orbK
           );
           p._orb.position.set(sys.x * sc, sys.y * sc, sys.z * sc);
         });
       });
       updateShipsGalaxy(st, gg);
+    }
+    if (G.level === 'system' && G.sys) {
+      for (var si = 0; si < G.sysPlanets.length; si++) {
+        var rec = G.sysPlanets[si], sp = rec.p;
+        var sa = sp.orbitA + st.time * sp.orbitSpeed * 0.35;
+        var sx2 = Math.cos(sa) * sp.orbitR, sz2 = Math.sin(sa) * sp.orbitR, sy2 = Math.sin(sa) * sp.orbitR * Math.sin(sp.incl) * 0.7;
+        rec.mesh.position.set(sx2, sy2, sz2);
+        rec.mesh.rotation.y = time * (0.22 + (si % 4) * 0.05) + si;
+        rec.label.position.set(sx2, sy2 + rec.R3 + 0.14, sz2);
+        var lk = U.clamp(dist / 7.5, 0.5, 2.8);
+        rec.label.scale.set(0.115 * lk * rec.label.userData.aspect, 0.115 * lk, 1);
+        rec.label.visible = dist < 26;
+        for (var mi = 0; mi < rec.moons.length; mi++) {
+          var mm = rec.moons[mi], md = mm.data;
+          var ma = md.phase + time * md.speed * 0.8;
+          var mr = rec.R3 * (md.dist * 0.62);
+          mm.mesh.position.set(sx2 + Math.cos(ma) * mr, sy2 + Math.sin(ma * 0.6) * mr * 0.18, sz2 + Math.sin(ma) * mr);
+        }
+      }
+      if (G.flares) {
+        for (var f = 0; f < G.flares.length; f++) {
+          var fl = G.flares[f], u = fl.userData;
+          var ang = u.a + time * u.sp * 0.3;
+          var fr = 0.64;
+          fl.position.set(Math.cos(ang) * fr, Math.sin(ang * 0.8 + u.ph) * fr * u.elev, Math.sin(ang) * fr);
+          var puls = 0.8 + 0.35 * Math.sin(time * 1.9 + u.ph);
+          fl.scale.setScalar(0.62 * puls);
+          fl.material.opacity = 0.55 + 0.3 * Math.sin(time * 2.3 + u.ph * 2);
+        }
+      }
+      if (G.sunMesh) G.sunMesh.rotation.y += dt * 0.08;
     }
     if (G.level === 'planet' && G.globe) {
       var pl = G.planet;
@@ -791,10 +1246,36 @@
       if (G.surf.lv !== G.lastLv) { uploadSurface(G.surf); G.lastLv = G.surf.lv; rebuildCities(st, pl); }
       else if (G.surf.dirty) { uploadSurface(G.surf); G.surf.dirty = false; G.needNature = true; }
       if (G.needNature && time - (G.natureT || 0) > 0.4) { G.natureT = time; G.needNature = false; buildNature(pl); }
+      // 영토 변경 반영
+      if (pl.terr && pl.terr._land && pl.terr.version !== G.terrVer) {
+        G.terrVer = pl.terr.version;
+        uploadTerritoryTex(st, pl);
+        rebuildTerrDecor(st, pl);
+      }
+      if (G.atmo) G.atmo.visible = v.dist < (G.planetBaseDist || 6) * 1.3;
+      if (G.terrLabels) {
+        var lscale = U.clamp(v.dist / (G.planetBaseDist || 6), 0.42, 1.5);
+        var showLabels = v.dist < (G.planetBaseDist || 6) * 1.5;
+        var statsL = showLabels ? SIM.territoryStats(st, pl) : [];
+        var topIds = {};
+        for (var ti = 0; ti < Math.min(lscale < 0.8 ? 8 : 6, statsL.length); ti++) topIds[statsL[ti].civ.id] = 1;
+        if (G.selCiv) topIds[G.selCiv] = 1;
+        for (var li = 0; li < G.terrLabels.length; li++) {
+          var ls = G.terrLabels[li], asp = ls.userData.aspect;
+          var hh = 0.125 * lscale;
+          ls.scale.set(hh * asp, hh, 1);
+          ls.visible = showLabels && topIds[ls.userData.civId];
+        }
+      }
       updateConvoys(st, pl, time);
       (G.moons || []).forEach(function (m) {
         var a = m.data.phase + time * m.data.speed * 0.25;
-        m.mesh.position.set(Math.cos(a) * m.data.dist * 0.16, Math.sin(a * 0.6) * 0.05, Math.sin(a) * m.data.dist * 0.16);
+        var mr2 = Math.max(1.25, m.data.dist * 0.62);
+        m.mesh.position.set(Math.cos(a) * mr2, Math.sin(a * 0.6) * mr2 * 0.32, Math.sin(a) * mr2);
+        // 표면 초근접에서는 달이 구체 앞을 가로지르지 않도록 숨기고, 행성 전체가 보일 때 보여준다
+        var showMoon = v.dist > (G.planetBaseDist || 6) * 1.12;
+        m.mesh.visible = showMoon;
+        if (m.ring) m.ring.visible = showMoon;
       });
       updatePlanetFx(st, pl, time, dt, v);
     }
@@ -823,12 +1304,13 @@
       if (s.z > 1) continue;
       var rad;
       if (pk.kind === 'galaxy') rad = U.clamp((pk.r / Math.max(1, v.dist)) * h * 1.02, 30, h * 0.35);
-      else if (pk.kind === 'planet') rad = U.clamp((pk.r / Math.max(0.5, v.dist)) * h * 1.0, 18, 44);
+      else if (pk.kind === 'planet') rad = U.clamp((pk.r / Math.max(0.5, v.dist)) * h * 1.0, levelIsSys() ? 22 : 12, 44);
       else rad = 26;
       out.push({ kind: pk.kind, id: pk.id, x: s.x, y: s.y, r: rad });
     }
     G.screenPicks = out;
   }
+  function levelIsSys() { return G.level === 'system'; }
 
   function updateConvoys(st, p, time) {
     if (!G.surfGroup) return;
@@ -915,14 +1397,15 @@
         grp.position.copy(llPos(ef.lat + Math.sin(a2) * 0.12, ef.lon + Math.cos(a2 * 0.7) * 0.18, 1.0));
       } else {
         if (ef._ring) {
-          ef._ring.scale.setScalar(0.04 + t * 3.2);
-          ef._ring.material.opacity = Math.max(0, 0.9 * (1 - t));
+          ef._ring.scale.setScalar(0.04 + t * (ef.small ? 0.17 : 3.2));
+          ef._ring.material.opacity = Math.max(0, (ef.small ? 0.72 : 0.9) * (1 - t));
         }
         if (ef._beam) { ef._beam.material.opacity = Math.max(0, 0.55 * (1 - t)); ef._beam.scale.set(1, 1 - t * 0.6, 1); }
         if (ef._lasers) {
+          var lsc = ef.small ? 0.45 : 1;
           ef._lasers.forEach(function (l) {
             l.material.opacity = Math.random() * 0.9 * (1 - t);
-            var arr = [new THREE.Vector3(0, 0.02, 0), new THREE.Vector3((Math.random() - 0.5) * 0.2, 0.04 + Math.random() * 0.16, (Math.random() - 0.5) * 0.2)];
+            var arr = [new THREE.Vector3(0, 0.02, 0), new THREE.Vector3((Math.random() - 0.5) * 0.2 * lsc, (0.04 + Math.random() * 0.16) * lsc, (Math.random() - 0.5) * 0.2 * lsc)];
             l.geometry.setFromPoints(arr);
           });
         }

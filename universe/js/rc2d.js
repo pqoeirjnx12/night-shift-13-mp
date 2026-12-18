@@ -211,6 +211,11 @@
     R.gal = gal;
     R.screenPicks = [];
   };
+  R.buildSystem = function (st, sys, gal) {
+    R.level = 'system';
+    R.sys = sys; R.sysGal = gal;
+    R.screenPicks = [];
+  };
   R.buildPlanet = function (st, p) {
     R.level = 'planet';
     R.planet = p;
@@ -225,16 +230,21 @@
 
   /* ---------- 표면 색상 맵 ---------- */
   var CW = 1024, CH = 512;
-  function buildCmap(p, surf) {
+  function buildCmap(p, surf, st) {
     var t = DATA.TYPE_BY_ID[p.typeId] || DATA.PLANET_TYPES[0];
-    var layers = t.layers.map(U.hexC);
+    var layers = (p.earth ? DATA.EARTH_PALETTE : t.layers).map(U.hexC);
     var cm = new Uint8ClampedArray(CW * CH * 4);
-    var sea = t.sea;
+    var sea = p.sea;
     var sw = surf.w, sh = surf.h, hc = surf.hgt, vc = surf.v, lc = surf.light;
+    var TW = SIM.TW, TH = SIM.TH;
+    var terrOn = !!(p.terr && p.terr._land && p.terr.claimed > 0);
+    var terrCols = {};
     for (var y = 0; y < CH; y++) {
       var fy = (y / CH) * sh;
       var y0 = Math.min(sh - 1, Math.floor(fy)), ty = fy - y0;
       var y1 = Math.min(sh - 1, y0 + 1);
+      var latRow = (0.5 - (y + 0.5) / CH) * Math.PI;
+      var tyTerr = Math.min(TH - 1, Math.floor(y / CH * TH));
       for (var x = 0; x < CW; x++) {
         var fxs = (x / CW) * sw;
         var x0 = Math.floor(fxs), tx = fxs - x0;
@@ -248,9 +258,21 @@
         if (tx > 0.5) li = ty > 0.5 ? lc[i11] : lc[i10];
         var col;
         if (t.gas) {
-          var band = Math.sin((y / CH - 0.5) * 34 + Math.sin(x / CW * TAU * 2) * 0.5) * 0.5 + 0.5;
-          col = U.mixC(layers[2], layers[5], band * 0.8 + h * 0.25);
-          col = U.mixC(col, layers[8], U.sat((band - 0.62) * 2) * 0.5);
+          var by = (y / CH - 0.5) * 34 + Math.sin(x / CW * TAU * 2) * 0.55 + (h - 0.5) * 7;
+          var band = Math.sin(by) * 0.5 + 0.5;
+          var band2 = Math.sin(by * 2.6 + 1.3) * 0.5 + 0.5;
+          col = U.mixC(layers[1], layers[4], band);
+          col = U.mixC(col, layers[2], U.sat((band2 - 0.5) * 2.6) * 0.55);
+          col = U.mixC(col, layers[6], U.sat((band - 0.62) * 3.0) * 0.38);
+          if (p.spot) {
+            var sdx = Math.abs(x / CW - 0.64); sdx = Math.min(sdx, 1 - sdx);
+            var sdy = (y / CH) - 0.40;
+            var sr = Math.sqrt((sdx / 0.032) * (sdx / 0.032) + (sdy / 0.018) * (sdy / 0.018));
+            if (sr < 1.3) {
+              col = U.mixC(col, [238, 212, 180], U.sat((1.35 - sr) / 0.4) * 0.24);
+              col = U.mixC(col, [198, 76, 44], U.sat((1.05 - sr) / 0.6) * 0.85);
+            }
+          }
         } else {
           var tt = h < sea ? (h / Math.max(0.001, sea)) * 0.30 : 0.30 + Math.pow((h - sea) / Math.max(0.001, 1 - sea), 0.45) * 0.70;
           tt = U.clamp(tt + (v - 0.5) * 0.05, 0, 1);
@@ -258,6 +280,20 @@
           if (h > sea + 0.004) {
             var veg = U.sat((h - sea) / 0.05) * v;
             col = U.mixC(col, rampC(layers, 0.40 + v * 0.26), veg * 0.62);
+          }
+          if (p.earth) {
+            if (h < sea) {
+              var dpt = U.sat((sea - h) / Math.max(0.001, sea));
+              col = U.mixC(layers[2], layers[0], Math.pow(dpt, 0.55));
+            } else {
+              var mm = U.sat((h - sea) / Math.max(0.001, 1 - sea));
+              var dry = 1 - U.sat((v - 0.12) / 0.5);
+              col = U.mixC(layers[4], layers[5], U.sat((v - 0.18) / 0.67));
+              col = U.mixC(col, layers[3], dry * 0.72);
+              col = U.mixC(col, layers[7], U.sat((mm - 0.42) / 0.30) * 0.9);
+              col = U.mixC(col, layers[8], U.sat((mm - 0.66) / 0.16));
+              col = U.mixC(col, layers[9], U.sat((mm - 0.84) / 0.12));
+            }
           }
         }
         if (!t.gas) {
@@ -269,6 +305,29 @@
           var nd = (-dxh * 0.42 - dyh * 0.42 + 0.80) / nl;
           var rf = 0.76 + 0.32 * U.clamp(nd, 0, 1.2);
           col = [col[0] * rf, col[1] * rf, col[2] * rf];
+        }
+        // 지구 극지방 빙ꘄ
+        if (p.earth) {
+          var iceN = U.hash3(Math.floor(x / 10), Math.floor(y / 10), 23);
+          var ice = U.sat((Math.abs(latRow) - 1.10) / 0.16 + (iceN - 0.5) * 0.5);
+          if (ice > 0) col = U.mixC(col, [224, 238, 252], ice * 0.94);
+        }
+        // 영토 색 반점
+        if (terrOn) {
+          var txx = Math.floor(x / CW * TW);
+          var oo = p.terr.owner[tyTerr * TW + txx];
+          if (oo) {
+            var cc = terrCols[oo];
+            if (cc === undefined) {
+              var cv = st ? SIM.civ(st, oo) : null;
+              cc = cv && cv.alive ? U.hexC(cv.color || '#8fd8ff') : null;
+              terrCols[oo] = cc;
+            }
+            if (cc) {
+              var hatch = 0.975 + U.hash3(x >> 2, y >> 2, 37) * 0.05;
+              col = U.mixC(col, [cc[0] * hatch, cc[1] * hatch, cc[2] * hatch], 0.38);
+            }
+          }
         }
         // 미세 결 (근접 확대에서 뭉개지지 않게)
         var gr = 0.94 + U.hash3(x, y, 17) * 0.12;
@@ -356,10 +415,11 @@
 
   function drawPlanetSphere(st, p, view, t) {
     var surf = R.surf;
-    if (!R.cmap || surf.cmapLv !== surf.lv || R.cmapDirty) {
-      R.cmap = buildCmap(p, surf);
+    if (!R.cmap || surf.cmapLv !== surf.lv || R.cmapDirty || (p.terr && R.cmapTerr !== p.terr.version)) {
+      R.cmap = buildCmap(p, surf, st);
       surf.cmapLv = surf.lv;
       R.cmapDirty = false;
+      R.cmapTerr = p.terr ? p.terr.version : 0;
     }
     var c = cam(view);
     var f = c.f, d = view.dist;
@@ -369,17 +429,8 @@
     var tdef = DATA.TYPE_BY_ID[p.typeId] || DATA.PLANET_TYPES[0];
     var ctx = R.ctx;
 
-    // 고리 뒤쪽
-    if (p.ring) {
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(-0.22);
-      ctx.scale(1, 0.26);
-      ctx.strokeStyle = 'rgba(210,220,240,0.30)';
-      ctx.lineWidth = silR * 0.30;
-      ctx.beginPath(); ctx.arc(0, 0, silR * 1.62, 0, TAU); ctx.stroke();
-      ctx.restore();
-    }
+    // 고리 뒤쪽(매리 여러 띠)
+    if (p.ring) drawRing2D(ctx, cx, cy, silR, p, false);
     // 대기 글로우
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -442,17 +493,63 @@
       drawClouds(p, view, t, cx, cy, silR);
     }
     // 고리 앞쪽
-    if (p.ring) {
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(-0.22);
-      ctx.scale(1, 0.26);
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = 'rgba(220,232,255,0.42)';
-      ctx.lineWidth = silR * 0.30;
-      ctx.beginPath(); ctx.arc(0, 0, silR * 1.62, Math.PI * 1.04, Math.PI * 1.96); ctx.stroke();
-      ctx.restore();
+    if (p.ring) drawRing2D(ctx, cx, cy, silR, p, true);
+    // 위성 궤도와 달
+    drawMoons2D(p, view, t, cx, cy, silR, pitch);
+  }
+
+  function drawRing2D(ctx, cx, cy, silR, p, front) {
+    var inner = (p.ringInner || 1.42) * silR, outer = (p.ringOuter || 2.1) * silR;
+    var faint = !!p.ringFaint;
+    var squash = faint ? 0.82 : 0.27;
+    var rot = faint ? 0.55 : -0.24;
+    var bands = 8;
+    ctx.save();
+    ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(1, squash);
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < bands; i++) {
+      var tt = (i + 0.5) / bands;
+      var rr = inner + (outer - inner) * tt;
+      var a = (faint ? 0.15 : 0.30) * (0.55 + 0.45 * Math.abs(Math.sin(tt * 11.3 + 1.3))) * 1.45;
+      if (!faint && tt > 0.56 && tt < 0.68) a *= 0.12; // 카시니 틈
+      ctx.strokeStyle = faint ? 'rgba(160,225,242,' + a.toFixed(3) + ')' : 'rgba(228,214,180,' + a.toFixed(3) + ')';
+      ctx.lineWidth = Math.max(1, (outer - inner) / bands * 1.02);
+      ctx.beginPath();
+      if (front) ctx.ellipse(0, 0, rr, rr, 0, Math.PI * 1.03, Math.PI * 1.97);
+      else ctx.ellipse(0, 0, rr, rr, 0, 0, TAU);
+      ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  function drawMoons2D(p, view, t, cx, cy, silR, pitch) {
+    var moons = p.moons || [];
+    if (!moons.length || silR < 14) return;
+    var base = R.planetBase || (R.h / 2) / Math.tan(FOV / 2) / Math.sqrt(3.2);
+    if (view.dist < base * 1.12) return; // 표면 초근접에서는 달 숨김
+    var ctx = R.ctx;
+    ctx.save();
+    for (var i = 0; i < moons.length; i++) {
+      var m = moons[i];
+      var mr = silR * Math.max(1.25, m.dist * 0.62);
+      var sq = 0.20;
+      ctx.strokeStyle = 'rgba(150,190,255,0.22)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(cx, cy, mr, Math.max(1, mr * sq), 0, 0, TAU); ctx.stroke();
+    }
+    for (var j = 0; j < moons.length; j++) {
+      var m2 = moons[j];
+      var mr2 = silR * Math.max(1.25, m2.dist * 0.62);
+      var ma = m2.phase + t * m2.speed * 0.25;
+      var mx = cx + Math.cos(ma) * mr2, my = cy + Math.sin(ma) * mr2 * 0.22 - mr2 * 0.13;
+      if (Math.sin(ma) < 0 && Math.abs(mx - cx) < silR * 1.02) continue; // 본체 뒤로 숨음
+      var rrad = Math.max(1.8, silR * m2.r * 0.72);
+      var mg = ctx.createRadialGradient(mx - rrad * 0.35, my - rrad * 0.35, 0, mx, my, rrad);
+      mg.addColorStop(0, '#f2f5fa'); mg.addColorStop(0.55, m2.color || '#cfd6e0'); mg.addColorStop(1, '#4a5262');
+      ctx.fillStyle = mg;
+      ctx.beginPath(); ctx.arc(mx, my, rrad, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
   }
 
   function drawClouds(p, view, t, cx, cy, silR) {
@@ -618,8 +715,9 @@
       ctx.globalCompositeOperation = 'lighter';
       for (var i = 0; i < sys.planets.length; i++) {
         var pl = sys.planets[i];
+        var orbK = sys.orbitK || 0.22;
         var a = pl.orbitA + st.time * pl.orbitSpeed * 0.35;
-        var rx = pl.orbitR * 0.22 * c.f / it.p.z, ry = rx * Math.abs(Math.sin(pl.incl + 0.5));
+        var rx = pl.orbitR * orbK * c.f / it.p.z, ry = rx * Math.abs(Math.sin(pl.incl + 0.5));
         ctx.strokeStyle = 'rgba(110,150,220,0.13)';
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -649,6 +747,18 @@
       }
       // 별
       var srad = Math.max(3.4, 5.5 * (sys.starTemp || 0.7));
+      if (sys.sol) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        var hg = ctx.createRadialGradient(it.p.x, it.p.y, 0, it.p.x, it.p.y, srad * 4.2);
+        hg.addColorStop(0, 'rgba(255,214,130,0.55)'); hg.addColorStop(0.5, 'rgba(255,190,90,0.18)'); hg.addColorStop(1, 'rgba(255,190,90,0)');
+        ctx.fillStyle = hg;
+        ctx.beginPath(); ctx.arc(it.p.x, it.p.y, srad * 4.2, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,226,160,0.85)'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(it.p.x, it.p.y, srad * 1.7, 0, TAU); ctx.stroke();
+        ctx.restore();
+        ctx.save();
+      }
       var sg = ctx.createRadialGradient(it.p.x, it.p.y, 0, it.p.x, it.p.y, srad * 2.2);
       sg.addColorStop(0, 'rgba(255,255,255,0.95)');
       sg.addColorStop(0.18, hexA(sys.starColor, 0.85));
@@ -657,14 +767,19 @@
       ctx.fillStyle = sg;
       ctx.beginPath(); ctx.arc(it.p.x, it.p.y, srad * 2.2, 0, TAU); ctx.fill();
       ctx.restore();
+      if (sys.sol) ctx.restore();
       ctx.save();
-      ctx.font = '500 9px Pretendard, sans-serif';
+      ctx.font = sys.sol ? '700 11px Pretendard, sans-serif' : '500 9px Pretendard, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(190,215,255,0.62)';
+      ctx.fillStyle = sys.sol ? '#ffe6a8' : 'rgba(190,215,255,0.62)';
       ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 5;
-      var sw = ctx.measureText(sys.name).width;
-      var sy2 = labelY(it.p.x, it.p.y - srad * 2.1 - 5, sw, 11);
-      if (sy2 !== null) ctx.fillText(sys.name, it.p.x, sy2);
+      var sysName = sys.sol ? '☀ 태양계' : sys.name;
+      var sw = ctx.measureText(sysName).width;
+      var sy2 = labelY(it.p.x, it.p.y - srad * 2.1 - 5, sys.sol ? Math.max(sw, 60) : sw, sys.sol ? 24 : 11);
+      if (sy2 !== null) {
+        ctx.fillText(sysName, it.p.x, sy2);
+        if (sys.sol) { ctx.font = '600 8.5px Pretendard, sans-serif'; ctx.fillStyle = 'rgba(159,228,255,0.9)'; ctx.fillText('우리 태양계 · 행성 8개', it.p.x, sy2 + 11); }
+      }
       ctx.restore();
       R.screenPicks.push({ kind: 'system', id: sys.id, x: it.p.x, y: it.p.y, r: srad * 1.8 });
     });
@@ -714,9 +829,113 @@
     drawSurfaceDetail(st, p, view, t);
     drawConvoys(st, p, view, t);
     drawCities2D(st, p, view, t);
+    drawTerritory2D(st, p, view, t);
     drawPlanetShips(st, p, view, t);
     drawEffects2D(st, p, view, t);
     drawSpaceStation(st, p, view, t);
+  }
+
+  /* ---------- 영토 국경선·수도·국명 (2D) ---------- */
+  function buildBorders2D(p) {
+    var T = p.terr; if (!T || !T._land) return [];
+    var W = T.w, H = T.h, out = [];
+    for (var y = 0; y < H; y++) {
+      var latT = (0.5 - y / H) * Math.PI, latB = (0.5 - (y + 1) / H) * Math.PI;
+      for (var x = 0; x < W; x++) {
+        var i = y * W + x, o = T.owner[i]; if (!o) continue;
+        var ir = y * W + ((x + 1) % W);
+        if (T._land[ir] && T.owner[ir] !== o) {
+          var lonR = ((x + 1) / W) * U.TAU - Math.PI;
+          out.push(latT, lonR, latB, lonR, o);
+        }
+        if (y < H - 1) {
+          var idn = (y + 1) * W + x;
+          if (T._land[idn] && T.owner[idn] !== o) {
+            var lonL = (x / W) * U.TAU - Math.PI, lonRR = ((x + 1) / W) * U.TAU - Math.PI;
+            out.push(latB, lonL, latB, lonRR, o);
+          }
+        }
+      }
+    }
+    T.borders = out;
+    return out;
+  }
+
+  function drawStar4(ctx, x, y, r, r2) {
+    ctx.beginPath();
+    for (var i = 0; i < 8; i++) {
+      var a = i * Math.PI / 4 - Math.PI / 2, rr = (i % 2 === 0) ? r : r2;
+      if (i === 0) ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill();
+  }
+
+  function drawTerritory2D(st, p, view, t) {
+    var T = p.terr; if (!T || !T._land || !T.claimed) return;
+    var silR = R.silR || 0; if (silR < 28) return;
+    var ctx = R.ctx, c = cam(view);
+    var pitch = U.clamp(view.pitch, -1.2, 1.2);
+    var spin = view.spin || 0;
+    // 국경선
+    if (silR > 56) {
+      if (!T.borders) buildBorders2D(p);
+      var B = T.borders;
+      var colCache = {};
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineWidth = U.clamp(silR / 70, 1.9, 3.6);
+      for (var i = 0; i < B.length; i += 5) {
+        var o = B[i + 4];
+        var v1 = llToView(view, B[i], B[i + 1] + spin, pitch);
+        if (v1[2] < 0.02) continue;
+        var v2 = llToView(view, B[i + 2], B[i + 3] + spin, pitch);
+        if (v2[2] < 0.02) continue;
+        var p1 = proj(c, v1[0], v1[1], v1[2]), p2 = proj(c, v2[0], v2[1], v2[2]);
+        if (!p1 || !p2) continue;
+        var col = colCache[o];
+        if (!col) {
+          var cv = SIM.civ(st, o);
+          var rgb = cv && cv.alive ? U.hexC(cv.color || '#8fd8ff') : [200, 200, 200];
+          col = 'rgba(' + (Math.min(255, rgb[0] * 0.35 + 165) | 0) + ',' + (Math.min(255, rgb[1] * 0.35 + 165) | 0) + ',' + (Math.min(255, rgb[2] * 0.35 + 165) | 0) + ',0.95)';
+          colCache[o] = col;
+        }
+        ctx.strokeStyle = col;
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // 수도 별표 + 국명
+    if (silR > 62) {
+      var stats = SIM.territoryStats(st, p);
+      ctx.save();
+      for (var s = 0; s < stats.length; s++) {
+        var cv2 = stats[s].civ;
+        var vv = llToView(view, cv2.homeLat, cv2.homeLon + spin, pitch);
+        if (vv[2] < 0.08) continue;
+        var pp = proj(c, vv[0], vv[1], vv[2]);
+        if (!pp) continue;
+        var rgb2 = U.hexC(cv2.color || '#8fd8ff');
+        var light = 'rgb(' + (Math.min(255, rgb2[0] * 0.45 + 150) | 0) + ',' + (Math.min(255, rgb2[1] * 0.45 + 150) | 0) + ',' + (Math.min(255, rgb2[2] * 0.45 + 150) | 0) + ')';
+        var sr = Math.max(4, silR * 0.015);
+        ctx.fillStyle = light;
+        ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 5;
+        drawStar4(ctx, pp.x, pp.y, sr, sr * 0.42);
+        var fsz = Math.round(U.clamp(silR * 0.034, 9.5, 13));
+        ctx.font = '700 ' + fsz + 'px Pretendard, sans-serif';
+        ctx.textAlign = 'center';
+        var lw = ctx.measureText(cv2.name).width;
+        var ly = labelY(pp.x, pp.y + sr + 6, Math.max(lw, 58), fsz * 2.4);
+        if (ly !== null) {
+          ctx.fillStyle = light;
+          ctx.fillText(cv2.name, pp.x, ly + fsz);
+          ctx.font = '600 ' + Math.max(8, fsz - 2) + 'px Pretendard, sans-serif';
+          ctx.fillStyle = 'rgba(255,240,205,0.92)';
+          ctx.fillText('영토 ' + stats[s].share.toFixed(1) + '%', pp.x, ly + fsz + fsz * 0.95);
+          labelRects.push({ x: pp.x, y: ly + fsz * 1.1, w: lw, h: fsz * 1.1 });
+        }
+      }
+      ctx.restore();
+    }
   }
 
   function llToView(view, lat, lon, pitch) {
@@ -847,7 +1066,9 @@
     var ul = Math.sqrt(ux * ux + uy * uy) || 1;
     ux /= ul; uy /= ul;
     var rng = U.mulberry32(((ct.lat * 99991 + ct.lon * 7717) | 0) ^ 0x5f3a);
+    var isE = !!(R.planet && R.planet.earth);
     var f = U.clamp(facing * 1.2, 0.15, 1);
+    if (isE) f *= 0.6;
     // 도시 빛무리
     var g = ctx.createRadialGradient(x, y, 0, x, y, r * 3.2);
     g.addColorStop(0, 'rgba(255,238,196,' + (0.26 * f) + ')');
@@ -867,6 +1088,7 @@
     }
     // 건물 군집
     var nb = 9 + Math.round(ct.size * 12);
+    if (isE) nb = 4 + Math.round(ct.size * 5);
     for (var b = 0; b < nb; b++) {
       var a2 = rng() * TAU, d = Math.sqrt(rng()) * r * 1.6;
       var bx = x + Math.cos(a2) * d, by = y + Math.sin(a2) * d * 0.86;
@@ -1024,7 +1246,7 @@
         // ring / birth / bless / quake / plague / trade / battle
         ctx.globalCompositeOperation = 'lighter';
         var col = ef.type === 'plague' ? '154,58,255' : (ef.type === 'quake' ? '255,176,102' : (ef.type === 'battle' ? '255,106,58' : (ef.type === 'trade' ? '142,242,200' : (ef.color ? U.hexC(ef.color).join(',') : '255,207,106'))));
-        var rr2 = pp.s * (0.03 + tt * 0.22);
+        var rr2 = pp.s * (ef.small ? (0.008 + tt * 0.026) : (0.03 + tt * 0.22));
         ctx.strokeStyle = 'rgba(' + col + ',' + Math.max(0, 0.85 * (1 - tt)) + ')';
         ctx.lineWidth = 2.4;
         ctx.beginPath(); ctx.ellipse(pp.x, pp.y, rr2 * (0.9 + 0.1 * Math.sin(t * 9)), rr2 * 0.42, 0, 0, TAU); ctx.stroke();
@@ -1036,13 +1258,14 @@
           ctx.fillRect(pp.x - pp.s * 0.012, pp.y - pp.s * 0.2, pp.s * 0.024, pp.s * 0.2);
         }
         if (ef.type === 'battle') {
+          var lsc = ef.small ? 0.4 : 1;
           for (var b = 0; b < 3; b++) {
             var ang = Math.random() * TAU;
             ctx.strokeStyle = 'rgba(255,140,90,' + (Math.random() * 0.8) + ')';
             ctx.lineWidth = 1.4;
             ctx.beginPath();
-            ctx.moveTo(pp.x + Math.cos(ang) * pp.s * 0.02, pp.y + Math.sin(ang) * pp.s * 0.01);
-            ctx.lineTo(pp.x + Math.cos(ang) * pp.s * 0.10, pp.y + Math.sin(ang) * pp.s * 0.05);
+            ctx.moveTo(pp.x + Math.cos(ang) * pp.s * 0.02 * lsc, pp.y + Math.sin(ang) * pp.s * 0.01 * lsc);
+            ctx.lineTo(pp.x + Math.cos(ang) * pp.s * 0.10 * lsc, pp.y + Math.sin(ang) * pp.s * 0.05 * lsc);
             ctx.stroke();
           }
         }
@@ -1071,6 +1294,196 @@
     }
   }
 
+  /* ---------- 항성계 뷰 (태양계 등) ---------- */
+  function drawSmallRing(ctx, p, x, y, rad, t, front) {
+    var inner = (p.ringInner || 1.42) * rad, outer = (p.ringOuter || 2.1) * rad;
+    var faint = !!p.ringFaint;
+    var squash = faint ? 0.78 : 0.30;
+    var rot = faint ? 0.5 : -0.26;
+    var bands = 5;
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(rot); ctx.scale(1, squash);
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < bands; i++) {
+      var tt = (i + 0.5) / bands;
+      var rr = inner + (outer - inner) * tt;
+      var a = (faint ? 0.22 : 0.42) * (0.6 + 0.4 * Math.abs(Math.sin(tt * 9 + 1.2)));
+      if (!faint && tt > 0.56 && tt < 0.68) a *= 0.2;
+      ctx.strokeStyle = faint ? 'rgba(160,225,242,' + a.toFixed(3) + ')' : 'rgba(232,216,176,' + a.toFixed(3) + ')';
+      ctx.lineWidth = Math.max(1, (outer - inner) / bands * 1.05);
+      ctx.beginPath();
+      if (front) ctx.ellipse(0, 0, rr, rr, 0, Math.PI * 1.02, Math.PI * 1.98);
+      else ctx.ellipse(0, 0, rr, rr, 0, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawSystemPlanet2D(ctx, p, x, y, rad, t, sx, sy) {
+    var tdef = DATA.TYPE_BY_ID[p.typeId] || DATA.PLANET_TYPES[0];
+    var pal = (p.earth ? DATA.EARTH_PALETTE : tdef.layers).map(U.hexC);
+    if (p.ring) drawSmallRing(ctx, p, x, y, rad, t, false);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, rad, 0, TAU); ctx.clip();
+    if (tdef.gas) {
+      ctx.fillStyle = U.rgb(pal[2]); ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      for (var b = -6; b <= 6; b++) {
+        var yy = y + b * rad * 0.17;
+        var band = Math.sin(b * 1.35 + 0.5) * 0.5 + 0.5;
+        var col = U.mixC(pal[1], pal[4], band * 0.8 + 0.1);
+        col = U.mixC(col, pal[6], U.sat((band - 0.62) * 2) * 0.5);
+        ctx.fillStyle = U.rgb(col);
+        ctx.fillRect(x - rad, yy - rad * 0.09, rad * 2, rad * 0.18 + 1);
+      }
+      if (p.spot) {
+        ctx.fillStyle = 'rgba(196,74,42,0.9)';
+        ctx.beginPath(); ctx.ellipse(x + rad * 0.24, y + rad * 0.22, rad * 0.26, rad * 0.12, 0, 0, TAU); ctx.fill();
+      }
+    } else if (p.earth) {
+      ctx.fillStyle = U.rgb(pal[1]); ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      var rng = U.mulberry32(77);
+      for (var i = 0; i < 16; i++) {
+        var a = rng() * TAU, rr = Math.sqrt(rng()) * rad * 0.9;
+        ctx.fillStyle = i % 3 === 0 ? U.rgb(pal[3]) : (i % 2 ? U.rgb(pal[4]) : U.rgb(pal[5]));
+        ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.9, rad * (0.16 + rng() * 0.24), rad * (0.10 + rng() * 0.18), rng() * 3, 0, TAU); ctx.fill();
+      }
+      // 북반구 빙원
+      ctx.fillStyle = 'rgba(235,245,255,0.9)';
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 0.22);
+      ctx.fillRect(x - rad, y + rad * 0.80, rad * 2, rad * 0.22);
+    } else {
+      ctx.fillStyle = U.rgb(pal[4]); ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      ctx.fillStyle = U.rgb(pal[2]); ctx.globalAlpha = 0.45;
+      ctx.beginPath(); ctx.arc(x + rad * 0.22, y + rad * 0.16, rad * 0.55, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 0.3; ctx.fillStyle = U.rgb(pal[7]);
+      ctx.beginPath(); ctx.arc(x - rad * 0.3, y - rad * 0.25, rad * 0.4, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 1;
+      if (p.typeId === 'mars') {
+        ctx.fillStyle = 'rgba(240,238,232,0.9)';
+        ctx.fillRect(x - rad, y - rad, rad * 2, rad * 0.16);
+      }
+    }
+    // 태양 방향 음영
+    var ld = Math.hypot(sx - x, sy - y) || 1;
+    var lx = x + (sx - x) / ld * rad * 0.5, ly = y + (sy - y) / ld * rad * 0.5;
+    var sh = ctx.createRadialGradient(lx, ly, rad * 0.08, x, y, rad * 1.28);
+    sh.addColorStop(0, 'rgba(0,0,10,0)');
+    sh.addColorStop(0.58, 'rgba(0,0,10,0.05)');
+    sh.addColorStop(0.84, 'rgba(0,0,10,0.58)');
+    sh.addColorStop(1, 'rgba(0,0,14,0.92)');
+    ctx.fillStyle = sh; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    if (p.earth) {
+      ctx.strokeStyle = 'rgba(130,190,255,0.8)';
+      ctx.lineWidth = Math.max(1, rad * 0.07);
+      ctx.beginPath(); ctx.arc(x, y, rad - 0.5, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+    if (p.ring) drawSmallRing(ctx, p, x, y, rad, t, true);
+  }
+
+  function drawSystemView(st, view, t, dt) {
+    var ctx = R.ctx;
+    var c = cam(view);
+    var sys = R.sys;
+    if (!sys) return;
+    R.screenPicks = [];
+    var p0 = proj(c, 0, 0, 0);
+    if (!p0) return;
+    var cx = p0.x, cy = p0.y;
+    // 궤도선
+    for (var i = 0; i < sys.planets.length; i++) {
+      var pl = sys.planets[i];
+      ctx.save();
+      ctx.strokeStyle = pl.earth ? 'rgba(150,210,255,0.5)' : 'rgba(120,150,220,0.24)';
+      ctx.lineWidth = pl.earth ? 1.4 : 1;
+      ctx.beginPath();
+      var N = 72, started = false;
+      for (var k = 0; k <= N; k++) {
+        var a = k / N * TAU;
+        var q = proj(c, Math.cos(a) * pl.orbitR, Math.sin(a) * pl.orbitR * Math.sin(pl.incl) * 0.7, Math.sin(a) * pl.orbitR);
+        if (!q) continue;
+        if (!started) { ctx.moveTo(q.x, q.y); started = true; } else ctx.lineTo(q.x, q.y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+    // 태양: 코로나·플레어
+    var sunW = 0.62;
+    var srad = sunW * c.f / p0.z;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    var cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, srad * 5.4);
+    cg.addColorStop(0, 'rgba(255,246,220,0.95)');
+    cg.addColorStop(0.13, 'rgba(255,206,110,0.72)');
+    cg.addColorStop(0.36, 'rgba(255,150,60,0.24)');
+    cg.addColorStop(1, 'rgba(255,120,40,0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.arc(cx, cy, srad * 5.4, 0, TAU); ctx.fill();
+    for (var fl = 0; fl < 12; fl++) {
+      var fa = fl * 0.524 + t * (0.22 + (fl % 3) * 0.09);
+      var fdist = srad * (2.1 + 1.0 * Math.abs(Math.sin(t * 1.7 + fl * 1.3)));
+      var fx = cx + Math.cos(fa) * fdist, fy = cy + Math.sin(fa) * fdist * 0.62;
+      var fg = ctx.createRadialGradient(fx, fy, 0, fx, fy, srad * 1.05);
+      fg.addColorStop(0, 'rgba(255,238,176,0.85)'); fg.addColorStop(0.4, 'rgba(255,150,60,0.4)'); fg.addColorStop(1, 'rgba(255,120,40,0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.arc(fx, fy, srad * 1.05, 0, TAU); ctx.fill();
+    }
+    var sg = ctx.createRadialGradient(cx - srad * 0.25, cy - srad * 0.25, srad * 0.08, cx, cy, srad);
+    sg.addColorStop(0, '#fffdf2'); sg.addColorStop(0.55, '#ffe18a'); sg.addColorStop(0.86, '#ffb347'); sg.addColorStop(1, '#ff8a2a');
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.arc(cx, cy, srad, 0, TAU); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 0.14;
+    for (var sp2 = 0; sp2 < 5; sp2++) {
+      var spx = cx + Math.cos(sp2 * 1.7 + t * 0.08) * srad * 0.42, spy = cy + Math.sin(sp2 * 2.1 + t * 0.06) * srad * 0.32;
+      ctx.fillStyle = '#b85a10';
+      ctx.beginPath(); ctx.ellipse(spx, spy, srad * 0.2, srad * 0.13, sp2 * 1.2, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+    // 행성들
+    var list = [];
+    for (var j = 0; j < sys.planets.length; j++) {
+      var p = sys.planets[j];
+      var a2 = p.orbitA + st.time * p.orbitSpeed * 0.35;
+      var X = Math.cos(a2) * p.orbitR, Z = Math.sin(a2) * p.orbitR, Y = Math.sin(a2) * p.orbitR * Math.sin(p.incl) * 0.7;
+      var pp = proj(c, X, Y, Z);
+      if (pp) list.push({ p: p, pp: pp });
+    }
+    list.sort(function (a, b) { return b.pp.z - a.pp.z; });
+    for (var n = 0; n < list.length; n++) {
+      var it = list[n], pl2 = it.p, s = it.pp;
+      var R3 = pl2.radius * 0.28;
+      var rad = Math.max(2.2, R3 * c.f / s.z);
+      drawSystemPlanet2D(ctx, pl2, s.x, s.y, rad, t, cx, cy);
+      // 위성
+      var moons = pl2.moons || [];
+      for (var mi = 0; mi < moons.length; mi++) {
+        var md = moons[mi];
+        var ma = md.phase + t * md.speed * 0.8;
+        var orbR = rad * md.dist * 0.62;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(160,200,255,0.2)'; ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.ellipse(s.x, s.y, orbR, Math.max(0.5, orbR * 0.25), 0, 0, TAU); ctx.stroke();
+        var mx = s.x + Math.cos(ma) * orbR, my = s.y + Math.sin(ma) * orbR * 0.25;
+        var mr = Math.max(1, rad * md.r * 1.5);
+        ctx.fillStyle = md.color || '#cfd6e0';
+        ctx.beginPath(); ctx.arc(mx, my, mr, 0, TAU); ctx.fill();
+        ctx.restore();
+      }
+      // 이름 라벨
+      ctx.save();
+      ctx.font = (pl2.earth ? '700 ' : '500 ') + Math.max(9.5, Math.min(12, rad * 0.32)) + 'px Pretendard, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = pl2.earth ? '#bfe8ff' : 'rgba(214,226,248,0.88)';
+      ctx.shadowColor = 'rgba(0,0,0,0.95)'; ctx.shadowBlur = 5;
+      var lw = ctx.measureText(pl2.name).width;
+      var ly = labelY(s.x, s.y + rad + 6, lw, 13);
+      if (ly !== null && view.dist < 30) ctx.fillText(pl2.name, s.x, ly + 10);
+      ctx.restore();
+      R.screenPicks.push({ kind: 'planet', id: pl2.id, x: s.x, y: s.y, r: Math.max(20, rad * 1.35) });
+    }
+  }
+
   /* ---------- 렌더 ---------- */
   R.render = function (st, view, time, dt) {
     if (!R.ok) return;
@@ -1078,6 +1491,7 @@
     drawBackdrop(view, time);
     if (R.level === 'universe') drawUniverse(st, view, time, dt);
     else if (R.level === 'galaxy') drawGalaxyView(st, view, time, dt);
+    else if (R.level === 'system') drawSystemView(st, view, time, dt);
     else if (R.level === 'planet') drawPlanetView(st, view, time, dt);
   };
 
