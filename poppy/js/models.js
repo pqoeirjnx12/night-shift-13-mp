@@ -1345,15 +1345,74 @@
       eyes.push({ pupil: ball, glow, side: s });
     }
 
-    // ---------- 입 (얼굴 가로로 넓게 찢어진 활짝 웃는 새빨간 입술 + 어두운 구강 + 바늘 이빨) ----------
+    // ---------- 입 ----------
+    // 동상(statue): 원작처럼 처음엔 입을 다물고 웃는 모습 — 새빨간 윗입술과 아랫입술이 맞물린 넓은 스마일 (구강·이빨 감춤)
+    // 추격 본체: 살아 움직이며 입을 크게 벌려 어두운 구강과 뾰족한 바늘 이빨 33개를 드러낸다
     const mouth = new THREE.Group();
     mouth.position.set(0, -0.04, 0.6);
     const MW = 0.86;        // 입 반폭 (얼굴 가로를 꽉 채운다)
+    const mZ = (u) => 0.17 - 0.37 * u * u;                 // 얼굴 곡면을 따라 옆으로 감기는 z
+    if (statue) {
+      // ===== 동상 모드: 다문 입 (닫힌 큰 스마일) =====
+      const sCorner = 0.115;  // 입꼬리 높이 (위로 올라간 웃음)
+      const sCenter = -0.23;  // 가운데 맞물림 선
+      const ySeam = (u) => sCenter + (sCorner - sCenter) * Math.pow(Math.abs(u), 2.2);
+      const lipHalf = (u) => 0.055 * (1 - u * u) + 0.026;   // 가운데 도톰, 입꼬리로 갈수록 얇은 맞물린 입술
+      const yTop = (u) => ySeam(u) + lipHalf(u);
+      const yBot = (u) => ySeam(u) - lipHalf(u);
+      // 맞물린 빨간 입술 면
+      const segU = 26, segV = 4;
+      const lpos = new Float32Array((segU + 1) * (segV + 1) * 3);
+      const lidx = [];
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = -1 + (iu / segU) * 2;
+        const yt = yTop(u), yb = yBot(u);
+        for (let iv = 0; iv <= segV; iv++) {
+          const v = iv / segV;
+          const k = (iu * (segV + 1) + iv) * 3;
+          lpos[k] = MW * u * 0.985;
+          lpos[k + 1] = yb + (yt - yb) * v;
+          lpos[k + 2] = mZ(u) - 0.006 + Math.sin(v * Math.PI) * 0.02;
+        }
+      }
+      for (let iu = 0; iu < segU; iu++) for (let iv = 0; iv < segV; iv++) {
+        const a = iu * (segV + 1) + iv, b = a + 1, c = a + (segV + 1), d = c + 1;
+        lidx.push(a, c, b, b, c, d);
+      }
+      const lipFillGeo = new THREE.BufferGeometry();
+      lipFillGeo.setAttribute('position', new THREE.BufferAttribute(lpos, 3));
+      lipFillGeo.setIndex(lidx);
+      lipFillGeo.computeVertexNormals();
+      mouth.add(new THREE.Mesh(lipFillGeo, C.lips));
+      // 두툼한 빨간 입술 테두리 (다문 입 모양의 닫힌 곡선)
+      const N = 72;
+      const lipPts = [];
+      for (let i = 0; i < N; i++) {
+        const t = (i / N) * Math.PI * 2;
+        const u = Math.cos(t);
+        const y = Math.sin(t) >= 0 ? yTop(u) : yBot(u);
+        lipPts.push(new THREE.Vector3(MW * u, y, mZ(u)));
+      }
+      const lipCurve = new THREE.CatmullRomCurve3(lipPts, true, 'centripetal');
+      const lipMesh = new THREE.Mesh(new THREE.TubeGeometry(lipCurve, 120, 0.062, 10, true), C.lips);
+      lipMesh.castShadow = true;
+      mouth.add(lipMesh);
+      // 맞물린 입술 사이의 가는 틈 (닫힌 입매)
+      const SN = 40;
+      const seamPts = [];
+      for (let i = 0; i <= SN; i++) {
+        const u = -0.97 + (i / SN) * 1.94;
+        seamPts.push(new THREE.Vector3(MW * u, ySeam(u), mZ(u) + 0.014));
+      }
+      const seamCurve = new THREE.CatmullRomCurve3(seamPts, false, 'centripetal');
+      const seamMesh = new THREE.Mesh(new THREE.TubeGeometry(seamCurve, 80, 0.012, 6, false), C.gum);
+      mouth.add(seamMesh);
+    } else {
+    // ===== 추격 본체 모드: 입을 크게 벌린 모습 (어두운 구강 + 바늘 이빨) =====
     const mCorner = -0.13;  // 입꼬리 기준 높이
     const mLift = 0.19;     // 입꼬리로 갈수록 위로 처올라가는 정도 (웃음)
     const mTop = -0.03;     // 윗입술 중앙 (입꼬리보다 살짝 낮아 초승달 웃음꼴)
     const mBot = -0.54;     // 아랫입술 중앙 (깊은 U자)
-    const mZ = (u) => 0.17 - 0.37 * u * u;                 // 얼굴 곡면을 따라 옆으로 감기는 z
     const mCY = (u) => mCorner + mLift * Math.pow(Math.abs(u), 3);
     const mYE = (u) => Math.max(0, 1 - u * u);
     const mYTop = (u) => mCY(u) + (mTop - mCorner) * mYE(u);
@@ -1426,6 +1485,7 @@
       toothRow(false, 16, 0.15, 0.08, 0, C.teeth, 0.034, 0.86);
       toothRow(true, 12, 0.12, 0.06, -0.03, C.teethBack, 0.028, 0.72);
       toothRow(false, 11, 0.1, 0.05, -0.03, C.teethBack, 0.028, 0.7);
+    }
     }
     head.add(mouth);
     g.add(head);

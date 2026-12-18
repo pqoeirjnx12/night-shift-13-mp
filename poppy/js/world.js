@@ -9,6 +9,7 @@
   W.mat = new Array(W.W * W.H).fill('corridor');
   W.ceil = new Float32Array(W.W * W.H).fill(3.4);
   W.dyn = new Set();
+  W.extraDyn = [];   // 추격전 중에만 닫히는 임시 차단 칸 (예: MAF ↔ 컨베이어, 캣워크 ↔ 양귀비 캣워크)
   const idx = (x, z) => z * W.W + x;
   const inb = (x, z) => x >= 0 && z >= 0 && x < W.W && z < W.H;
 
@@ -47,8 +48,10 @@
     W.grid.fill(1);
     W.mat.fill('corridor');
     W.ceil.fill(3.4);
+    W.extraDyn = [];
 
-    W.rooms.forEach((r) => rect(r.x0, r.z0, r.x1, r.z1, r.mat, r.ceil || 3.4));
+    // 환기구(vent)는 방 전체가 아니라 아래 '환기구 미로' 칸들만 좁은 터널로 뚫는다
+    W.rooms.forEach((r) => { if (r.id === 'vent') return; rect(r.x0, r.z0, r.x1, r.z1, r.mat, r.ceil || 3.4); });
 
     /* ---------- 문/통로 (벽을 뚫어 바닥으로) ---------- */
     const carve = (cells) => cells.forEach((c) => rect(c[0], c[1], c[0], c[1]));
@@ -129,7 +132,13 @@
     W.rebuildDyn = function () {
       W.dyn.clear();
       W.doors.forEach((d) => { if (!d.open) d.cells.forEach((c) => W.dyn.add(idx(c[0], c[1]))); });
+      (W.extraDyn || []).forEach((c) => W.dyn.add(idx(c[0], c[1])));
       W.clearFields();
+    };
+    // 추격전 구역 봉쇄용 임시 차단 칸 설정 ([] 이면 해제)
+    W.setExtraBlocked = function (cells) {
+      W.extraDyn = cells || [];
+      W.rebuildDyn();
     };
     W.setDoor = function (id, open) {
       const d = W.door(id);
@@ -590,7 +599,7 @@
       { id: 'convey', x: 57, z: 9.0, yaw: Math.PI / 2, step: 12 },
       { id: 'maf', x: 80, z: 10.0, yaw: Math.PI / 2, step: 13 },
       { id: 'vent', x: 84.5, z: 34.4, yaw: Math.PI, step: 16 },
-      { id: 'catwalk', x: 107.6, z: 44.6, yaw: Math.PI / 2, step: 18 },
+      { id: 'catwalk', x: 107.6, z: 44.6, yaw: -Math.PI / 2, step: 17 },
       { id: 'poppy', x: 145.4, z: 48.0, yaw: Math.PI / 2, step: 20 },
     ];
 

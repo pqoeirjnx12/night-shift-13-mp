@@ -627,6 +627,7 @@
       setTimeout(() => {
         h.active = false;
         G.chase.active = false;
+        setChaseLock(false);   // 추격 종료 — 양귀비 캣워크·화단 쪽 길을 다시 연다
         A.endChase();
         if (PT.UI) PT.UI.showMsg('허기가 공장 아래로 추락했다.', 4);
         setStep(18);
@@ -890,8 +891,47 @@
   Game.closeKeypad = function () { G.keypadOpen = false; if (PT.UI) PT.UI.closeKeypad(); };
 
   /* ================= 추격 ================= */
+  // 추격전은 오직 Make-A-Friend 검수 통로(출구 복도) → Make-A-Friend → 환기구 미로 터널 → 외부 캣워크에서만 벌어진다.
+  // 로비·창고 등 다른 구역에서는 절대 시작되지 않고, 허기도 그 밖으로 따라 나오지 못한다.
+  const CHASE_ROOMS = { exitHall: 1, maf: 1, vent: 1, catwalk: 1 };
+  const CHASE_BARRIER = [];
+  for (let _z = 5; _z <= 13; _z++) CHASE_BARRIER.push([75, _z]);    // Make-A-Friend ↔ 컨베이어(창고·로비 방향) 봉쇄
+  for (let _z = 44; _z <= 52; _z++) CHASE_BARRIER.push([124, _z]);  // 외부 캣워크 ↔ 양귀비 캣워크 봉쇄
+  function inChaseZone(x, z) {
+    const r = Wd.roomAt(x, z);
+    return !!(r && CHASE_ROOMS[r.id]);
+  }
+  function setChaseLock(on) {
+    if (Wd.setExtraBlocked) Wd.setExtraBlocked(on ? CHASE_BARRIER : []);
+  }
+  // 추격 체크포인트: 1 = 검수 통로(출구 복도), 2 = 환기구 미로 입구, 3 = 외부 캣워크
+  function placeChaseCheckpoint(ph) {
+    const p = G.player, h = G.huggy;
+    G.chase.phase = ph;
+    G.invuln = 3.5;
+    G.chaseTrail = [];
+    G.huggy.y = 0; h.speed = 0; h.fallT = 0; h.falling = false;
+    if (ph <= 1) {
+      p.x = 108.6; p.z = 9.0; p.yaw = Math.PI / 2; p.pitch = 0; p.py = 0;
+      h.x = 119.0; h.z = 9.0; h.yaw = -Math.PI / 2;
+      setStep(15);
+    } else if (ph === 2) {
+      p.x = 84.5; p.z = 34.4; p.yaw = Math.PI; p.pitch = 0; p.py = 0;
+      h.x = 84.5; h.z = 33.4; h.yaw = 0;   // 플레이어 바로 뒤(환기구 입구)
+      setStep(16);
+    } else {
+      p.x = 107.6; p.z = 44.6; p.yaw = -Math.PI / 2; p.pitch = 0; p.py = 0;
+      h.x = 101.4; h.z = 44.5; h.yaw = Math.PI / 2;  // 환기구 출구 쪽에서 캣워크로 쫓아온다
+      setStep(17);
+    }
+    p.lift = 0; p.vault = null; p.crouch = 0; p.bob = 0;
+    G.jump = null;
+  }
+
   function startChase() {
     if (G.chase.started) return;
+    // 추격전은 검수 통로(출구 복도) 안에서만 시작된다 — 로비 등 다른 구역에서는 절대 시작하지 않는다
+    if (!inChaseZone(G.player.x, G.player.z)) return;
     G.chase.started = true;
     G.chase.active = true;
     G.chase.phase = 1;
@@ -901,16 +941,32 @@
     h.mode = 'chase';
     h.x = 119.0; h.z = 9.0; h.y = 0;
     h.yaw = -Math.PI / 2;
-    h.speed = 0;
+    h.speed = 0; h.fallT = 0; h.falling = false;
     G.chaseTrail = [];
     A.spotted();
     if (PT.UI) { PT.UI.shake(1.6); PT.UI.showJumpscare(); }
+    Wd.setDoor('mafDoor', true);
     Wd.setDoor('ventGate', true);
+    setChaseLock(true);   // 뒤(창고·로비 방향)와 캣워크 앞쪽을 막아 추격전 구역을 고정한다
     setTimeout(() => {
       Game.msg('뒤돌아!! 벨트 끝의 환기구로 뛰어!', 4);
       A.startChase();
     }, 900);
     if (PT.Net) PT.Net.pushState();
+  }
+
+  // 허기를 목표 지점 쪽으로 이동 — 추격 구역 밖·벽을 뚫지 않고, 모서리에서는 벽을 타고 돌아간다
+  function moveHuggy(h, tx, tz, spd, dt) {
+    const dx = tx - h.x, dz = tz - h.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.001) return;
+    const mv = Math.min(d, spd * dt);
+    const nx = h.x + (dx / d) * mv, nz = h.z + (dz / d) * mv;
+    const ok = (x, z) => inChaseZone(x, z) && Wd.canStand(x, z, 0.24);
+    if (ok(nx, nz)) { h.x = nx; h.z = nz; }
+    else if (ok(nx, h.z)) { h.x = nx; }
+    else if (ok(h.x, nz)) { h.z = nz; }
+    h.yaw = Math.atan2(dx, dz);
   }
 
   function updateChase(dt) {
@@ -924,6 +980,14 @@
       return;
     }
     if (h.mode !== 'chase') return;
+    // 안전장치: 플레이어가 추격 구역(검수 통로·MAF·환기구·캣워크) 밖으로 나가면 그 자리에서 추격을 이어가지 않고
+    // 해당 추격 체크포인트로 되돌린다 (로비 등에서 추격전이 벌어지는 일 방지)
+    if (!inChaseZone(G.player.x, G.player.z)) {
+      placeChaseCheckpoint(G.chase.phase >= 3 ? 3 : (G.chase.phase >= 2 ? 2 : 1));
+      Game.msg('추격전 구역을 벗어날 수 없다! 이쪽으로 뛰어!', 2.6);
+      if (PT.Net) PT.Net.pushState();
+      return;
+    }
     // 트레일 기록
     G.chaseTrail.push({ x: G.player.x, z: G.player.z });
     if (G.chaseTrail.length > 400) G.chaseTrail.shift();
@@ -932,26 +996,13 @@
     const idx = Math.max(0, G.chaseTrail.length - lag);
     const tgt = G.chaseTrail[idx];
     if (tgt) {
-      const dx = tgt.x - h.x, dz = tgt.z - h.z;
-      const d = Math.hypot(dx, dz);
       const spd = G.diff.huggy * (G.chase.phase === 2 ? 1.06 : 1);
-      if (d > 0.12) {
-        const step = Math.min(d, spd * dt);
-        h.x += (dx / d) * step;
-        h.z += (dz / d) * step;
-        h.yaw = Math.atan2(dx, dz);
-      }
+      if (U.dist2(tgt.x, tgt.z, h.x, h.z) > 0.12) moveHuggy(h, tgt.x, tgt.z, spd, dt);
       h.speed = spd * 0.4;
     } else {
       const s = Wd.stepToward(h.x, h.z, G.player.x, G.player.z, 0.5);
       const spd = G.diff.huggy;
-      if (s) {
-        const dx = s.x - h.x, dz = s.z - h.z;
-        const d = Math.hypot(dx, dz) || 1;
-        h.x += (dx / d) * spd * dt;
-        h.z += (dz / d) * spd * dt;
-        h.yaw = Math.atan2(dx, dz);
-      }
+      if (s) moveHuggy(h, s.x, s.z, spd, dt);
       h.speed = spd * 0.4;
     }
     // 잡기
@@ -1018,17 +1069,16 @@
     G.allies.forEach((a) => { a.state = 'explore'; a.downT = 0; a.goal = null; a.workT = 0; a.followT = 0; a.fleeT = 0; a.hide = false; });
     G.allyClaims = {};
     if (wasChase) {
-      G.step = Math.min(G.step, 16);
       Wd.setDoor('mafDoor', true);
       Wd.setDoor('ventGate', true);
+      setChaseLock(true);
       G.chase.started = true;
       G.chase.active = true;
-      G.chase.phase = 2;
+      const ph = G.chase.phase >= 3 ? 3 : (G.chase.phase >= 2 ? 2 : 1);
       const h = G.huggy;
       h.active = true; h.mode = 'chase';
-      h.x = 84.5; h.z = 44.0; h.y = 0; h.yaw = Math.PI;
-      setStep(17);
-      Game.msg('환기구 안에서 다시 시작한다. 뛰어!', 4);
+      placeChaseCheckpoint(ph);
+      Game.msg(ph === 1 ? '검수 통로에서 다시 시작한다. 뒤돌아 환기구로 뛰어!' : (ph === 2 ? '환기구 안에서 다시 시작한다. 뛰어!' : '캣워크에서 다시 시작한다. 뒤돌아 노란 상자를 양손으로 당겨!'), 4);
       A.startChase();
     } else if (A.setBgm) A.setBgm('explore', false);
     if (PT.UI) PT.UI.hideResult();
@@ -1600,14 +1650,14 @@
     if (G.chase.active && G.huggy.mode === 'chase' && p.z > 33.2 && p.z < 45 && p.x > 83 && p.x < 87) {
       if (G.chase.phase === 1) {
         G.chase.phase = 2;
-        setStep(17);
+        setStep(16);
         Game.msg('환기구 안이다! 계속 달려!', 3);
       }
     }
     // 다리에 도착
     if (G.chase.phase === 2 && p.x > 106 && p.z > 41 && p.z < 52) {
       G.chase.phase = 3;
-      setStep(18);
+      setStep(17);
       if (!G.crateMsg) {
         G.crateMsg = true;
         Game.msg('뒤돌아! 머리 위 노란 상자를 양손으로 당겨!', 5);
