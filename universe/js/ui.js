@@ -115,10 +115,10 @@
   }
   function loadSave() {
     try {
-      var raw = localStorage.getItem(SKEY);
+      var raw = localStorage.getItem(SKEY) || localStorage.getItem('universe-god-save-v4');
       if (!raw) return null;
       var o = JSON.parse(raw);
-      if (o && o.v === 4) o.v = 5;   // 예전 저장을 새 형식으로 이어받기
+      if (o && o.v === 4) o.v = 5;   // 예전 저장을 새 형식으로 그대로 이어받기
       return o;
     } catch (e) { return null; }
   }
