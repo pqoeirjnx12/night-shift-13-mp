@@ -325,7 +325,14 @@
             }
             if (cc) {
               var hatch = 0.975 + U.hash3(x >> 2, y >> 2, 37) * 0.05;
-              col = U.mixC(col, [cc[0] * hatch, cc[1] * hatch, cc[2] * hatch], 0.38);
+              col = U.mixC(col, [cc[0] * hatch, cc[1] * hatch, cc[2] * hatch], 0.55);
+              // 국경 띠
+              var T2 = p.terr, xx = Math.floor(x / CW * TW), yy2 = tyTerr;
+              var l = T2.owner[yy2 * TW + ((xx + TW - 1) % TW)], r2 = T2.owner[yy2 * TW + ((xx + 1) % TW)];
+              var u2 = yy2 > 0 ? T2.owner[(yy2 - 1) * TW + xx] : -1, d2 = yy2 < TH - 1 ? T2.owner[(yy2 + 1) * TW + xx] : -1;
+              if (l !== oo || r2 !== oo || u2 !== oo || d2 !== oo) {
+                col = [Math.min(255, cc[0] * 0.22 + 38), Math.min(255, cc[1] * 0.22 + 38), Math.min(255, cc[2] * 0.22 + 44)];
+              }
             }
           }
         }

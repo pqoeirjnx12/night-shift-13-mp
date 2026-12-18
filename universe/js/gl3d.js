@@ -438,7 +438,7 @@
         '    vec4 tt = texture2D(uTerr, vec2(vUv.x, 1.0 - vUv.y));',
         '    if (tt.a > 0.01) {',
         '      float hatch = 0.975 + 0.05 * vn(vUv * vec2(52.0, 26.0));',
-        '      col = mix(col, tt.rgb * hatch, tt.a * 0.38);',
+        '      col = mix(col, tt.rgb * hatch, tt.a * 0.55);',
         '    }',
         '  }',
         '  vec3 N = normalize(vN);',
@@ -653,7 +653,7 @@
     G.pl.add(G.surfGroup);
     G.fx = new THREE.Group();
     G.surfGroup.add(G.fx);
-    G.terrTex = null; G.terrBorders = null; G.terrLabels = null; G.terrCaps = null; G.terrVer = -1;
+    G.terrTex = null; G.terrBorders = null; G.terrBorderPts = null; G.terrLabels = null; G.terrCaps = null; G.terrVer = -1;
     var surf = SIM.ensureSurface(p);
     uploadSurface(surf, true);
     var t = DATA.TYPE_BY_ID[p.typeId] || DATA.PLANET_TYPES[0];
@@ -731,6 +731,11 @@
     var W = T.w, H = T.h;
     if (!G.terrData || G.terrData.length !== W * H * 4) G.terrData = new Uint8Array(W * H * 4);
     var d = G.terrData, cols = {};
+    var W2 = W, H2 = H;
+    function ownerAt(x, y) {
+      if (y < 0 || y >= H2) return -1;
+      return T.owner[y * W2 + (((x % W2) + W2) % W2)];
+    }
     for (var i = 0; i < T.owner.length; i++) {
       var o = T.owner[i], o4 = i * 4;
       if (!o) { d[o4 + 3] = 0; continue; }
@@ -740,7 +745,17 @@
         c = civ && civ.alive ? U.hexC(civ.color || '#8fd8ff') : [0, 0, 0];
         cols[o] = c;
       }
-      d[o4] = c[0]; d[o4 + 1] = c[1]; d[o4 + 2] = c[2]; d[o4 + 3] = 255;
+      var x = i % W2, y = (i / W2) | 0;
+      var edge = (ownerAt(x + 1, y) !== o) || (ownerAt(x - 1, y) !== o) || (ownerAt(x, y + 1) !== o) || (ownerAt(x, y - 1) !== o);
+      if (edge) {
+        // 국경 띠: 색을 밝게 올려 뚜렷하게
+        d[o4] = Math.min(255, c[0] * 0.22 + 40);
+        d[o4 + 1] = Math.min(255, c[1] * 0.22 + 40);
+        d[o4 + 2] = Math.min(255, c[2] * 0.22 + 46);
+      } else {
+        d[o4] = c[0]; d[o4 + 1] = c[1]; d[o4 + 2] = c[2];
+      }
+      d[o4 + 3] = 255;
     }
     if (!G.terrTex) {
       G.terrTex = new THREE.DataTexture(d, W, H, THREE.RGBAFormat);
@@ -801,6 +816,14 @@
     var mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95 });
     G.terrBorders = new THREE.LineSegments(geo, mat);
     G.surfGroup.add(G.terrBorders);
+    // 국경을 점으로 한 번 더 찍어 두껍게 보이게
+    if (G.terrBorderPts) { G.surfGroup.remove(G.terrBorderPts); G.terrBorderPts.geometry.dispose(); G.terrBorderPts.material.dispose(); }
+    var pgeo = new THREE.BufferGeometry();
+    pgeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    pgeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    var pmat = new THREE.PointsMaterial({ size: 0.0075, map: glowTex(), vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+    G.terrBorderPts = new THREE.Points(pgeo, pmat);
+    G.surfGroup.add(G.terrBorderPts);
   }
 
   function starTexture() {
@@ -893,7 +916,7 @@
       var og = new THREE.BufferGeometry().setFromPoints(pts);
       var ol = new THREE.Line(og, new THREE.LineBasicMaterial({ color: p.earth ? 0x9fd8ff : 0x7d9bd8, transparent: true, opacity: p.earth ? 0.55 : 0.28 }));
       root.add(ol);
-      var R3 = p.radius * 0.28;
+      var R3 = p.radius * 0.20;
       var mesh = new THREE.Mesh(new THREE.SphereGeometry(R3, 40, 28), new THREE.MeshStandardMaterial({ map: planetTex3D(p.typeId, p.earth), roughness: 0.92, metalness: 0 }));
       root.add(mesh);
       if (p.ring) {
@@ -1254,7 +1277,7 @@
       }
       if (G.atmo) G.atmo.visible = v.dist < (G.planetBaseDist || 6) * 1.3;
       if (G.terrLabels) {
-        var lscale = U.clamp(v.dist / (G.planetBaseDist || 6), 0.42, 1.5);
+        var lscale = U.clamp(v.dist / (G.planetBaseDist || 6), 0.55, 1.6);
         var showLabels = v.dist < (G.planetBaseDist || 6) * 1.5;
         var statsL = showLabels ? SIM.territoryStats(st, pl) : [];
         var topIds = {};
@@ -1262,7 +1285,7 @@
         if (G.selCiv) topIds[G.selCiv] = 1;
         for (var li = 0; li < G.terrLabels.length; li++) {
           var ls = G.terrLabels[li], asp = ls.userData.aspect;
-          var hh = 0.125 * lscale;
+          var hh = 0.085 * lscale;
           ls.scale.set(hh * asp, hh, 1);
           ls.visible = showLabels && topIds[ls.userData.civId];
         }

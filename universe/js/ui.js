@@ -21,7 +21,7 @@
   function sysFitRadius(sys) {
     var r = 1.6;
     if (sys) sys.planets.forEach(function (p) {
-      var extra = p.ring ? p.radius * 0.28 * (p.ringOuter || 2.1) : p.radius * 0.28;
+      var extra = p.ring ? p.radius * 0.20 * (p.ringOuter || 2.1) : p.radius * 0.20;
       if (p.orbitR + extra + 0.45 > r) r = p.orbitR + extra + 0.45;
     });
     return r * 1.06;
