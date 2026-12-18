@@ -27,7 +27,7 @@
     { id: 'reception', name: '입구 · 리셉션', x0: 41, z0: 61, x1: 55, z1: 71, ceil: 5.2, mat: 'reception', tint: [1.0, 0.92, 0.78], amb: 0.55 },
     { id: 'gift', name: '기프트 샵', x0: 57, z0: 61, x1: 71, z1: 71, ceil: 6.2, mat: 'gift', tint: [1.0, 0.88, 0.72], amb: 0.5 },
     { id: 'security', name: '보안실', x0: 25, z0: 63, x1: 39, z1: 71, ceil: 3.5, mat: 'security', tint: [0.72, 0.95, 1.0], amb: 0.42 },
-    { id: 'lobby', name: '플레이타임 로비', x0: 29, z0: 37, x1: 67, z1: 59, ceil: 14, mat: 'lobby', tint: [1.0, 0.9, 0.74], amb: 0.5 },
+    { id: 'lobby', name: '플레이타임 로비', x0: 29, z0: 37, x1: 67, z1: 59, ceil: 14, mat: 'lobby', tint: [1.0, 0.9, 0.74], amb: 0.3 },
     { id: 'power', name: '전원실', x0: 13, z0: 41, x1: 27, z1: 53, ceil: 5.4, mat: 'power', tint: [1.0, 0.78, 0.52], amb: 0.34 },
     { id: 'corridor1', name: '로비 복도', x0: 47, z0: 31, x1: 49, z1: 35, ceil: 3.4, mat: 'corridor', tint: [0.8, 0.92, 1.0], amb: 0.36 },
     { id: 'corridor2', name: '서쪽 복도', x0: 31, z0: 28, x1: 49, z1: 30, ceil: 3.4, mat: 'corridor', tint: [0.78, 0.9, 1.0], amb: 0.3 },

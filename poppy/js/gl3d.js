@@ -30,6 +30,7 @@
   let spores = null, sporesGeo = null;
   let fovCur = 74;
   let envTex = null;
+  let lobbyFX = null;
   GL.rendererName = '';
 
   // 간이 공장 환경맵 (PMREM) — 금속·에폭시 바닥의 반사광(PBR)용
@@ -60,7 +61,7 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     if (THREE.sRGBEncoding !== undefined) renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 0.98;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setClearColor(0x05070a, 1);
@@ -81,9 +82,9 @@
     camera = new THREE.PerspectiveCamera(74, 1, 0.08, 160);
     camera.rotation.order = 'YXZ';
 
-    hemi = new THREE.HemisphereLight(0x9cb8e0, 0x1a1410, 0.45);
+    hemi = new THREE.HemisphereLight(0x8ea6cc, 0x120f0c, 0.3);
     scene.add(hemi);
-    ambLight = new THREE.AmbientLight(0x3a4452, 0.35);
+    ambLight = new THREE.AmbientLight(0x2a3342, 0.2);
     scene.add(ambLight);
 
     for (let i = 0; i < 4; i++) {
@@ -121,15 +122,47 @@
       beamGroup.add(beamCore);
     }
 
-    const stLight = new THREE.SpotLight(0xffe6b8, 2.4, 30, 0.42, 0.55, 1.2);
-    stLight.position.set(48, 13.6, 46.5);
-    stLight.target.position.set(48, 5, 44);
-    scene.add(stLight); scene.add(stLight.target);
-    GL.statueLight = stLight;
-    // 원작 로비: 전원 복구 후 켜지는 두 기의 스포트라이트
+    // ---- 로비 히어로 스포트라이트: 동상 · 레드카펫 위로 내리쬐는 극적인 빛 ----
+    const hero = {};
+    hero.key = new THREE.SpotLight(0xffedd0, 12, 44, 0.27, 0.85, 1.25);
+    hero.key.position.set(48, 13.3, 45.6);
+    hero.key.target.position.set(48, 4.6, 44.0);
+    hero.key.castShadow = true;
+    const dprNow = window.devicePixelRatio || 1;
+    const sm = dprNow > 1.4 ? 512 : 1024;
+    hero.key.shadow.mapSize.set(sm, sm);
+    hero.key.shadow.bias = -0.0015;
+    hero.key.shadow.camera.near = 2; hero.key.shadow.camera.far = 32;
+    scene.add(hero.key); scene.add(hero.key.target);
+    GL.statueLight = hero.key;
+    // 림라이트 (차가운 파랑 — 동상 실루엣 분리)
+    hero.rim = new THREE.SpotLight(0x7aa8f0, 3.2, 34, 0.55, 0.9, 1.2);
+    hero.rim.position.set(41.5, 11.5, 40.5);
+    hero.rim.target.position.set(48, 5.2, 44.0);
+    scene.add(hero.rim); scene.add(hero.rim.target);
+    // 레드카펫 위 스포트라이트 2기 (따뜻한 웜톤)
+    hero.carpet = new THREE.SpotLight(0xffdca8, 8, 30, 0.24, 0.85, 1.15);
+    hero.carpet.position.set(48, 13.0, 54.0);
+    hero.carpet.target.position.set(48, 0.0, 51.6);
+    scene.add(hero.carpet); scene.add(hero.carpet.target);
+    hero.carpet2 = new THREE.SpotLight(0xffd29c, 5, 28, 0.22, 0.88, 1.15);
+    hero.carpet2.position.set(48, 13.0, 48.2);
+    hero.carpet2.target.position.set(48, 0.0, 47.2);
+    scene.add(hero.carpet2); scene.add(hero.carpet2.target);
+    // 정면 필 (관람객 쪽에서 부드럽게 채우는 빛 — 동상의 얼굴 · 몸이 어둠에 묻히지 않게)
+    hero.fill = new THREE.SpotLight(0xc8d8f8, 2.0, 30, 0.62, 0.95, 1.1);
+    hero.fill.position.set(48, 6.2, 60.5);
+    hero.fill.target.position.set(48, 4.6, 44.0);
+    scene.add(hero.fill); scene.add(hero.fill.target);
+    // 카펫에서 반사되는 따뜻한 아래빛
+    hero.bounce = new THREE.PointLight(0xff9060, 1.4, 15, 1.6);
+    hero.bounce.position.set(48, 0.8, 50.5);
+    scene.add(hero.bounce);
+    GL.lobbyHero = hero;
+    // 원작 로비: 전원 복구 후 켜지는 스포트라이트
     GL.statueSpots = [];
     {
-      const sp = new THREE.SpotLight(0xfff0cc, 0, 34, 0.34, 0.55, 1.1);
+      const sp = new THREE.SpotLight(0xfff3d4, 0, 40, 0.28, 0.8, 1.25);
       sp.position.set(48, 13.2, 47.6);
       sp.target.position.set(48, 4.2, 44);
       sp.castShadow = false;
@@ -167,9 +200,11 @@
     if (scene) scene.environment = (q === 'high' || q === 'auto') ? (GL.env || null) : null;
     if (renderer) {
       renderer.setPixelRatio(pixelRatio);
-      renderer.shadowMap.enabled = shadowOn;
-      renderer.toneMappingExposure = 1.08;
+      // 자동·고화질에서는 로비 히어로 스포트라이트 그림자만 켠다 (플래시라이트 그림자는 고화질 전용)
+      renderer.shadowMap.enabled = shadowOn || q !== 'low';
+      renderer.toneMappingExposure = 1.04;
     }
+    if (GL.lobbyHero) GL.lobbyHero.key.castShadow = (q !== 'low');
     GL.resize();
   };
   GL.getQuality = () => quality;
@@ -202,11 +237,13 @@
     buildWalls();
     buildCeilings();
     buildProps();
+    buildLobbyDressing();
     buildDoorMeshes();
     buildPlayerRig();
     buildHuggy();
     buildDust();
     buildLampBulbs();
+    buildLobbyFX();
     buildNodeItems();
     mergeStatics();
   };
@@ -299,9 +336,9 @@
     return m;
   }
   const floorLook = {
-    reception: { rough: 0.52, metal: 0.12 }, lobby: { rough: 0.36, metal: 0.16 }, gift: { rough: 0.96, metal: 0.0 },
-    security: { rough: 0.46, metal: 0.14 }, power: { rough: 0.62, metal: 0.18 }, corridor: { rough: 0.6, metal: 0.1 },
-    storage: { rough: 0.58, metal: 0.16 }, convey: { rough: 0.55, metal: 0.2 }, maf: { rough: 0.38, metal: 0.14 },
+    reception: { rough: 0.4, metal: 0.16, env: 0.95 }, lobby: { rough: 0.22, metal: 0.26, env: 1.2 }, gift: { rough: 0.96, metal: 0.0, env: 0.2 },
+    security: { rough: 0.42, metal: 0.16 }, power: { rough: 0.62, metal: 0.18 }, corridor: { rough: 0.6, metal: 0.1 },
+    storage: { rough: 0.58, metal: 0.16 }, convey: { rough: 0.5, metal: 0.24 }, maf: { rough: 0.28, metal: 0.2, env: 1.05 },
     vent: { rough: 0.5, metal: 0.3 }, catwalk: { rough: 0.48, metal: 0.45 }, poppy: { rough: 0.5, metal: 0.35 },
     poppyroom: { rough: 0.42, metal: 0.06 },
   };
@@ -319,7 +356,7 @@
       const fdiv = (r.mat === 'lobby' || r.mat === 'maf') ? 7 : 3;
       const rx = Math.max(1, Math.round(w / fdiv)), ry = Math.max(1, Math.round(d / fdiv));
       const look = floorLook[r.mat] || { rough: 0.6, metal: 0.1 };
-      const m = pbrMat(Art.floorKey(r.mat), rx, ry, { roughness: look.rough, metalness: look.metal, normalScale: 0.9, env: 0.8 });
+      const m = pbrMat(Art.floorKey(r.mat), rx, ry, { roughness: look.rough, metalness: look.metal, normalScale: 1.0, env: look.env == null ? 0.8 : look.env });
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m);
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set(r.x0 + w / 2, 0, r.z0 + d / 2);
@@ -429,7 +466,7 @@
     const set = Art.pbr(Art.wallKey(matName), rx, ry);
     const m = new THREE.MeshStandardMaterial({
       map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap,
-      roughness: 0.88, metalness: 0.05, normalScale: new THREE.Vector2(0.9, 0.9), envMapIntensity: 0.45,
+      roughness: 0.88, metalness: 0.05, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: 0.25,
     });
     wallMatCache[k] = m;
     return m;
@@ -441,7 +478,7 @@
     if (len <= 0) return;
     const geo = new THREE.PlaneGeometry(len, h);
     const bigRoom = { lobby: 1, reception: 1, gift: 1, maf: 1 };
-    const tw = bigRoom[matName] ? 9.0 : 3.6, th = bigRoom[matName] ? 4.2 : 3.2;
+    const tw = bigRoom[matName] ? 6.6 : 3.6, th = bigRoom[matName] ? 4.2 : 3.2;
     const rx = Math.max(1, Math.round(len / tw)), ry = Math.max(1, Math.round(h / th));
     mat = wallStdMat(matName, rx, ry);
     const mesh = new THREE.Mesh(geo, mat);
@@ -523,7 +560,7 @@
       const w = r.x1 - r.x0 + 1, d = r.z1 - r.z0 + 1;
       let m;
       if (toyCeil[r.mat]) {
-        m = pbrMat('prop.tile', Math.max(1, Math.round(w / 6)), Math.max(1, Math.round(d / 6)), { color: 0xb8b09c, roughness: 0.94, metalness: 0.02, side: THREE.DoubleSide, env: 0.3 });
+        m = pbrMat('prop.tile', Math.max(1, Math.round(w / 6)), Math.max(1, Math.round(d / 6)), { color: 0x6a6254, roughness: 0.94, metalness: 0.02, side: THREE.DoubleSide, env: 0.18 });
       } else {
         m = pbrMat('wall.' + r.mat, Math.max(1, Math.round(w / 4)), Math.max(1, Math.round(d / 4)), { color: 0x8a8a8a, roughness: 0.95, metalness: 0.03, side: THREE.DoubleSide, env: 0.2 });
       }
@@ -552,6 +589,7 @@
   function buildProps() {
     props = [];
     W.props.forEach((p) => {
+      if (p.t === 'statue') return; // 동상은 buildHuggy()의 전용 statueObj 하나만 그린다 (중복 · 팔 4개 방지)
       const obj = M.buildProp(p);
       if (!obj) return;
       obj.userData.propRef = p;
@@ -633,6 +671,159 @@
     statics.add(spores);
   }
 
+  /* ================= 로비 연출 (몰딩 · 철골 트러스 · 덕트 · 스포트라이트 빔) ================= */
+  function buildLobbyDressing() {
+    const R = W.rooms.filter((r) => r.id === 'lobby')[0];
+    if (!R) return;
+    const X0 = R.x0, X1 = R.x1, Z0 = R.z0, Z1 = R.z1, CY = R.ceil || 14;
+    const add = (m) => { m.castShadow = false; m.receiveShadow = true; statics.add(m); return m; };
+    const B = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); add(m); return m; };
+    const creamM = M.mat('lobCream', { color: 0xcfc5aa, rough: 0.72, standard: true });
+    const creamD = M.mat('lobCreamD', { color: 0xa99e82, rough: 0.82, standard: true });
+    const goldM = M.mat('lobGold', { color: 0xb08a44, rough: 0.36, metal: 0.8, standard: true });
+    const navyM = M.mat('lobNavy', { color: 0x152746, rough: 0.68, standard: true });
+    const steelM = M.mat('lobSteel', { color: 0x3a3f45, rough: 0.55, metal: 0.55, standard: true });
+    const steelD = M.mat('lobSteelD', { color: 0x22262b, rough: 0.62, metal: 0.5, standard: true });
+    const ductM = M.mat('lobDuct', { color: 0x686e74, rough: 0.5, metal: 0.45, standard: true });
+    const woodM = M.mat('lobWood', { color: 0x35261a, rough: 0.7, standard: true });
+
+    // ---- 벽 몰딩: 서 · 동 · 북벽 ----
+    const segs = [
+      { axis: 'z', p: X0 + 0.1, a: Z0, b: Z1, n: 1 },
+      { axis: 'z', p: X1 - 0.1, a: Z0, b: Z1, n: -1 },
+      { axis: 'x', p: Z0 + 0.1, a: X0, b: X1, n: 1 },
+    ];
+    segs.forEach((wl) => {
+      const len = wl.b - wl.a, mid = (wl.a + wl.b) / 2;
+      const put = (h, d, y, mat, off) => {
+        if (wl.axis === 'z') B(d, h, len, mat, wl.p + wl.n * off, y, mid);
+        else B(len, h, d, mat, mid, y, wl.p + wl.n * off);
+      };
+      put(0.62, 0.2, 0.31, navyM, 0.02);
+      put(0.05, 0.27, 0.64, goldM, 0.03);
+      put(0.52, 0.4, CY - 0.5, creamM, 0.1);
+      put(0.28, 0.58, CY - 0.16, creamD, 0.18);
+      put(0.06, 0.66, CY - 0.79, goldM, 0.14);
+      if (wl.axis === 'z') {
+        put(0.13, 0.11, 4.5, woodM, 0.03);
+        put(0.05, 0.15, 4.6, goldM, 0.04);
+      }
+    });
+    // ---- 남벽(z = Z1+1.0) 셔터 문 양옆 몰딩 ----
+    {
+      const zs = Z1 + 0.92;
+      [[X0, 46.4], [50.4, X1]].forEach((sp) => {
+        const len = sp[1] - sp[0], mid = (sp[0] + sp[1]) / 2;
+        B(len, 0.62, 0.2, navyM, mid, 0.31, zs - 0.02);
+        B(len, 0.05, 0.27, goldM, mid, 0.64, zs - 0.03);
+        B(len, 0.13, 0.11, woodM, mid, 4.5, zs - 0.03);
+        B(len, 0.05, 0.15, goldM, mid, 4.6, zs - 0.04);
+      });
+      B(X1 - X0, 0.52, 0.4, creamM, 48, CY - 0.5, zs - 0.1);
+      B(X1 - X0, 0.28, 0.58, creamD, 48, CY - 0.16, zs - 0.18);
+      B(X1 - X0, 0.06, 0.66, goldM, 48, CY - 0.79, zs - 0.14);
+    }
+
+    // ---- 천장 철골 트러스 ----
+    const beamZ = [38.4, 44.4, 50.4, 56.4];
+    beamZ.forEach((z) => {
+      B(35.6, 0.16, 0.2, steelD, 48, 12.32, z);
+      B(35.6, 0.14, 0.16, steelM, 48, 12.9, z);
+      for (let k = 0; k < 16; k++) {
+        const x = 31 + k * 2.2;
+        const brace = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.1), steelM);
+        brace.position.set(x + 1.1, 12.62, z);
+        brace.rotation.z = (k % 2 === 0) ? 0.72 : -0.72;
+        add(brace);
+        if (k % 2 === 0) B(0.1, 0.62, 0.1, steelD, x, 12.66, z);
+      }
+    });
+    [33.5, 40.0, 56.0, 62.5].forEach((x) => B(0.22, 0.26, 21.6, steelD, x, 13.34, 48));
+    // ---- 천장 환기 덕트 2줄 ----
+    [40.8, 53.4].forEach((z) => {
+      const duct = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 34, 14, 1, false), ductM);
+      duct.rotation.z = Math.PI / 2;
+      duct.position.set(48, 12.56, z);
+      add(duct);
+      for (let x = 32; x <= 64; x += 3.2) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.05, 6, 14), steelD);
+        ring.rotation.y = Math.PI / 2;
+        ring.position.set(x, 12.56, z);
+        add(ring);
+        B(0.06, 0.52, 0.06, steelD, x + 1.6, 12.98, z);
+      }
+    });
+    // ---- 펜던트 램프 행잉 로드 (천장까지 연결) ----
+    [[40, 48], [56, 48], [48, 40], [48, 56]].forEach((q) => {
+      B(0.05, 2.8, 0.05, steelD, q[0], 12.5, q[1]);
+      B(0.36, 0.12, 0.36, steelD, q[0], 13.94, q[1]);
+    });
+  }
+
+  function beamTex() {
+    const c = document.createElement('canvas'); c.width = 8; c.height = 128;
+    const g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 0, 128);
+    gr.addColorStop(0, 'rgba(255,255,255,0)');
+    gr.addColorStop(0.12, 'rgba(255,255,255,0.95)');
+    gr.addColorStop(0.55, 'rgba(255,255,255,0.35)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 8, 128);
+    const t = new THREE.CanvasTexture(c);
+    return t;
+  }
+  function makeBeam(top, bottom, rBottom, color, op, tex) {
+    const a = new THREE.Vector3(top[0], top[1], top[2]);
+    const b = new THREE.Vector3(bottom[0], bottom[1], bottom[2]);
+    const dir = b.clone().sub(a);
+    const len = dir.length();
+    const geo = new THREE.ConeGeometry(rBottom, len, 26, 1, true);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: color, map: tex, transparent: true, opacity: op, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.clone().normalize());
+    mesh.position.copy(a).addScaledVector(dir, 0.5);
+    mesh.renderOrder = 5;
+    return mesh;
+  }
+  function buildLobbyFX() {
+    if (lobbyFX && lobbyFX.group) dynamic.remove(lobbyFX.group);
+    const tex = beamTex();
+    const grp = new THREE.Group();
+    const beams = [];
+    const addBeam = (top, bot, r, col, op) => {
+      const m = makeBeam(top, bot, r, col, op, tex);
+      m.userData.baseOp = op; m.userData.ph = Math.random() * 6.28;
+      grp.add(m); beams.push(m);
+    };
+    addBeam([48, 13.2, 45.3], [48, 1.0, 44.2], 3.0, 0xffe6bc, 0.085);
+    addBeam([48, 13.2, 45.3], [48, 1.2, 44.2], 1.2, 0xfff2d8, 0.075);
+    addBeam([48, 13.0, 53.2], [48, 0.1, 52.0], 2.5, 0xffdcae, 0.055);
+    addBeam([48, 13.0, 48.2], [48, 0.1, 47.2], 2.1, 0xffd7a2, 0.045);
+    const gc = document.createElement('canvas'); gc.width = 128; gc.height = 128;
+    const gg = gc.getContext('2d');
+    const rg = gg.createRadialGradient(64, 64, 4, 64, 64, 64);
+    rg.addColorStop(0, 'rgba(255,236,200,0.85)'); rg.addColorStop(0.45, 'rgba(255,226,180,0.35)'); rg.addColorStop(1, 'rgba(255,220,170,0)');
+    gg.fillStyle = rg; gg.fillRect(0, 0, 128, 128);
+    const gtex = new THREE.CanvasTexture(gc);
+    const disc = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshBasicMaterial({ map: gtex, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    disc.rotation.x = -Math.PI / 2; disc.position.set(48, 0.07, 44.5); disc.renderOrder = 2;
+    grp.add(disc);
+    const n = 110, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const t = Math.pow(Math.random(), 0.7);
+      const y = 13.0 - t * 11.4;
+      const rr = 0.4 + t * 2.9;
+      const a = Math.random() * 6.2832;
+      pos[i * 3] = 48 + Math.cos(a) * rr * Math.random();
+      pos[i * 3 + 1] = y;
+      pos[i * 3 + 2] = 44.8 + Math.sin(a) * rr * 0.55 + t * 0.9;
+    }
+    const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const motes = new THREE.Points(mg, new THREE.PointsMaterial({ color: 0xffd9a4, size: 0.05, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, fog: false }));
+    grp.add(motes);
+    dynamic.add(grp);
+    lobbyFX = { group: grp, beams, disc, motes, motesGeo: mg };
+  }
+
   /* ================= 플레이어 · 그랩팩 ================= */
   function buildPlayerRig() {
     if (playerGroup) scene.remove(playerGroup);
@@ -679,14 +870,14 @@
   function buildHuggy() {
     statueObj = M.buildHuggy({ statue: true, height: 8.4 });
     statueObj.position.set(48, 1.06, 44);
-    statueObj.rotation.y = Math.PI;
+    statueObj.rotation.y = 0; // 로비 남쪽(명판 · 레드카펫)을 향해 정면으로 서서 손을 흔든다
     statueObj.userData.keep = true;
     statics.add(statueObj);
     huggyObj = M.buildHuggy({ statue: false, height: 6.2 });
     huggyObj.visible = false;
     // 추격 시 입에서 빛나는 붉은 기운
     const maw = new THREE.PointLight(0xff2a22, 0, 9, 2);
-    maw.position.set(0, 4.7, 1.0);
+    maw.position.set(0, 4.55, 0.95);
     huggyObj.add(maw);
     huggyObj.userData.mawLight = maw;
     dynamic.add(huggyObj);
@@ -983,13 +1174,13 @@
       lastRoom = room;
       const tint = room.tint || [1, 1, 1];
       const amb = room.amb == null ? 0.4 : room.amb;
-      hemi.color.setRGB(tint[0] * 0.8, tint[1] * 0.8, tint[2] * 0.9);
-      hemi.intensity = 0.07 + amb * 0.32;
-      ambLight.color.setRGB(tint[0] * 0.4, tint[1] * 0.4, tint[2] * 0.45);
-      ambLight.intensity = amb * 0.4;
-      roomFog.setRGB(tint[0] * 0.05, tint[1] * 0.05, tint[2] * 0.06);
+      hemi.color.setRGB(tint[0] * 0.78, tint[1] * 0.8, tint[2] * 0.92);
+      hemi.intensity = 0.025 + amb * 0.16;
+      ambLight.color.setRGB(tint[0] * 0.36, tint[1] * 0.36, tint[2] * 0.42);
+      ambLight.intensity = amb * 0.22;
+      roomFog.setRGB(tint[0] * 0.04, tint[1] * 0.04, tint[2] * 0.055);
       scene.fog.color.copy(roomFog);
-      scene.fog.density = room.open ? 0.018 : (room.id === 'lobby' ? 0.016 : 0.034);
+      scene.fog.density = room.open ? 0.016 : (room.id === 'lobby' ? 0.019 : 0.032);
     }
     // 가장 가까운 램프 6개
     const near = [];
@@ -1005,7 +1196,8 @@
         const l = near[i].l;
         li.position.set(l.x, l.y, l.z);
         li.color.setRGB(l.c[0], l.c[1], l.c[2]);
-        let inten = l.i * (1 - Math.pow(U.clamp(near[i].d / ((l.r || 10) + 6), 0, 1), 2)) * 2.25;
+        let inten = l.i * (1 - Math.pow(U.clamp(near[i].d / ((l.r || 10) + 6), 0, 1), 2)) * 2.5;
+        if (l.room === 'lobby') inten *= 0.34; // 로비는 히어로 스포트라이트가 주인공 — 천장등은 은은하게만
         if (G.powerOut && l.room !== 'vent') inten *= 0.06;
         if (l.flick && !G.powerOut) {
           const n = Math.sin(time * 13 + l.x) * Math.sin(time * 7.3 + l.z);
@@ -1132,13 +1324,60 @@
         }
       } else huggyObj.visible = false;
     }
-    if (statueObj) statueObj.visible = !G.statueGone;
-    // 로비 스포트라이트: 전원 복구 후에만 켜진다 (원작과 동일)
+    if (statueObj) {
+      statueObj.visible = !G.statueGone;
+      const sud = statueObj.userData;
+      if (sud.keyObj) {
+        const kn = (W && W.node) ? W.node('huggyKey') : null;
+        const taken = !!(G.yellowKey || (kn && kn.taken));
+        sud.keyObj.visible = !taken;
+        // 열쇠를 낚아채면 동상의 왼손이 축 늘어진다
+        if (sud.arms && sud.arms[1]) {
+          const armL = sud.arms[1];
+          armL.shoulder.rotation.z = U.damp(armL.shoulder.rotation.z, taken ? 0.27 : 0.175, 3.2, dt || 0.016);
+        }
+      }
+    }
+    // 로비 히어로 스포트라이트 (동상 · 레드카펫) — 전원 · 동상 상태에 따라
+    if (GL.lobbyHero) {
+      const h = GL.lobbyHero;
+      const live = G.running ? 1 : 0;
+      const flick = 1 + Math.sin(time * 7.1) * 0.02 + Math.sin(time * 1.9) * 0.012;
+      const k = G.powerOut ? 0.2 : 1;
+      h.key.intensity = live * k * flick * (G.statueGone ? (G.powered ? 5 : 2.5) : (G.powered ? 20 : 13));
+      h.rim.intensity = live * k * flick * (G.statueGone ? 1.5 : 4.5);
+      h.carpet.intensity = live * k * flick * (G.powered ? 15 : 10);
+      h.carpet2.intensity = live * k * flick * (G.powered ? 9 : 6);
+      h.fill.intensity = live * flick * (G.powerOut ? 0.6 : 2.4);
+      h.bounce.intensity = live * flick * (G.powerOut ? 0.2 : 2.0);
+      // 동상이 사라진 뒤에는 그림자만 남지 않게
+      h.key.castShadow = shadowOn || quality !== 'low';
+    }
+    // 원작 로비: 전원 복구 후 켜지는 스포트라이트
     if (GL.statueSpots) {
-      const on = !!G.powered && !G.statueGone;
+      const on = !!G.running && !!G.powered && !G.statueGone;
       const flick = on ? (0.9 + Math.sin(time * 9) * 0.04) : 0;
-      GL.statueSpots.forEach((sp, i) => { sp.intensity = on ? 3.0 * flick : 0; });
-      if (GL.statueLight) GL.statueLight.intensity = G.powered ? 2.4 : 1.1;
+      GL.statueSpots.forEach((sp, i) => { sp.intensity = on ? 20 * flick : 0; });
+    }
+    // 로비 빔 · 먼지 연출
+    if (lobbyFX) {
+      const live = G.running ? 1 : 0;
+      const fk = G.powerOut ? 0.22 : (G.statueGone ? 0.5 : 1) * (G.powered ? 1.0 : 0.86) * live;
+      for (let i = 0; i < lobbyFX.beams.length; i++) {
+        const bm = lobbyFX.beams[i];
+        bm.material.opacity = bm.userData.baseOp * fk * (0.92 + Math.sin(time * 4.2 + bm.userData.ph) * 0.07);
+      }
+      if (lobbyFX.disc) lobbyFX.disc.material.opacity = 0.2 * fk;
+      if (lobbyFX.motes) {
+        lobbyFX.motes.rotation.y = time * 0.04;
+        lobbyFX.motes.material.opacity = 0.38 * fk + Math.sin(time * 1.3) * 0.06;
+        const arr = lobbyFX.motesGeo.attributes.position.array;
+        for (let i = 0; i < arr.length; i += 3) {
+          arr[i + 1] += Math.sin(time * 0.6 + i) * 0.0012;
+          arr[i] += Math.cos(time * 0.5 + i * 1.3) * 0.0008;
+        }
+        lobbyFX.motesGeo.attributes.position.needsUpdate = true;
+      }
     }
     if (huggyObj && huggyObj.userData.mawLight) {
       const raging = huggyObj.visible && G.huggy && G.huggy.mode === 'chase';
