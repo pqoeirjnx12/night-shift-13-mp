@@ -1790,7 +1790,7 @@
   };
 
   SIM.applySave = function (st, sv) {
-    if (!sv || sv.v !== 5) return st;
+    if (!sv || (sv.v !== 5 && sv.v !== 4)) return st;   // v4(이전 저장)도 그대로 이어서 연다
     try {
       st.godName = sv.god || '';
       st.time = sv.time || 0;

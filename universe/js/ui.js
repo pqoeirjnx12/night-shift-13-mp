@@ -117,7 +117,9 @@
     try {
       var raw = localStorage.getItem(SKEY);
       if (!raw) return null;
-      return JSON.parse(raw);
+      var o = JSON.parse(raw);
+      if (o && o.v === 4) o.v = 5;   // 예전 저장을 새 형식으로 이어받기
+      return o;
     } catch (e) { return null; }
   }
 
