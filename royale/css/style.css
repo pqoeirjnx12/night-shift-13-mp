@@ -93,7 +93,8 @@ button{font-family:inherit; cursor:pointer;}
 .room-code{display:flex; align-items:center; gap:10px; background:rgba(246,196,83,.1); border:1px solid var(--line); border-radius:12px; padding:8px 12px; font-size:12px; color:var(--dim);}
 .room-code b{font-size:26px; letter-spacing:.28em; color:var(--gold); font-family:Jua,sans-serif;}
 .room-code .mini-btn{margin-left:auto; padding:7px 10px; border-radius:9px; border:1px solid var(--line); background:rgba(255,255,255,.08); color:var(--ink); font-size:12px; font-weight:700;}
-.room-status{font-size:12.5px; color:#bfe0ff; min-height:18px;}
+.room-status{font-size:12.5px; color:#bfe0ff; min-height:18px; user-select:text; -webkit-user-select:text; word-break:break-all;}
+.room-code b,#roomCode{user-select:text; -webkit-user-select:text;}
 .lobby-list{display:flex; flex-direction:column; gap:4px; font-size:12px; color:#d1fae5;}
 .join-row{display:flex; gap:8px;}
 .join-row input{flex:1; min-width:0; border-radius:12px; border:1px solid var(--line); background:rgba(5,12,26,.8); color:var(--gold); font-size:22px; font-weight:800; text-align:center; letter-spacing:.3em; padding:8px 0; text-transform:uppercase;}

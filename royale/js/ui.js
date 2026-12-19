@@ -183,12 +183,16 @@
     const code = Net.code;
     const link = location.protocol.startsWith('http') ? location.origin + location.pathname + '?room=' + code + (S.multiMode === '2v2' ? '&mode=2v2' : '') : '';
     const txt = link ? code + ' — ' + link : code;
+    // 클릭보드가 막힌 화면에서도 그대로 복사할 수 있게 링크를 항상 글자로 보여 준다
+    if (link) $('roomStatus').textContent = '초대 링크: ' + link;
+    let ok = false;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(txt).then(() => showToast('초대 링크를 복사했습니다: ' + code), () => showToast('방 코드: ' + code));
-      } else showToast('방 코드: ' + code);
-    } catch (e) { showToast('방 코드: ' + code); }
-    if (link) $('roomStatus').textContent = '초대 링크: ' + link;
+        navigator.clipboard.writeText(txt).then(() => showToast('초대 링크를 복사했습니다: ' + code), () => showToast('방 코드: ' + code + (link ? ' · 링크를 길게 눌러 복사하세요' : '')));
+        ok = true;
+      }
+    } catch (e) {}
+    if (!ok) showToast('방 코드: ' + code + (link ? ' · 링크를 길게 눌러 복사하세요' : ''));
   }
   function hostStartGame() {
     const mode = S.multiMode;
