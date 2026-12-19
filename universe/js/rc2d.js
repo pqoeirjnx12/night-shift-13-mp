@@ -49,7 +49,7 @@
     if (vz < 0.08) return null;
     var vx = dx * c.rx + dy * c.ry + dz * c.rz;
     var vy = dx * c.ux + dy * c.uy + dz * c.uz;
-    return { x: R.w / 2 + c.f * vx / vz, y: R.h / 2 - c.f * vy / vz, z: vz, s: c.f / vz };
+    return { x: R.w / 2 + c.f * vx / vz, y: R.h / 2 + (R.cyOff || 0) - c.f * vy / vz, z: vz, s: c.f / vz };
   }
 
   /* ---------- 배경 ---------- */
@@ -377,7 +377,7 @@
     var W = Math.max(1, Math.ceil(R.w)), H = Math.max(1, Math.ceil(R.h));
     var d = view.dist;
     var pitch = U.clamp(view.pitch, -1.2, 1.2);
-    var cx = W / 2, cy = H / 2;
+    var cx = W / 2, cy = H / 2 + (R.cyOff || 0);
     var x0 = Math.max(0, Math.floor(cx - silR - 3)), x1 = Math.min(W, Math.ceil(cx + silR + 3));
     var y0 = Math.max(0, Math.floor(cy - silR - 3)), y1 = Math.min(H, Math.ceil(cy + silR + 3));
     var w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0), N = w * h;
@@ -416,7 +416,7 @@
     pbNewImage(w, h);
     return {
       W: W, H: H, w: w, h: h, x0: x0, y0: y0, u: u, v: v, sh: sh, ni: ni, nz: nz, ins: ins,
-      dist: d, pitch: pitch, silR: silR, f: f
+      dist: d, pitch: pitch, silR: silR, f: f, cy0: (R.cyOff || 0)
     };
   }
 
@@ -431,7 +431,7 @@
     var c = cam(view);
     var f = c.f, d = view.dist;
     var silR = f / Math.sqrt(Math.max(0.2, d * d - 1));
-    var cx = R.w / 2, cy = R.h / 2;
+    var cx = R.w / 2, cy = R.h / 2 + (R.cyOff || 0);
     var pitch = U.clamp(view.pitch, -1.2, 1.2);
     var tdef = DATA.TYPE_BY_ID[p.typeId] || DATA.PLANET_TYPES[0];
     var ctx = R.ctx;
@@ -451,7 +451,7 @@
 
     var W = Math.max(1, Math.ceil(R.w)), H = Math.max(1, Math.ceil(R.h));
     var g = PB.geo;
-    var sizeChanged = !g || g.W !== W || g.H !== H;
+    var sizeChanged = !g || g.W !== W || g.H !== H || (g.cy0 || 0) !== (R.cyOff || 0);
     var stale = sizeChanged || Math.abs(g.pitch - pitch) > 0.0035 || Math.abs(g.dist - d) > Math.max(0.002, d * 0.0012);
     if (stale && (sizeChanged || !g || t - PB.t > 0.10)) {
       g = PB.geo = buildPlanetBuf(view, f, silR);
@@ -650,12 +650,15 @@
       if (ly !== null) labelRects.push({ x: it.p.x, y: ly + fsz * 1.15, w: 46, h: fsz * 1.1 });
       ctx.restore();
       R.screenPicks.push({ kind: 'galaxy', id: gal2.id, x: it.p.x, y: it.p.y, r: Math.max(30, it.rad * 0.95) });
-      // 문명 수 배지
-      var cc = 0;
+      // 문명 수 배지 + 대표 문명 비콘(클릭하면 그 문명으로 바로 이동)
+      var cc = 0, topCiv = null;
       for (var si = 0; si < gal2.systems.length; si++) {
         for (var pi = 0; pi < gal2.systems[si].planets.length; pi++) {
           var pl = gal2.systems[si].planets[pi];
-          for (var ci = 0; ci < pl.civs.length; ci++) { var cv2 = SIM.civ(st, pl.civs[ci]); if (cv2 && cv2.alive) cc++; }
+          for (var ci = 0; ci < pl.civs.length; ci++) {
+            var cv2 = SIM.civ(st, pl.civs[ci]);
+            if (cv2 && cv2.alive) { cc++; if (!topCiv || cv2.pop > topCiv.pop) topCiv = cv2; }
+          }
         }
       }
       if (cc) {
@@ -665,7 +668,22 @@
         ctx.fillStyle = 'rgba(255,214,140,0.85)';
         var badgeY = ly !== null ? ly + Math.max(11, fsz * 1.15) : (it.p.y + it.rad * 0.94 + 25);
         ctx.fillText('문명 ' + cc, it.p.x, badgeY);
-        ctx.restore();
+        // 비콘
+        if (topCiv) {
+          var bx = U.clamp(it.p.x + it.rad * 0.5, 14, R.w - 14), by = U.clamp(it.p.y - it.rad * 0.42, 80, R.h - 40);
+          var rgbB = U.hexC(topCiv.color || '#ffd27a');
+          ctx.globalCompositeOperation = 'lighter';
+          var bg2 = ctx.createRadialGradient(bx, by, 0, bx, by, 12);
+          bg2.addColorStop(0, 'rgba(' + rgbB[0] + ',' + rgbB[1] + ',' + rgbB[2] + ',0.95)');
+          bg2.addColorStop(0.4, 'rgba(' + rgbB[0] + ',' + rgbB[1] + ',' + rgbB[2] + ',0.5)');
+          bg2.addColorStop(1, 'rgba(' + rgbB[0] + ',' + rgbB[1] + ',' + rgbB[2] + ',0)');
+          ctx.fillStyle = bg2;
+          ctx.beginPath(); ctx.arc(bx, by, 12, 0, TAU); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.95)';
+          ctx.beginPath(); ctx.arc(bx, by, 2.6, 0, TAU); ctx.fill();
+          ctx.restore();
+          R.screenPicks.push({ kind: 'civ', id: topCiv.id, x: bx, y: by, r: 18, beacon: 1 });
+        } else ctx.restore();
       }
     }
     // 은하 간 우주선
@@ -693,6 +711,7 @@
     ctx.fillStyle = g4;
     ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, TAU); ctx.fill();
     ctx.restore();
+    R.screenPicks.push({ kind: 'civ', id: sh.civId, x: p.x, y: p.y, r: 16, ship: 1 });
   }
 
   /* ---------- 은하(항성계) ---------- */
@@ -743,14 +762,16 @@
         ctx.strokeStyle = 'rgba(4,8,18,0.55)';
         ctx.lineWidth = 0.8;
         ctx.stroke();
+        var topCivP = null;
         if (pl.civs.length) {
-          var civCol = 'rgba(255,210,130,0.9)';
-          var cc0 = SIM.civ(st, pl.civs[0]);
-          if (cc0) civCol = cc0.color;
-          ctx.fillStyle = civCol;
-          ctx.beginPath(); ctx.arc(px + rad * 0.8, py - rad * 0.8, Math.max(1.4, rad * 0.3), 0, TAU); ctx.fill();
+          for (var cci = 0; cci < pl.civs.length; cci++) { var cco = SIM.civ(st, pl.civs[cci]); if (cco && cco.alive && (!topCivP || cco.pop > topCivP.pop)) topCivP = cco; }
         }
-        R.screenPicks.push({ kind: 'planet', id: pl.id, x: px, y: py, r: Math.max(13, rad * 2.2) });
+        if (topCivP) {
+          ctx.fillStyle = topCivP.color || 'rgba(255,210,130,0.9)';
+          ctx.beginPath(); ctx.arc(px + rad * 0.8, py - rad * 0.8, Math.max(1.8, rad * 0.36), 0, TAU); ctx.fill();
+        }
+        if (topCivP) R.screenPicks.push({ kind: 'civ', id: topCivP.id, x: px, y: py, r: Math.max(13, rad * 2.2) });
+        else R.screenPicks.push({ kind: 'planet', id: pl.id, x: px, y: py, r: Math.max(13, rad * 2.2) });
       }
       // 별
       var srad = Math.max(3.4, 5.5 * (sys.starTemp || 0.7));
@@ -813,6 +834,7 @@
       gp.addColorStop(1, 'rgba(' + col2 + ',0)');
       ctx.fillStyle = gp;
       ctx.beginPath(); ctx.arc(pp.x, pp.y, 8, 0, TAU); ctx.fill();
+      R.screenPicks.push({ kind: 'civ', id: sh.civId, x: pp.x, y: pp.y, r: 16, ship: 1 });
       if (sh.mode === 'war' && Math.random() < 0.5) {
         for (var lz = 0; lz < 2; lz++) {
           var tgt = proj(c, bx, by, bz);
@@ -832,6 +854,7 @@
   /* ---------- 행성 뷰 ---------- */
   function drawPlanetView(st, view, t, dt) {
     var p = R.planet;
+    R.screenPicks = [];
     drawPlanetSphere(st, p, view, t);
     drawSurfaceDetail(st, p, view, t);
     drawConvoys(st, p, view, t);
@@ -840,6 +863,238 @@
     drawPlanetShips(st, p, view, t);
     drawEffects2D(st, p, view, t);
     drawSpaceStation(st, p, view, t);
+    drawLife2D(st, p, view, t, dt);
+  }
+
+  /* ---------- 주민 · 신 아바타 (2D) ---------- */
+  function drawBubble2D(ctx, x, y, text, alpha, fs) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = '600 ' + fs + 'px Pretendard, sans-serif';
+    var w = ctx.measureText(text).width + 16, h = fs + 10;
+    var bx = U.clamp(x - w / 2, 4, R.w - w - 4), by = Math.max(4, y - h - 4);
+    ctx.fillStyle = 'rgba(8,12,26,0.88)';
+    ctx.strokeStyle = 'rgba(233,197,131,0.85)'; ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(bx, by, w, h, 7); else ctx.rect(bx, by, w, h);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f2f6ff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, bx + w / 2, by + h / 2 + 1);
+    ctx.restore();
+  }
+
+  function drawAvatar2D(ctx, c, view, av, t, pitch, spin) {
+    var vv = llToView(view, av.lat, av.lon + spin, pitch);
+    if (vv[2] < 0.02) return;
+    var pp = proj(c, vv[0], vv[1], vv[2]);
+    if (!pp) return;
+    var size = av.size || 1;
+    var hPx = U.clamp(pp.s * 0.017 * size, 12, R.h * 0.95);
+    R._lifeDbg = R._lifeDbg || {}; R._lifeDbg.av = { x: Math.round(pp.x), y: Math.round(pp.y), h: +hPx.toFixed(1) };
+    var rx = pp.x, ry = pp.y;
+    ctx.save();
+    // 빛기둥
+    var beamH = hPx * 4.2, beamW = Math.max(8, hPx * 0.55);
+    var bg = ctx.createLinearGradient(0, ry - beamH, 0, ry);
+    bg.addColorStop(0, 'rgba(255,236,170,0)');
+    bg.addColorStop(0.55, 'rgba(255,236,170,' + (0.26 + 0.05 * Math.sin(t * 5)) + ')');
+    bg.addColorStop(1, 'rgba(255,246,210,' + (0.55 + 0.08 * Math.sin(t * 4)) + ')');
+    ctx.fillStyle = bg;
+    ctx.fillRect(rx - beamW / 2, ry - beamH, beamW, beamH);
+    // 후광
+    ctx.globalCompositeOperation = 'lighter';
+    var hg = ctx.createRadialGradient(rx, ry - hPx * 1.15, 0, rx, ry - hPx * 1.15, hPx * 1.1);
+    hg.addColorStop(0, 'rgba(255,240,190,0.95)'); hg.addColorStop(1, 'rgba(255,220,130,0)');
+    ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.arc(rx, ry - hPx * 1.15, hPx * 1.1, 0, TAU); ctx.fill();
+    // 발밑 링
+    ctx.strokeStyle = 'rgba(255,236,170,0.95)'; ctx.lineWidth = Math.max(2, hPx * 0.05);
+    var rr = hPx * (0.8 + 0.08 * Math.sin(t * 4));
+    ctx.beginPath(); ctx.ellipse(rx, ry, rr, rr * 0.42, 0, 0, TAU); ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over';
+    // 몸 (빛)
+    var bodyG = ctx.createLinearGradient(0, ry - hPx, 0, ry);
+    bodyG.addColorStop(0, '#fff8dc'); bodyG.addColorStop(0.5, '#ffd98a'); bodyG.addColorStop(1, '#c8943e');
+    ctx.fillStyle = bodyG;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry - hPx * 0.74);
+    ctx.quadraticCurveTo(rx + hPx * 0.42, ry - hPx * 0.56, rx + hPx * 0.34, ry);
+    ctx.lineTo(rx - hPx * 0.34, ry);
+    ctx.quadraticCurveTo(rx - hPx * 0.42, ry - hPx * 0.56, rx, ry - hPx * 0.74);
+    ctx.closePath(); ctx.fill();
+    // 후광 고리
+    ctx.strokeStyle = 'rgba(255,230,150,0.98)'; ctx.lineWidth = Math.max(1.6, hPx * 0.06);
+    ctx.beginPath(); ctx.ellipse(rx, ry - hPx * 1.02, hPx * 0.26, hPx * 0.09, 0, 0, TAU); ctx.stroke();
+    // 머리
+    ctx.fillStyle = '#fff8e6';
+    ctx.beginPath(); ctx.arc(rx, ry - hPx * 0.9, hPx * 0.2, 0, TAU); ctx.fill();
+    ctx.restore();
+    // 이름표
+    ctx.save();
+    ctx.font = '700 ' + Math.max(10, Math.min(15, hPx * 0.24 + 8)) + 'px Pretendard, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe6a0';
+    ctx.shadowColor = 'rgba(0,0,0,0.95)'; ctx.shadowBlur = 6;
+    ctx.fillText('✨ 신' + (av.flying ? ' · 비행' : '') + ' ×' + size, rx, ry + 14);
+    ctx.restore();
+  }
+
+  function drawLife2D(st, p, view, t, dt) {
+    var people = p._people;
+    var av = (st.avatar && st.avatar.on && st.avatar.planetId === p.id) ? st.avatar : null;
+    var showPeople = !!people && people.length > 0 && view.dist < 3.4;
+    var selId = view.selPerson || 0;
+    var ctx = R.ctx, c = cam(view);
+    var pitch = U.clamp(view.pitch, -1.2, 1.2);
+    var spin = view.spin || 0;
+
+    // 선택한 문명 수도 하이라이트
+    var selCiv = view.selCiv ? SIM.civ(st, view.selCiv) : null;
+    if (selCiv && (!selCiv.alive || selCiv.planetId !== p.id)) selCiv = null;
+    if (selCiv) {
+      var vv0 = llToView(view, selCiv.homeLat, selCiv.homeLon + spin, pitch);
+      if (vv0[2] > 0.02) {
+        var pp0 = proj(c, vv0[0], vv0[1], vv0[2]);
+        if (pp0) {
+          var rgb0 = U.hexC(selCiv.color || '#ffe6a0');
+          var rr0 = U.clamp(pp0.s * 0.022, 9, 46) * (1 + 0.08 * Math.sin(t * 4));
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = 'rgba(' + rgb0[0] + ',' + rgb0[1] + ',' + rgb0[2] + ',0.95)';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.ellipse(pp0.x, pp0.y, rr0, rr0 * 0.45, 0, 0, TAU); ctx.stroke();
+          ctx.globalAlpha = 0.45;
+          ctx.beginPath(); ctx.ellipse(pp0.x, pp0.y, rr0 * 1.55, rr0 * 0.7, 0, 0, TAU); ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
+    if (showPeople) {
+      var drawn = [];
+      for (var i = 0; i < people.length; i++) {
+        var per = people[i];
+        var vv = llToView(view, per.lat, per.lon + spin, pitch);
+        if (vv[2] < 0.03) continue;
+        var pp = proj(c, vv[0], vv[1], vv[2]);
+        if (!pp) continue;
+        if (pp.x < -80 || pp.x > R.w + 80 || pp.y < -80 || pp.y > R.h + 80) continue;
+        var isPoss = !!(st.possess && st.possess.on && st.possess.personId === per.id);
+        var hPx = U.clamp(pp.s * 0.0125 * (per.isLeader ? 1.2 : 1) * (isPoss ? 1.15 : 1), 3, 96);
+        drawn.push({ per: per, pp: pp, hPx: hPx, z: vv[2], isPoss: isPoss });
+      }
+      drawn.sort(function (a, b) { return a.z - b.z; });
+      R._lifeDbg = { n: drawn.length, d0: drawn[0] ? { x: Math.round(drawn[0].pp.x), y: Math.round(drawn[0].pp.y), h: +drawn[0].hPx.toFixed(1) } : null, dist: +view.dist.toFixed(2) };
+      var bubCands2 = [];
+      var ccy = R.h / 2 + (R.cyOff || 0);
+      for (var k = 0; k < drawn.length; k++) {
+        var d = drawn[k], per2 = d.per, pp2 = d.pp, hPx2 = d.hPx;
+        var civ = SIM.civ(st, per2.civId);
+        var colHex = (civ && civ.color) || '#8fd8ff';
+        var rgb = U.hexC(colHex);
+        var colS = rgb[0] + ',' + rgb[1] + ',' + rgb[2];
+        var isSel = per2.id === selId || d.isPoss;
+        var down = per2.down || per2.hp <= 0;
+        // 표식 링
+        if (isSel || per2.isLeader) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = isSel ? 'rgba(255,230,160,0.95)' : 'rgba(255,215,106,0.8)';
+          ctx.lineWidth = Math.max(1.5, hPx2 * 0.07);
+          var rrg = Math.max(8, hPx2 * (isSel ? 0.75 : 0.6)) * (1 + 0.06 * Math.sin(t * 5));
+          ctx.beginPath(); ctx.ellipse(pp2.x, pp2.y + hPx2 * 0.04, rrg, rrg * 0.42, 0, 0, TAU); ctx.stroke();
+          ctx.restore();
+        }
+        // 발밑 광휘
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        var gr = ctx.createRadialGradient(pp2.x, pp2.y, 0, pp2.x, pp2.y, hPx2 * 0.7);
+        gr.addColorStop(0, 'rgba(' + colS + ',0.6)'); gr.addColorStop(1, 'rgba(' + colS + ',0)');
+        ctx.fillStyle = gr;
+        ctx.beginPath(); ctx.ellipse(pp2.x, pp2.y, hPx2 * 0.62, hPx2 * 0.25, 0, 0, TAU); ctx.fill();
+        ctx.restore();
+        if (down) {
+          ctx.save();
+          ctx.globalAlpha = 0.6;
+          ctx.fillStyle = 'rgb(' + colS + ')';
+          ctx.beginPath(); ctx.ellipse(pp2.x, pp2.y - hPx2 * 0.15, hPx2 * 0.55, hPx2 * 0.22, 0, 0, TAU); ctx.fill();
+          ctx.restore();
+        } else {
+          ctx.save();
+          // 몸통
+          ctx.fillStyle = per2.isLeader ? '#f5d27a' : ('rgb(' + colS + ')');
+          ctx.beginPath();
+          ctx.moveTo(pp2.x, pp2.y - hPx2 * 0.72);
+          ctx.quadraticCurveTo(pp2.x + hPx2 * 0.36, pp2.y - hPx2 * 0.55, pp2.x + hPx2 * 0.3, pp2.y);
+          ctx.lineTo(pp2.x - hPx2 * 0.3, pp2.y);
+          ctx.quadraticCurveTo(pp2.x - hPx2 * 0.36, pp2.y - hPx2 * 0.55, pp2.x, pp2.y - hPx2 * 0.72);
+          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.24)';
+          ctx.fillRect(pp2.x - hPx2 * 0.27, pp2.y - hPx2 * 0.5, hPx2 * 0.54, hPx2 * 0.11);
+          // 머리
+          ctx.fillStyle = '#f2c9a0';
+          ctx.beginPath(); ctx.arc(pp2.x, pp2.y - hPx2 * 0.9, hPx2 * 0.2, 0, TAU); ctx.fill();
+          if (per2.isLeader) {
+            ctx.fillStyle = '#ffd76a';
+            ctx.beginPath();
+            ctx.moveTo(pp2.x - hPx2 * 0.2, pp2.y - hPx2 * 1.05);
+            ctx.lineTo(pp2.x - hPx2 * 0.13, pp2.y - hPx2 * 1.24);
+            ctx.lineTo(pp2.x - hPx2 * 0.05, pp2.y - hPx2 * 1.1);
+            ctx.lineTo(pp2.x, pp2.y - hPx2 * 1.28);
+            ctx.lineTo(pp2.x + hPx2 * 0.05, pp2.y - hPx2 * 1.1);
+            ctx.lineTo(pp2.x + hPx2 * 0.13, pp2.y - hPx2 * 1.24);
+            ctx.lineTo(pp2.x + hPx2 * 0.2, pp2.y - hPx2 * 1.05);
+            ctx.closePath(); ctx.fill();
+          } else {
+            ctx.fillStyle = 'rgba(50,36,28,0.85)';
+            ctx.beginPath(); ctx.arc(pp2.x, pp2.y - hPx2 * 0.94, hPx2 * 0.2, Math.PI, 0); ctx.fill();
+          }
+          // 직업 표식
+          if (hPx2 >= 16) {
+            ctx.font = Math.round(hPx2 * 0.42) + 'px sans-serif';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(per2.isLeader ? '👑' : ((LIFE.JOBS[per2.job] || {}).icon || ''), pp2.x, pp2.y - hPx2 * 0.38);
+          }
+          ctx.restore();
+          // 이름표
+          if (hPx2 >= 7 || isSel) {
+            ctx.save();
+            ctx.font = (isSel || per2.isLeader ? '700 ' : '600 ') + Math.max(9, Math.min(13, hPx2 * 0.28 + 7)) + 'px Pretendard, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = isSel ? '#ffe6a0' : (per2.isLeader ? '#ffd76a' : 'rgba(238,244,255,0.92)');
+            ctx.shadowColor = 'rgba(0,0,0,0.95)'; ctx.shadowBlur = 5;
+            var ltxt = (per2.isLeader ? '👑 ' + per2.name + ' ' + per2.title : per2.name) + (d.isPoss ? ' · 빙의 중' : '');
+            ctx.fillText(ltxt, pp2.x, pp2.y + hPx2 * 0.2 + (hPx2 >= 12 ? 11 : 6));
+            ctx.restore();
+          }
+          // 말풍선 (화면 중앙에 가까운 사람 5명만)
+          if (per2.bubbleT > 0 && per2.bubble && hPx2 >= 8 && view.dist < 2.6) {
+            bubCands2.push({ x: pp2.x, y: pp2.y - hPx2 * 1.35, text: per2.bubble, alpha: Math.min(1, per2.bubbleT * 3),
+              fs: Math.max(10, Math.min(13, hPx2 * 0.3 + 6)), d: Math.hypot(pp2.x - R.w / 2, pp2.y - ccy) + (per2.isLeader ? -14 : 0) });
+          }
+        }
+        if (pp2.x > 8 && pp2.x < R.w - 8 && pp2.y > 8 && pp2.y < R.h - 8)
+          R.screenPicks.push({ kind: 'person', id: per2.id, x: pp2.x, y: pp2.y - hPx2 * 0.55, r: U.clamp(hPx2 * 0.85, 16, 40) });
+      }
+      bubCands2.sort(function (a, b) { return a.d - b.d; });
+      var chosen2 = [];
+      for (var pi3 = 0; pi3 < bubCands2.length && chosen2.length < 5; pi3++) {
+        var bcc = bubCands2[pi3];
+        var ok2 = true;
+        for (var cj2 = 0; cj2 < chosen2.length; cj2++) {
+          if (Math.hypot(bcc.x - chosen2[cj2].x, bcc.y - chosen2[cj2].y) < 120) { ok2 = false; break; }
+        }
+        if (ok2) chosen2.push(bcc);
+      }
+      for (var pq2 = 0; pq2 < bubCands2.length && chosen2.length < Math.min(4, bubCands2.length); pq2++) {
+        if (chosen2.indexOf(bubCands2[pq2]) < 0) chosen2.push(bubCands2[pq2]);
+      }
+      for (var bi2 = 0; bi2 < chosen2.length; bi2++) {
+        var bc2 = chosen2[bi2];
+        drawBubble2D(ctx, bc2.x, bc2.y, bc2.text, bc2.alpha, bc2.fs);
+      }
+    }
+    if (av) drawAvatar2D(ctx, c, view, av, t, pitch, spin);
   }
 
   /* ---------- 영토 국경선·수도·국명 (2D) ---------- */
@@ -946,12 +1201,9 @@
   }
 
   function llToView(view, lat, lon, pitch) {
+    // proj(cam(view))가 카메라 피치를 이미 반영하므로 표면 위 월드 좌표를 그대로 돌려준다
     var cl = Math.cos(lat);
-    var x = cl * Math.cos(lon), y = Math.sin(lat), z = -cl * Math.sin(lon);
-    // Rx(pitch) 적용 (객체 -> 뷰)
-    var cp = Math.cos(pitch), sp = Math.sin(pitch);
-    var y2 = y * cp - z * sp, z2 = y * sp + z * cp;
-    return [x, y2, z2];
+    return [cl * Math.cos(lon), Math.sin(lat), -cl * Math.sin(lon)];
   }
 
   /* ---------- 표면 디테일: 숲·산맥 ---------- */
@@ -986,21 +1238,17 @@
     var list = R.detail;
     if (!list.length) return;
     var ctx = R.ctx, c = cam(view);
-    var pitch = U.clamp(view.pitch, -1.2, 1.2);
-    var cp = Math.cos(pitch), sp = Math.sin(pitch);
     var spin = view.spin || 0;
-    var sc = Math.sin(spin), cc2 = Math.cos(spin);
     ctx.save();
     for (var pass = 0; pass < 2; pass++) {
       ctx.fillStyle = pass === 0 ? 'rgba(28,86,44,0.55)' : 'rgba(224,228,236,0.62)';
       for (var i = 0; i < list.length; i++) {
         var q = list[i];
         if (q.k !== pass) continue;
-        var cs = Math.cos(q.lon), sn = Math.sin(q.lon);
-        var x = q.cl * (cs * cc2 - sn * sc), z = -q.cl * (sn * cc2 + cs * sc);
-        var y2 = q.sl * cp - z * sp, z2 = q.sl * sp + z * cp;
-        if (z2 < 0.02) continue;
-        var pp = proj(c, x, y2, z2);
+        var lo = q.lon + spin;
+        var x = q.cl * Math.cos(lo), z = -q.cl * Math.sin(lo), y2 = q.sl;
+        if (z < 0.02) continue;
+        var pp = proj(c, x, y2, z);
         if (!pp) continue;
         var sz = Math.max(0.9, pp.s * (pass === 1 ? 0.006 : 0.0042) * q.s);
         ctx.fillRect(pp.x - sz * 0.5, pp.y - sz * 0.5, sz, sz);
@@ -1237,6 +1485,29 @@
           ctx.lineTo(pp.x + (j - 1) * pp.s * 0.14, pp.y + pp.s * 0.18);
           ctx.stroke();
         }
+      } else if (ef.type === 'smoke') {
+        ctx.globalCompositeOperation = 'lighter';
+        var fireR = pp.s * (0.016 + 0.012 * Math.sin(ef.age * 17) + 0.006 * Math.sin(ef.age * 29)) * (1.1 - tt * 0.5);
+        if (fireR > 0) {
+          var fg3 = ctx.createRadialGradient(pp.x, pp.y, 0, pp.x, pp.y, fireR);
+          fg3.addColorStop(0, 'rgba(255,230,150,' + Math.max(0, 0.95 - tt * 1.1) + ')');
+          fg3.addColorStop(0.45, 'rgba(255,130,50,' + Math.max(0, 0.7 - tt * 0.9) + ')');
+          fg3.addColorStop(1, 'rgba(200,50,10,0)');
+          ctx.fillStyle = fg3;
+          ctx.beginPath(); ctx.arc(pp.x, pp.y, fireR, 0, TAU); ctx.fill();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        for (var pk2 = 0; pk2 < 7; pk2++) {
+          var ptt = (ef.age * 0.55 + pk2 * 0.13) % 1;
+          var pxx = pp.x + Math.sin(ef.age * 1.6 + pk2 * 1.9) * pp.s * 0.03;
+          var pyy = pp.y - ptt * pp.s * 0.14;
+          var prr = pp.s * (0.014 + ptt * 0.045);
+          var pg2 = ctx.createRadialGradient(pxx, pyy, 0, pxx, pyy, prr);
+          pg2.addColorStop(0, 'rgba(120,112,106,' + (Math.max(0, (1 - ptt) * 0.72 * (1 - tt * 0.5))).toFixed(3) + ')');
+          pg2.addColorStop(1, 'rgba(60,54,50,0)');
+          ctx.fillStyle = pg2;
+          ctx.beginPath(); ctx.arc(pxx, pyy, prr, 0, TAU); ctx.fill();
+        }
       } else if (ef.type === 'beast') {
         var a2 = ef.age * 0.5;
         var bv = llToView(view, lat + Math.sin(a2) * 0.12, lon + Math.cos(a2 * 0.7) * 0.2 + (view.spin || 0), pitch);
@@ -1252,17 +1523,19 @@
       } else {
         // ring / birth / bless / quake / plague / trade / battle
         ctx.globalCompositeOperation = 'lighter';
-        var col = ef.type === 'plague' ? '154,58,255' : (ef.type === 'quake' ? '255,176,102' : (ef.type === 'battle' ? '255,106,58' : (ef.type === 'trade' ? '142,242,200' : (ef.color ? U.hexC(ef.color).join(',') : '255,207,106'))));
-        var rr2 = pp.s * (ef.small ? (0.008 + tt * 0.026) : (0.03 + tt * 0.22));
+        var col = ef.type === 'plague' ? '154,58,255' : (ef.type === 'quake' ? '255,176,102' : (ef.type === 'battle' ? '255,106,58' : (ef.type === 'trade' ? '142,242,200' : (ef.type === 'heal' ? '142,242,200' : (ef.type === 'descend' ? '255,230,160' : (ef.color ? U.hexC(ef.color).join(',') : '255,207,106'))))));
+        var efdk2 = U.clamp(Math.pow((view.dist - 1) / 2.2, 2), 0.06, 1);
+        if (!ef.small) efdk2 = Math.max(0.2, efdk2);
+        var rr2 = pp.s * efdk2 * (ef.small ? (0.008 + tt * 0.026) : (0.03 + tt * 0.22));
         ctx.strokeStyle = 'rgba(' + col + ',' + Math.max(0, 0.85 * (1 - tt)) + ')';
         ctx.lineWidth = 2.4;
         ctx.beginPath(); ctx.ellipse(pp.x, pp.y, rr2 * (0.9 + 0.1 * Math.sin(t * 9)), rr2 * 0.42, 0, 0, TAU); ctx.stroke();
-        if (ef.type === 'birth' || ef.type === 'bless' || ef.type === 'trade') {
-          var bg2 = ctx.createLinearGradient(pp.x, pp.y - pp.s * 0.2, pp.x, pp.y);
+        if (ef.type === 'birth' || ef.type === 'bless' || ef.type === 'trade' || ef.type === 'descend' || ef.type === 'heal') {
+          var bg2 = ctx.createLinearGradient(pp.x, pp.y - pp.s * 0.2 * efdk2, pp.x, pp.y);
           bg2.addColorStop(0, 'rgba(' + col + ',0)');
           bg2.addColorStop(1, 'rgba(' + col + ',' + (0.5 * (1 - tt)) + ')');
           ctx.fillStyle = bg2;
-          ctx.fillRect(pp.x - pp.s * 0.012, pp.y - pp.s * 0.2, pp.s * 0.024, pp.s * 0.2);
+          ctx.fillRect(pp.x - pp.s * 0.012 * efdk2, pp.y - pp.s * 0.2 * efdk2, pp.s * 0.024 * efdk2, pp.s * 0.2 * efdk2);
         }
         if (ef.type === 'battle') {
           var lsc = ef.small ? 0.4 : 1;
@@ -1487,7 +1760,10 @@
       var ly = labelY(s.x, s.y + rad + 6, lw, 13);
       if (ly !== null && view.dist < 30) ctx.fillText(pl2.name, s.x, ly + 10);
       ctx.restore();
-      R.screenPicks.push({ kind: 'planet', id: pl2.id, x: s.x, y: s.y, r: Math.max(20, rad * 1.35) });
+      var topSys = null;
+      for (var ts = 0; ts < pl2.civs.length; ts++) { var cts = SIM.civ(st, pl2.civs[ts]); if (cts && cts.alive && (!topSys || cts.pop > topSys.pop)) topSys = cts; }
+      if (topSys) R.screenPicks.push({ kind: 'civ', id: topSys.id, x: s.x, y: s.y, r: Math.max(20, rad * 1.35) });
+      else R.screenPicks.push({ kind: 'planet', id: pl2.id, x: s.x, y: s.y, r: Math.max(20, rad * 1.35) });
     }
   }
 
@@ -1504,13 +1780,16 @@
 
   /* ---------- 피킹 ---------- */
   R.pick = function (x, y) {
-    var best = null, bd = 1e9;
+    var best = null, bd = 1e9, bestP = null, bdP = 1e9;
     for (var i = 0; i < R.screenPicks.length; i++) {
       var pk = R.screenPicks[i];
       var d = Math.hypot(pk.x - x, pk.y - y);
-      if (d < pk.r && d < bd) { bd = d; best = pk; }
+      if (d < pk.r) {
+        if (pk.kind === 'person') { if (d < bdP) { bdP = d; bestP = pk; } }
+        else if (d < bd) { bd = d; best = pk; }
+      }
     }
-    return best;
+    return bestP || best;
   };
 
   R.pickPlanet = function (x, y) {
@@ -1544,6 +1823,7 @@
   };
 
   R.setView = function (v) { R._view = v; };
+  R.setOffsetY = function (px) { R.cyOff = px || 0; };
   R._pb = PB;
 
   R.invalidateSurface = function () { R.cmap = null; };

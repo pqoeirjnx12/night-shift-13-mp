@@ -15,6 +15,138 @@
   }
   G.llPos = llPos;
 
+  /* ---------- 주민·신 아바타 텍스처 (스프라이트) ---------- */
+  var LC = { person: {}, label: {}, bubble: {}, ring: null, smoke: null };
+  var JOB_MARK = { farmer: '🌾', warrior: '⚔️', scholar: '📜', merchant: '💰', priest: '🙏', leader: '👑' };
+  function personRadius(p, lat, lon) {
+    var r = 1.006;
+    if (!p || p.gas) return r + 0.004;
+    try {
+      var sd = SIM.sample(SIM.ensureSurface(p), lat, lon);
+      if (sd && sd.h > p.sea) r += Math.min(0.05, (sd.h - p.sea) * 0.055);
+    } catch (e) { }
+    return r + 0.004;
+  }
+  function figureTex(color, opts) {
+    var key = color + '|' + (opts.avatar ? 'A' : (opts.leader ? 'L' : opts.job));
+    if (LC.person[key]) return LC.person[key];
+    var c = document.createElement('canvas'); c.width = 96; c.height = 144;
+    var x = c.getContext('2d');
+    var rgb = U.hexC(color || '#8fd8ff');
+    var colS = rgb[0] + ',' + rgb[1] + ',' + rgb[2];
+    var g0 = x.createRadialGradient(48, 84, 4, 48, 84, 46);
+    g0.addColorStop(0, 'rgba(' + colS + ',0.55)');
+    g0.addColorStop(1, 'rgba(' + colS + ',0)');
+    x.fillStyle = g0; x.fillRect(0, 30, 96, 110);
+    if (opts.avatar) {
+      x.strokeStyle = 'rgba(255,230,150,0.95)'; x.lineWidth = 5;
+      x.beginPath(); x.ellipse(48, 30, 27, 8, 0, 0, Math.PI * 2); x.stroke();
+      x.fillStyle = 'rgba(255,236,160,0.75)';
+      x.beginPath(); x.arc(48, 30, 22, 0, Math.PI * 2); x.fill();
+      var gb = x.createLinearGradient(0, 44, 0, 140);
+      gb.addColorStop(0, '#fff6d6'); gb.addColorStop(0.5, '#ffd98a'); gb.addColorStop(1, '#c8943e');
+      x.fillStyle = gb;
+    } else {
+      x.fillStyle = opts.leader ? '#f5d27a' : ('rgb(' + colS + ')');
+    }
+    x.beginPath();
+    x.moveTo(48, 42); x.quadraticCurveTo(74, 56, 72, 112); x.lineTo(24, 112); x.quadraticCurveTo(22, 56, 48, 42); x.closePath(); x.fill();
+    x.fillStyle = opts.avatar ? 'rgba(255,250,230,0.9)' : 'rgba(255,255,255,0.22)';
+    x.beginPath(); x.moveTo(30, 58); x.lineTo(66, 58); x.lineTo(74, 104); x.lineTo(22, 104); x.closePath(); x.fill();
+    x.fillStyle = opts.avatar ? '#fff8e6' : '#f2c9a0';
+    x.beginPath(); x.arc(48, 26, 17, 0, Math.PI * 2); x.fill();
+    if (opts.leader) {
+      x.fillStyle = '#ffd76a';
+      x.beginPath(); x.moveTo(30, 18); x.lineTo(37, 5); x.lineTo(44, 15); x.lineTo(52, 3); x.lineTo(58, 15); x.lineTo(65, 5); x.lineTo(66, 18); x.closePath(); x.fill();
+    } else if (opts.avatar) {
+      x.fillStyle = 'rgba(255,250,220,0.95)';
+      x.beginPath(); x.arc(48, 21, 19, Math.PI, 0); x.fill();
+    } else {
+      x.fillStyle = 'rgba(50,36,28,0.85)';
+      x.beginPath(); x.arc(48, 22, 17, Math.PI, 0); x.fill();
+    }
+    x.fillStyle = opts.avatar ? '#ffe6a0' : 'rgba(30,34,52,0.9)';
+    x.fillRect(34, 110, 10, 26); x.fillRect(52, 110, 10, 26);
+    if (!opts.avatar) {
+      var mark = opts.leader ? '👑' : JOB_MARK[opts.job];
+      if (mark) { x.font = '22px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(mark, 48, 86); }
+    }
+    var tex = new THREE.CanvasTexture(c);
+    tex.minFilter = THREE.LinearFilter;
+    LC.person[key] = tex;
+    return tex;
+  }
+  function textSprite(text, color, bold) {
+    var key = text + '|' + color + '|' + (bold ? 1 : 0);
+    if (LC.label[key]) return LC.label[key];
+    var fs = 26, c = document.createElement('canvas');
+    var x = c.getContext('2d');
+    x.font = (bold ? '700 ' : '600 ') + fs + 'px Pretendard, sans-serif';
+    var w = Math.max(30, Math.ceil(x.measureText(text).width) + 22);
+    c.width = w; c.height = fs + 14;
+    x = c.getContext('2d');
+    x.font = (bold ? '700 ' : '600 ') + fs + 'px Pretendard, sans-serif';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.shadowColor = 'rgba(0,0,0,0.95)'; x.shadowBlur = 6;
+    x.fillStyle = color || '#ffffff';
+    x.fillText(text, w / 2, (fs + 14) / 2 + 1);
+    var tex = new THREE.CanvasTexture(c); tex.minFilter = THREE.LinearFilter;
+    LC.label[key] = { tex: tex, aspect: w / (fs + 14) };
+    return LC.label[key];
+  }
+  function bubbleSprite(text, accent) {
+    var key = text + '|' + (accent || '');
+    if (LC.bubble[key]) return LC.bubble[key];
+    var fs = 24, c = document.createElement('canvas');
+    var x = c.getContext('2d');
+    x.font = '600 ' + fs + 'px Pretendard, sans-serif';
+    var tw = Math.ceil(x.measureText(text).width);
+    var w = tw + 30, h = fs + 22;
+    c.width = w; c.height = h + 8;
+    x = c.getContext('2d');
+    x.fillStyle = 'rgba(8,12,26,0.88)';
+    x.strokeStyle = accent || 'rgba(233,197,131,0.85)'; x.lineWidth = 2.5;
+    var r = 12;
+    x.beginPath();
+    x.moveTo(r, 1); x.lineTo(w - r, 1); x.quadraticCurveTo(w - 1, 1, w - 1, r);
+    x.lineTo(w - 1, h - r); x.quadraticCurveTo(w - 1, h, w - r, h);
+    x.lineTo(w / 2 + 7, h); x.lineTo(w / 2, h + 7); x.lineTo(w / 2 - 7, h);
+    x.lineTo(r, h); x.quadraticCurveTo(1, h, 1, h - r); x.lineTo(1, r); x.quadraticCurveTo(1, 1, r, 1);
+    x.closePath(); x.fill(); x.stroke();
+    x.font = '600 ' + fs + 'px Pretendard, sans-serif';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = '#f2f6ff';
+    x.fillText(text, w / 2, h / 2 + 2);
+    var tex = new THREE.CanvasTexture(c); tex.minFilter = THREE.LinearFilter;
+    LC.bubble[key] = { tex: tex, aspect: w / (h + 8) };
+    return LC.bubble[key];
+  }
+  function ringTexture() {
+    if (LC.ring) return LC.ring;
+    var c = document.createElement('canvas'); c.width = c.height = 128;
+    var x = c.getContext('2d');
+    x.strokeStyle = 'rgba(255,236,170,1)'; x.lineWidth = 9;
+    x.beginPath(); x.arc(64, 64, 48, 0, Math.PI * 2); x.stroke();
+    x.strokeStyle = 'rgba(255,236,170,0.35)'; x.lineWidth = 4;
+    x.beginPath(); x.arc(64, 64, 60, 0, Math.PI * 2); x.stroke();
+    var tex = new THREE.CanvasTexture(c); tex.minFilter = THREE.LinearFilter;
+    LC.ring = tex;
+    return tex;
+  }
+  function smokeTexture() {
+    if (LC.smoke) return LC.smoke;
+    var c = document.createElement('canvas'); c.width = c.height = 64;
+    var x = c.getContext('2d');
+    var g0 = x.createRadialGradient(32, 32, 2, 32, 32, 31);
+    g0.addColorStop(0, 'rgba(120,110,104,0.85)');
+    g0.addColorStop(0.55, 'rgba(70,62,58,0.45)');
+    g0.addColorStop(1, 'rgba(40,34,32,0)');
+    x.fillStyle = g0; x.fillRect(0, 0, 64, 64);
+    var tex = new THREE.CanvasTexture(c); tex.minFilter = THREE.LinearFilter;
+    LC.smoke = tex;
+    return tex;
+  }
+
   /* ---------- 절차적 텍스처 ---------- */
   function dotTex() {
     if (P.dot) return P.dot;
@@ -275,6 +407,18 @@
       // 픽 프록시
       G.pickables.push({ kind: 'galaxy', id: gal.id, obj: grp, r: gal.radius * 1.15 });
     });
+    // 문명 비콘: 각 은하의 대표 문명으로 바로 이동하는 마커
+    G._civBeacons = [];
+    st.galaxies.forEach(function (gal) {
+      var top = null;
+      gal.systems.forEach(function (sy) { sy.planets.forEach(function (pp) { pp.civs.forEach(function (cid) { var cc = SIM.civ(st, cid); if (cc && cc.alive && (!top || cc.pop > top.pop)) top = cc; }); }); });
+      if (!top) return;
+      var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: new THREE.Color(top.color || '#ffd27a'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, opacity: 0.95 }));
+      sp.scale.setScalar(gal.radius * 0.24);
+      sp.position.set(gal.x + gal.radius * 0.62, gal.y + gal.radius * 0.42, gal.z);
+      G.uni.add(sp);
+      G._civBeacons.push({ galId: gal.id, civId: top.id, sprite: sp });
+    });
     G.level = 'universe';
     G.pl.visible = false; G.gal.visible = false; G.uni.visible = true;
     if (G.sysG) G.sysG.visible = false;
@@ -284,6 +428,8 @@
   G.buildGalaxy = function (st, gal) {
     while (G.gal.children.length) { var c = G.gal.children.pop(); disposeTree(c); }
     G.pickables = [];
+    G._galMarks = [];
+    G.shipGroup = null;
     var SC_G = 2.4 / gal.radius;
     G.galScale = SC_G;
     var scale = 1;
@@ -313,6 +459,17 @@
         if (p.earth) pm.material.color.set(0x5fb4ff);
         G.gal.add(pm);
         p._mesh = pm; p._orb = orb; p._orbK = orbK;
+        p._topCivId = 0;
+        var top0 = null;
+        for (var ci0 = 0; ci0 < p.civs.length; ci0++) { var cc0 = SIM.civ(st, p.civs[ci0]); if (cc0 && cc0.alive && (!top0 || cc0.pop > top0.pop)) top0 = cc0; }
+        if (top0) {
+          p._topCivId = top0.id;
+          var mk = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: new THREE.Color(top0.color || '#ffd27a'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.95 }));
+          mk.scale.setScalar(0.08);
+          G.gal.add(mk);
+          G._galMarks.push({ civId: top0.id, planetId: p.id, sprite: mk, p: p });
+          G.pickables.push({ kind: 'civ', id: top0.id, obj: mk, r: 0.06 });
+        }
         G.pickables.push({ kind: 'planet', id: p.id, obj: pm, r: 0.05 });
       });
       G.pickables.push({ kind: 'system', id: sys.id, obj: sp, r: sz * 1.3 });
@@ -649,8 +806,12 @@
   G.buildPlanet = function (st, p) {
     while (G.pl.children.length) { var c = G.pl.children.pop(); if (c !== G.fx) disposeTree(c); }
     G.pickables = [];
+    G.lifePool = {}; G._lifePicks = []; G.lifeList = [];
+    G.selRing3D = null; G.civRing3D = null; G.avGrp = null;
     G.surfGroup = new THREE.Group();
     G.pl.add(G.surfGroup);
+    G.lifeGrp = new THREE.Group();
+    G.surfGroup.add(G.lifeGrp);
     G.fx = new THREE.Group();
     G.surfGroup.add(G.fx);
     G.terrTex = null; G.terrBorders = null; G.terrBorderPts = null; G.terrLabels = null; G.terrCaps = null; G.terrVer = -1;
@@ -1162,12 +1323,24 @@
       body.scale.set(1.6, 0.9, 1.1); body.position.y = 0.04; grp.add(body); ef._ball = body;
       var eye = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff3355, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
       eye.scale.setScalar(0.06); eye.position.set(0.045, 0.055, 0.03); grp.add(eye);
+    } else if (ef.type === 'smoke') {
+      var gl3 = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff8a3a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.95 }));
+      gl3.scale.setScalar(0.22); gl3.position.y = 0.02; grp.add(gl3); ef._fire = gl3;
+      ef._puffs = [];
+      for (var sp3 = 0; sp3 < 7; sp3++) {
+        var pfm = new THREE.SpriteMaterial({ map: smokeTexture(), color: 0x8f8880, transparent: true, depthWrite: false, opacity: 0 });
+        var pf = new THREE.Sprite(pfm);
+        pf.position.set((sp3 % 3 - 1) * 0.05, 0.02, ((sp3 >> 1) - 1) * 0.05);
+        pf.scale.setScalar(0.07); grp.add(pf); ef._puffs.push(pf);
+      }
+      var ring3 = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.1, 32), ringMat('#2a1a12', 0.85));
+      ring3.rotation.x = -Math.PI / 2; ring3.position.y = 0.004; grp.add(ring3); ef._ring = ring3;
     } else {
-      // ring / birth / bless / quake / plague / trade / battle
-      var col2 = ef.type === 'plague' ? '#9a3aff' : (ef.type === 'quake' ? '#ffb066' : (ef.type === 'battle' ? '#ff6a3a' : (ef.type === 'trade' ? '#8ef2c8' : color)));
+      // ring / birth / bless / descend / heal / quake / plague / trade / battle
+      var col2 = ef.type === 'plague' ? '#9a3aff' : (ef.type === 'quake' ? '#ffb066' : (ef.type === 'battle' ? '#ff6a3a' : (ef.type === 'trade' ? '#8ef2c8' : (ef.type === 'heal' ? '#8ef2c8' : (ef.type === 'descend' ? '#ffe6a0' : color)))));
       var rg2 = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.56, 48), ringMat(col2, 0.9));
       rg2.rotation.x = -Math.PI / 2; rg2.position.y = 0.01; rg2.scale.setScalar(0.02); grp.add(rg2); ef._ring = rg2;
-      if (ef.type === 'birth' || ef.type === 'bless' || ef.type === 'trade') {
+      if (ef.type === 'birth' || ef.type === 'bless' || ef.type === 'trade' || ef.type === 'descend' || ef.type === 'heal') {
         var beam = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.06, 0.7, 12, 1, true),
           new THREE.MeshBasicMaterial({ color: new THREE.Color(col2), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
         beam.position.y = 0.35; grp.add(beam); ef._beam = beam;
@@ -1188,11 +1361,197 @@
 
   function updateShipFx() {}
 
+  /* ---------- 주민·신 아바타 렌더 (행성 표면) ---------- */
+  function updateLife3D(st, p, v, time, dt) {
+    var grp = G.lifeGrp;
+    if (!grp) return;
+    G.lifeList.length = 0;
+    var people = p._people;
+    var show = !!people && people.length > 0 && v.dist < 3.4;
+    grp.visible = show;
+    var selId = v.selPerson || 0;
+
+    // 선택한 문명 수도 하이라이트 테두리
+    var selCiv = v.selCiv ? SIM.civ(st, v.selCiv) : null;
+    if (selCiv && (!selCiv.alive || selCiv.planetId !== p.id)) selCiv = null;
+    if (selCiv) {
+      if (!G.civRing3D) {
+        G.civRing3D = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTexture(), color: 0xffe6a0, transparent: true, depthWrite: false, depthTest: false, opacity: 0.95, blending: THREE.AdditiveBlending }));
+        G.surfGroup.add(G.civRing3D);
+      }
+      var cr = personRadius(p, selCiv.homeLat, selCiv.homeLon) + 0.002;
+      G.civRing3D.position.copy(llPos(selCiv.homeLat, selCiv.homeLon, cr));
+      var kc = Math.max(1, (v.dist - 1) * 0.55);
+      var cs = (0.017 + 0.003 * Math.sin(time * 4)) * kc;
+      G.civRing3D.material.color.set(selCiv.color || '#ffe6a0');
+      G.civRing3D.material.opacity = 0.55;
+      G.civRing3D.scale.set(cs, cs * 0.5, 1);
+      G.civRing3D.visible = true;
+    } else if (G.civRing3D) G.civRing3D.visible = false;
+
+    if (show) {
+      var bubbleCands = [];
+      var cLat = U.clamp(v.pitch, -1.4, 1.4), cLon = -Math.PI / 2 - (v.spin || 0);
+      var horizon = Math.acos(U.clamp(1 / Math.max(1.0001, v.dist), -1, 1));
+      for (var i = 0; i < people.length; i++) {
+        var per = people[i];
+        var rec = G.lifePool[per.id];
+        var isPoss = !!(st.possess && st.possess.on && st.possess.personId === per.id);
+        if (!rec) {
+          var civ = SIM.civ(st, per.civId);
+          var col = (civ && civ.color) || '#8fd8ff';
+          var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: figureTex(col, { leader: per.isLeader, job: per.job }), transparent: true, depthWrite: false, depthTest: true, opacity: 1 }));
+          sp.center.set(0.5, 0.04);
+          grp.add(sp);
+          var lab = new THREE.Sprite(new THREE.SpriteMaterial({ map: textSprite(' ', '#fff').tex, transparent: true, depthWrite: false, depthTest: true, opacity: 0.95 }));
+          lab.center.set(0.5, 0);
+          grp.add(lab);
+          var bub = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleSprite(' ', '#fff').tex, transparent: true, depthWrite: false, depthTest: false, opacity: 1 }));
+          bub.center.set(0.5, 0);
+          bub.visible = false;
+          grp.add(bub);
+          rec = { sp: sp, lab: lab, bub: bub, labKey: '', bubKey: '' };
+          G.lifePool[per.id] = rec;
+        }
+        var dVis = Math.acos(U.clamp(Math.sin(per.lat) * Math.sin(cLat) + Math.cos(per.lat) * Math.cos(cLat) * Math.cos(per.lon - cLon), -1, 1));
+        if (dVis > horizon * 0.985) {
+          rec.sp.visible = false; rec.lab.visible = false; rec.bub.visible = false;
+          continue;
+        }
+        var r = personRadius(p, per.lat, per.lon);
+        var down = per.down || per.hp <= 0;
+        var hW = down ? 0.006 : (per.isLeader ? 0.015 : 0.0125) * (isPoss ? 1.14 : 1);
+        var bob = per.mode === 'wander' ? Math.sin(time * 6 + per.phase) * 0.0009 : 0;
+        rec.sp.visible = true;
+        rec.sp.position.copy(llPos(per.lat, per.lon, r + bob));
+        rec.sp.scale.set(hW * 0.667, hW, 1);
+        rec.sp.material.rotation = down ? 1.45 : 0;
+        rec.sp.material.opacity = down ? 0.6 : 1;
+        // 이름표
+        var labText = (per.isLeader ? '👑 ' + per.name + ' ' + per.title : per.name) + (isPoss ? ' · 빙의 중' : '');
+        var showLab = !down && (v.dist < 2.7 || per.id === selId || isPoss || per.isLeader);
+        rec.lab.visible = showLab;
+        if (showLab) {
+          var key = labText + (isPoss ? 'g' : (per.isLeader ? 'y' : 'w'));
+          if (rec.labKey !== key) {
+            rec.labKey = key;
+            var lt = textSprite(labText, isPoss ? '#ffe6a0' : (per.isLeader ? '#ffd76a' : '#eef4ff'), isPoss || per.isLeader);
+            rec.lab.material.map = lt.tex; rec.lab.material.needsUpdate = true;
+            rec.lab.userData.aspect = lt.aspect;
+          }
+          var lh = 0.0055 * (per.isLeader ? 1.15 : 1) * (isPoss ? 1.2 : 1);
+          rec.lab.scale.set(lh * (rec.lab.userData.aspect || 3), lh, 1);
+          rec.lab.position.copy(llPos(per.lat, per.lon, r + hW * 1.05));
+        }
+        // 말풍선 (화면 중앙에 가까운 사람 5명만)
+        if (per.bubbleT > 0 && per.bubble && v.dist < 2.5) {
+          if (rec.bubKey !== per.bubble) {
+            rec.bubKey = per.bubble;
+            var bt = bubbleSprite(per.bubble, 'rgba(233,197,131,0.85)');
+            rec.bub.material.map = bt.tex; rec.bub.material.needsUpdate = true;
+            rec.bub.userData.aspect = bt.aspect;
+          }
+          var bh = 0.0075;
+          rec.bub.visible = false;
+          rec.bub.material.opacity = Math.min(1, per.bubbleT * 3);
+          rec.bub.scale.set(bh * (rec.bub.userData.aspect || 3), bh, 1);
+          rec.bub.position.copy(llPos(per.lat, per.lon, r + hW * 1.9 + bh * 0.5));
+          var dC = dVis;
+          bubbleCands.push({ rec: rec, d: dC + (per.isLeader ? -0.02 : 0), lat: per.lat, lon: per.lon });
+        } else rec.bub.visible = false;
+        G.lifeList.push({ id: per.id, sprite: rec.sp, hWorld: hW });
+      }
+      bubbleCands.sort(function (a, b) { return a.d - b.d; });
+      var chosenB = [];
+      var sepRad = Math.min(0.16, 95 * Math.max(0.1, v.dist - 1) / ((G.h / 2) / Math.tan(26 * Math.PI / 180)));
+      var passB;
+      for (passB = 0; passB < 2 && chosenB.length < 5; passB++) {
+        for (var bi = 0; bi < bubbleCands.length && chosenB.length < 5; bi++) {
+          var cb = bubbleCands[bi];
+          if (cb.rec.bub.visible) continue;
+          var okb = passB === 1;
+          if (passB === 0) {
+            okb = true;
+            for (var cj = 0; cj < chosenB.length; cj++) {
+              var dd0 = Math.acos(U.clamp(Math.sin(cb.lat) * Math.sin(chosenB[cj].lat) + Math.cos(cb.lat) * Math.cos(chosenB[cj].lat) * Math.cos(cb.lon - chosenB[cj].lon), -1, 1));
+              if (dd0 < sepRad) { okb = false; break; }
+            }
+          }
+          if (okb) { cb.rec.bub.visible = true; chosenB.push(cb); }
+        }
+      }
+      // 선택한 사람 표식
+      if (selId && p._pmap && p._pmap[selId]) {
+        var selP = p._pmap[selId];
+        if (!G.selRing3D) {
+          G.selRing3D = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTexture(), color: 0xffd76a, transparent: true, depthWrite: false, depthTest: false, opacity: 0.62, blending: THREE.AdditiveBlending }));
+          grp.add(G.selRing3D);
+        }
+        var sr = personRadius(p, selP.lat, selP.lon) + 0.002;
+        var sw = (0.015 + 0.003 * Math.sin(time * 5)) * Math.max(1, (v.dist - 1) * 0.6);
+        G.selRing3D.visible = true;
+        G.selRing3D.position.copy(llPos(selP.lat, selP.lon, sr));
+        G.selRing3D.scale.set(sw, sw * 0.5, 1);
+      } else if (G.selRing3D) G.selRing3D.visible = false;
+    }
+    updateAvatar3D(st, p, v, time, dt);
+  }
+
+  function updateAvatar3D(st, p, v, time, dt) {
+    var av = st.avatar;
+    if (!av || !av.on || av.planetId !== p.id) {
+      if (G.avGrp) G.avGrp.visible = false;
+      return;
+    }
+    if (!G.avGrp) {
+      G.avGrp = new THREE.Group();
+      var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: figureTex('#ffe6a0', { avatar: true }), transparent: true, depthWrite: false, depthTest: true }));
+      sp.center.set(0.5, 0.04);
+      G.avGrp.add(sp); G.avGrp.userData.sp = sp;
+      var glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffe6a0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 }));
+      G.avGrp.add(glow); G.avGrp.userData.glow = glow;
+      var ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTexture(), color: 0xfff0b0, transparent: true, depthWrite: false, depthTest: false, opacity: 1, blending: THREE.AdditiveBlending }));
+      G.avGrp.add(ring); G.avGrp.userData.ring = ring;
+      var beam = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.075, 1, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
+      G.avGrp.add(beam); G.avGrp.userData.beam = beam;
+      G.surfGroup.add(G.avGrp);
+    }
+    var size = av.size || 1;
+    var hover = av.flying ? 0.016 * Math.min(5, size) : 0;
+    var r = personRadius(p, av.lat, av.lon) + 0.004 + hover;
+    var ud = G.avGrp.userData;
+    var baseH = 0.017 * size;
+    ud.sp.position.copy(llPos(av.lat, av.lon, r));
+    ud.sp.scale.set(baseH * 0.667, baseH, 1);
+    ud.glow.position.copy(llPos(av.lat, av.lon, r + baseH * 0.5));
+    var gsz = baseH * (2.1 + 0.25 * Math.sin(time * 3));
+    ud.glow.scale.set(gsz, gsz, 1);
+    ud.ring.position.copy(llPos(av.lat, av.lon, r + 0.003));
+    var rs = baseH * (1.25 + 0.12 * Math.sin(time * 4));
+    ud.ring.scale.set(rs, rs * 0.42, 1);
+    var beamH = 0.2 + 0.04 * Math.min(8, size);
+    var beamW = 0.85 + 0.28 * Math.min(6, size);
+    ud.beam.position.copy(llPos(av.lat, av.lon, r + baseH * 0.5 + beamH * 0.5));
+    var nrm = llPos(av.lat, av.lon, 1).normalize();
+    ud.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), nrm);
+    ud.beam.scale.set(beamW, beamH, beamW);
+    ud.beam.material.opacity = 0.32 + 0.1 * Math.sin(time * 5);
+    G.avGrp.visible = true;
+  }
+  G.setOffsetY = function (px) { G.offY = px || 0; };
+
   /* ---------- 매 프레임 ---------- */
   G.render = function (st, view, time, dt) {
     if (!G.ok) return;
     var cam = G.camera;
     var v = view;
+    // 패널(시트)이 화면을 가리면 행성 중심을 가리지 않은 곳으로 옮긴다
+    var offY = G.offY || 0;
+    if (offY !== G._offApplied) {
+      G._offApplied = offY;
+      if (offY) cam.setViewOffset(G.w, G.h, 0, -offY, G.w, G.h); else cam.clearViewOffset();
+      cam.updateProjectionMatrix();
+    }
     // 카메라
     var dist = v.dist, yaw = v.yaw, pitch = v.pitch;
     cam.position.set(
@@ -1227,6 +1586,9 @@
         });
       });
       updateShipsGalaxy(st, gg);
+      if (G._galMarks) G._galMarks.forEach(function (mk) {
+        if (mk.p && mk.p._mesh) mk.sprite.position.set(mk.p._mesh.position.x + 0.05, mk.p._mesh.position.y + 0.045, mk.p._mesh.position.z);
+      });
     }
     if (G.level === 'system' && G.sys) {
       for (var si = 0; si < G.sysPlanets.length; si++) {
@@ -1276,6 +1638,14 @@
         rebuildTerrDecor(st, pl);
       }
       if (G.atmo) G.atmo.visible = v.dist < (G.planetBaseDist || 6) * 1.3;
+      // 근접 확대 시 점(수도 별표·도시 불빛·자연)이 화면을 덮지 않도록 월드 크기를 줄인다
+      var pk = U.clamp((v.dist - 1) / 1.2, 0.16, 1);
+      if (G.terrCaps) G.terrCaps.material.size = 0.085 * pk;
+      if (G.cityPts) G.cityPts.material.size = (pl.earth ? 0.030 : 0.042) * pk;
+      if (G.cityDots) G.cityDots.material.size = (pl.earth ? 0.0095 : 0.013) * pk;
+      if (G.forestPts) G.forestPts.material.size = 0.006 * pk;
+      if (G.mountPts) G.mountPts.material.size = 0.007 * pk;
+      if (G.convPts) G.convPts.material.size = 0.014 * pk;
       if (G.terrLabels) {
         var lscale = U.clamp(v.dist / (G.planetBaseDist || 6), 0.55, 1.6);
         var showLabels = v.dist < (G.planetBaseDist || 6) * 1.5;
@@ -1283,9 +1653,11 @@
         var topIds = {};
         for (var ti = 0; ti < Math.min(lscale < 0.8 ? 8 : 6, statsL.length); ti++) topIds[statsL[ti].civ.id] = 1;
         if (G.selCiv) topIds[G.selCiv] = 1;
+        var fpxL = (G.h / 2) / Math.tan(26 * Math.PI / 180);
+        var lpx = U.clamp(11 + 3.2 * (v.dist / Math.max(1, G.planetBaseDist || 6)), 11, 22);
         for (var li = 0; li < G.terrLabels.length; li++) {
           var ls = G.terrLabels[li], asp = ls.userData.aspect;
-          var hh = 0.085 * lscale;
+          var hh = lpx * Math.max(0.04, v.dist - 1) / fpxL;
           ls.scale.set(hh * asp, hh, 1);
           ls.visible = showLabels && topIds[ls.userData.civId];
         }
@@ -1301,11 +1673,12 @@
         if (m.ring) m.ring.visible = showMoon;
       });
       updatePlanetFx(st, pl, time, dt, v);
+      updateLife3D(st, pl, v, time, dt);
     }
     if (G.stars) G.stars.rotation.y += dt * 0.004;
     G.renderer.render(G.scene, cam);
     // 화면 좌표 계산 (피킹용)
-    updateScreenPicks(v);
+    updateScreenPicks(v, st);
   };
 
   var tmpV = new THREE.Vector3();
@@ -1316,7 +1689,7 @@
   }
 
   G.screenPicks = [];
-  function updateScreenPicks(v) {
+  function updateScreenPicks(v, st) {
     var w = G.w, h = G.h;
     if (!w) return;
     var out = [];
@@ -1325,13 +1698,56 @@
       if (!pk.obj || !pk.obj.getWorldPosition) continue;
       var s = toScreen(pk.obj, w, h);
       if (s.z > 1) continue;
+      if (pk.kind === 'globe') continue;
       var rad;
       if (pk.kind === 'galaxy') rad = U.clamp((pk.r / Math.max(1, v.dist)) * h * 1.02, 30, h * 0.35);
       else if (pk.kind === 'planet') rad = U.clamp((pk.r / Math.max(0.5, v.dist)) * h * 1.0, levelIsSys() ? 22 : 12, 44);
+      else if (pk.kind === 'civ') rad = levelIsSys() ? 26 : 20;
       else rad = 26;
-      out.push({ kind: pk.kind, id: pk.id, x: s.x, y: s.y, r: rad });
+      var kind = pk.kind, id = pk.id;
+      if (pk.kind === 'planet' && st && (G.level === 'galaxy' || G.level === 'system')) {
+        var pr = SIM.planetRef(st, pk.id);
+        var top = pr ? topCivOf(st, pr.p) : null;
+        if (top) { kind = 'civ'; id = top.id; }
+      }
+      out.push({ kind: kind, id: id, x: s.x, y: s.y, r: rad });
+    }
+    if (G.level === 'universe' && G._civBeacons) {
+      for (var b = 0; b < G._civBeacons.length; b++) {
+        var bc = G._civBeacons[b];
+        var sb = toScreen(bc.sprite, w, h);
+        if (sb.z < 1) out.push({ kind: 'civ', id: bc.civId, x: sb.x, y: sb.y, r: 20, beacon: 1 });
+      }
+    }
+    if (G.level === 'galaxy' && G.shipGroup && st) {
+      for (var sh = 0; sh < st.ships.length && sh < G.shipGroup.children.length; sh++) {
+        var sm = G.shipGroup.children[sh];
+        if (!sm || !sm.visible) continue;
+        var ss = toScreen(sm, w, h);
+        if (ss.z < 1) out.push({ kind: 'civ', id: st.ships[sh].civId, x: ss.x, y: ss.y, r: 18, ship: 1 });
+      }
+    }
+    if (G.level === 'planet' && G.lifeList) {
+      var fpx = (h / 2) / Math.tan(26 * Math.PI / 180);
+      for (var li = 0; li < G.lifeList.length; li++) {
+        var it = G.lifeList[li];
+        if (!it.sprite || !it.sprite.visible) continue;
+        var sl = toScreen(it.sprite, w, h);
+        if (sl.z > 1) continue;
+        if (sl.x < 8 || sl.x > w - 8 || sl.y < 8 || sl.y > h - 8) continue;
+        var pxH = fpx * (it.hWorld / Math.max(0.05, v.dist - 1));
+        out.push({ kind: 'person', id: it.id, x: sl.x, y: sl.y - pxH * 0.45, r: U.clamp(pxH * 0.7, 16, 40) });
+      }
     }
     G.screenPicks = out;
+  }
+  function topCivOf(st, p) {
+    var top = null;
+    for (var i = 0; i < p.civs.length; i++) {
+      var c = SIM.civ(st, p.civs[i]);
+      if (c && c.alive && (!top || c.pop > top.pop)) top = c;
+    }
+    return top;
   }
   function levelIsSys() { return G.level === 'system'; }
 
@@ -1418,12 +1834,30 @@
       } else if (ef.type === 'beast') {
         var a2 = ef.age * 0.5;
         grp.position.copy(llPos(ef.lat + Math.sin(a2) * 0.12, ef.lon + Math.cos(a2 * 0.7) * 0.18, 1.0));
+      } else if (ef.type === 'smoke') {
+        if (ef._fire) {
+          var fl = 0.18 + 0.07 * Math.sin(ef.age * 17) + 0.04 * Math.sin(ef.age * 29);
+          ef._fire.scale.setScalar(fl * (1.1 - t * 0.5));
+          ef._fire.material.opacity = Math.max(0, 0.95 * (1 - t * 1.15));
+        }
+        if (ef._puffs) {
+          for (var pi2 = 0; pi2 < ef._puffs.length; pi2++) {
+            var pf2 = ef._puffs[pi2];
+            var tt2 = (ef.age * 0.55 + pi2 * 0.11) % 1;
+            pf2.position.y = 0.02 + tt2 * 0.42;
+            pf2.scale.setScalar(0.07 + tt2 * 0.22);
+            pf2.material.opacity = Math.max(0, (1 - tt2) * 0.72 * (1 - t * 0.6));
+            pf2.position.x += Math.sin(ef.age * 2 + pi2) * 0.0006;
+          }
+        }
+        if (ef._ring) { ef._ring.scale.setScalar(0.2 + t * 3.4); ef._ring.material.opacity = Math.max(0, 0.85 * (1 - t)); }
       } else {
+        var efdk = U.clamp(Math.pow((v.dist - 1) / 2.2, 2), 0.06, 1);
         if (ef._ring) {
-          ef._ring.scale.setScalar(0.04 + t * (ef.small ? 0.17 : 3.2));
+          ef._ring.scale.setScalar((0.04 + t * (ef.small ? 0.17 : 3.2)) * (ef.small ? U.clamp(efdk * 2.2, 0.15, 1) : efdk));
           ef._ring.material.opacity = Math.max(0, (ef.small ? 0.72 : 0.9) * (1 - t));
         }
-        if (ef._beam) { ef._beam.material.opacity = Math.max(0, 0.55 * (1 - t)); ef._beam.scale.set(1, 1 - t * 0.6, 1); }
+        if (ef._beam) { ef._beam.material.opacity = Math.max(0, 0.55 * (1 - t)); ef._beam.scale.set(1, (1 - t * 0.6) * Math.max(0.3, efdk), 1); }
         if (ef._lasers) {
           var lsc = ef.small ? 0.45 : 1;
           ef._lasers.forEach(function (l) {
@@ -1439,6 +1873,7 @@
   G.resize = function (w, h, dpr) {
     if (!G.ok) return;
     G.w = w; G.h = h;
+    G._offApplied = null;
     G.renderer.setPixelRatio(Math.min(2, dpr || 1));
     G.renderer.setSize(w, h, false);
     G.camera.aspect = w / h;
@@ -1446,13 +1881,16 @@
   };
 
   G.pick = function (x, y) {
-    var best = null, bd = 1e9;
+    var best = null, bd = 1e9, bestP = null, bdP = 1e9;
     for (var i = 0; i < G.screenPicks.length; i++) {
       var pk = G.screenPicks[i];
       var d = Math.hypot(pk.x - x, pk.y - y);
-      if (d < pk.r && d < bd) { bd = d; best = pk; }
+      if (d < pk.r) {
+        if (pk.kind === 'person') { if (d < bdP) { bdP = d; bestP = pk; } }
+        else if (d < bd) { bd = d; best = pk; }
+      }
     }
-    return best;
+    return bestP || best;
   };
 
   G.pickPlanet = function (x, y) {

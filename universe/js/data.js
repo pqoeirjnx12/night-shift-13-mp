@@ -218,6 +218,7 @@
     { id: 'meteor', name: '운석 낙하', icon: '☄️', cost: 20, kind: 'tap', tip: '운석을 떨어뜨려 분화구를 만듭니다' },
     { id: 'volcano', name: '화산 폭발', icon: '🌋', cost: 16, kind: 'tap', tip: '산을 솟구치게 하고 용암을 뿜습니다' },
     { id: 'lightning', name: '번개', icon: '⚡', cost: 6, kind: 'tap', tip: '하늘을 갈라 번개를 내립니다' },
+    { id: 'heal', name: '치유', icon: '💫', cost: 4, kind: 'tap', tip: '주변 주민을 치유하고 문명을 회복시킵니다' },
     { id: 'quake', name: '지진', icon: '🌐', cost: 14, kind: 'tap', tip: '대지를 갈라 도시를 무너뜨립니다' },
     { id: 'plague', name: '전염병', icon: '🦠', cost: 18, kind: 'tap', tip: '문명의 인구를 절반으로 줄입니다' },
     { id: 'blackhole', name: '블랙홀', icon: '🕳️', cost: 40, kind: 'tap', tip: '작은 블랙홀로 땅을 집어삼킵니다' },

@@ -1080,6 +1080,31 @@
         killNearby(st, p, lat, lon, 0.08, 0.04);
         return { ok: true, msg: '번개가 내리쳤습니다' };
       }
+      case 'heal': {
+        st.power -= def.cost;
+        var chh = SIM.nearestCiv(st, p, lat, lon);
+        if (chh) {
+          chh.faith = Math.min(100, (chh.faith || 0) + 4);
+          chh.fear = Math.max(0, (chh.fear || 0) - 5);
+          chh.pop *= 1.012;
+          chh.tech = Math.min(1.35, chh.tech + 0.002);
+        }
+        if (p.people) {
+          for (var hi = 0; hi < p.people.length; hi++) {
+            var hpP = p.people[hi];
+            var dh = Math.acos(U.clamp(Math.sin(lat) * Math.sin(hpP.lat) + Math.cos(lat) * Math.cos(hpP.lat) * Math.cos(hpP.lon - lon), -1, 1));
+            if (dh < 0.32) {
+              hpP.hp = Math.min(hpP.hpMax, hpP.hp + 65);
+              hpP.mood = Math.min(100, hpP.mood + 12);
+              hpP.fear = Math.max(0, hpP.fear - 22);
+              hpP.anger = Math.max(0, hpP.anger - 10);
+              if (hpP.down) { hpP.down = false; hpP.mode = 'wander'; hpP.hp = Math.max(hpP.hp, 45); }
+            }
+          }
+        }
+        SIM.addEffect(st, { type: 'heal', planetId: p.id, lat: lat, lon: lon, dur: 2.4, color: '#8ef2c8' });
+        return { ok: true, msg: '치유의 빛이 내렸습니다' };
+      }
       case 'quake': {
         st.power -= def.cost;
         SIM.addEffect(st, { type: 'quake', planetId: p.id, lat: lat, lon: lon, dur: 3.4 });
@@ -1163,7 +1188,59 @@
     p.surfDirty = true;
   }
 
-  /* ================= 표면을 오가는 개척단·함대 (렌더 전용, 결정적) ================= */
+  /* ================= 거대 신 충격파: 땅·도시·문명을 실제로 파괴 ================= */
+  SIM.impact = function (st, p, lat, lon, rad, power, quiet) {
+    power = power === undefined ? 1 : power;
+    rad = Math.max(0.01, rad || 0.06);
+    var s = SIM.ensureSurface(p);
+    SIM.ensureTerritory(st, p);
+    paintRaw(s, 'crater', lat, lon, U.clamp(0.04 + rad * 0.55, 0.05, 0.28));
+    p.surfDirty = true; st.surfDirty = true;
+    territoryDamage(st, p, lat, lon, rad, U.clamp(0.45 * power, 0.1, 0.9));
+    var out = { cities: 0, popLoss: 0, techLoss: 0, civs: [] };
+    for (var i = 0; i < p.civs.length; i++) {
+      var c = SIM.civ(st, p.civs[i]);
+      if (!c || !c.alive) continue;
+      var destroyed = 0, hit = false;
+      for (var k = c.cities.length - 1; k >= 0; k--) {
+        var ci = c.cities[k];
+        var d = Math.acos(U.clamp(Math.sin(lat) * Math.sin(ci.lat) + Math.cos(lat) * Math.cos(ci.lat) * Math.cos(ci.lon - lon), -1, 1));
+        if (d >= rad) continue;
+        hit = true;
+        var f = 1 - d / rad;
+        if (Math.random() < 0.30 + 0.55 * f * Math.min(1.6, power)) {
+          c.cities.splice(k, 1); destroyed++;
+        } else {
+          ci.size = Math.max(0.22, ci.size * (1 - 0.45 * f));
+        }
+      }
+      if (!hit) continue;
+      var frac = Math.min(0.55, (0.05 + 0.09 * power) + destroyed * 0.035);
+      var before = c.pop;
+      c.pop *= (1 - frac);
+      if (c.cities.length === 0) { c.pop *= 0.55; }
+      var tl = Math.min(0.03, destroyed * (0.003 + 0.0025 * power));
+      c.tech = Math.max(0.02, c.tech - tl);
+      c.fear = Math.min(100, (c.fear || 0) + 9 + 5 * power);
+      c.faith = Math.min(100, (c.faith || 0) + 2 + 2 * power);
+      c.anger = Math.min(100, (c.anger || 0) + 5 + 3 * power);
+      c.prosperity = Math.max(0, (c.prosperity === undefined ? 50 : c.prosperity) - 8 * power);
+      out.cities += destroyed;
+      out.popLoss += before - c.pop;
+      out.techLoss += tl;
+      out.civs.push(c.id);
+      if (c.cities.length === 0) { c.cities.push({ lat: c.homeLat, lon: c.homeLon, size: 0.35, t: st.time }); }
+    }
+    SIM.addEffect(st, { type: 'smoke', planetId: p.id, lat: lat, lon: lon, dur: quiet ? 2.6 : 4.5, seed: Math.random() * 100 });
+    if (!quiet) {
+      SIM.addEffect(st, { type: 'quake', planetId: p.id, lat: lat, lon: lon, dur: 2.4 });
+      if (out.cities > 0 || out.civs.length) {
+        SIM.log(st, '💥 거대한 신의 충격파가 ' + p.name + '의 땅과 도시를 짓밟았다. (도시 ' + out.cities + '곳 파괴)', 'disaster');
+      }
+    }
+    p.surfDirty = true; st.surfDirty = true;
+    return out;
+  };
   SIM.convoys = function (st, p, time) {
     var out = [];
     if (!p.civs || p.civs.length === 0) return out;
