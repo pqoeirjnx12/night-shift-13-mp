@@ -234,15 +234,57 @@
   }
 
   /* ============ 사운드 목록 ============ */
+  // 달리기 '또각또각' — 구두굽이 딱딱한 공장 바닥을 치는 경쾌한 소리 (파일 우선, 실패 시 합성 폴백)
+  A.runStep = function (surface) {
+    A.runStepIdx = (A.runStepIdx || 0) + 1;
+    const file = 'run_step' + ((A.runStepIdx % 3) + 1);
+    const vol = surface === 'carpet' ? 0.5 : 0.8;
+    if (A.sfxFile(file, vol)) return;
+    clack(surface === 'carpet' ? 0.6 : 1.0);
+  };
+  function clack(k) {
+    if (!ctx || muted) return;
+    // 짧은 클릭 + 맑은 '또' + 뒤따르는 '각'
+    noise(0.02, 'bandpass', 5200, 3.4, 0.10 * k, 3600);
+    tone(1650, 0.055, 'sine', 0.11 * k, 1180);
+    tone(2550, 0.03, 'sine', 0.045 * k, 2100);
+    noise(0.03, 'bandpass', 4200, 4, 0.05 * k, 3000, 0.032);
+    tone(540, 0.08, 'sine', 0.07 * k, 380, 0.034);
+  }
   A.footstep = function (surface, running) {
-    const p = running ? 0.16 : 0.10;
+    if (running) { A.runStep(surface); return; }
+    const p = surface === 'carpet' ? 0.05 : 0.075;
     if (surface === 'metal' || surface === 'grate') { noise(0.10, 'bandpass', 1800, 2.4, p, 900); tone(120, 0.06, 'triangle', p * 0.7); }
     else if (surface === 'carpet') { noise(0.12, 'lowpass', 520, 1, p * 0.8); }
     else { noise(0.09, 'bandpass', 780, 1.6, p, 420); tone(90, 0.05, 'sine', p * 0.5); }
   };
-  A.cableOut = function () { noise(0.16, 'highpass', 1400, 1, 0.10, 3200); tone(520, 0.12, 'triangle', 0.06, 900); };
+  // 그랩팩 모터 '위잉~' 합성 폴백 (파일을 못 쓸 때)
+  function winch(out) {
+    if (!ctx || muted) return;
+    const t0 = ctx.currentTime, dur = out ? 0.42 : 0.38;
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+    o.type = 'sawtooth'; o2.type = 'sine';
+    o.frequency.setValueAtTime(out ? 210 : 640, t0);
+    o.frequency.exponentialRampToValueAtTime(out ? 620 : 230, t0 + dur);
+    o2.frequency.setValueAtTime(out ? 420 : 1280, t0);
+    o2.frequency.exponentialRampToValueAtTime(out ? 1240 : 460, t0 + dur);
+    f.type = 'bandpass'; f.frequency.value = out ? 900 : 700; f.Q.value = 1.1;
+    const lfo = ctx.createOscillator(), lg = ctx.createGain();
+    lfo.frequency.value = 50; lg.gain.value = 0.22;
+    lfo.connect(lg); lg.connect(g.gain);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.16, t0 + 0.03);
+    g.gain.setValueAtTime(0.16, t0 + dur - 0.1);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(f); o2.connect(f); f.connect(g); g.connect(sfxGain);
+    o.start(t0); o2.start(t0); lfo.start(t0);
+    o.stop(t0 + dur + 0.05); o2.stop(t0 + dur + 0.05); lfo.stop(t0 + dur + 0.05);
+    noise(dur, 'bandpass', out ? 2600 : 1400, 1.2, 0.05, out ? 5200 : 700);
+  }
+  const cableOutSynth = function () { noise(0.16, 'highpass', 1400, 1, 0.10, 3200); tone(520, 0.12, 'triangle', 0.06, 900); };
+  A.cableOut = function () { if (!A.sfxFile('grab_winch_out', 0.66)) winch(true); if (!A.sfxFile('grab_shoot', 0.55)) cableOutSynth(); };
   A.cableHit = function () { tone(880, 0.13, 'square', 0.10, 320); noise(0.1, 'bandpass', 2200, 3, 0.09); tone(120, 0.18, 'sine', 0.12, 60); };
-  A.cableRetract = function () { noise(0.18, 'bandpass', 2400, 1.4, 0.07, 700); };
+  A.cableRetract = function () { if (!A.sfxFile('grab_winch_in', 0.6)) winch(false); };
   A.zap = function () { noise(0.22, 'highpass', 2600, 1, 0.14, 5000); tone(120, 0.2, 'sawtooth', 0.10, 48); };
   A.powerOn = function () { tone(60, 0.5, 'sine', 0.16, 240); tone(120, 0.4, 'triangle', 0.1, 480, 0.02); noise(0.6, 'lowpass', 800, 1, 0.06, 200, 0.05); };
   A.powerDown = function () { tone(200, 0.9, 'sawtooth', 0.14, 40); noise(0.8, 'lowpass', 1200, 1, 0.10, 120); };
@@ -250,6 +292,8 @@
   A.switchClick = function () { tone(1200, 0.05, 'square', 0.06); noise(0.04, 'highpass', 3000, 2, 0.05); };
   A.keypadOk = function () { tone(660, 0.1, 'sine', 0.1); tone(990, 0.16, 'sine', 0.09, null, 0.1); };
   A.keypadBad = function () { tone(160, 0.22, 'square', 0.1, 90); };
+  // 파란 손 스캔 중 짧은 '삑' — 오디오 파일 풀(웹·미니앱 공통) 우선, 실패 시 합성
+  A.scanTick = function () { if (A.sfxFile('keypad_beep', 0.32)) return; tone(880, 0.05, 'square', 0.05); };
   A.doorSlide = function () { noise(0.9, 'lowpass', 500, 1.2, 0.12, 160); tone(70, 0.7, 'sawtooth', 0.06, 45); };
   A.shutter = function () { noise(1.1, 'bandpass', 700, 1, 0.14, 260); tone(54, 0.9, 'square', 0.08, 40); };
   A.ventCrawl = function () { noise(0.3, 'lowpass', 700, 1.4, 0.05, 300); };
@@ -348,7 +392,7 @@
       return orig.apply(A, arguments);
     };
   }
-  wrapFile('cableOut', 'grab_shoot', 0.72);
+  // 그랩팩 발사: '위잉~' 모터 + '쉭' (grab_shoot) 둘 다 — 위 A.cableOut 에서 이미 위잉을 재생한다
   wrapFile('cableHit', 'grab_hit', 0.82);
   wrapFile('tapeOn', 'vcr_click', 0.78);
   wrapFile('keypadOk', 'keypad_beep', 0.7);

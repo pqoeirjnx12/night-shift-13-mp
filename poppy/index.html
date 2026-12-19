@@ -2,13 +2,13 @@
 <html lang="ko" data-wide>
 <head>
 <meta charset="utf-8">
-<!-- build 2026-12-18 v8 (PBR 실사풍 · 자율 AI · 조작 개편 · 새 BGM) -->
+<!-- build 2026-12-19 v10 (AI 자동 플레이 · 영상 하단 한국어 자막 · 달리기 무제한·또각 발소리 · 그랩팩 발사대/위잉 · 가로 조이스틱) -->
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0b0f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>플레이타임 : 블루 핸드</title>
-<link rel="stylesheet" href="css/game.css?v=9">
+<link rel="stylesheet" href="css/game.css?v=10">
 </head>
 <body>
 <div id="app">
@@ -18,12 +18,9 @@
   <div id="opening" class="hidden">
     <div class="open-stage">
       <canvas id="open-canvas" width="720" height="920"></canvas>
-      <div class="open-caption" id="open-caption"></div>
       <div class="open-line" id="open-line"></div>
-      <div class="open-src" id="open-src"></div>
     </div>
     <div class="open-top">
-      <span class="open-tag" id="open-tag">PLAYTIME CO. · 2005</span>
       <button id="opening-skip">건너뛰기 ▶▶</button>
     </div>
     <div class="open-foot">아무 곳이나 누르면 다음으로</div>
@@ -51,8 +48,10 @@
           <span id="obj-arrow">▲</span>
           <div class="obj-txt"><b id="obj-text">목표</b><small id="obj-dist"></small></div>
         </div>
+        <div id="auto-badge" class="hidden"><i class="ab-dot"></i><b>AI 자동</b><span id="auto-badge-text">대기</span><em id="auto-lv" class="ab-lv">Lv.1 · 1회차 · 학습 중</em><button id="auto-reset" class="ab-reset" title="AI 학습 초기화 (배운 기록 지우기)" aria-label="AI 학습 초기화">↺</button></div>
       </div>
       <div class="hud-right">
+        <button id="btn-auto" class="mini auto" title="AI 자동 플레이 (T)" aria-label="AI 자동 플레이" aria-pressed="false"><i class="auto-dot"></i><span class="auto-tx">자동</span><span class="auto-state" id="auto-state">OFF</span></button>
         <button id="btn-chat" class="mini" aria-label="무전">💬</button>
         <button id="btn-quality" class="mini" title="화질">자동</button>
         <button id="btn-sound" class="mini" title="소리">🔊</button>
@@ -76,7 +75,6 @@
     </div>
 
     <div class="gauges">
-      <div class="gauge"><span>스태미나</span><div class="gbar"><div id="stam-fill"></div></div></div>
       <div class="run-ind" id="run-ind">🏃 달리기</div>
       <div class="hands">
         <div class="hand-chip" id="hand-l"><b>L</b><span>파란 손</span></div>
@@ -99,7 +97,7 @@
       <button class="act-btn light" id="btn-light" aria-label="손전등">🔦<span>라이트</span></button>
     </div>
 
-    <div id="hint-pc">WASD 이동 · Shift 달리기 · Space 점프 · Ctrl(누름) 숙이기 · 마우스 시점(클릭 고정) · 좌클릭/Q 파란손 · 우클릭/E 빨간손 · F 사용 · R 라이트 · Tab 목표 · P 일시정지</div>
+    <div id="hint-pc">WASD 이동 · Shift 달리기(무제한) · Space 점프 · Ctrl(누름) 숙이기 · 마우스 시점(클릭 고정) · 좌클릭/Q 파란손 · 우클릭/E 빨간손 · F 사용 · R 라이트 · T 자동 · Tab 목표 · P 일시정지</div>
     <div id="hint-touch" class="touch-only">왼쪽 드래그 이동(끝까지 밀면 달리기) · 오른쪽 드래그 시점 · 자동 점프/숙이기 · L/R 그랩팩 · F 사용</div>
 
     <div id="chat-drawer" class="hidden">
@@ -149,9 +147,10 @@
         <button id="btn-restart" class="ghost">다시 시작</button>
         <button id="btn-to-lobby" class="ghost">로비로</button>
       </div>
-      <div class="mini-help">
-        <b>PC</b> WASD 이동 · Shift 달리기 · Space 점프 · Ctrl 누르고 숙이기 · 클릭으로 시점 고정 · 좌클릭/Q 파란손 · 우클릭/E 빨간손 · F 사용 · R 라이트<br>
-        <b>모바일</b> 왼쪽 아무 곳이나 드래그(끝까지 밀면 자동 달리기) · 오른쪽 드래그 시점 · 낮은 장애물 자동 점프 · 낮은 틈새 자동 숙이기 · L/R 손 · F 사용
+          <div class="mini-help">
+        <b>PC</b> WASD 이동 · Shift 달리기 · Space 점프 · Ctrl 누르고 숙이기 · 클릭으로 시점 고정 · 좌클릭/Q 파란손 · 우클릭/E 빨간손 · F 사용 · R 라이트 · T AI 자동<br>
+        <b>모바일</b> 왼쪽 아무 곳이나 드래그(끝까지 밀면 자동 달리기) · 오른쪽 드래그 시점 · 낮은 장애물 자동 점프 · 낮은 틈새 자동 숙이기 · L/R 손 · F 사용<br>
+        <b>자동</b> HUD 위쪽 <b>자동</b> 버튼(또는 PC에서 T 키)으로 AI가 처음부터 엔딩까지 대신 플레이합니다.
       </div>
     </div>
   </div>
@@ -176,18 +175,14 @@
     </div>
   </div>
 
-  <!-- ================= VHS 테이프 ================= -->
+  <!-- ================= VHS 테이프 (영상 + 하단 한국어 번역 자막만) ================= -->
   <div id="tape" class="overlay hidden">
     <div class="tape-frame">
       <div class="tape-head">
-        <span id="tape-label">PLAYTIME VHS</span>
         <button id="tape-skip">건너뛰기 ▶▶</button>
       </div>
       <canvas id="tape-screen" width="640" height="400"></canvas>
-      <div id="tape-who"></div>
-      <div id="tape-text"></div>
-      <div id="tape-en"></div>
-      <div class="tape-foot">TRACKING ▮▮▮▮▯ · SP · 00:0<span id="tape-sec">0</span>:12</div>
+      <div id="tape-text" class="tape-sub"></div>
     </div>
   </div>
 
@@ -340,18 +335,19 @@
   </div>
 </div>
 
-<script src="js/vendor/peerjs.min.js?v=9"></script>
-<script src="js/vendor/three.min.js?v=9"></script>
-<script src="js/util.js?v=9"></script>
-<script src="js/art.js?v=9"></script>
-<script src="js/audio.js?v=9"></script>
-<script src="js/world.js?v=9"></script>
-<script src="js/models.js?v=9"></script>
-<script src="js/gl3d.js?v=9"></script>
-<script src="js/rc2d.js?v=9"></script>
-<script src="js/game.js?v=9"></script>
-<script src="js/net.js?v=9"></script>
-<script src="js/ui.js?v=9"></script>
+<script src="js/vendor/peerjs.min.js?v=10"></script>
+<script src="js/vendor/three.min.js?v=10"></script>
+<script src="js/util.js?v=10"></script>
+<script src="js/art.js?v=10"></script>
+<script src="js/audio.js?v=10"></script>
+<script src="js/world.js?v=10"></script>
+<script src="js/models.js?v=10"></script>
+<script src="js/gl3d.js?v=10"></script>
+<script src="js/rc2d.js?v=10"></script>
+<script src="js/game.js?v=10"></script>
+<script src="js/auto.js?v=10"></script>
+<script src="js/net.js?v=10"></script>
+<script src="js/ui.js?v=10"></script>
 <!-- BGM: 탐색(음산한 오르골/장난감 앰비언스) · 추격(심장박동/스트링) · 포피의 방(오르골 자장가) — iPhone WebView에서도 <audio>로 재생 -->
 <audio id="bgm-explore" src="assets/audio/bgm_explore.mp3" loop preload="auto" playsinline style="display:none"></audio>
 <audio id="bgm-chase" src="assets/audio/bgm_chase.mp3" loop preload="auto" playsinline style="display:none"></audio>

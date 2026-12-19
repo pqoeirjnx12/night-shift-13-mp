@@ -1281,6 +1281,39 @@
       if (o.userData.propRef && o.userData.propRef.t === 'scannerGate' && o.userData.scanLine) {
         o.userData.scanLine.position.y = 1.2 + Math.sin(time * 2) * 0.8;
       }
+      // 파란 손 스캐너 패널 — 대기(파랑) → 스캔 중(깜빡임 + 진행 바 + 상태등) → 완료(초록불)
+      if (o.userData.propRef && o.userData.propRef.t === 'sensorPanel' && o.userData.sensor) {
+        const sd = o.userData.sensor;
+        const node = o.userData.propRef.node ? W.node(o.userData.propRef.node) : null;
+        let prog = 0, active = false;
+        if (node) {
+          const side = node.hand === 'R' ? 'R' : 'L';
+          const hd = G.hands && G.hands[side];
+          if (hd && hd.state === 'attached' && hd.node === node) { active = true; prog = U.clamp((hd.holdT || 0) / (node.hold || 1), 0, 1); }
+          else if (node.used) prog = 1;
+        }
+        const done = prog >= 1;
+        if (!sd._cB) sd._cB = new THREE.Color(sd.glowCol);
+        if (!sd._cG) sd._cG = new THREE.Color(0x2ee884);
+        if (!sd._cTmp) sd._cTmp = new THREE.Color();
+        const c = sd._cTmp.copy(sd._cB).lerp(sd._cG, done ? 1 : Math.min(0.7, prog * 0.7));
+        const pulse = active ? (0.6 + 0.4 * Math.sin(time * 20)) : (0.76 + 0.24 * Math.sin(time * 3 + o.position.x));
+        sd.screenMat.emissive.copy(c);
+        sd.handMat.emissive.copy(c);
+        sd.screenMat.emissiveIntensity = done ? 1.2 : (active ? 2.1 * pulse : 0.85);
+        sd.handMat.emissiveIntensity = done ? 2.0 : (active ? 2.4 * pulse + 0.1 : 1.25);
+        for (let k = 0; k < sd.leds.length; k++) {
+          const lm = sd.leds[k].material;
+          lm.emissive.copy(c);
+          lm.emissiveIntensity = done ? 2.2 : (active ? (k <= Math.floor(prog * 3 - 0.001) ? 2.2 : 0.25) : 0.35);
+        }
+        sd.bar.visible = prog > 0.01;
+        if (sd.bar.visible) {
+          sd.bar.scale.x = Math.max(0.03, prog);
+          sd.bar.position.x = -0.28 * (1 - prog);
+          sd.barMat.emissive.copy(c);
+        }
+      }
       if (o.userData.animate) o.userData.animate(time);
     });
 
@@ -1422,43 +1455,51 @@
 
   function updateHands(G, dt) {
     // FP 손 흔들림
-    const bob = G.player.bob || 0;
-    const spd = G.player.speed || 0;
+    const p = G.player;
+    const bob = p.bob || 0;
+    const spd = p.speed || 0;
     const sway = Math.sin(time * 7) * 0.012 * Math.min(1, spd * 0.6);
     const recoilL = G.hands.L.animT || 0;
     const recoilR = G.hands.R.animT || 0;
     fpH.L.visible = G.hasBlue;
     fpH.R.visible = G.hasRed;
-    fpH.L.position.set(-0.34 + sway, -0.32 + bob * 0.4 + recoilL * 0.05, -0.62 - recoilL * 0.18);
-    fpH.R.position.set(0.34 - sway, -0.32 + bob * 0.4 + recoilR * 0.05, -0.62 - recoilR * 0.18);
+    fpH.L.position.set(-0.34 + sway, -0.32 + bob * 0.4 + recoilL * 0.06, -0.62 - recoilL * 0.16);
+    fpH.R.position.set(0.34 - sway, -0.32 + bob * 0.4 + recoilR * 0.06, -0.62 - recoilR * 0.16);
     fpH.L.rotation.x = -0.3 - recoilL * 0.3;
     fpH.R.rotation.x = -0.3 - recoilR * 0.3;
+    // 이번 프레임 카메라·FP 손의 월드 행렬을 갱신 → 손목(케이블 소켓)의 실제 월드 좌표를 발사 기준점으로 쓴다
+    camera.updateMatrixWorld(true);
 
     ['L', 'R'].forEach((side) => {
       const st = G.hands[side];
       const wh = worldH[side], cab = cables[side];
-      let anchor = new THREE.Vector3();
-      if (side === 'L') anchor.set(-0.28, 1.2, 0);
-      else anchor.set(0.28, 1.2, 0);
-      anchor.applyEuler(new THREE.Euler(0, G.player.yaw, 0));
-      anchor.x += G.player.x; anchor.z += G.player.z; anchor.y += 1.6 + (G.player.py || 0) - 0.35;
-      // 카메라-월드 사이 지점
+      // 발사 시작점 = 1인칭 그랩팩(파란 왼손 / 빨간 오른손)의 손목·케이블 소켓 위치.
+      // 예전에는 머리 위(y=2.45)에서 줄이 튀어나와 '위에서 손이 나가는' 것처럼 보였다.
+      const anchor = new THREE.Vector3(0, -0.2, 0.06);
+      fpH[side].localToWorld(anchor);
       let target = null;
-      if (st.state === 'fly' || st.state === 'attached' || st.state === 'pull') {
+      let handPos = null;
+      if (st.state === 'fly' || st.state === 'attached' || st.state === 'retract' || st.state === 'pull') {
         target = new THREE.Vector3(st.wx, st.wy, st.wz);
+        // fly: 손목에서 목표까지 손이 곧게 날아간다 · retract: 도로 감겨 들어온다
+        let k = 1;
+        if (st.state === 'fly') k = U.clamp((st.t || 0) / (st.dur || 0.16), 0, 1);
+        else if (st.state === 'retract') k = 1 - U.clamp((st.t || 0) / (st.dur || 0.18), 0, 1);
+        handPos = new THREE.Vector3().lerpVectors(anchor, target, k);
         wh.visible = true;
-        wh.position.copy(target);
+        wh.position.copy(handPos);
         wh.lookAt(anchor);
         wh.rotation.x += Math.PI / 2;
       } else {
         wh.visible = false;
       }
-      if (target) {
-        // 케이블 곡선
-        const mid = anchor.clone().lerp(target, 0.5);
-        const sag = Math.max(0.25, 0.9 - anchor.distanceTo(target) * 0.05);
+      if (handPos) {
+        // 케이블 곡선 — 시작점은 항상 그랩팩 손목(anchor), 끝점은 지금 날아가는/붙은 손
+        const dist = anchor.distanceTo(handPos);
+        const mid = anchor.clone().lerp(handPos, 0.5);
+        const sag = U.clamp(0.09 + dist * 0.035, 0.06, 0.6);
         mid.y -= sag;
-        const curve = new THREE.QuadraticBezierCurve3(anchor, mid, target);
+        const curve = new THREE.QuadraticBezierCurve3(anchor, mid, handPos);
         const pts = curve.getPoints(14);
         const pos = cab.geo.attributes.position;
         for (let i = 0; i < 24; i++) {
@@ -1468,9 +1509,9 @@
         pos.needsUpdate = true;
         cab.geo.computeBoundingSphere();
         cab.line.visible = true;
-        cab.mat.opacity = st.state === 'attached' ? 0.95 : 0.75;
+        cab.mat.opacity = st.state === 'attached' ? 0.95 : 0.8;
         // 굵은 발광 튜브
-        const tubeGeo = new THREE.TubeGeometry(curve, 12, st.state === 'attached' ? 0.035 : 0.028, 4, false);
+        const tubeGeo = new THREE.TubeGeometry(curve, 12, st.state === 'attached' ? 0.03 : 0.022, 4, false);
         cab.tube.geometry.dispose();
         cab.tube.geometry = tubeGeo;
         cab.tube.visible = true;

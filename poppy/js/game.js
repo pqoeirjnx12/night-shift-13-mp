@@ -32,7 +32,7 @@
     ],
     // 원작 「Security Camera: Rich + Avery」 — 창고 노란 테이프
     yellow: [
-      { who: 'AVERY', t: '(상자를 옮기는 소리) …리치, 허기 상자들은 대체 어디에 두는 거야?', en: 'Avery: Ugh, Rich, where are they keeping the Huggy boxes?', d: 4.6, scene: 0 },
+      { who: 'AVERY', t: '…리치, 허기 상자들은 대체 어디에 두는 거야?', en: 'Avery: Ugh, Rich, where are they keeping the Huggy boxes?', d: 4.6, scene: 0 },
       { who: 'RICH', t: '몰라, 나도 몰라! 정비팀이 마지막으로 이 구역 점검한 게 언제였는지 기억나?', en: 'Rich: I don’t know, I couldn’t tell you! Remember when Maintenance last did a sweep of this place?', d: 5.0, scene: 0 },
       { who: 'AVERY', t: '아니.', en: 'Avery: No.', d: 2.6, scene: 1 },
       { who: 'RICH', t: '바로 그거야! 이 회사에선 아무도 자기 일을 모른다고. 고아원 짐이 창고에 쏟아진 뒤로, 상자가 제자리에 있던 걸 한 번도 못 봤어.', en: 'Rich: Exactly! Nobody in this stupid company knows what they’re doing. I haven’t seen a single box in its place since they started flooding the storehouse with orphanage junk.', d: 6.2, scene: 1 },
@@ -48,7 +48,7 @@
       { who: 'STELLA GREYBER', t: '그리고… 아이들에게 같은 경험을 주는 장난감 공장에서 일할 수 있다는 것도, 정말 멋진 일이에요.', en: 'Stella: And being able to work at a toy factory, somewhere that can provide kids with that same experience — that’s a pretty great feeling too!', d: 5.4, scene: 1 },
       { who: 'STELLA GREYBER', t: '가끔은… 정말, 정말 어린아이로 돌아가고 싶어요. 이상하죠? 어른은 그냥… 나이만 더 든 아이일 뿐이니까요. 아무도 진짜 어른이라고 느끼지 못할 거예요. 그런데 몸은 점점 더 늙고, 또 늙고… 그러다 죽는 거죠. 픽!', en: 'Stella: Sometimes I really wish I could go back. To being a kid, I mean. And it’s weird, ’cause adults are just kids, but older! But your body just gets older… and older… and then you die. Poof!', d: 7.0, scene: 2 },
       { who: 'STELLA GREYBER', t: '인간의 몸은 영원히 젊을 수 없어요. 그런데 어떤 나무는 사람보다 훨씬 오래 살아 있잖아요. 그러니까… 모든 사람은 뭔가에 비하면 언제나 어린 셈이죠? 그렇죠?', en: 'Stella: Human bodies just can’t stay young forever. There’s things though, like some trees that can stay alive even while being way older than a person! So I guess everyone is always young relative to something… Right?', d: 7.2, scene: 2 },
-      { who: 'INTERVIEWER', t: '…알겠습니다. 조금 이야기가 다른 쪽으로 샜네요. (테이프 끊김)', en: 'Interviewer: Alright, I think we’re getting a little off-track.', d: 4.4, scene: 3 },
+      { who: 'INTERVIEWER', t: '…알겠습니다. 조금 이야기가 다른 쪽으로 샜네요.', en: 'Interviewer: Alright, I think we’re getting a little off-track.', d: 4.4, scene: 3 },
     ],
     // 원작 「Final Log」 (실험체 1006 / 프로토타입) — 캣워크 회색 테이프
     gray: [
@@ -57,10 +57,8 @@
       { who: 'SCIENTIST', t: '아직 행방을 모르지만, 오늘의 사건이 그와 무관하지 않음은 분명합니다.', en: 'Though still missing, today’s events are no doubt in relation to him.', d: 5.0, scene: 1 },
       { who: 'SCIENTIST', t: '그의 부재는 과학적 과정의 결함이었습니다. 어떤 경우에도 방치되어선 안 되었습니다.', en: 'His absence was a flaw in the scientific process, which should have under no circumstances been left unaccounted for.', d: 5.4, scene: 1 },
       { who: 'SCIENTIST', t: '그래서 이 기록을 남깁니다. 같은 실수를 두 번 반복하지 않기 위해서요.', en: 'That’s why I’m making this log: So that the same mistake won’t be made twice.', d: 5.0, scene: 2 },
-      { who: '—', t: '(멀리서 비명. 문을 두드리는 소리)', en: '(Screams and pounding in the background)', d: 4.0, scene: 3 },
       { who: 'SCIENTIST', t: '앞으로의 실험체는 안전한 장소에 격리하고 처리해야 합니다.', en: 'Any future experiments will need to be contained and disposed of in a secure location.', d: 5.0, scene: 3 },
       { who: 'SCIENTIST', t: '내 걱정은 하지 마십시오. 한 번의 돌파구만 있으면 다시 돌아옵니다. 우리는 과학의 이름으로 나아가야 합니다. 우리보다 못한 자들이 이해하든 말든. 기록 끝—', en: 'I’m not worried about myself. One breakthrough and I’ll be back. We must forge onwards in the name of science. Whether those who are beneath us understand it or not. End of—', d: 6.8, scene: 4 },
-      { who: '—', t: '(문이 부서지는 소리. …기록 중단)', en: '(The door breaks open. End of tape.)', d: 4.2, scene: 5 },
     ],
   };
   Game.TAPE_LINES = TAPE_LINES;
@@ -98,7 +96,7 @@
       msgText: '', msgT: 0, zone: null,
       notes: [], wires: { poleA: false, poleB: false, convPole: false, mafPoleA: false, mafPoleB: false },
       sockets: { L: null, R: null },
-      tapeColor: null, peekDone: {}, lastFoot: 0, footPhase: 0,
+      tapeColor: null, peekDone: {}, lastFoot: 0, footPhase: 0, stepT: 0,
       invuln: 0, deaths: 0, startTime: 0, lastDoorMsg: 0,
     });
     G.cfg.quality = G.cfg.quality || 'auto';
@@ -153,13 +151,13 @@
     { id: 1, text: '기프트 샵의 장난감 기차 색을 확인하고, 보안실 문 색상 키패드를 입력하자.', target: 'train' },
     { id: 2, text: '보안실 책상의 파란 VHS를 VCR에 넣고 그랩팩 사용법을 보자.', target: 'vcr_blue' },
     { id: 3, text: '열린 보관함에서 그랩팩(파란 왼손)을 획득하자.', target: 'grabpack_blue' },
-    { id: 4, text: '개찰구를 넘어 로비 문 위 파란 손 센서를 그랩팩으로 잡아당겨 셔터를 열자.', target: 'lobbySensor' },
-    { id: 5, text: '로비 동상 왼쪽의 손 센서를 작동시켜 전원을 끊고, 동상 손의 노란 열쇠를 낚아채자.', target: 'powerSensor' },
+    { id: 4, text: '개찰구 옆 벽의 파란 손 스캐너에 파란 손을 대고, 열린 개찰구를 넘어 로비로 가자.', target: 'lobbySensor' },
+    { id: 5, text: '로비 서쪽 벽의 파란 손 스캐너를 찍어 전원을 끊고, 동상 손의 노란 열쇠를 낚아채자.', target: 'powerSensor' },
     { id: 6, text: '노란 열쇠로 전원실 문을 열고, 소켓 덮개를 열어 전선을 기둥에 감아 전원을 복구하자.', target: 'powerDoorLock' },
-    { id: 7, text: '동상이 사라졌다. 로비의 전원 센서를 작동시켜 복도 문을 열자.', target: 'lobbyExitSensor' },
+    { id: 7, text: '동상이 사라졌다. 로비 남쪽 벽의 파란 손 스캐너를 찍어 복도 문을 열자.', target: 'lobbyExitSensor' },
     { id: 8, text: '어두운 복도를 지나 보관 창고로 가자. 어딘가에서 무언가 지켜보고 있다.', target: 'fuse_0' },
     { id: 9, text: '제어반 퓨즈 4개를 모아 크레인을 움직이고, 컨베이어의 빨간 손을 획득하자.', target: 'fusePanel' },
-    { id: 10, text: '컨베이어 끝의 파란·빨간 손 센서를 양손으로 동시에 잡아 셔터를 열자.', target: 'sensorBlue' },
+    { id: 10, text: '컨베이어 벽의 파란·빨간 손 스캐너를 양손으로 동시에 찍어 셔터를 열자.', target: 'sensorBlue' },
     { id: 11, text: '벨트를 따라가며 소켓 2개와 기둥으로 회로를 완성해 벨트를 돌리자.', target: 'convSocketA' },
     { id: 12, text: 'Make-A-Friend 위층 캣워크 판을 당겨 전원 퍼즐을 풀자.', target: 'mafSocketA' },
     { id: 13, text: '콘솔을 누르고 레버 3개를 당겨 캣비를 만들자.', target: 'console' },
@@ -380,7 +378,10 @@
             h.holdT = 0;
           } else {
           h.holdT += dt;
-          if (PT.UI) PT.UI.showProgress(U.clamp(h.holdT / (n.hold || 1), 0, 1));
+          if (PT.UI) PT.UI.showProgress(U.clamp(h.holdT / (n.hold || 1), 0, 1), '스캔 중');
+          // 스캔 중 '삑… 삑…' 신호음 (오디오 파일 풀 재생 — iPhone WebView 포함)
+          h.scanTickT = (h.scanTickT || 0) - dt;
+          if (h.scanTickT <= 0) { h.scanTickT = 0.17; if (A.scanTick) A.scanTick(); }
           if (h.holdT >= (n.hold || 1)) {
             if (n.pair) {
               // 양손 센서: 붙인 상태 유지
@@ -471,7 +472,7 @@
     if (n.id === 'lobbySensor') {
       Wd.setDoor('lobbyDoor', true);
       A.shutter();
-      Game.msg('로비 셔터가 열렸다.');
+      Game.msg('스캔 완료 — 초록불! 개찰구 셔터가 열렸다. 개찰구를 넘어가자.', 3.6);
       setStep(5);
       if (PT.Net) PT.Net.pushState();
     } else if (n.id === 'powerSensor') {
@@ -479,7 +480,7 @@
     } else if (n.id === 'lobbyExitSensor') {
       Wd.setDoor('hallDoor', true);
       A.doorSlide();
-      Game.msg('복도 문이 열렸다. 어두운 쪽으로 가자.');
+      Game.msg('스캔 완료 — 복도 문이 열렸다. 어두운 쪽으로 가자.', 3.4);
       setStep(8);
       if (PT.Net) PT.Net.pushState();
     } else if (n.id === 'sensorBlue' || n.id === 'sensorRed') {
@@ -745,7 +746,13 @@
         if (PT.UI && PT.UI.shake) PT.UI.shake(0.12);
         break;
       case 'turnstile':
-        Game.msg('개찰구를 넘어 로비 문 앞으로 갔다.');
+        if (Wd.door('lobbyDoor').open) {
+          // 열린 개찰구 — 바라보는 방향 앞으로 자연스럽게 뛰어넘어 통과
+          const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+          if (!startVault(fx, fz)) Game.msg('개찰구 앞으로 바짝 붙어서 넘어가자.', 2.2);
+        } else {
+          Game.msg('개찰구가 잠겨 있다. 옆 벽의 파란 손 스캐너에 파란 손을 대자.', 3.2);
+        }
         break;
       default: break;
     }
@@ -811,7 +818,7 @@
       G.hasBlue = true; n.taken = true;
       A.powerOn(); A.pickup();
       if (PT.UI) PT.UI.equipHand('L');
-      Game.msg('그랩팩 장착 — 파란 손(왼손). 좌클릭/Q로 쏘고, F로 사용하자.', 5);
+      Game.msg('그랩팩 장착 — 파란 손(왼손). 좌클릭/Q로 쏘고, F로 사용하자. 문 옆 파란 손 스캐너에 대면 열린다.', 5);
       setStep(4);
       G.flashlightOn = true;
     } else if (n.hand === 'red') {
@@ -1013,13 +1020,17 @@
       Game.die('huggy');
       return;
     }
-    // 동료 피격
+    // 동료 피격 — 허기에게 닿으면 실제로 쓰러진다(탈락). 그 회차에 쓰러진 동료는 되살아나지 않는다
     G.allies.forEach((a) => {
       if (a.state === 'down') return;
       if (U.dist2(h.x, h.z, a.x, a.z) < 1.5) {
-        a.state = 'down'; a.downT = G.t;
+        a.state = 'down'; a.downT = G.t; a.speed = 0;
+        if (typeof allyReleaseClaim === 'function') allyReleaseClaim(a);
+        a.goal = null; a.hide = false;
         A.scream(U.dist2(h.x, h.z, G.player.x, G.player.z) > 8);
         if (PT.UI) PT.UI.showMsg(a.name + ' 님이 허기에게 잡혔다!', 2.6);
+        if (PT.Auto && PT.Auto.onAllyDown) { try { PT.Auto.onAllyDown(a); } catch (e) {} }
+        if (PT.Net) PT.Net.pushState();
       }
     });
     // 심장박동
@@ -1066,7 +1077,11 @@
     G.chaseTrail = [];
     G.flash = 0;
     G.stamina = 1;
-    G.allies.forEach((a) => { a.state = 'explore'; a.downT = 0; a.goal = null; a.workT = 0; a.followT = 0; a.fleeT = 0; a.hide = false; });
+    // 플레이어가 체크포인트로 돌아가도 그 회차에 쓰러진 동료(down)는 그대로 눕혀 둔다 — 살아 있는 동료만 상태를 정리한다
+    G.allies.forEach((a) => {
+      if (a.state === 'down') { a.speed = 0; a.goal = null; return; }
+      a.state = 'explore'; a.downT = 0; a.goal = null; a.workT = 0; a.followT = 0; a.fleeT = 0; a.hide = false;
+    });
     G.allyClaims = {};
     if (wasChase) {
       Wd.setDoor('mafDoor', true);
@@ -1492,18 +1507,12 @@
     G.crouched = p.crouch > 0.5;
 
     const wantRun = (move.run || keys['shift']) && len > 0.1;
-    // 스태미나
-    const stam = G.diff.stamina;
-    if (wantRun && G.stamina > 0.02) {
-      G.stamina = Math.max(0, G.stamina - dt * 0.16 / stam);
-    } else {
-      G.stamina = Math.min(1, G.stamina + dt * 0.14 * (G.diff.regen / 2));
-    }
-    G.exhausted = G.stamina <= 0.01;
-    let speed = (wantRun && !G.exhausted ? 5.6 : 2.9);
-    if (G.stamina < 0.2) speed *= 0.85;
+    // 달리기 게이지 무제한 — 스태미나가 닳지 않고 항상 가득 찬 상태로 유지된다 (PC Shift · 모바일 조이스틱 75%+ 공통)
+    G.stamina = 1;
+    G.exhausted = false;
+    let speed = wantRun ? 5.6 : 2.9;
     if (p.crouch > 0.02) speed *= wantRun ? (1 - 0.12 * p.crouch) : (1 - 0.3 * p.crouch);
-    G.isRunning = wantRun && !G.exhausted && len > 0.1;
+    G.isRunning = wantRun && len > 0.1;
 
     // 시야 방향 기준 이동 — 카메라가 바라보는 정면(-sin yaw, -cos yaw)이 '앞'
     // 입력 규약: mx>0 오른쪽, mz<0 앞 (W/↑ = -1, 조이스틱 위로 밀기 = -1)
@@ -1519,15 +1528,16 @@
       const nx = p.x + vx * dt, nz = p.z + vz * dt;
       stepMove(nx, nz, dt, vx / mlen, vz / mlen, fwd);
       p.speed = speed;
-      // 발소리
-      G.footPhase += dt * speed * (wantRun ? 1.7 : 1.4);
-      if (G.footPhase > 1) {
-        G.footPhase = 0;
+      // 발소리 — 달리기 '또각또각'은 약 0.35초 간격(초당 2.9걸음), 걷기는 0.52초 간격.
+      // 타이머로 한 번에 한 걸음씩만 울려 '타다다닷'처럼 겹치거나 빨라지지 않게 한다.
+      G.stepT = (G.stepT || 0) - dt;
+      if (G.stepT <= 0) {
         const mat = Wd.matAt(p.x, p.z);
         const surf = mat === 'convey' || mat === 'vent' || mat === 'catwalk' ? 'metal' : mat === 'gift' ? 'carpet' : mat === 'poppyroom' ? 'carpet' : 'stone';
-        A.footstep(surf, wantRun);
+        G.stepT = G.isRunning ? 0.35 : 0.52;
+        A.footstep(surf, G.isRunning);
       }
-    } else { p.speed = U.damp(p.speed, 0, 8, dt); G.isRunning = false; }
+    } else { p.speed = U.damp(p.speed, 0, 8, dt); G.isRunning = false; G.stepT = 0; }
     p.bob = moving ? Math.sin(G.t * (wantRun ? 14 : 9)) * (wantRun ? 0.055 : 0.03) : U.damp(p.bob, 0, 6, dt);
     // 지면 높이
     const gh = Wd.groundAt(p.x, p.z);
@@ -1560,11 +1570,12 @@
       return;
     }
     if (!Wd.canStand(nx, nz, 0.32)) {
-      // 낮은 장애물: 모바일은 앞으로 밀면 자동 볼트, PC는 Space 점프 중에만
+      // 낮은 장애물: 모바일은 앞으로 밀면 자동 볼트, PC는 Space 점프 — 개찰구는 막힘 없이 앞으로 밀면 자동으로 넘어간다
       const vp = vaultPropAt(nx, nz, 0.36);
       if (vp) {
-        const auto = mode === 'touch' && (fwd || 0) > 0.2 && p.crouch < 0.4;
+        const auto = (mode === 'touch' || vp.p.t === 'turnstile') && (fwd || 0) > 0.2 && p.crouch < 0.4;
         if ((auto || G.jump) && startVault(dirX, dirZ)) return;
+        if (vp.p.t === 'turnstile' && G.msgT <= 0) Game.msg(Wd.door('lobbyDoor').open ? '개찰구를 넘어가자.' : '개찰구가 잠겨 있다. 옆 벽 파란 손 스캐너에 파란 손을 대자.', 2.2);
       }
       // 벽에 붙어 미끄러지기
       if (Wd.canStand(nx, p.z, 0.32)) { p.x = nx; return; }
@@ -1698,6 +1709,8 @@
   /* ================= 메인 루프 ================= */
   Game.update = function (dt) {
     if (!G.running) return;
+    // AI 자동 플레이 — 다른 어떤 처리보다 먼저 입력·시점·오버레이를 제어한다
+    if (PT.Auto && PT.Auto.on && PT.Auto.tick) { try { PT.Auto.tick(dt); } catch (e) { if (window.console && console.warn) console.warn('auto', e); } }
     if (G.over || G.paused) {
       if (PT.Renderer) PT.Renderer.update(G, dt);
       return;

@@ -412,14 +412,39 @@
     return g;
   };
   builders.sensorPanel = function (p) {
+    // 벽에 붙는 그랩팩 손 스캐너 패널 — 손 모양 표식 · 상태등 3개 · 스캔 진행 바 (p.y 높이에 설치)
     const g = new THREE.Group();
-    g.add(box(0.8, 1.0, 0.18, MAT.darkMetal(), 0, 0, 0));
-    g.add(box(0.62, 0.62, 0.06, M.mat('sensorGlow', { color: 0x1a3a5a, emissive: 0x2f74d8, ei: 0.9, rough: 0.3 }), 0, 0.06, 0.12));
-    // 손 모양 표식
+    const Y = p.y || 1.5;
+    const handCol = p.hand === 'red' ? 0xe0424e : 0x2f74d8;
+    const glowCol = p.hand === 'red' ? 0xff5a6a : 0x4aa0ff;
+    const key = (p.node || Math.round(p.x * 10) + '_' + Math.round(p.z * 10));
+    g.add(box(0.78, 0.98, 0.16, MAT.darkMetal(), 0, Y, 0));
+    g.add(box(0.84, 0.1, 0.2, M.mat('sensorTrim', { color: 0x8a8578, rough: 0.5, metal: 0.6 }), 0, Y + 0.51, 0));
+    const screenMat = M.mat('sensorScreen_' + key, { color: 0x10203a, emissive: glowCol, ei: 0.85, rough: 0.3 });
+    const screen = box(0.62, 0.68, 0.05, screenMat, 0, Y + 0.03, 0.1);
+    g.add(screen);
+    // 손 모양 표식 (손바닥 + 손가락 4개 + 엄지)
+    const handMat = M.mat('sensorHand_' + key, { color: handCol, emissive: glowCol, ei: 1.5, rough: 0.35 });
     const hand = new THREE.Group();
-    for (let i = 0; i < 4; i++) hand.add(box(0.07, 0.2, 0.03, MAT.blue(), -0.12 + i * 0.08, 0.16, 0.16));
-    hand.add(box(0.28, 0.2, 0.03, MAT.blue(), 0, 0, 0.16));
+    hand.position.set(0, Y + 0.03, 0.135);
+    hand.add(box(0.24, 0.2, 0.03, handMat, 0.01, -0.06, 0));
+    for (let i = 0; i < 4; i++) hand.add(box(0.05, 0.16 + ((i === 1 || i === 2) ? 0.035 : 0), 0.03, handMat, -0.1 + i * 0.07, 0.13, 0));
+    const th = box(0.05, 0.15, 0.03, handMat, 0.17, -0.02, 0); th.rotation.z = -0.75; hand.add(th);
     g.add(hand);
+    // 상태등 3개
+    const leds = [];
+    for (let i = 0; i < 3; i++) {
+      const ledMat = M.mat('sensorLed_' + key + '_' + i, { color: 0x16202c, emissive: glowCol, ei: 0.3, rough: 0.3 });
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), ledMat);
+      led.position.set(-0.16 + i * 0.16, Y + 0.42, 0.11);
+      g.add(led); leds.push(led);
+    }
+    // 스캔 진행 바
+    const barMat = M.mat('sensorBar_' + key, { color: 0x0a1020, emissive: 0x7ad8ff, ei: 1.5, rough: 0.4 });
+    const bar = box(0.56, 0.055, 0.04, barMat, 0, Y - 0.38, 0.11);
+    bar.visible = false;
+    g.add(bar);
+    g.userData.sensor = { Y, screen, hand, leds, bar, barMat, screenMat, handMat, glowCol };
     return g;
   };
   builders.doorSign = function (p) {

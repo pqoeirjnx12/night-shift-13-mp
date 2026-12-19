@@ -114,6 +114,7 @@
     U.on($('btn-invite-close'), 'click', () => U.show($('invite-modal'), false));
     U.on($('btn-copy-link'), 'click', copyInvite);
     U.on($('btn-pause'), 'click', () => PT.Game.togglePause());
+    U.on($('btn-auto'), 'click', () => { if (PT.Auto) PT.Auto.toggle(); });
     U.on($('btn-resume'), 'click', () => PT.Game.togglePause(false));
     U.on($('btn-restart'), 'click', () => { PT.Game.togglePause(false); startGame(); });
     U.on($('btn-to-lobby'), 'click', toLobby);
@@ -158,6 +159,12 @@
     // 키보드 — 키보드를 쓰면 하이브리드 노트북에서도 PC 규칙(Shift 달리기 · Space 점프 · Ctrl 숙이기)으로 전환
     U.on(window, 'keydown', (e) => {
       if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+      // T — AI 자동 플레이 토글 (타이틀·로비에서는 동작하지 않음)
+      if ((e.key || '').toLowerCase() === 't' && !e.ctrlKey && !e.metaKey && !e.altKey && started && PT.Auto) {
+        e.preventDefault();
+        PT.Auto.toggle();
+        return;
+      }
       PT.Game.setInputMode && PT.Game.setInputMode('pc');
       if (e.key === 'Escape') {
         if (PT.G && PT.G.keypadOpen) { PT.Game.closeKeypad(); return; }
@@ -204,7 +211,7 @@
   /* ================= 터치 조작 (플로팅 조이스틱 + 시점) ================= */
   function bindTouch() {
     const app = $('app');
-    let joyId = null, lookId = null, joyStart = { x: 0, y: 0 }, lookLast = { x: 0, y: 0 };
+    let joyId = null, lookId = null, joyStart = { x: 0, y: 0 }, lookLast = { x: 0, y: 0 }, joyDownCap = 54;
     const joy = $('joy'), knob = $('joy-knob');
 
     function hideJoy() {
@@ -222,10 +229,23 @@
       if (e.pointerType === 'touch') { PT.Game.setInputMode && PT.Game.setInputMode('touch'); touch = true; document.body.classList.add('touch'); }
       const w = window.innerWidth;
       if (e.clientX < w * 0.54 && joyId === null) {
+        // 플로팅 조이스틱 중심을 화면 안쪽으로 클램프 — 가로 모드에서도 아래(후진)로 끝까지 당길 자리를 남긴다
+        const R = 66, DRAG = 54;
+        const cs = window.getComputedStyle(document.documentElement);
+        const safeB = parseFloat(cs.getPropertyValue('--safe-b')) || 0;
+        const safeT = parseFloat(cs.getPropertyValue('--safe-t')) || 0;
+        const h = window.innerHeight;
+        const marginBottom = Math.max(safeB + 14, 20);
+        const minY = R + safeT + 8;
+        const maxY = Math.max(minY, h - R - DRAG - marginBottom);
+        const cx = Math.max(R + 6, Math.min(w - R - 6, e.clientX));
+        const cy = Math.max(minY, Math.min(maxY, e.clientY));
+        // 터치 지점이 화면 아래 끝에 너무 가까우면 후진(아래) 방향 만뒤기 기준을 가용 공간에 맞춰 준다
+        joyDownCap = Math.max(22, Math.min(DRAG, h - e.clientY - 8 - safeB));
         joyId = e.pointerId;
         joyStart = { x: e.clientX, y: e.clientY };
-        joy.style.left = e.clientX + 'px';
-        joy.style.top = e.clientY + 'px';
+        joy.style.left = cx + 'px';
+        joy.style.top = cy + 'px';
         U.show(joy, true);
         knob.style.transform = 'translate(0,0)';
         if (!document.body.classList.contains('played')) document.body.classList.add('played');
@@ -240,13 +260,15 @@
       if (e.pointerId === joyId) {
         let dx = e.clientX - joyStart.x, dy = e.clientY - joyStart.y;
         const max = 54;
-        const d = Math.hypot(dx, dy);
-        if (d > max) { dx = (dx / d) * max; dy = (dy / d) * max; }
-        knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-        const nx = dx / max, ny = dy / max;
+        // 아래쪽은 화면 끝까지 남은 공간(joyDownCap)에 맞춰 기준을 줄인다 — 바짝 붙은 손가락으로도 후진 100%
+        const nxRaw = dx / max, nyRaw = dy > 0 ? dy / joyDownCap : dy / max;
+        const len0 = Math.hypot(nxRaw, nyRaw);
+        let nx = nxRaw, ny = nyRaw;
+        if (len0 > 1) { nx = nxRaw / len0; ny = nyRaw / len0; }
+        knob.style.transform = 'translate(' + (nx * max).toFixed(1) + 'px,' + (ny * max).toFixed(1) + 'px)';
         // 위로 밀면 dy<0 → move.y<0 (W키와 같은 부호 = 전진). 예전에는 -ny 로 뒤집혀서 위로 밀면 뒷걸음질쳤다.
+        const len = Math.min(1, len0);
         const dz = ny;
-        const len = Math.hypot(nx, dz);
         PT.Game.setMove(len > 0.12 ? nx / Math.max(1, len) : 0, len > 0.12 ? dz / Math.max(1, len) : 0);
         // 달리기 버튼 없음 — 조이스틱을 75% 이상 끝까지 밀면 자동 달리기
         const running = len >= 0.75;
@@ -352,49 +374,36 @@
   }
 
   /* ================= 오프닝 (편지 · 빈티지 VHS) ================= */
+  // 영상 아래에는 해설·영문 없이 한국어 번역 자막(sub)만 깔린다
   const OPENING = [
     {
-      scene: 'vhs', w: 960, h: 540, dur: 8.5, vhs: true, ad: 0, tag: 'PLAYTIME CO. · 1950 TV SPOT',
-      cap: '엘리엇 루드비히 — 플레이타임 Co. 창립자',
-      line: '“지금부터 세상에서 가장 놀라운 인형, 포피를 보시게 됩니다. 아이와 대화를 나누는 세계 최초의 지능형 인형입니다.”',
-      src: '“You are about to see the most incredible doll ever invented. Her name is Poppy.” — 아이들 합창: “파피 플레이타임!”',
+      scene: 'vhs', w: 960, h: 540, dur: 8.5, vhs: true, ad: 0,
+      sub: '“지금부터 세상에서 가장 놀라운 인형, 포피를 보시게 됩니다. 아이와 대화를 나누는 세계 최초의 지능형 인형입니다.”',
     },
     {
-      scene: 'vhs', w: 960, h: 540, dur: 8.0, vhs: true, ad: 1, tag: 'THE MOST INCREDIBLE DOLL · 1950',
-      cap: '포피: “안녕! 내 이름은 포피야! 사랑해. 구두 닦는 것 좀 도와줄래?”',
-      line: '나레이터: “머리카락이 튼튼해서 빗어도 빠지지 않고, 양귀비 꽃 향기가 난답니다! 하고 싶은 말 있니, 포피?”',
-      src: '포피: “난 진짜 여자아이야, 너처럼.” (“I’m a real girl, just like you.”)',
+      scene: 'vhs', w: 960, h: 540, dur: 8.0, vhs: true, ad: 1,
+      sub: '“안녕! 내 이름은 포피야! 사랑해. 구두 닦는 것 좀 도와줄래?” — “머리카락이 튼튼해서 빗어도 빠지지 않고, 양귀비 꽃 향기가 난답니다! 하고 싶은 말 있니, 포피?”',
     },
     {
-      scene: 'vhs', w: 960, h: 540, dur: 7.0, vhs: true, ad: 2, tag: 'THE MOST INCREDIBLE DOLL · 1950',
-      cap: '“지금 몇 시지?” — 아이들 합창: “플레이타임!”',
-      line: '포피: “난 진짜 여자아이야, 너처럼.” — 포피의 머리카락은 빗어도 빠지지 않고, 양귀비 꽃 향기가 난답니다.',
-      src: '“영원히 당신의 친구가 되어 줄게.”',
+      scene: 'vhs', w: 960, h: 540, dur: 7.0, vhs: true, ad: 2,
+      sub: '“지금 몇 시지?” — “플레이타임!” — “난 진짜 여자아이야, 너처럼.” — “영원히 당신의 친구가 되어 줄게.”',
     },
     {
-      scene: 'vhs', w: 960, h: 540, dur: 7.0, vhs: true, ad: 3, tag: 'PLAYTIME CO. · FACTORY TOUR',
-      cap: '“1인당 단돈 2.99달러에 플레이타임 공장 투어를!”',
-      line: '“전국의 인기 장난감이 어떻게 만들어지는지 보고 싶다면, 어서 방문하세요! 우린—”',
-      src: '— 화면이 지지직 끊긴다.',
+      scene: 'vhs', w: 960, h: 540, dur: 7.0, vhs: true, ad: 3,
+      sub: '“1인당 단돈 2.99달러에 플레이타임 공장 투어를! 전국의 인기 장난감이 어떻게 만들어지는지 보고 싶다면, 어서 방문하세요! 우린—”',
     },
     {
-      scene: 'glitch', w: 960, h: 540, dur: 4.2, vhs: true, tag: 'TRACKING ERROR',
-      cap: '', line: '…1950년의 광고가 끊기고, 다른 영상이 덧대어져 있다.', src: '2005 · PLAYTIME CO. FACTORY',
+      scene: 'glitch', w: 960, h: 540, dur: 4.2, vhs: true, sub: '',
     },
     {
-      scene: 'flower', w: 960, h: 540, dur: 6.0, vhs: true, tag: '2005 · FIND THE FLOWER',
-      cap: '폐공장 내부 — 양귀비 꽃이 그려진 문',
-      line: '…꽃 안에 문이 있다. “FIND THE FLOWER.”', src: 'RUN · GO BACK · STOP · DANGER · TURN AROUND',
+      scene: 'flower', w: 960, h: 540, dur: 6.0, vhs: true, sub: '“꽃을 찾아.”',
     },
     {
-      scene: 'letter', w: 720, h: 920, dur: 8.0, tag: 'THE LETTER · 2005',
-      cap: '크레용으로 눌러쓴 편지',
-      line: '“EVERYONE THINKS THE STAFF DISAPPEARED 10 YEARS AGO. WE’RE STILL HERE. FIND THE FLOWER.”',
-      src: '— 1995년 8월 8일 공장이 문을 닫은 뒤, 10년. 맞춤법이 틀린 아이의 필체로',
+      scene: 'letter', w: 720, h: 920, dur: 8.0,
+      sub: '모두들 직원들이 10년 전에 사라졌다고 생각해. 우린 아직 여기 있어. 꽃을 찾아.',
     },
     {
-      scene: 'letter', w: 720, h: 920, dur: 5.5, tag: 'THE LETTER · 2005',
-      cap: '', line: '편지 아래엔 붉은 양귀비꽃 그림. 그리고… 마른 붉은 얼룩.', src: '',
+      scene: 'letter', w: 720, h: 920, dur: 5.5, sub: '',
     },
   ];
 
@@ -414,10 +423,12 @@
     cv.width = st.w; cv.height = st.h;
     $('opening').classList.toggle('vhs', !!st.vhs);
     $('opening').classList.toggle('paper', st.scene === 'letter');
-    $('open-tag').textContent = st.tag || '';
-    $('open-caption').textContent = st.cap || '';
-    $('open-line').textContent = st.line || '';
-    $('open-src').textContent = st.src || '';
+    // 영상 하단에 한국어 번역 자막 한 줄만 (해설 · 영문 · 상황 묘사 없음)
+    const subEl = $('open-line');
+    if (subEl) {
+      subEl.textContent = st.sub || '';
+      subEl.classList.toggle('hidden', !st.sub);
+    }
     openT = 0;
     // 오프닝 전용 사운드: 광고 VHS엔 오르골 자장가, 글리치 순간엔 테이프 끊김 + 공포음
     try {
@@ -529,11 +540,6 @@
       ctx.fillStyle = 'rgba(244,230,192,0.95)'; ctx.font = '700 ' + Math.round(vh * 0.042) + 'px "Bodoni Moda",Georgia,serif';
       ctx.fillText('— 1 9 5 0 —', 0, vh * 0.125);
       ctx.restore();
-      // 아래 자막 띠
-      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(vx, vy + vh * 0.86, vw, vh * 0.14);
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#fff2c8'; ctx.font = '700 ' + Math.round(vh * 0.052) + 'px "Pretendard","Apple SD Gothic Neo",sans-serif';
-      ctx.fillText('A PLAYTIME PICTURE · 1950 · A TOY FOR EVERY CHILD', cx, vy + vh * 0.93);
     } else if (ad === 1) {
       // 2) 포피 인형 광고 컷 — 스포트라이트가 움직이고, 인형이 고개를 돌린다
       // 커튼
@@ -569,13 +575,6 @@
         ctx.fillStyle = 'rgba(255,240,200,' + br.toFixed(2) + ')';
         ctx.beginPath(); ctx.arc(px, py, 2 + (i % 4) * 1.4, 0, 6.2832); ctx.fill();
       }
-      // 광고 카피 (타자기처럼 한 글자씩)
-      const copy = '1 9 5 0  ·  THE MOST INCREDIBLE DOLL  ·  POPPY';
-      const n = Math.min(copy.length, Math.floor(t * 22));
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(vx, vy + vh * 0.88, vw, vh * 0.12);
-      ctx.fillStyle = '#f4e6c4'; ctx.font = '700 ' + Math.round(vh * 0.058) + 'px "Bodoni Moda","Playfair Display",Georgia,serif';
-      ctx.fillText(copy.slice(0, n), cx, vy + vh * 0.945);
     } else if (ad === 3) {
       // 4) 1950년대 공장 투어 광고 — 장난감 공장 입구로 카메라가 다가가고, '우린—'에서 끊긴다
       const zoom = 1 + Math.min(0.3, t * 0.05);
@@ -613,10 +612,6 @@
       ctx.strokeStyle = '#2a2038'; ctx.lineWidth = 3; U.roundRect(ctx, -vh * 0.11, -vh * 0.08, vh * 0.22, vh * 0.16, 10); ctx.stroke();
       ctx.fillStyle = '#2a2038'; ctx.font = '700 ' + Math.round(vh * 0.065) + 'px "Bodoni Moda",Georgia,serif'; ctx.fillText('$2.99', 0, 2);
       ctx.restore();
-      ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.fillRect(vx, vy + vh * 0.88, vw, vh * 0.12);
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#f4e6c4'; ctx.font = '700 ' + Math.round(vh * 0.055) + 'px "Bodoni Moda","Playfair Display",Georgia,serif';
-      ctx.fillText('VISIT PLAYTIME CO. FACTORY TOURS — $2.99!', cx, vy + vh * 0.945);
     } else {
       // 3) 클로즈업 팬 — 포피 머리카락과 양귀비 꽃, 꽃잎이 흩날린다
       const panX = cx + Math.sin(t * 0.35) * vw * 0.10;
@@ -634,10 +629,6 @@
         ctx.beginPath(); ctx.ellipse(0, 0, 9 + (i % 3) * 3, 4.5, 0, 0, 6.2832); ctx.fill();
         ctx.restore();
       }
-      ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(vx, vy + vh * 0.88, vw, vh * 0.12);
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#f4e6c4'; ctx.font = '700 ' + Math.round(vh * 0.056) + 'px "Bodoni Moda","Playfair Display",Georgia,serif';
-      ctx.fillText('Her hair smells just like a poppy flower.', cx, vy + vh * 0.945);
     }
 
     // ===== VHS 아티팩트: 트래킹 노이즈 · 색수차 · 스캔라인 · 스크래치 · 글리치 =====
@@ -1064,15 +1055,15 @@
     pink: 'PINK · STELLA GREYBER INTERVIEW',
     gray: 'GRAY · FINAL LOG',
   };
+  // VHS 재생 — 영상 아래에는 언제나 한국어 번역 자막만 (화자명·영문 원문 없음)
   UI.playTape = function (color, lines, done) {
     tapeColor = color;
     tapeLines = lines || [];
     tapeIdx = 0;
     tapeDone = done;
     U.show($('tape'), true);
-    $('tape-label').textContent = 'PLAYTIME VHS · ' + (TAPE_NAMES[color] || '');
-    $('tape-who').textContent = '';
-    $('tape-en').textContent = '';
+    const subEl = $('tape-text');
+    if (subEl) { subEl.textContent = ''; subEl.classList.add('hidden'); }
     tapeTick();
   };
 
@@ -1080,10 +1071,11 @@
     clearTimeout(tapeTimer);
     const line = tapeLines[tapeIdx];
     if (!line) { endTape(); return; }
-    $('tape-text').textContent = line.t || '';
-    $('tape-who').textContent = line.who || '';
-    $('tape-en').textContent = line.en || '';
-    $('tape-sec').textContent = String(tapeIdx + 1);
+    const subEl = $('tape-text');
+    if (subEl) {
+      subEl.textContent = line.t || '';
+      subEl.classList.toggle('hidden', !line.t);
+    }
     tapeTimer = setTimeout(() => {
       tapeIdx++;
       if (tapeIdx >= tapeLines.length) { endTape(); }

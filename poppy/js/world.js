@@ -159,7 +159,7 @@
     W.holes = [
       { id: 'gapA', x0: 84.6, z0: 12.0, x1: 88.0, z1: 17.4, filled: false },
       { id: 'gapB', x0: 95.4, z0: 12.0, x1: 97.8, z1: 17.4, filled: false },
-      { id: 'dropGap', x0: 43.6, z0: 1.6, x1: 46.0, z1: 6.4, filled: false, drop: true },
+      { id: 'dropGap', x0: 43.6, z0: 4.2, x1: 46.0, z1: 6.4, filled: false, drop: true },  // 남쪽 난간 틈 밑만 뚫림 — 캣워크 북쪽(폭 2.6m)으로 지나갈 수 있다
     ];
     W.groundAt = function (x, z) {
       let h = 0;
@@ -218,21 +218,21 @@
     node({ id: 'tape_green', kind: 'tape', color: 'green', x: 50.4, z: 64.6, y: 1.26, label: '초록 VHS 테이프', range: 3.0 });
     node({ id: 'vcr_green', kind: 'vcr', color: 'green', x: 54.6, z: 64.4, y: 1.30, rot: -Math.PI / 2, label: '초록 VCR', range: 2.6 });
     node({ id: 'keypad', kind: 'keypad', x: 41.0, z: 68.4, y: 1.35, rot: Math.PI / 2, label: '색상 키패드', range: 2.8 });
-    node({ id: 'lobbySensor', kind: 'sensor', hand: 'L', x: 48.0, z: 60.4, y: 2.45, label: '파란 손 센서', range: 9.5, hold: 1.4 });
-    node({ id: 'turnstile', kind: 'turnstile', x: 44.0, z: 62.2, y: 0.95, label: '개찰구', range: 2.6 });
+    node({ id: 'lobbySensor', kind: 'sensor', hand: 'L', x: 50.6, z: 61.16, y: 1.45, label: '파란 손 스캐너', range: 9.5, hold: 1.4 });
+    node({ id: 'turnstile', kind: 'turnstile', x: 48.0, z: 62.4, y: 0.95, label: '개찰구', range: 2.6 });
     node({ id: 'nameplate', kind: 'nameplate', x: 48.0, z: 46.45, y: 0.78, label: '허기워기 명판', range: 3.2 });
 
     node({ id: 'train', kind: 'clue', x: 64.0, z: 66.6, y: 3.6, label: '장난감 기차', range: 5.5 });
-    node({ id: 'tape_pink', kind: 'tape', color: 'pink', x: 101.4, z: 28.8, y: 4.72, label: '분홍 VHS 테이프', range: 2.8 });
+    node({ id: 'tape_pink', kind: 'tape', color: 'pink', x: 100.6, z: 14.6, y: 4.72, label: '분홍 VHS 테이프', range: 2.8 });
 
     node({ id: 'tape_blue', kind: 'tape', color: 'blue', x: 30.4, z: 66.2, y: 1.14, label: '파란 VHS 테이프', range: 2.6 });
     node({ id: 'vcr_blue', kind: 'vcr', color: 'blue', x: 33.6, z: 65.6, y: 1.12, rot: 0, label: '파란 VCR', range: 2.6 });
     node({ id: 'grabpack_blue', kind: 'grabpack', hand: 'blue', x: 37.6, z: 66.4, y: 1.15, label: '그랩팩 · 파란 손', range: 2.9, hidden: true });
 
-    node({ id: 'powerSensor', kind: 'sensor', hand: 'L', x: 38.2, z: 52.2, y: 1.55, label: '파란 손 센서', range: 9.5, hold: 1.6, powerCut: true });
+    node({ id: 'powerSensor', kind: 'sensor', hand: 'L', x: 29.32, z: 49.6, y: 1.45, label: '파란 손 스캐너', range: 9.5, hold: 1.6, powerCut: true });
     node({ id: 'huggyKey', kind: 'key', hand: 'L', x: 49.55, z: 43.55, y: 1.75, label: '동상 손의 노란 열쇠', range: 13.0, pull: 1.1 });
     node({ id: 'powerDoorLock', kind: 'keylock', x: 28.4, z: 47.5, y: 1.3, label: '전원실 문', range: 2.8 });
-    node({ id: 'lobbyExitSensor', kind: 'sensor', hand: 'L', x: 45.6, z: 36.4, y: 2.4, label: '전원 센서', range: 9.5, hold: 1.3, needPower: true });
+    node({ id: 'lobbyExitSensor', kind: 'sensor', hand: 'L', x: 45.6, z: 36.9, y: 1.45, label: '파란 손 스캐너', range: 9.5, hold: 1.3, needPower: true });
 
     node({ id: 'socketCover', kind: 'cover', hand: 'any', x: 13.55, z: 46.5, y: 1.35, label: '전원 소켓 덮개', range: 9.0 });
     node({ id: 'powerSocket', kind: 'socket', hand: 'L', x: 13.6, z: 46.5, y: 1.35, label: '전원 소켓', range: 11.0, hidden: true });
@@ -242,12 +242,12 @@
 
     node({ id: 'fuse_0', kind: 'fuse', x: 48.2, z: 4.2, y: 3.75, label: '파란 퓨즈', range: 3.0 });
     node({ id: 'fuse_1', kind: 'fuse', x: 21.4, z: 7.6, y: 0.2, label: '파란 퓨즈', range: 2.8 });
-    node({ id: 'fuse_2', kind: 'fuse', x: 33.6, z: 2.8, y: 0.2, label: '파란 퓨즈', range: 2.8 });
+    node({ id: 'fuse_2', kind: 'fuse', x: 34.0, z: 13.0, y: 0.2, label: '파란 퓨즈', range: 2.8 });
     node({ id: 'fuse_3', kind: 'fuse', x: 44.6, z: 12.4, y: 0.2, label: '파란 퓨즈', range: 2.8 });
     node({ id: 'fusePanel', kind: 'panel', x: 49.6, z: 3.4, y: 3.9, rot: Math.PI, label: '크레인 제어반', range: 3.2 });
     node({ id: 'redHand', kind: 'grabpack', hand: 'red', x: 43.0, z: 10.0, y: 1.3, label: '그랩팩 · 빨간 손', range: 3.2, hidden: true });
-    node({ id: 'sensorBlue', kind: 'sensor', hand: 'L', x: 52.3, z: 7.2, y: 1.7, label: '파란 손 센서', range: 9.0, hold: 0.7, pair: 'blue' });
-    node({ id: 'sensorRed', kind: 'sensor', hand: 'R', x: 52.3, z: 10.8, y: 1.7, label: '빨간 손 센서', range: 9.0, hold: 0.7, pair: 'red' });
+    node({ id: 'sensorBlue', kind: 'sensor', hand: 'L', x: 52.88, z: 7.4, y: 1.45, label: '파란 손 스캐너', range: 9.0, hold: 0.7, pair: 'blue' });
+    node({ id: 'sensorRed', kind: 'sensor', hand: 'R', x: 52.88, z: 11.4, y: 1.45, label: '빨간 손 스캐너', range: 9.0, hold: 0.7, pair: 'red' });
     node({ id: 'tape_yellow', kind: 'tape', color: 'yellow', x: 18.4, z: 12.6, y: 1.05, label: '노란 VHS 테이프', range: 2.6 });
 
     node({ id: 'convSocketA', kind: 'socket', hand: 'L', x: 57.4, z: 6.6, y: 2.55, label: '전원 소켓 A', range: 11.0 });
@@ -299,7 +299,7 @@
     prop('plant', 42.2, 62.2, {});
     prop('plant', 55.4, 62.2, {});
     prop('vcrStand', 54.6, 64.4, { rot: -Math.PI / 2 });
-    prop('turnstile', 44.0, 62.2, {});
+    prop('turnstile', 48.0, 61.75, {});   // 로비 셔터 앞 개찰구 게이트 — 뛰어넘어 통과 (모바일 자동 뛰어넘기)
     prop('trash', 55.2, 67.6, {});
     prop('cableTray', 47.8, 71.0, { w: 8 });
     prop('hangingLamp', 45.0, 66.0, { y: 4.6 });
@@ -375,10 +375,11 @@
     prop('poster', 66.94, 47.5, { y: 2.6, w: 1.7, h: 2.3, kind: 'poppy', rot: -Math.PI / 2 });
     prop('poster', 29.06, 56.0, { y: 2.6, w: 1.7, h: 2.3, kind: 'boogie', rot: Math.PI / 2 });
     prop('poster', 66.94, 56.0, { y: 2.6, w: 1.7, h: 2.3, kind: 'candycat', rot: -Math.PI / 2 });
-    prop('sensorPanel', 38.2, 52.2, { rot: Math.PI / 2, y: 1.5 });
-    prop('sensorPanel', 45.6, 36.4, { rot: 0, y: 2.35 });
+    prop('sensorPanel', 50.6, 61.07, { rot: 0, y: 1.5, node: 'lobbySensor', hand: 'blue' });   // 개찰구 옆 파란 손 스캐너
+    prop('sensorPanel', 29.07, 49.6, { rot: Math.PI / 2, y: 1.5, node: 'powerSensor', hand: 'blue' });
+    prop('sensorPanel', 45.6, 36.93, { rot: Math.PI, y: 1.5, node: 'lobbyExitSensor', hand: 'blue' });
     prop('doorSign', 28.4, 47.5, { text: 'POWER', rot: Math.PI / 2, y: 2.7 });
-    prop('counterLong', 48, 58.6, { w: 12, d: 1.2 });
+    prop('counterLong', 48, 57.0, { w: 12, d: 1.2 });  // 로비 셔터 출입구(z=60) 앞을 비워 둔다
     prop('carpetRunner', 48, 48.5, { w: 4.6, d: 19 });
     prop('stanchion', 44.6, 56.4, { rope: -5.2 });
     prop('stanchion', 44.6, 51.2, { rope: -5.2 });
@@ -450,6 +451,9 @@
     prop('hangingLamp', 40.0, 9.6, { y: 7.6, col: [0.9, 1.0, 0.95] });
     prop('hangingLamp', 34.0, 12.0, { y: 7.2, col: [1.0, 0.9, 0.7] });
     prop('sign', 51.94, 8.6, { y: 2.6, w: 2.4, h: 1.0, text: 'WAREHOUSE', sub: 'LEVEL 1', rot: -Math.PI / 2, bg: '#1d2a22', fg: '#a8e8b0' });
+
+    prop('sensorPanel', 52.93, 7.4, { rot: -Math.PI / 2, y: 1.5, node: 'sensorBlue', hand: 'blue' });    // 창고 ↔ 컨베이어 게이트 스캐너
+    prop('sensorPanel', 52.93, 11.4, { rot: -Math.PI / 2, y: 1.5, node: 'sensorRed', hand: 'red' });
 
     // 컨베이어 통로
     prop('conveyorBelt', 64.5, 9.6, { w: 21, d: 2.0, y: 0.65, alongX: true });

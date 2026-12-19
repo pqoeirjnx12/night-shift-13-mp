@@ -423,26 +423,35 @@
       }
     });
 
-    // 손 케이블
+    // 손 케이블 — 2D 탑다운에서도 양손(왼/오른쪽 그랩팩)에서 곧게 뻗어 나간다
     ['L', 'R'].forEach((side) => {
       const st = G.hands[side];
-      if (st.state === 'fly' || st.state === 'attached' || st.state === 'pull') {
-        const ax = p.x, az = p.z;
+      if (st.state === 'fly' || st.state === 'attached' || st.state === 'retract' || st.state === 'pull') {
+        // 그랩팩 총구(플레이어 양옆 어깨·손 위치)
+        const sideMul = side === 'L' ? -1 : 1;
+        const rx = Math.cos(p.yaw) * 0.28 * sideMul, rz = -Math.sin(p.yaw) * 0.28 * sideMul;
+        const fx = -Math.sin(p.yaw) * 0.22, fz = -Math.cos(p.yaw) * 0.22;
+        const ax = p.x + rx + fx, az = p.z + rz + fz;
         const col = side === 'L' ? 'rgba(90,150,255,' : 'rgba(255,90,110,';
+        // fly: 총구 → 목표, attached: 목표 고정, retract: 목표 → 총구
+        let k = 1;
+        if (st.state === 'fly') k = U.clamp((st.t || 0) / (st.dur || 0.16), 0, 1);
+        else if (st.state === 'retract') k = 1 - U.clamp((st.t || 0) / (st.dur || 0.18), 0, 1);
+        const hx = ax + (st.wx - ax) * k, hz = az + (st.wz - az) * k;
         ctx.save();
         ctx.lineWidth = 0.055;
         ctx.strokeStyle = col + '0.85)';
-        const mx = (ax + st.wx) / 2, mz = (az + st.wz) / 2;
-        const dx = st.wx - ax, dz = st.wz - az;
+        const mx = (ax + hx) / 2, mz = (az + hz) / 2;
+        const dx = hx - ax, dz = hz - az;
         const len = Math.hypot(dx, dz);
         const nx = -dz / (len || 1), nz = dx / (len || 1);
-        const bend = Math.min(0.7, len * 0.08);
+        const bend = Math.min(0.55, len * 0.06);
         ctx.beginPath();
         ctx.moveTo(ax, az);
-        ctx.quadraticCurveTo(mx + nx * bend, mz + nz * bend, st.wx, st.wz);
+        ctx.quadraticCurveTo(mx + nx * bend, mz + nz * bend, hx, hz);
         ctx.stroke();
         // 손
-        ctx.translate(st.wx, st.wz);
+        ctx.translate(hx, hz);
         ctx.rotate(Math.atan2(-dz, -dx));
         ctx.fillStyle = side === 'L' ? '#3b7fe8' : '#e0424e';
         U.roundRect(ctx, -0.05, -0.16, 0.2, 0.32, 0.06); ctx.fill();
@@ -764,7 +773,46 @@
       U.roundRect(ctx, p.x - 1.2, p.z - 0.9, 2.4, 1.8, 0.2); ctx.fill();
       ctx.restore(); return;
     }
-    if (t === 'panel' || t === 'socketPlate' || t === 'sensorPanel' || t === 'breakerPanel' || t === 'console') {
+    if (t === 'sensorPanel') {
+      // 파란 손 스캐너 패널 — 대기(파랑) → 스캔(깜빡임 + 진행 바) → 완료(초록불)
+      const node = p.node ? W.node(p.node) : null;
+      let prog = 0, active = false;
+      if (node) {
+        const side = node.hand === 'R' ? 'R' : 'L';
+        const hd = G.hands && G.hands[side];
+        if (hd && hd.state === 'attached' && hd.node === node) { active = true; prog = U.clamp((hd.holdT || 0) / (node.hold || 1), 0, 1); }
+        else if (node.used) prog = 1;
+      }
+      const done = prog >= 1;
+      const vertical = Math.abs(Math.sin(p.rot || 0)) > 0.7;
+      const w = vertical ? 0.34 : 0.92, d = vertical ? 0.92 : 0.34;
+      ctx.fillStyle = '#23282e';
+      U.roundRect(ctx, p.x - w / 2, p.z - d / 2, w, d, 0.08); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 0.05; ctx.stroke();
+      const col = done ? '#2ee884' : (p.hand === 'red' ? '#ff6a78' : '#5aa8ff');
+      const glow = active ? (0.65 + 0.35 * Math.abs(Math.sin(time * 12))) : (done ? 1 : 0.6 + 0.2 * Math.sin(time * 3 + p.x));
+      ctx.save();
+      ctx.globalAlpha = glow;
+      ctx.fillStyle = col;
+      U.roundRect(ctx, p.x - w * 0.38, p.z - d * 0.38, w * 0.76, d * 0.76, 0.07); ctx.fill();
+      // 손 모양 표식
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = done ? '#072415' : '#0a1628';
+      const s = Math.min(w, d) * 0.36;
+      ctx.beginPath(); ctx.arc(p.x, p.z + s * 0.28, s * 0.5, 0, 6.2832); ctx.fill();
+      for (let k = 0; k < 4; k++) ctx.fillRect(p.x - s * 0.46 + k * s * 0.26, p.z - s * 0.85, s * 0.16, s * 0.75);
+      ctx.restore();
+      if (prog > 0.01 && !done) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        U.roundRect(ctx, p.x - 0.55, p.z - 0.85, 1.1, 0.14, 0.05); ctx.fill();
+        ctx.fillStyle = col;
+        U.roundRect(ctx, p.x - 0.53, p.z - 0.83, 1.06 * prog, 0.1, 0.04); ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore(); return;
+    }
+    if (t === 'panel' || t === 'socketPlate' || t === 'breakerPanel' || t === 'console') {
       const glow = t === 'socketPlate' ? 'rgba(90,255,150,0.6)' : 'rgba(90,160,255,0.6)';
       ctx.fillStyle = '#2a2f34';
       U.roundRect(ctx, p.x - 0.55, p.z - 0.4, 1.1, 0.8, 0.1); ctx.fill();
