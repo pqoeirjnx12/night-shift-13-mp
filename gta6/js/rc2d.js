@@ -551,17 +551,23 @@
       ctx.fillStyle = 'rgba(255,255,255,' + (0.12 - n * 0.07).toFixed(3) + ')';
       ctx.fillRect(bx + 2, bz + 2, bw - 4, Math.max(1.2, ppm * 0.22));
       // 야간 불빛 띠 (건물 지붕 가장자리)
-      if (n > 0.35 && (b.kind === 'tower' || b.kind === 'hotel' || b.kind === 'shop') && bw > 44 && bh > 26) {
-        const cols = Math.max(2, Math.floor(bw / Math.max(8, ppm * 1.4)));
-        const rows = Math.max(1, Math.floor(bh / Math.max(8, ppm * 1.4)));
-        const wW = Math.max(1.5, ppm * 0.45), wH = Math.max(1.5, ppm * 0.45);
+      if (n > 0.24 && b.kind !== 'warehouse' && b.kind !== 'harbor' && bw > 22 && bh > 14) {
+        const cols = Math.max(2, Math.floor(bw / Math.max(7, ppm * 1.35)));
+        const rows = Math.max(1, Math.floor(bh / Math.max(7, ppm * 1.35)));
+        const wW = Math.max(1.6, ppm * 0.5), wH = Math.max(1.6, ppm * 0.5);
+        const litK = Math.min(1, (n - 0.2) / 0.5);
         for (let ci = 0; ci < cols; ci++) for (let ri = 0; ri < rows; ri++) {
-          const hsh = (b.id * 37 + ci * 17 + ri * 29) % 7;
-          if (hsh > 2) continue;
+          const hsh = (b.id * 37 + ci * 17 + ri * 29) % 11;
+          if (hsh > 3) continue;
           const wx2 = bx + bw * (0.12 + 0.76 * (ci + 0.5) / cols);
           const wy2 = bz + bh * (0.14 + 0.72 * (ri + 0.5) / rows);
-          ctx.fillStyle = (hsh === 0 ? 'rgba(255,225,120,' : 'rgba(120,225,255,') + (0.28 + 0.34 * n).toFixed(3) + ')';
+          const colr = hsh === 0 ? 'rgba(255,225,120,' : hsh === 1 ? 'rgba(255,200,140,' : hsh === 2 ? 'rgba(120,225,255,' : 'rgba(255,150,200,';
+          ctx.fillStyle = colr + ((0.26 + 0.42 * n) * litK).toFixed(3) + ')';
           ctx.fillRect(wx2 - wW / 2, wy2 - wH / 2, wW, wH);
+          if (ppm > 6) {
+            ctx.fillStyle = colr + (0.12 * litK).toFixed(3) + ')';
+            ctx.fillRect(wx2 - wW, wy2 - wH, wW * 2, wH * 2);
+          }
         }
       }
       // 이름 텍스트 (호텔/클럽/경찰서/큰 타워)
@@ -1319,6 +1325,31 @@
     if (City.fountain) glowDot(City.fountain.x, City.fountain.z, 4, [90, 200, 255], 0.25 + 0.25 * n);
     ctx.restore();
 
+    // ---------- 시간대 대기 그라데이션 (노을 핑크·밤 남색·낮 맑은 하늘) ----------
+    {
+      const info = VC6.Game.todInfo(G.phase);
+      ctx.save();
+      if (info.night > 0.02) {
+        const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.24, W / 2, H / 2, Math.max(W, H) * 0.78);
+        vg.addColorStop(0, 'rgba(18,8,56,0)');
+        vg.addColorStop(1, 'rgba(8,4,36,' + (0.5 * info.night).toFixed(3) + ')');
+        ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+      }
+      if (info.sunset > 0.02) {
+        const sg = ctx.createLinearGradient(0, 0, 0, H);
+        sg.addColorStop(0, 'rgba(255,110,150,' + (0.20 * info.sunset).toFixed(3) + ')');
+        sg.addColorStop(0.5, 'rgba(255,150,80,' + (0.08 * info.sunset).toFixed(3) + ')');
+        sg.addColorStop(1, 'rgba(96,40,180,' + (0.2 * info.sunset).toFixed(3) + ')');
+        ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H);
+      } else if (info.night < 0.25) {
+        const dg = ctx.createLinearGradient(0, 0, 0, H * 0.5);
+        dg.addColorStop(0, 'rgba(120,190,255,' + (0.10 * (1 - info.night * 4)).toFixed(3) + ')');
+        dg.addColorStop(1, 'rgba(120,190,255,0)');
+        ctx.fillStyle = dg; ctx.fillRect(0, 0, W, H * 0.5);
+      }
+      ctx.restore();
+    }
+
     // 화면 밖 미션/목표 화살표 (가장자리 표시)
     if (p) {
       for (const mk of G.markers) {
@@ -1340,6 +1371,14 @@
         ctx.restore();
       }
     }
+  };
+
+  // 월드 좌표 → 화면 좌표 (DOM 말풍선·이름표용, 탑다운)
+  R2.project = function (x, y, z) {
+    const sx = X(x), sy = Y(z);
+    if (sx < -70 || sx > W + 70 || sy < -50 || sy > H + 50) return null;
+    const up = Math.max(10, ppm * 1.5);
+    return { x: sx, y: sy - up, depth: 0, on: sx > -30 && sx < W + 30 && sy > -30 && sy < H + 30 };
   };
 
   R2.unprojectGround = function (sx, sy) {

@@ -16,6 +16,10 @@
   let renderer = null, canvasEl = null, qScale = 1, curFps = 60;
   let fpsAcc = 0, fpsN = 0, hudT = 0, rotateDismissed = false, chatOpen = false, chatUnread = 0, netWaitCancel = null;
   let lastHud = {};
+  let ctxSig = '', ctxActions = [], dialogNpc = null;
+  const bubPool = [];
+  const HINT_PC = 'WASD 이동 · E 탑승/상호작용 · 마우스 조준+클릭 발사 · 1~0 · - = [ ] 무기 · Q 무기 휠 · R 재장전 · B 라디오 · M 스마트폰 · Shift 부스트 · Space 점프/드리프트 · Enter 채팅';
+  const HINT_MOBILE = '왼쪽 드래그 이동 · 오른쪽 드래그 시점 · FIRE / JUMP / 상황 버튼 · 무기 버튼 길게 = 무기 휠 · 상황 칩을 탭하면 탑승·대화';
   const joy = { active: false, id: null, ox: 0, oy: 0, dx: 0, dy: 0 };
   const look = { active: false, id: null, x: 0, y: 0 };
 
@@ -98,8 +102,8 @@
     el.className = 'toast ' + (kind || 'info');
     el.textContent = text;
     box.appendChild(el);
-    while (box.children.length > 4) box.removeChild(box.firstChild);
-    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 380); }, 2600);
+    while (box.children.length > 3) box.removeChild(box.firstChild);
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 380); }, 2200);
   };
   function lobbyToast(text) { UI.toast(text, 'warn'); }
 
@@ -211,7 +215,7 @@
       updateChatInvite();
       checkRotateHint();
       UI.toast('🏝 금색 마커에서 스토리 시작 — 해변의 현금 수송차를 노려라', 'mission');
-      if (!isTouchDevice()) setTimeout(() => UI.toast('💡 Q 무기 휠 · B 라디오 · E 탑승/구매', 'info'), 2600);
+      showHint(7000);
       if (Net.connected && Net.room) {
         UI.toast('📡 방 코드 ' + Net.room + ' — 💬를 눌러 친구를 초대하세요!', 'mission');
         $('mm-room').textContent = '방 ' + Net.room;
@@ -272,6 +276,9 @@
     $('death-overlay').classList.add('hidden');
     $('lobby').classList.remove('hidden');
     document.body.classList.remove('in-car');
+    closeNpcDialog();
+    ctxSig = ''; const ctxEl = $('ctx'); if (ctxEl) ctxEl.innerHTML = '';
+    hideBubbles();
     Game.resetRun();
     lastHud = {};
   }
@@ -331,7 +338,7 @@
           if (e.code === 'KeyM' && !e.repeat && VC6.Sandbox) { e.preventDefault(); VC6.Sandbox.togglePhone(); return; }
           return;
         }
-        if (e.code === 'Escape') { e.preventDefault(); setPaused(true); return; }
+        if (e.code === 'Escape') { e.preventDefault(); if (dialogNpc) { closeNpcDialog(); return; } setPaused(true); return; }
         if (e.code === 'Enter') { e.preventDefault(); toggleChat(true); return; }
         if (e.code === 'KeyV') { toggleSound(); return; }
         if (!e.repeat) {
@@ -485,6 +492,17 @@
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
+  // 상황 버튼: 프롬프트(차량·미션) → 없으면 근처 NPC 대화 → 그래도 없으면 기본
+  function uiCtxAction() {
+    const p = G.player; if (!p || p.dead) return;
+    if (Game.getPrompt()) { Game.tryContext(); return; }
+    if (!p.inCar && Game.nearestTalkableNPC) {
+      const q = Game.nearestTalkableNPC(3.2);
+      if (q) { openNpcDialog(q); return; }
+    }
+    Game.tryContext();
+  }
+
   function bindTouch() {
     const zone = $('joyzone'), joyEl = $('joy'), knob = $('joy-knob');
     const R = 44;
@@ -540,7 +558,7 @@
     hold('btn-roll', () => { G.input.roll = true; }, null);
     hold('btn-cover', () => { G.input.cover = true; }, () => { G.input.cover = false; });
     if ($('btn-hero')) $('btn-hero').addEventListener('click', (e) => { e.preventDefault(); Game.switchHero(); });
-    hold('btn-ctx', () => { Game.tryContext(); }, null);
+    hold('btn-ctx', () => { uiCtxAction(); }, null);
     hold('btn-exit', () => { Game.tryContext(); }, null);
     // 무기 버튼: 짧은 탭 = 다음 무기, 길게 누르면 무기 휠
     const wbtn = $('btn-weapon');
@@ -597,6 +615,22 @@
       if (lastHud.zone !== zone) { $('hud-zone').textContent = zone; lastHud.zone = zone; }
       const people = '👥 ' + Math.min(30, Game.countPeople()) + '명';
       if (lastHud.people !== people) { $('hud-people').textContent = people; lastHud.people = people; }
+      // 시계 · 요일 · 날씨 (NeonBay2 글래스 시계)
+      const hourV = (((G.phase % 1) + 1) % 1) * 24;
+      const hh = Math.floor(hourV), mm = Math.floor((hourV - hh) * 60);
+      const clockTxt = (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
+      if (lastHud.clock !== clockTxt) { const ct = $('hud-time'); if (ct) ct.textContent = clockTxt; lastHud.clock = clockTxt; }
+      const dow = ['일', '월', '화', '수', '목', '금', '토'][new Date().getDay()];
+      const wName = wx > 0.55 ? '폭우' : wx > 0.2 ? '비' : '맑음';
+      const dayTxt = dow + '요일 · ' + wName;
+      if (lastHud.day !== dayTxt) { const cd = $('hud-day'); if (cd) cd.textContent = dayTxt; lastHud.day = dayTxt; }
+      // 속도계 (차량 탑승 중 하단 중앙)
+      const spdEl = $('speedo');
+      if (spdEl) {
+        const drv = !!p.inCar;
+        spdEl.classList.toggle('hidden', !drv);
+        if (drv) { const sv = Math.round(Math.hypot(p.inCar.vx || 0, p.inCar.vz || 0) * 3.6); $('spd-val').textContent = String(sv); }
+      }
       // 수배 별
       const stars = p.stars;
       if (lastHud.stars !== stars) {
@@ -686,6 +720,14 @@
         $('btn-ctx').dataset.kind = pr.kind === 'mission' ? 'mission' : pr.kind === 'exit' ? 'exit' : 'enter';
         $('t-ctx-label').textContent = pr.kind === 'mission' ? '수락' : pr.kind === 'exit' ? '하차' : pr.kind === 'enter' ? '탑승' : '사용';
       }
+    } else if (!p.inCar && Game.nearestTalkableNPC) {
+      const qTalk = Game.nearestTalkableNPC(3.2);
+      const ck = qTalk ? 'talk|' + qTalk.id : '';
+      if (lastHud.ctx !== ck) {
+        lastHud.ctx = ck;
+        $('btn-ctx').dataset.kind = qTalk ? 'talk' : 'enter';
+        $('t-ctx-label').textContent = qTalk ? '대화' : '탑승';
+      }
     }
     const inCar = !!p.inCar;
     if (lastHud.inCar !== inCar) {
@@ -704,12 +746,27 @@
     // 피격/저체력 비네트
     const low = p.hp < 32 && !p.dead ? (0.18 + 0.12 * Math.sin(G.t * 6)) : 0;
     $('hurt').style.opacity = String(Math.min(1, Math.max(G.hurtFlash * 0.8, low)));
-    // 크로스헤어
+    // 크로스헤어 (가벼운 4틱 + 점 · 조준 대상이 있으면 붉게)
     const ch = $('crosshair');
-    const showCh = G.started && !p.dead && !inCar && !isTouchDevice() && G.pointer.active && G.t - G.pointer.movedT < 4;
+    const touchNow = document.body.classList.contains('touch-on');
+    const mouseAim = !touchNow && G.pointer.active && G.t - G.pointer.movedT < 4;
+    const touchFire = touchNow && (G.input.fire || !!G.autoTarget);
+    const showCh = G.started && !p.dead && !inCar && (mouseAim || touchFire);
     ch.classList.toggle('hidden', !showCh);
+    ch.classList.toggle('hot', !!(G.aimHot || G.autoTarget));
     ch.classList.toggle('hit', G.hitMark > 0);
-    if (showCh) ch.style.transform = 'translate(' + G.pointer.x + 'px,' + G.pointer.y + 'px)';
+    if (showCh) {
+      const chx = mouseAim ? G.pointer.x : window.innerWidth / 2;
+      const chy = mouseAim ? G.pointer.y : window.innerHeight / 2;
+      ch.style.transform = 'translate(' + chx + 'px,' + chy + 'px)';
+    }
+    // 상황별 컨텍스트 칩 · NPC 말풍선 · 대화 시트 근접 판정
+    updateCtx(p);
+    updateBubbles();
+    if (dialogNpc) {
+      const pxD = p.inCar ? p.inCar.x : p.x, pzD = p.inCar ? p.inCar.z : p.z;
+      if (!dialogNpc.alive || p.dead || Math.hypot(dialogNpc.x - pxD, dialogNpc.z - pzD) > 8.5) closeNpcDialog();
+    }
     // 미니맵
     drawMinimap();
     // 스토리 배너
@@ -783,13 +840,184 @@
     $('mt-prog').style.width = Math.round(U.clamp(prog, 0, 1) * 100) + '%';
   }
 
+  // ================= 상황별 컨텍스트 칩 =================
+  function buildCtxList(p) {
+    const L = [];
+    if (!p || p.dead || !G.started) return L;
+    const pr = Game.getPrompt();
+    const touchNow = document.body.classList.contains('touch-on');
+    if (pr && !(touchNow && pr.kind === 'exit')) {   // 터치 차량 모드에서는 전용 EXIT 버튼 사용
+      L.push({
+        id: pr.kind + (pr.id != null ? pr.id : ''), icon: pr.icon || (pr.kind === 'exit' ? '🚪' : pr.kind === 'mission' ? '📋' : '🚗'),
+        label: pr.label, sub: pr.kind === 'exit' ? '탭 또는 E' : '탭 한 번 또는 E', key: 'E', pri: true,
+        fn: () => Game.tryContext()
+      });
+    }
+    if (!p.inCar && Game.nearestTalkableNPC) {
+      const q = Game.nearestTalkableNPC(3.2);
+      if (q) L.push({ id: 'talk' + q.id, icon: '💬', label: '대화: ' + q.name, sub: Game.npcStatusText(q), cls: 'talk', key: 'E', fn: () => openNpcDialog(q) });
+    }
+    return L;
+  }
+  function updateCtx(p) {
+    const el = $('ctx'); if (!el) return;
+    const L = buildCtxList(p);
+    const sig = L.map((c) => c.id + '|' + c.label + '|' + (c.sub || '')).join('~');
+    if (sig === ctxSig) return;
+    ctxSig = sig; ctxActions = L;
+    el.innerHTML = '';
+    L.slice(0, 3).forEach((c) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cx' + (c.pri ? ' pri' : '') + (c.cls ? ' ' + c.cls : '');
+      b.innerHTML = '<span class="cxi">' + (c.icon || '●') + '</span><span class="cxt">' + U.esc(c.label) + (c.sub ? '<small>' + U.esc(c.sub) + '</small>' : '') + '</span>' + (c.key ? '<kbd>' + c.key + '</kbd>' : '');
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); Audio.play('click', { vol: 0.25 }); c.fn(); });
+      b.addEventListener('click', (e) => { e.preventDefault(); });
+      el.appendChild(b);
+    });
+  }
+
+  // ================= NPC 대화 시트 =================
+  function openNpcDialog(q) {
+    if (!q || !q.alive) return;
+    dialogNpc = q;
+    renderNpcDialog();
+    $('npc-dialog').classList.remove('hidden');
+    Audio.play('click', { vol: 0.3 });
+  }
+  function closeNpcDialog() {
+    dialogNpc = null;
+    const el = $('npc-dialog'); if (el) el.classList.add('hidden');
+  }
+  function renderNpcDialog(sel) {
+    const q = dialogNpc;
+    if (!q || !q.alive) { closeNpcDialog(); return; }
+    const el = $('npc-dialog'); if (!el) return;
+    const rel = q.rel || 0;
+    const hearts = rel >= 40 ? '♥♥♥♥♥' : rel >= 20 ? '♥♥♥♥' : rel >= 5 ? '♥♥♥' : rel >= -10 ? '♥♥' : '♥';
+    const say = (q.say && q.sayT > 0) ? q.say : (sel && sel.line ? sel.line : '안녕하세요, ' + q.name + '입니다.');
+    el.innerHTML =
+      '<div class="nd-h"><b>' + U.esc(q.name) + '</b><span>' + U.esc(Game.npcStatusText(q)) + '</span></div>' +
+      '<div class="nd-st"><span class="nd-hearts">' + hearts + '</span> 호감도 ' + rel + '</div>' +
+      '<div class="nd-say">' + U.esc(say) + '</div>' +
+      '<div class="nd-opts">' +
+      '<button type="button" class="nd-opt" data-a="greet">👋 인사하기<small>호감 +2</small></button>' +
+      '<button type="button" class="nd-opt" data-a="ask">💭 뭐 해요?<small>근황 묻기</small></button>' +
+      '<button type="button" class="nd-opt" data-a="compliment">✨ 칭찬하기<small>호감 +7</small></button>' +
+      '<button type="button" class="nd-opt" data-a="taunt">😠 도발하기<small>호감 -12 · 도망침</small></button>' +
+      '<button type="button" class="nd-opt wide" data-a="report">📞 경찰에 신고하기<small>3.6초 뒤 수배 ★2</small></button>' +
+      '<button type="button" class="nd-opt wide" data-a="close">✕ 닫기</button>' +
+      '</div>';
+    el.querySelectorAll('.nd-opt').forEach((b) => b.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const a = b.dataset.a;
+      if (a === 'close') { closeNpcDialog(); return; }
+      const res = Game.talkToNPC(dialogNpc, a);
+      if (res) {
+        Audio.play('click', { vol: 0.25 });
+        renderNpcDialog(res);
+        if (a === 'taunt') setTimeout(() => { if (dialogNpc && dialogNpc.panicT > 0) closeNpcDialog(); }, 1500);
+      }
+    }));
+  }
+
+  // ================= NPC 말풍선 · 이름표 (DOM 원근 투영) =================
+  function bubEl(i) {
+    let e = bubPool[i];
+    if (!e) {
+      e = document.createElement('div');
+      e.className = 'bub';
+      const box = $('bubbles');
+      if (box) box.appendChild(e);
+      bubPool[i] = e;
+    }
+    return e;
+  }
+  function hideBubbles() { for (const e of bubPool) if (e) e.style.display = 'none'; }
+  function updateBubbles() {
+    const box = $('bubbles');
+    if (!box) return;
+    const R = VC6.Renderer;
+    if (!G.started || G.paused || G.uiLock || !R || !R.project) { hideBubbles(); return; }
+    if (VC6.Interior && VC6.Interior.isInside && VC6.Interior.isInside()) { hideBubbles(); return; }
+    const p = G.player;
+    if (!p) return;
+    const ppx = p.inCar ? p.inCar.x : p.x, ppz = p.inCar ? p.inCar.z : p.z;
+    const items = [];
+    for (const q of G.people) {
+      if (!q.alive || q.kind === 'driver' || !q.say || q.sayT <= 0) continue;
+      const dx = q.x - ppx, dz = q.z - ppz;
+      if (dx * dx + dz * dz > 38 * 38) continue;
+      const pr = R.project(q.x, (q.y || 0) + 2.12, q.z);
+      if (!pr || !pr.on) continue;
+      items.push({ pr, text: q.say, cls: q.sayKind || '' });
+    }
+    items.sort((a, b) => (b.pr.depth || 0) - (a.pr.depth || 0));
+    let used = 0;
+    const placed = [];
+    for (const it of items) {
+      if (used >= 12) break;
+      const el = bubEl(used++);
+      if (el.textContent !== it.text) el.textContent = it.text;
+      el.className = 'bub' + (it.cls ? ' ' + it.cls : '');
+      // 겹치는 말풍선은 위로 쌓아 올린다 (2D 탑다운·밀집 그룹에서도 읽히게)
+      const bw = Math.min(190, Math.max(58, it.text.length * 12.5 + 20));
+      let bx = it.pr.x, by = it.pr.y;
+      for (let k = 0; k < 5; k++) {
+        let hit = false;
+        for (const q of placed) if (Math.abs(bx - q.x) < (bw + q.w) * 0.5 && Math.abs(by - q.y) < 27) { hit = true; break; }
+        if (!hit) break;
+        by -= 28;
+      }
+      placed.push({ x: bx, y: by, w: bw });
+      const s = Math.max(0.72, Math.min(1.1, 1.7 / (1 + (it.pr.depth || 8) * 0.055)));
+      el.style.display = 'block';
+      el.style.transform = 'translate(' + Math.round(bx) + 'px,' + Math.round(by) + 'px) translate(-50%,-100%) scale(' + s.toFixed(2) + ')';
+      el.style.zIndex = String(120 - Math.round(it.pr.depth || 0));
+    }
+    // 가까이 있는 NPC 이름표 (말풍선이 없을 때만)
+    if (!dialogNpc && !p.inCar && Game.nearestTalkableNPC) {
+      const q = Game.nearestTalkableNPC(3.4);
+      if (q && !(q.say && q.sayT > 0) && used < 14) {
+        const pr = R.project(q.x, (q.y || 0) + 2.02, q.z);
+        if (pr && pr.on) {
+          const el = bubEl(used++);
+          if (el.textContent !== q.name) el.textContent = q.name;
+          el.className = 'bub nm';
+          el.style.display = 'block';
+          el.style.transform = 'translate(' + Math.round(pr.x) + 'px,' + Math.round(pr.y) + 'px) translate(-50%,-100%)';
+          el.style.zIndex = '119';
+        }
+      }
+    }
+    for (let i = used; i < bubPool.length; i++) if (bubPool[i]) bubPool[i].style.display = 'none';
+  }
+
+  // ================= 조작 안내 (처음 몇 초 / ? 버튼) =================
+  function showHint(ms) {
+    const el = $('hint-bar'); if (!el) return;
+    el.textContent = document.body.classList.contains('touch-on') ? HINT_MOBILE : HINT_PC;
+    el.classList.add('show');
+    clearTimeout(showHint.t);
+    showHint.t = setTimeout(() => el.classList.remove('show'), ms || 5000);
+  }
+  function toggleHint() {
+    const el = $('hint-bar'); if (!el) return;
+    el.textContent = document.body.classList.contains('touch-on') ? HINT_MOBILE : HINT_PC;
+    el.classList.toggle('show');
+  }
+  UI.showHint = showHint;
+
   // ================= 미니맵 =================
   function drawMinimap() {
     const cv = $('minimap');
     if (!cv) return;
     const c = cv.getContext('2d');
     const S = 150, p = G.player;
-    c.clearRect(0, 0, S, S);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, cv.width, cv.height);
+    const mmsc = cv.width / S;
+    c.setTransform(mmsc, 0, 0, mmsc, 0, 0);
     if (!p) return;
     const px = p.inCar ? p.inCar.x : p.x, pz = p.inCar ? p.inCar.z : p.z;
     const range = 95, sc = (S / 2 - 4) / range;
@@ -805,8 +1033,8 @@
         const IX = (x) => S / 2 + (x - cxr) * sc2, IY = (z) => S / 2 + (z - czr) * sc2;
         c.save();
         c.beginPath(); c.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); c.clip();
-        c.fillStyle = '#140b24'; c.fillRect(0, 0, S, S);
-        c.fillStyle = '#2b2547';
+        c.fillStyle = '#12142a'; c.fillRect(0, 0, S, S);
+        c.fillStyle = '#262a4c';
         c.fillRect(IX(a.x0), IY(a.z0), (a.x1 - a.x0) * sc2, (a.z1 - a.z0) * sc2);
         for (const pr of it.prims) {
           if (pr.t !== 'box' || pr.y0 > 2.3 || pr.y1 <= 0.15) continue;
@@ -840,18 +1068,18 @@
     }
     c.save();
     c.beginPath(); c.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); c.clip();
-    c.fillStyle = '#1d1238'; c.fillRect(0, 0, S, S);
+    c.fillStyle = '#101528'; c.fillRect(0, 0, S, S);
     // 바다/모래
-    c.fillStyle = '#0c4f8f'; c.fillRect(mx(City.OCEAN_X), 0, S * 2, S);
-    c.fillStyle = '#8a7a56'; c.fillRect(mx(City.SAND_X0), 0, (City.OCEAN_X - City.SAND_X0) * sc, S);
+    c.fillStyle = '#143a72'; c.fillRect(mx(City.OCEAN_X), 0, S * 2, S);
+    c.fillStyle = '#7d6a4c'; c.fillRect(mx(City.SAND_X0), 0, (City.OCEAN_X - City.SAND_X0) * sc, S);
     // 도로
-    c.strokeStyle = '#6a6394'; c.lineWidth = Math.max(2, 12 * sc);
+    c.strokeStyle = '#424b7c'; c.lineWidth = Math.max(2, 12 * sc);
     c.beginPath();
     for (const rx of City.RX) { if (Math.abs(rx - px) > range + 8) continue; c.moveTo(mx(rx), 0); c.lineTo(mx(rx), S); }
     for (const rz of City.RZ) { if (Math.abs(rz - pz) > range + 8) continue; c.moveTo(0, my(rz)); c.lineTo(S, my(rz)); }
     c.stroke();
     // 블록
-    c.fillStyle = 'rgba(70,52,120,0.75)';
+    c.fillStyle = '#232a4c';
     for (let i = 0; i < City.RX.length - 1; i++) for (let j = 0; j < City.RZ.length - 1; j++) {
       const cx = (City.RX[i] + City.RX[i + 1]) / 2, cz = (City.RZ[j] + City.RZ[j + 1]) / 2;
       if (Math.abs(cx - px) > range + 25 || Math.abs(cz - pz) > range + 25) continue;
@@ -859,16 +1087,16 @@
       c.fillRect(mx(o.x0), my(o.z0), (o.x1 - o.x0) * sc, (o.z1 - o.z0) * sc);
     }
     // 공원
-    if (City.parkRect) { const r = City.parkRect; c.fillStyle = '#2e7a4c'; c.fillRect(mx(r.x0), my(r.z0), (r.x1 - r.x0) * sc, (r.z1 - r.z0) * sc); }
+    if (City.parkRect) { const r = City.parkRect; c.fillStyle = '#2b6a4a'; c.fillRect(mx(r.x0), my(r.z0), (r.x1 - r.x0) * sc, (r.z1 - r.z0) * sc); }
     // 건물
-    c.fillStyle = '#3c2f6e';
+    c.fillStyle = '#474c8e';
     for (const b of City.buildings) {
       if (b.x1 < px - range || b.x0 > px + range || b.z1 < pz - range || b.z0 > pz + range) continue;
       c.fillRect(mx(b.x0), my(b.z0), (b.x1 - b.x0) * sc, (b.z1 - b.z0) * sc);
     }
     // 부두
     const P = City.PIER;
-    c.fillStyle = '#6b4a26'; c.fillRect(mx(P.x0), my(P.z0), (P.x1 - P.x0) * sc, (P.z1 - P.z0) * sc);
+    c.fillStyle = '#5a4630'; c.fillRect(mx(P.x0), my(P.z0), (P.x1 - P.x0) * sc, (P.z1 - P.z0) * sc);
     // 랜드마크 라벨
     c.font = '700 9px Pretendard, "Malgun Gothic", sans-serif'; c.textAlign = 'center';
     c.fillStyle = 'rgba(255,255,255,0.75)';
@@ -992,12 +1220,16 @@
     c.fill(); c.stroke();
     c.restore();
     c.restore();
-    // 바깥 테두리
-    c.strokeStyle = 'rgba(25,227,255,0.55)'; c.lineWidth = 2;
-    c.beginPath(); c.arc(S / 2, S / 2, S / 2 - 1, 0, Math.PI * 2); c.stroke();
-    // 뷰 파인더 십자
-    c.strokeStyle = 'rgba(255,255,255,0.12)'; c.lineWidth = 1;
-    c.beginPath(); c.moveTo(S / 2 - 10, S / 2); c.lineTo(S / 2 + 10, S / 2); c.moveTo(S / 2, S / 2 - 10); c.lineTo(S / 2, S / 2 + 10); c.stroke();
+    // 플레이어 시야 콘 (NeonBay2 스타일)
+    c.save();
+    c.translate(S / 2, S / 2);
+    c.rotate(p.h + Math.PI / 2);
+    const fovG = c.createLinearGradient(0, 0, 0, -42);
+    fovG.addColorStop(0, 'rgba(255,255,255,0.22)'); fovG.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = fovG;
+    c.beginPath(); c.moveTo(0, 0); c.lineTo(-24, -40); c.lineTo(24, -40); c.closePath(); c.fill();
+    c.restore();
+    c.setTransform(1, 0, 0, 1, 0, 0);
   }
 
   // ================= 사운드 토글 =================
@@ -1076,6 +1308,7 @@
     $('btn-full').addEventListener('click', toggleFullscreen);
     $('rotate-full').addEventListener('click', toggleFullscreen);
     $('rotate-close').addEventListener('click', () => { rotateDismissed = true; checkRotateHint(); });
+    $('btn-help').addEventListener('click', () => { Audio.play('click'); toggleHint(); });
     $('btn-pause').addEventListener('click', () => { Audio.play('click'); setPaused(true); });
     $('pause-close').addEventListener('click', () => setPaused(false));
     $('btn-resume').addEventListener('click', () => setPaused(false));

@@ -421,6 +421,31 @@
   }
   Game.makeVehicle = makeVehicle;
 
+  // ---------- 주민 이름 · 개별 대사 ----------
+  const NPC_SUR = ['김', '이', '박', '최', '정', '강', '조', '윤', '장', '임', '한', '오', '서', '신', '권', '황', '안', '송', '류', '홍'];
+  const NPC_GM = ['민준', '서준', '도윤', '시우', '주원', '하준', '지호', '지훈', '준서', '현우', '건우', '우진', '선우', '유찬', '재민', '태양', '성민', '동현', '민재', '승우', '정훈', '상철', '영호', '광수', '기태', '진호', '태준'];
+  const NPC_GF = ['서연', '서윤', '지우', '하윤', '수아', '지민', '예은', '채원', '다은', '유나', '민서', '소율', '지안', '하은', '연우', '은지', '미영', '순자', '영희', '정숙', '현주', '혜진', '수진', '보람', '나래', '가영'];
+  const SAY_A = ['안녕하세요!', '어디 가세요?', '오늘 하루 어때요?', '점심 드셨어요?', '요즘 어떻게 지내요?', '이 근처 카페 괜찮더라고요.', '퇴근하고 한잔할래요?', '어제 뉴스 보셨어요?', '주말에 뭐 하세요?', '날씨 진짜 좋네요!', '바빠 보이시네요!'];
+  const SAY_B = ['네, 안녕하세요!', '출근하는 길이에요.', '그러게요, 좋은 하루예요.', '아직이요. 뭐 먹을까 고민 중이에요.', '그럭저럭요, 하하.', '좀 피곤하긴 해요.', '저도 가봤어요, 커피가 맛있죠.', '좋죠! 연락드릴게요.', '잠깐 봤어요. 놀랍던데요.', '푹 쉬려고요.', '주말엔 바다에 가려고요.'];
+  const SAY_GREET = ['안녕하세요!', '오, 반가워요!', '좋은 하루 보내세요!', '어머, 안녕하세요~', '여기서 뵙네요!'];
+  const SAY_GREET2 = ['어! 또 뵙네요!', '안녕하세요~ 반가워요!', '또 만났네요!'];
+  const SAY_PANIC = ['으악!', '꺄아악!', '사람 살려!', '뭐야 저거!', '도망쳐!', '무서워!', '총소리야?!'];
+  const SAY_COLLAPSE = ['건물이 무너져요!', '으악, 건물이다!', '저리 비켜요!', '큰일 났다!'];
+  const SAY_WAIT = ['빨간불이네…', '언제 바뀌지?', '기다려야겠다.', '저 차들 좀 봐.'];
+  const SAY_TAUNT = ['뭐요? 비켜요!', '건방지긴…', '누가 저기 좀!', '싸우자고? 어이없네.', '저리 가요!'];
+  const SAY_COMPL = ['아, 고마워요!', '칭찬 감사해요~', '후훗, 기분 좋네요!', '네? 하하, 고마워요.'];
+  const SAY_REPORT = ['경찰에 신고할게요!', '누가 좀 신고해 주세요!', '저 사람 위험해요!', '당장 112에 전화해야겠다!'];
+  const SAY_ASK = ['그냥 동네 한 바퀴 산책 중이에요.', '바람 쐬러 나왔어요.', '이 근처 구경하고 있어요.', '오늘 좀 한가하네요.', '날 좋아서 걸어 다녀요.'];
+  function npcNameTag() {
+    const g = Math.random() < 0.5;
+    return NPC_SUR[Math.floor(Math.random() * NPC_SUR.length)] + (g ? NPC_GM : NPC_GF)[Math.floor(Math.random() * (g ? NPC_GM : NPC_GF).length)];
+  }
+  function npcSay(p, text, sec, kind) {
+    if (!p || !p.alive || !text) return;
+    p.say = text; p.sayT = sec || 2.8; p.sayKind = kind || '';
+  }
+  Game.npcSay = npcSay;
+
   // ---------- 사람 생성 ----------
   function addPerson(kind, x, z, o) {
     o = o || {};
@@ -431,7 +456,9 @@
       speed: o.speed || 1.55, cd: U.rand(0.2, 1.2), aggroT: 0, panicT: 0, panicX: 0, panicZ: 0,
       home: o.home || { x, z }, route: null, car: o.car || null, shootT: U.rand(0.6, 1.8),
       strafe: Math.random() < 0.5 ? 1 : -1, strafeT: U.rand(1, 2.5), leaveT: 0, phase: U.rand(0, 6), walkPhase: 0,
-      hasGun: !!o.hasGun, dmg: o.dmg || 6, sway: U.rand(0, 6)
+      hasGun: !!o.hasGun, dmg: o.dmg || 6, sway: U.rand(0, 6),
+      name: o.name || ((kind === 'citizen' || kind === 'cop') ? npcNameTag() : ''),
+      rel: 0, say: '', sayT: 0, sayKind: '', greetCd: U.rand(4, 12), talkLine: '', talkTurn: false, nextSay: 0
     };
     G.people.push(p);
     if (kind === 'citizen') assignRoute(p, x, z);
@@ -931,7 +958,12 @@
         if (p.cowering) { p.pose = 'cower'; p.panicT = 2.6 + Math.random() * 2.4; }
         p.act = 'walk'; p.actT = 0;
         if (p.partner) { const o = p.partner; if (o && o.partner === p) { o.partner = null; o.act = 'walk'; } p.partner = null; }
-        if (p.act === 'sit' && p.bench) { p.bench.takenBy = null; }
+        if (p.bench) { p.bench.takenBy = null; p.bench = null; }
+        // 가까이 있는 사람은 비명/말풍선으로 반응
+        if (!p.say || p.sayT <= 0) {
+          const pool = radius >= 40 ? SAY_COLLAPSE : SAY_PANIC;
+          npcSay(p, pool[Math.floor(Math.random() * pool.length)], 2.4 + Math.random() * 1.2, 'shout');
+        }
       }
     }
     // 군중 비명 (가까운 한 명만)
@@ -1822,7 +1854,10 @@
         // 신호 대기: 건너려는 도로의 차량 신호가 정지일 때만
         const st = City.signalState(c.ix, c.iz, c.axis);
         if (st === 'r' || c.t > 14) { c.phase = 'walk'; c.t = 0; }
-        else { p.pose = 'idle'; p.lookYaw = Math.sin(G.t * 1.6 + p.id) * 0.5; }
+        else {
+          p.pose = 'idle'; p.lookYaw = Math.sin(G.t * 1.6 + p.id) * 0.5;
+          if (!p.sayT && Math.random() < dt * 0.22) npcSay(p, U.choice(SAY_WAIT), 2.4, 'cool');
+        }
       }
       if (c.t > 40) { p.cross = null; p.act = 'walk'; }
       return;
@@ -1994,6 +2029,18 @@
       return;
     }
 
+    if (act === 'talkP') {
+      // 플레이어와의 즉석 대화 반응: 잠시 멈춰 마주 보고 말풍선
+      const pl2 = G.player;
+      const tx2 = pl2.inCar ? pl2.inCar.x : pl2.x, tz2 = pl2.inCar ? pl2.inCar.z : pl2.z;
+      const dx = tx2 - p.x, dz = tz2 - p.z;
+      p.pose = 'talk'; p.moving = false;
+      if (Math.hypot(dx, dz) > 0.4) { p.h = U.angDamp(p.h, Math.atan2(dz, dx), 7, dt); p.lookYaw = 0; }
+      p.headPitchNow = 0.03 + Math.sin(G.t * 2 + p.id) * 0.05;
+      if (p.actT <= 0) { p.act = 'walk'; p.actT = 0; p.lookYaw = 0; }
+      return;
+    }
+
     if (act === 'talk') {
       const o = p.partner;
       if (!o || !o.alive || o.partner !== p) { p.partner = null; p.act = 'walk'; p.actT = 0; return; }
@@ -2007,6 +2054,13 @@
         p.h = Math.atan2(dz, dx);
         p.lookYaw = U.clamp(((Math.atan2(dz, dx) - p.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -0.5, 0.5);
         p.headPitchNow = 0.03 + Math.sin(G.t * 2 + p.id) * 0.05;
+        // 서로 주고받는 일상 대사 말풍선
+        p.nextSay = (p.nextSay || 0) - dt;
+        if (p.talkTurn && p.nextSay <= 0) {
+          if (p.talkLine) npcSay(p, p.talkLine, 3.0, '');
+          p.talkTurn = false;
+          if (o.partner === p) { o.talkTurn = true; o.nextSay = 3.3; }
+        }
       }
       if (p.actT <= 0) {
         if (o.partner === p) { o.partner = null; o.act = 'walk'; o.actT = U.rand(0.2, 1.5); }
@@ -2067,13 +2121,18 @@
     // 고개 돌리기 (주변을 살핀다)
     p.lookYaw = Math.sin(G.t * 0.8 + p.id * 1.7) * 0.55;
     p.lookPitch = 0;
-    // 플레이어가 가까이 지나가면 쳐다본다
+    // 플레이어가 가까이 지나가면 쳐다본다 + 인사 말풍선
     const pl = G.player;
     const px = pl.inCar ? pl.inCar.x : pl.x, pz = pl.inCar ? pl.inCar.z : pl.z;
     const pd = U.dist(p.x, p.z, px, pz);
     if (pd < 7) {
       let rel = ((Math.atan2(pz - p.z, px - p.x) - p.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
       p.lookYaw = U.clamp(rel, -0.9, 0.9);
+      if (pd < 5.2 && !pl.inCar && p.greetCd <= 0 && p.panicT <= 0 && p.act !== 'talk') {
+        p.greetCd = U.rand(26, 55);
+        if (p.rel < -15) npcSay(p, '…(경계하는 눈빛)', 2.4, '');
+        else if (Math.random() < 0.62 || p.rel > 20) npcSay(p, p.rel > 20 ? U.choice(SAY_GREET2) : U.choice(SAY_GREET), 2.4, 'happy');
+      }
     }
     // 다음 행동 결정
     if (p.actT <= 0 && Math.random() < dt * 0.22) {
@@ -2102,9 +2161,13 @@
           if (d2 < md) { md = d2; mate = o; }
         }
         if (mate) {
+          const li = Math.floor(Math.random() * SAY_A.length);
           p.partner = mate; mate.partner = p;
           p.act = 'talk'; p.actT = U.rand(7, 15);
           mate.act = 'talk'; mate.actT = p.actT + U.rand(0.5, 2);
+          p.talkLine = SAY_A[li]; mate.talkLine = SAY_B[li];
+          p.talkTurn = true; mate.talkTurn = false;
+          p.nextSay = 0.4; mate.nextSay = 3.2; p.sayT = 0; mate.sayT = 0;
         } else { p.act = 'think'; p.actT = U.rand(1.5, 3); }
       } else if (roll < 0.80) {
         if (!startCrossing(p)) { p.act = 'think'; p.actT = 2; }
@@ -2250,6 +2313,8 @@
       }
       if (p.kind === 'driver') { if (p.car) { p.x = p.car.x; p.z = p.car.z; } continue; }
       if (p.sparFoe) { p.moving = false; p.pose = 'idle'; continue; }
+      if (p.sayT > 0) { p.sayT -= dt; if (p.sayT <= 0) { p.say = ''; p.sayKind = ''; } }
+      if (p.greetCd > 0) p.greetCd -= dt;
       p.hitFlash = Math.max(0, (p.hitFlash || 0) - dt);
       if (p.kind === 'citizen') { updateCitizen(p, dt); }
       else if (p.kind === 'cop') {
@@ -2737,6 +2802,7 @@
         if (moveAng != null) p.h = moveAng;
         p.aimDir = p.h;
       }
+      G.aimHot = !!G.autoTarget || aimHotCheck(p);
       return;
     }
     // 3) 서 있을 때는 시야 안의 적/표적 쪽으로 천천히 몸을 돌린다 (이동 중에는 조이스틱 방향 유지)
@@ -2751,7 +2817,100 @@
     }
     G.autoTarget = null;
     p.aimDir = p.h;
+    // 조준선 위에 적/차량/파괴 가능한 건물이 있으면 크로스헤어를 붉게
+    if (G.frame % 4 === 0) G.aimHot = aimHotCheck(p);
   }
+  // 조준 방향으로 가까운 표적/파괴물 확인 (크로스헤어 hot 표시용, 저비용)
+  function aimHotCheck(p) {
+    const ad = p.aimDir == null ? p.h : p.aimDir;
+    const cx = p.x, cz = p.z, ex = cx + Math.cos(ad) * 26, ez = cz + Math.sin(ad) * 26;
+    const hit = rayColliders(cx, cz, ex, ez);
+    if (hit && hit.rc && hit.rc.h != null && hit.rc.h > 1.2) return true;   // 건물(파괴 가능)
+    for (const v of G.vehicles) {
+      if (v.dead) continue;
+      const d = Math.hypot(v.x - cx, v.z - cz);
+      if (d < 20 && Math.abs(U.angDiff(ad, Math.atan2(v.z - cz, v.x - cx))) < 0.16) return true;
+    }
+    for (const q of G.people) {
+      if (!q.alive || q.kind === 'driver') continue;
+      if (q.kind === 'citizen' && q.panicT <= 0 && q.aggroT <= 0) continue;
+      const d = Math.hypot(q.x - cx, q.z - cz);
+      if (d < 24 && Math.abs(U.angDiff(ad, Math.atan2(q.z - cz, q.x - cx))) < 0.18) return true;
+    }
+    return false;
+  }
+
+  // ---------- NPC 대화(상호작용) API ----------
+  Game.nearestTalkableNPC = function (maxD) {
+    const p = G.player;
+    if (!p || p.dead || !G.started || p.inCar) return null;
+    if (VC6.Interior && VC6.Interior.isInside && VC6.Interior.isInside()) return null;
+    const md = maxD || 3.2;
+    let best = null, bd = md;
+    for (const q of G.people) {
+      if (!q.alive || (q.kind !== 'citizen' && q.kind !== 'cop')) continue;
+      if (q.kind === 'citizen' && q.role === 'clerk') continue;
+      if (q.panicT > 0 || q.act === 'swim' || q.act === 'dive') continue;
+      const d = U.dist(p.x, p.z, q.x, q.z);
+      if (d < bd) { bd = d; best = q; }
+    }
+    return best;
+  };
+  Game.npcStatusText = function (q) {
+    if (!q) return '';
+    if (q.kind === 'cop') return q.state === 'chase' ? '당신을 추격하는 경찰' : q.state === 'search' ? '주변을 수색하는 경찰' : '순찰 중인 경찰관';
+    if (q.panicT > 0) return q.cowering ? '겁에 질려 웅크린 중' : '놀라서 도망가는 중';
+    if (q.reporting) return '경찰에 신고하는 중';
+    if (q.act === 'talk') return '지인과 수다 떠는 중';
+    if (q.act === 'sit') return '벤치에 앉아 쉬는 중';
+    if (q.act === 'phone') return '스마트폰을 보는 중';
+    if (q.act === 'cross') return '횡단보도를 건너는 중';
+    if (q.act === 'beach') return '해변에서 일광욕 중';
+    if (q.act === 'swim') return '바다에서 수영 중';
+    if (q.act === 'shelter') return '비를 피하는 중';
+    return '산책 중';
+  };
+  Game.talkToNPC = function (q, action) {
+    if (!q || !q.alive) return null;
+    const p = G.player;
+    const px = p.inCar ? p.inCar.x : p.x, pz = p.inCar ? p.inCar.z : p.z;
+    if (q.partner) { const o = q.partner; if (o && o.partner === q) { o.partner = null; o.act = 'walk'; o.actT = 0.5; } q.partner = null; }
+    q.act = 'talkP'; q.actT = 2.4; q.pose = 'talk'; q.talkLine = '';
+    q.h = Math.atan2(pz - q.z, px - p.x);
+    let line = '', kind = '';
+    if (action === 'greet') {
+      q.rel = U.clamp(q.rel + 2, -100, 100);
+      line = q.rel > 30 ? U.choice(SAY_GREET2) : q.rel < -15 ? '…볼일 있으세요?' : U.choice(SAY_GREET);
+      kind = q.rel < -15 ? '' : 'happy';
+    } else if (action === 'ask') {
+      q.rel = U.clamp(q.rel + 1, -100, 100);
+      if (q.kind === 'cop') line = q.state === 'chase' ? '지금 당장 멈춰!' : '이 구역을 순찰 중이에요. 무슨 일 있으세요?';
+      else if (q.panicT > 0) line = '저리가요, 무서워요!';
+      else line = U.choice(SAY_ASK) + ' ' + Game.npcStatusText(q).replace(' 중', '는 중이에요.').replace(' 중이에요', ' 중이에요');
+      if (line.length > 60) line = U.choice(SAY_ASK);
+      kind = '';
+    } else if (action === 'compliment') {
+      q.rel = U.clamp(q.rel + 7, -100, 100);
+      line = U.choice(SAY_COMPL); kind = 'happy';
+    } else if (action === 'taunt') {
+      q.rel = U.clamp(q.rel - 12, -100, 100);
+      line = U.choice(SAY_TAUNT); kind = 'shout';
+      if (q.kind === 'citizen') {
+        q.panicT = 3.4; q.panicX = px; q.panicZ = pz; q.panicSpeed = 3.2; q.cowering = false; q.armsUp = true;
+        q.act = 'walk'; q.actT = 0;
+      }
+    } else if (action === 'report') {
+      q.rel = U.clamp(q.rel - 15, -100, 100);
+      if (q.kind === 'citizen') {
+        q.brave = true; q.reporting = true; q.panicT = 6; q.panicX = px; q.panicZ = pz; q.cowering = false; q.armsUp = true;
+        q.act = 'walk'; q.actT = 0; q.phone = true;
+        if (G.timeSinceCrime == null || G.timeSinceCrime > 1) G.timeSinceCrime = 0;
+      }
+      line = U.choice(SAY_REPORT); kind = 'shout';
+    }
+    if (line) npcSay(q, line, 3.0, kind);
+    return { line, kind, rel: Math.round(q.rel), name: q.name };
+  };
 
   // ---------- 차량 간 충돌 ----------
   function vehCircles(v) {

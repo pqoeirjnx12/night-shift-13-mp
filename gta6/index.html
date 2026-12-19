@@ -8,7 +8,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <title>바이스 6 : 레오니다</title>
 <script>window.__GTA6_ERR=[];(function(){window.addEventListener('error',function(e){try{window.__GTA6_ERR.push((e.message||'error')+' @'+(e.filename||'').split('/').pop()+':'+(e.lineno||0));}catch(x){}});window.addEventListener('unhandledrejection',function(e){try{window.__GTA6_ERR.push('promise: '+(e.reason&&e.reason.message||e.reason));}catch(x){}});})();</script>
-<link rel="stylesheet" href="css/game.css?v=20261219a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;600;700;800&family=Barlow+Condensed:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="css/game.css?v=20261219b">
 </head>
 <body>
 <div id="app">
@@ -17,15 +20,24 @@
   <div id="hurt"></div>
   <div id="night-overlay"></div>
 
-  <!-- ============ HUD ============ -->
+  <!-- ============ HUD (NeonBay2 감성 글래스 코너 HUD) ============ -->
+  <div id="bubbles"></div>
   <div id="hud" class="hidden">
+    <!-- 좌상단: 시계 · 소지금 · 체력/기력 · 미션 -->
     <div class="hud-tl">
-      <div class="hud-money" id="hud-money">$0</div>
-      <div class="hud-sub">
-        <span id="hud-tod">🌅 노을</span><i>·</i><span id="hud-zone">네온 스트립</span><i>·</i><span id="hud-people">👥 30</span>
+      <div class="pill clock-pill">
+        <span class="clock-time" id="hud-time">17:40</span>
+        <span class="clock-day" id="hud-day">토요일 · 노을</span>
+        <span class="clock-sub"><span id="hud-tod">🌅 노을</span><i>·</i><span id="hud-people">👥 30명</span></span>
       </div>
-      <div class="hp-wrap" id="hp-wrap"><i id="hp-bar"></i><b id="hp-num">100</b></div>
-      <div class="st-wrap hidden" id="st-wrap"><i id="st-bar"></i><b id="st-num">100</b></div>
+      <div class="pill money-pill"><span class="hud-money" id="hud-money">$0</span><small>소지금</small></div>
+      <div class="pill bars-pill">
+        <div class="hp-wrap" id="hp-wrap"><i id="hp-bar"></i><b id="hp-num">100</b></div>
+        <div class="st-wrap hidden" id="st-wrap"><i id="st-bar"></i><b id="st-num">100</b></div>
+        <div class="armor-ind hidden" id="armor-ind">
+          <svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6z"/></svg><b id="armor-val">0</b>
+        </div>
+      </div>
       <div class="mission-tracker" id="mission-tracker">
         <div class="mt-kicker">MISSION</div>
         <div class="mt-title" id="mt-title">자유 모드</div>
@@ -34,12 +46,23 @@
       </div>
     </div>
 
+    <!-- 우상단: 원형 미니맵 · 구역명 · 수배 · 아이콘 버튼 -->
     <div class="hud-tr">
-      <div class="wanted" id="wanted">
-        <span class="wstar">★</span><span class="wstar">★</span><span class="wstar">★</span><span class="wstar">★</span><span class="wstar">★</span>
+      <div class="tr-top">
+        <div class="wanted-col">
+          <div class="wanted" id="wanted">
+            <span class="wstar">★</span><span class="wstar">★</span><span class="wstar">★</span><span class="wstar">★</span><span class="wstar">★</span>
+          </div>
+          <div class="wanted-label" id="wanted-label"></div>
+          <div class="radio-label hidden" id="radio-label">📻 WAVE 103</div>
+        </div>
+        <div id="minimap-wrap">
+          <canvas id="minimap" width="220" height="220"></canvas>
+          <span class="mm-n">N</span>
+          <div id="mm-room" class="mm-room hidden"></div>
+        </div>
       </div>
-      <div class="wanted-label" id="wanted-label"></div>
-      <div class="radio-label hidden" id="radio-label">📻 WAVE 103</div>
+      <div class="pill zone-pill"><span id="hud-zone">네온 스트립</span></div>
       <div class="hud-btns">
         <button id="btn-phone" class="hbtn phone" title="스마트폰 (M)" aria-label="스마트폰">
           <svg viewBox="0 0 24 24"><rect x="6.6" y="2.4" width="10.8" height="19.2" rx="2.4"/><path d="M10 5.4h4"/><circle cx="12" cy="18.3" r="1.1"/></svg>
@@ -62,6 +85,9 @@
         <button id="btn-full" class="hbtn" title="전체화면" aria-label="전체화면">
           <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
         </button>
+        <button id="btn-help" class="hbtn" title="조작 안내" aria-label="조작 안내">
+          <svg viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4.6 2.5c-1 .7-1.6 1.3-1.6 2.5"/><circle cx="12" cy="17.5" r="0.9" fill="currentColor" stroke="none"/></svg>
+        </button>
         <button id="btn-pause" class="hbtn" title="일시정지" aria-label="일시정지">
           <svg viewBox="0 0 24 24"><path d="M8.5 5v14M15.5 5v14"/></svg>
         </button>
@@ -70,7 +96,6 @@
 
     <div id="toasts"></div>
     <div id="story-banner" class="story-banner hidden"><b id="sb-title"></b><span id="sb-sub"></span></div>
-    <div id="armor-ind" class="armor-ind hidden"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6z"/></svg><b id="armor-val">0</b></div>
     <div id="weapon-wheel" class="weapon-wheel hidden">
       <div class="ww-ring"></div>
       <div class="ww-center"><b id="ww-cur">권총</b><span>무기 휠</span></div>
@@ -78,13 +103,13 @@
     </div>
     <div id="crosshair" class="hidden"><i></i></div>
     <div id="weapon-ind" class="weapon-ind"><span id="wi-ico" class="wi-ico"><svg viewBox="0 0 24 24"><path d="M3 10h11l2-2h4v4h-4l-1.5 1.5H11l-1 2H6l.5-2.5H3z"/></svg></span><b id="wi-name">권총</b><span id="wi-ammo">12 / ∞</span></div>
+    <div id="speedo" class="pill speedo hidden"><b id="spd-val">0</b><small>km/h</small></div>
     <div id="prompt" class="prompt hidden"><kbd id="prompt-key">E</kbd><span id="prompt-text">차량 탑승</span></div>
 
-    <div id="minimap-wrap">
-      <canvas id="minimap" width="150" height="150"></canvas>
-      <span class="mm-n">N</span>
-      <div id="mm-room" class="mm-room hidden"></div>
-    </div>
+    <!-- 상황별 컨텍스트 칩 (차량·NPC·미션·상점 근처에서 탭 한 번) -->
+    <div id="ctx"></div>
+    <!-- NPC 대화 시트 -->
+    <div id="npc-dialog" class="npc-dialog hidden" aria-live="polite"></div>
 
     <!-- 터치 컨트롤 -->
     <div id="touch" class="touch">
@@ -120,6 +145,7 @@
           <svg class="ico ico-enter" viewBox="0 0 24 24"><path d="M4.5 15.5l1.7-5A2 2 0 0 1 8.1 9.2h7.8a2 2 0 0 1 1.9 1.3l1.7 5"/><path d="M3 15.5h18v3h-2.6v-1.8H5.6v1.8H3z"/><circle cx="7.4" cy="17.2" r="1.1"/><circle cx="16.6" cy="17.2" r="1.1"/></svg>
           <svg class="ico ico-mission" viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16" rx="2"/><path d="M9 9.5h6M9 13h6M9 16.5h4"/><path d="M9.5 4.5V3h5v1.5"/></svg>
           <svg class="ico ico-exit" viewBox="0 0 24 24"><path d="M13.5 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6.5"/><path d="M10 12h10"/><path d="M16 8l4 4-4 4"/></svg>
+          <svg class="ico ico-talk" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>
           <span class="tlbl" id="t-ctx-label">탑승</span>
         </button>
       </div>
@@ -176,7 +202,7 @@
     </div>
 
     <div id="rotate-hint" class="rotate-hint hidden"><span class="rh-label">↻ 가로로 보면 더 넓어요</span><button id="rotate-full">↻ 전체화면</button><button id="rotate-close" class="xbtn">✕</button></div>
-    <div id="hint-bar" class="hint-bar">WASD 이동 · E 탑승/상호작용/건물 입장(편의점·클럽·은행·경찰서·격투장·역) · M 스마트폰 · 마우스 조준+클릭 발사 · 1~9·0·-·=·[·] 무기(1~8 기본, 9 기관총, 0 미니건, - 바주카, = 유탄, [ 화염방사기, ] C4) · 휠로 무기 교체 · Q 무기휠 · R 재장전/C4 폭파 · B 라디오 · Shift 부스트/수영 · Space 점프/드리프트</div>
+    <div id="hint-bar" class="hint-bar"></div>
   </div>
 
   <div id="death-overlay" class="hidden">
@@ -295,19 +321,19 @@
   <audio id="bgm" src="assets/audio/bgm.m4a" loop preload="auto"></audio>
 </div>
 
-<script src="js/vendor/peerjs.min.js?v=20261219a"></script>
-<script src="js/util.js?v=20261219a"></script>
-<script src="js/audio.js?v=20261219a"></script>
-<script src="js/city.js?v=20261219a"></script>
-<script src="js/tex.js?v=20261219a"></script>
-<script src="js/game.js?v=20261219a"></script>
-<script src="js/story.js?v=20261219a"></script>
-<script src="js/sandbox.js?v=20261219a"></script>
-<script src="js/destruct.js?v=20261219a"></script>
-<script src="js/interior.js?v=20261219a"></script>
-<script src="js/gl3d.js?v=20261219a"></script>
-<script src="js/rc2d.js?v=20261219a"></script>
-<script src="js/net.js?v=20261219a"></script>
-<script src="js/ui.js?v=20261219a"></script>
+<script src="js/vendor/peerjs.min.js?v=20261219b"></script>
+<script src="js/util.js?v=20261219b"></script>
+<script src="js/audio.js?v=20261219b"></script>
+<script src="js/city.js?v=20261219b"></script>
+<script src="js/tex.js?v=20261219b"></script>
+<script src="js/game.js?v=20261219b"></script>
+<script src="js/story.js?v=20261219b"></script>
+<script src="js/sandbox.js?v=20261219b"></script>
+<script src="js/destruct.js?v=20261219b"></script>
+<script src="js/interior.js?v=20261219b"></script>
+<script src="js/gl3d.js?v=20261219b"></script>
+<script src="js/rc2d.js?v=20261219b"></script>
+<script src="js/net.js?v=20261219b"></script>
+<script src="js/ui.js?v=20261219b"></script>
 </body>
 </html>

@@ -252,12 +252,17 @@
 
   const VS_SKY = `
     attribute vec2 aP; varying vec2 vN;
-    void main(){ vN = aP; gl_Position = vec4(aP, 0.0, 1.0); }`;  const FS_SKY = `
+    void main(){ vN = aP; gl_Position = vec4(aP, 0.0, 1.0); }`;
+  const FS_SKY = `
     precision highp float;
     varying vec2 vN;
     uniform vec3 uFwd, uRight, uUp, uTop, uHorizon, uSunCol, uSunDir, uFogCol, uGlowH;
     uniform float uTan, uAspect, uSunVis, uNight, uTime;
     float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+    float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
+    float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++){ s += a * vn(p); p *= 2.03; a *= 0.5; } return s; }
     void main(){
       vec3 dir = normalize(uFwd + uRight * (vN.x * uAspect * uTan) + uUp * (vN.y * uTan));
       float h = dir.y;
@@ -281,10 +286,21 @@
         float mw = exp(-pow(dot(dir, normalize(vec3(0.35, 0.42, -0.84))) * 3.4, 2.0));
         col += vec3(0.14, 0.12, 0.3) * mw * 0.10 * uNight;
       }
-      // 구름 띠 (노을엔 핑크빛)
-      float band = sin(dir.x * 6.0 + uTime * 0.012) * sin(dir.z * 4.0 - h * 22.0);
-      float cl = smoothstep(0.55, 1.0, band) * smoothstep(0.02, 0.2, h) * (1.0 - smoothstep(0.25, 0.55, h));
-      col += mix(uHorizon * 0.08 + uSunCol * 0.05, vec3(0.12, 0.13, 0.2), uNight) * cl;
+      // 움직이는 FBM 구름 (낮엔 하얗게, 노을엔 핑크·주황, 밤엔 짙은 남색)
+      if (h > 0.008) {
+        vec2 uv = dir.xz / (h + 0.22) * 1.45 + vec2(uTime * 0.006, uTime * 0.002);
+        float n = fbm(uv);
+        float c = smoothstep(0.50, 0.80, n) * smoothstep(0.008, 0.18, h) * 0.92;
+        float sunK = pow(sd, 3.0);
+        vec3 dayC = mix(vec3(0.97, 0.97, 0.99), uSunCol * 1.05 + vec3(0.1), sunK * 0.55 + (1.0 - smoothstep(0.1, 0.5, uSunVis * 0.9)) * 0.0);
+        vec3 sunC = mix(uHorizon * 1.02 + vec3(0.10, 0.02, 0.05), vec3(1.0, 0.62, 0.46), sunK * 0.6);
+        vec3 nightC = vec3(0.11, 0.12, 0.22);
+        // uSunVis 가 낮음(노을/밤)일수록 따뜻한 색 구름
+        float dusk = clamp(1.0 - uSunVis, 0.0, 1.0) * (1.0 - uNight * 0.75);
+        vec3 cc = mix(dayC, sunC, dusk * 0.85);
+        cc = mix(cc, nightC, uNight * 0.92);
+        col = mix(col, cc, c * 0.82);
+      }
       // 그라데이션 밴딩 제거용 디더
       float dth = fract(sin(dot(gl_FragCoord.xy + uTime * 13.0, vec2(12.9898, 78.233))) * 43758.5453);
       col += (dth - 0.5) * 0.012;
@@ -3431,7 +3447,8 @@
     const t = G.t;
     const env = envAt(G.phase);
     const night = env.night;
-    const glowU = 0.42 + 0.78 * night;
+    // 낮에는 창문이 은은하게, 해질녘·밤에는 또렷하게 점등 (NeonBay2 스타일)
+    const glowU = 0.16 + 1.06 * night + (env.sunset || 0) * 0.12;
 
     // --- 카메라 ---
     const shake = cam.shake || 0;
@@ -3694,8 +3711,8 @@
       const pushSh = (x, y, z, rx, rz, rot, alpha) => {
         if (alpha <= 0.02) return;
         const c = Math.cos(rot || 0), s = Math.sin(rot || 0);
-        const TX0 = 5 / 8 + 0.004, TY0 = 2 / 8 + 0.004, TS = 0.992 / 8;
-        const P = (lx, lz, u, v) => [x + lx * c - lz * s, y, z + lx * s + lz * c, TX0 + u * TS, TY0 + v * TS, 0, 0, 0, alpha];
+        // 전용 방사형 그라데이션 알파 텍스처(shadowTex) — 부드러운 원형 그림자
+        const P = (lx, lz, u, v) => [x + lx * c - lz * s, y, z + lx * s + lz * c, 0.02 + u * 0.96, 0.02 + v * 0.96, 0, 0, 0, alpha];
         const A = P(-rx, -rz, 0, 1), B = P(-rx, rz, 0, 0), C = P(rx, rz, 1, 0), D = P(rx, -rz, 1, 1);
         shArr.push(...A, ...B, ...C, ...A, ...C, ...D);
       };
@@ -3756,7 +3773,7 @@
         gl.useProgram(progs.bill.p);
         gl.uniformMatrix4fv(progs.bill.u.uProj, false, proj);
         gl.uniformMatrix4fv(progs.bill.u.uView, false, view);
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shadowTex || atlasTex);
         gl.uniform1i(progs.bill.u.uTex, 0);
         if (!shadowBuf) shadowBuf = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, shadowBuf);
@@ -4741,6 +4758,19 @@
 
   const labelQueue = [];
   function pushLabel(text, x, y, z) { labelQueue.push({ text, x, y, z }); }
+
+  // 월드 좌표 → 화면 좌표 (DOM 말풍선·이름표 원근 투영)
+  R3.project = function (x, y, z) {
+    if (!M.eye || !M.fwd) return null;
+    const dx = x - M.eye[0], dy = y - M.eye[1], dz = z - M.eye[2];
+    const fz = dx * M.fwd[0] + dy * M.fwd[1] + dz * M.fwd[2];
+    if (fz < 0.35) return null;
+    const rx = dx * M.right[0] + dy * M.right[1] + dz * M.right[2];
+    const uy = dx * M.up[0] + dy * M.up[1] + dz * M.up[2];
+    const nx = rx / (fz * M.tan * M.aspect), ny = uy / (fz * M.tan);
+    const w = canvas ? canvas.clientWidth : window.innerWidth, h = canvas ? canvas.clientHeight : window.innerHeight;
+    return { x: (nx * 0.5 + 0.5) * w, y: (-ny * 0.5 + 0.5) * h, depth: fz, on: Math.abs(nx) < 1.25 && Math.abs(ny) < 1.25 };
+  };
 
   R3.unprojectGround = function (sx, sy) {
     if (!canvas || !M.eye) return null;
