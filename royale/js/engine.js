@@ -57,7 +57,7 @@
       endedAt: 0,
       events: [],
       sfxCd: {},
-      stats: { deploys: 0, kills: 0, dmg: 0, towerDowns: 0 },
+      stats: { deploys: 0, kills: 0, dmg: 0, towerDowns: 0, spawns: [0, 0, 0, 0], dmgBy: [0, 0, 0, 0], killsBy: [0, 0, 0, 0] },
       online: !!opts.online, // 멀티: 게스트는 시뮬을 돌리지 않음
     };
 
@@ -86,6 +86,9 @@
         aiGap: 0,
         aiLock: 0,
         aiLastLane: -1,
+        sayT: -99,
+        nextCheerT: null,
+        lastCrowns: null,
         emote: null, emoteT: 0,
         plays: 0,
         lastPlayX: 9, lastPlayT: -99,
@@ -252,6 +255,7 @@
       hop: 0, dead: false, lastHitT: -99, aim: 0,
     };
     st.units.push(u);
+    if (st.stats && st.stats.spawns) st.stats.spawns[p.id] = (st.stats.spawns[p.id] || 0) + 1;
     return u;
   }
 
@@ -374,9 +378,11 @@
   /* ============================================================
      공격 / 피해
   ============================================================ */
-  function dealDamage(st, srcTeam, tgt, dmg, srcUnit) {
+  function dealDamage(st, srcTeam, tgt, dmg, srcUnit, ownerId) {
     if (!tgt) return;
-    if (tgt.tower) { damageTower(st, tgt, dmg, srcTeam); return; }
+    const oid = ownerId != null ? ownerId : (srcUnit && srcUnit.owner != null ? srcUnit.owner : -1);
+    if (oid >= 0 && st.stats.dmgBy) st.stats.dmgBy[oid] = (st.stats.dmgBy[oid] || 0) + dmg;
+    if (tgt.tower) { damageTower(st, tgt, dmg, srcTeam, oid); return; }
     if (tgt.dead) return;
     tgt.hp -= dmg;
     tgt.hitFlash = 0.16;
@@ -387,19 +393,21 @@
       v: Math.max(1, Math.round(dmg)), life: 0.72, max: 0.72,
       big: dmg >= 150, team: srcTeam,
     });
-    if (tgt.hp <= 0) killUnit(st, tgt, srcTeam);
+    if (tgt.hp <= 0) killUnit(st, tgt, srcTeam, oid);
   }
 
-  function killUnit(st, u, byTeam) {
+  function killUnit(st, u, byTeam, byOwner) {
     if (u.dead) return;
     u.dead = true; u.hp = 0;
     st.stats.kills++;
+    if (byOwner != null && byOwner >= 0 && st.stats.killsBy) st.stats.killsBy[byOwner] = (st.stats.killsBy[byOwner] || 0) + 1;
     st.effects.push({ t: 'poof', x: u.x, y: u.y, life: 0.42, max: 0.42, team: u.team, big: u.isBuilding || u.maxHp > 900, fly: u.fly });
     sfx(st, u.isBuilding ? 'tower_hit' : 'deploy_pop', 0.35, 0.12);
   }
 
-  function damageTower(st, t, dmg, srcTeam) {
+  function damageTower(st, t, dmg, srcTeam, ownerId) {
     if (!t.alive) return;
+    if (ownerId != null && ownerId >= 0 && st.stats.dmgBy) st.stats.dmgBy[ownerId] = (st.stats.dmgBy[ownerId] || 0) + dmg;
     t.hp -= dmg;
     t.hitFlash = 0.2;
     t.lastHitT = st.time;
@@ -438,10 +446,10 @@
     st.effects.push({ t: 'ring', x: k.x, y: k.y, r: k.r + 0.8, life: 0.6, max: 0.6, team: k.team });
   }
 
-  function applySplash(st, srcTeam, cx, cy, radius, dmg, skip) {
+  function applySplash(st, srcTeam, cx, cy, radius, dmg, skip, ownerId) {
     for (const e of st.units) {
       if (e.dead || e.team === srcTeam || e === skip) continue;
-      if (dist(e.x, e.y, cx, cy) <= radius + e.r) dealDamage(st, srcTeam, e, dmg);
+      if (dist(e.x, e.y, cx, cy) <= radius + e.r) dealDamage(st, srcTeam, e, dmg, null, ownerId);
     }
   }
 
@@ -449,6 +457,7 @@
     const p = {
       id: st.nextId++, proj: true, type: opt.type || 'arrow', team: opt.team,
       x: opt.x, y: opt.y, tx: opt.x, ty: opt.y,
+      owner: opt.owner != null ? opt.owner : (opt.src && opt.src.owner != null ? opt.src.owner : -1),
       target: opt.target || null, tx0: opt.tx != null ? opt.tx : (opt.target ? opt.target.x : opt.x),
       ty0: opt.ty != null ? opt.ty : (opt.target ? opt.target.y : opt.y),
       x0: opt.x, y0: opt.y,
@@ -499,13 +508,13 @@
       // 발키리: 주변 360° 베기
       const cx = u.x + (tgt.x - u.x) * 0.35, cy = u.y + (tgt.y - u.y) * 0.35;
       dealDamage(st, u.team, tgt, dmg, u);
-      applySplash(st, u.team, cx, cy, u.splash, dmg, tgt);
+      applySplash(st, u.team, cx, cy, u.splash, dmg, tgt, u.owner);
       st.effects.push({ t: 'slash', x: cx, y: cy, r: u.splash + 0.15, life: 0.26, max: 0.26, team: u.team, spin: true });
       sfx(st, 'sword', 0.45, 0.1);
       return;
     }
     dealDamage(st, u.team, tgt, dmg, u);
-    if (u.splash && !isTower) applySplash(st, u.team, tgt.x, tgt.y, u.splash, dmg, tgt);
+    if (u.splash && !isTower) applySplash(st, u.team, tgt.x, tgt.y, u.splash, dmg, tgt, u.owner);
     st.effects.push({
       t: 'slash', x: (u.x + tgt.x) / 2, y: (u.y + tgt.y) / 2 - 0.1, r: 0.55,
       life: 0.2, max: 0.2, team: u.team, ang: u.aim, big: dmg >= 200,
@@ -705,9 +714,8 @@
         p.x = p.tx; p.y = p.ty; p.done = true;
         // 임팩트
         if (p.splash > 0) {
-          applySplash(st, p.team, p.tx, p.ty, p.splash, p.dmg, p.target && !p.target.tower ? p.target : null);
-          if (p.target && p.target.tower) dealDamage(st, p.team, p.target, p.dmg);
-          else if (p.target && p.target.dead && d < 0.6) { /* 이미死了 */ }
+          applySplash(st, p.team, p.tx, p.ty, p.splash, p.dmg, p.target && !p.target.tower ? p.target : null, p.owner);
+          if (p.target && p.target.tower) dealDamage(st, p.team, p.target, p.dmg, null, p.owner);
           if (!p.target || p.target.dead) {
             // 타겟이 죽었으면 주변에만
           }
@@ -715,7 +723,7 @@
           if (p.type === 'fire') sfx(st, 'fireball_hit', 0.35, 0.14);
         } else {
           if (p.target && !p.target.dead && p.target.alive !== false && p.target.hp > 0) {
-            dealDamage(st, p.team, p.target, p.dmg, p.src);
+            dealDamage(st, p.team, p.target, p.dmg, p.src, p.owner);
           }
           st.effects.push({ t: 'spark', x: p.tx, y: p.ty, life: 0.18, max: 0.18, team: p.team, kind: p.type });
         }
@@ -741,7 +749,7 @@
             e.vx += (dx / d) * s.knock * 7; e.vy += (dy / d) * s.knock * 7;
           }
           if (s.stun) e.stun = Math.max(e.stun, s.stun);
-          dealDamage(st, s.team, e, s.dmg);
+          dealDamage(st, s.team, e, s.dmg, null, s.owner);
         }
       }
       // 타워 피해
@@ -749,7 +757,7 @@
         if (!t.alive || t.team === s.team) continue;
         if (dist(t.x, t.y, s.x, s.y) <= s.radius + t.r * 0.6) {
           if (s.stun && t.kind === 'king') { /* 킹은 기절 안 됨 */ }
-          damageTower(st, t, s.dmg * s.towerFactor, s.team);
+          damageTower(st, t, s.dmg * s.towerFactor, s.team, s.owner);
         }
       }
       // 연출

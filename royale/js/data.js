@@ -164,7 +164,7 @@
   RY.AI_DECKS = {
     red1: ['hog', 'valkyrie', 'wizard', 'zap', 'cannon', 'speargoblins', 'minions', 'fireball'],
     red2: ['giant', 'musketeer', 'minipekka', 'archers', 'arrows', 'minions', 'zap', 'knight'],
-    ally: ['knight', 'archers', 'barbarians', 'babydragon', 'musketeer', 'arrows', 'cannon', 'zap'],
+    ally: ['knight', 'archers', 'hog', 'babydragon', 'musketeer', 'arrows', 'cannon', 'barbarians'],
   };
 
   /* ---------- 타워 능력치 ---------- */

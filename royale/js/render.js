@@ -1309,15 +1309,15 @@
     }
     // 라벨
     const isPartner = g.team === 0 && g.playerId !== 0;
-    const label = (isPartner ? '파트너: ' : '') + card.name;
+    const label = (isPartner ? '🤝 파트너: ' : '') + card.name;
     ctx.save();
-    ctx.font = 'bold 0.44px Pretendard, sans-serif';
-    const tw = ctx.measureText(label).width + 0.4;
-    ctx.fillStyle = 'rgba(8,15,30,0.82)';
-    rr(g.x - tw / 2, g.y - 1.95, tw, 0.6, 0.16); ctx.fill();
-    ctx.strokeStyle = TC[g.team]; ctx.lineWidth = 0.06; ctx.stroke();
+    ctx.font = 'bold 0.5px Pretendard, sans-serif';
+    const tw = ctx.measureText(label).width + 0.5;
+    ctx.fillStyle = 'rgba(8,15,30,0.88)';
+    rr(g.x - tw / 2, g.y - 2.12, tw, 0.7, 0.18); ctx.fill();
+    ctx.strokeStyle = isPartner ? '#fde047' : TC[g.team]; ctx.lineWidth = 0.08; ctx.stroke();
     ctx.fillStyle = '#fef9c3'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(label, g.x, g.y - 1.65);
+    ctx.fillText(label, g.x, g.y - 1.77);
     ctx.restore();
   }
 

@@ -278,7 +278,7 @@
     updatePlayerLabels();
     updateHud(true);
   }
-  function clearBubble(el) { if (el) { el.classList.remove('show'); el.innerHTML = ''; } }
+  function clearBubble(el) { if (el) { el.classList.remove('show'); el.classList.remove('txt'); el.innerHTML = ''; } }
 
   function updatePlayerLabels() {
     const st = S.st; if (!st) return;
@@ -444,6 +444,7 @@
         case 'doubleElixir': A.play('double_elixir', 0.9); showBanner('⚡ 2배 엘릭서 시작!'); break;
         case 'overtime': A.play('one_minute', 0.8); showBanner('🔥 연장전 서든 데스!'); break;
         case 'emote': showEmote(ev.playerId, ev.idx); break;
+        case 'mateCall': showMateCall(ev); break;
         case 'end': onEnd(ev); break;
       }
     }
@@ -632,11 +633,26 @@
     const mine = p.id === S.myId;
     const el = mine || p.team === me.team ? $('bubbleMe') : $('bubbleOpp');
     const name = p.id === S.myId ? '' : '<small>' + p.name + '</small>';
+    el.classList.remove('txt');
     el.innerHTML = name + (EMOJIS[idx] || '😀');
     el.classList.add('show');
     const key = el.id;
     clearTimeout(S.emoteTimers[key]);
     S.emoteTimers[key] = setTimeout(() => el.classList.remove('show'), 1900);
+  }
+  // 2v2 파트너(AI 동료) 사인 말풍선: "파트너 · 🔥 밀어보자!"
+  function showMateCall(ev) {
+    const st = S.st; if (!st) return;
+    const p = st.players[ev.playerId]; const me = myPlayer(); if (!p || !me) return;
+    const mineTeam = p.team === me.team;
+    const el = mineTeam ? $('bubbleMe') : $('bubbleOpp');
+    el.classList.add('txt');
+    el.innerHTML = '<small>' + (p.id === S.myId ? '나' : p.name) + '</small>' + (ev.emoji || '💬') + ' ' + (ev.text || '');
+    el.classList.add('show');
+    const key = el.id;
+    clearTimeout(S.emoteTimers[key]);
+    S.emoteTimers[key] = setTimeout(() => el.classList.remove('show'), 2400);
+    A.play('emote', 0.45);
   }
   function showBanner(text) {
     const el = $('banner'); el.textContent = text; el.classList.remove('hide');

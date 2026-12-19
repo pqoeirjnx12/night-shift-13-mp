@@ -1,9 +1,36 @@
-/* 크라운 로얄 : 아레나 — AI 상대 / 2v2 협동 파트너 (수비 대응 · 조합 푸시 · 라인 선택) */
+/* 크라운 로얄 : 아레나 — AI 상대 / 2v2 협동 파트너
+   - 엘릭서가 차는 대로 적극 수비(상성 카운터) · 아군 탱커 뒤 원거리 지원 · 빈 라인 푸시 · 주문 활용
+   - 2v2 파트너는 같은 팀 사람에게 배치 예고(고스트)와 짧은 사인 말풍선(mateCall)을 보냄 */
 (function () {
   const RY = (window.RY = window.RY || {});
   const C = RY.C;
   const AI = (RY.AI = {});
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+  const CALLS = {
+    push: [['밀어보자!', '🔥'], ['이쪽으로 간다!', '⚔️'], ['함께 밀자!', '👍']],
+    support: [['지원 갈게!', '🏹'], ['뒤에서 쏠게!', '🎯'], ['내가 엄호해!', '🛡️']],
+    def: [['막을게!', '🛡️'], ['이쪽은 내가!', '💪'], ['들어간다!', '⚔️']],
+    spell: [['주문 간다!', '✨'], ['맞혀볼게!', '🔥']],
+    crown: [['좋아! 하나 가자!', '👑'], ['이 기세다!', '🎉']],
+    cheer: [['잘하고 있어!', '👍'], ['집중하자!', '😤'], ['할 수 있어!', '🔥']],
+  };
+
+  function hasHumanMate(st, p) {
+    return st.players.some((q) => q.team === p.team && q.id !== p.id && q.human);
+  }
+
+  // 같은 팀 사람에게만 보이는 짧은 사인/감정표현 (쿨다운 있음)
+  function mateSay(st, p, kind, force) {
+    if (!p || p.human) return;
+    if (!hasHumanMate(st, p)) return;
+    if (!force && st.time - (p.sayT == null ? -99 : p.sayT) < 5.0) return;
+    const arr = CALLS[kind] || CALLS.cheer;
+    const pick = arr[Math.floor(RY.Engine.rand(st) * arr.length) % arr.length];
+    p.sayT = st.time;
+    st.events.push({ t: 'mateCall', playerId: p.id, text: pick[0], emoji: pick[1], kind });
+  }
+  AI.mateSay = mateSay;
 
   function ensureValid(st, p, card, x, y) {
     if (card.kind === 'spell') return [clamp(x, 0.6, C.W - 0.6), clamp(y, 0.6, C.H - 0.6)];
@@ -22,65 +49,74 @@
     const pos = ensureValid(st, p, card, x, y);
     if (!pos) return false;
     if (p.elixir < card.cost - 0.05) return false;
-    p.aiLock = 0.45 + RY.Engine.rand(st) * 0.5;
-    p.aiT = 0.25 + RY.Engine.rand(st) * 0.2;
+    p.aiLock = 0.35 + RY.Engine.rand(st) * 0.4;
+    p.aiT = 0.2 + RY.Engine.rand(st) * 0.16;
     if (announce) {
+      // 배치 예고(고스트) 후 실제 배치 — 파트너가 어디에 무엇을 놓는지 미리 보여 줌
       RY.Engine.schedule(st, p, handIdx, pos[0], pos[1], 1.0, true);
     } else {
       RY.Engine.deploy(st, p.id, handIdx, pos[0], pos[1]);
-      p.aiT = 0.5 + RY.Engine.rand(st) * 0.4;
+      p.aiT = 0.4 + RY.Engine.rand(st) * 0.3;
     }
     return true;
   }
 
   function spellSpot(st, p, card, foes, allowTower) {
-    // 가장 가치 있는 적 밀집 지점 탐색
     const enemy = 1 - p.team;
     let best = null, bs = 0;
     const cand = [];
     for (const u of foes) if (u.deploy <= 0) cand.push([u.x, u.y]);
     if (allowTower) for (const t of st.towers) if (t.team === enemy && t.alive) cand.push([t.x, t.y]);
     for (const c of cand) {
-      let val = 0, cnt = 0, hpSum = 0;
+      let val = 0, cnt = 0;
       for (const e of foes) {
         if (e.deploy > 0) continue;
         if (Math.hypot(e.x - c[0], e.y - c[1]) <= card.radius + e.r * 0.4) {
-          cnt++; hpSum += e.hp;
+          cnt++;
           val += e.maxHp > 600 ? 2.4 : e.maxHp > 250 ? 1.5 : e.maxHp < 120 ? 0.75 : 1.05;
           if (e.maxHp < 120 && (card.id === 'arrows' || card.id === 'zap' || card.id === 'fireball')) val += 0.15;
         }
       }
       for (const t of st.towers) {
         if (t.team !== enemy || !t.alive) continue;
-        if (Math.hypot(t.x - c[0], t.y - c[1]) <= card.radius + 0.4) val += card.towerFactor * 2.2;
+        if (Math.hypot(t.x - c[0], t.y - c[1]) <= card.radius + 0.4) val += card.towerFactor * 2.4;
       }
-      if (val > bs) { bs = val; best = { x: c[0], y: c[1], val, cnt, hpSum }; }
+      if (val > bs) { bs = val; best = { x: c[0], y: c[1], val, cnt }; }
     }
     return best ? Object.assign(best, { score: bs }) : null;
   }
 
   AI.think = function (st, p, dt) {
+    // 팀 크라운이 늘면 파트너가 바로 반응(사인)
+    const crownsNow = st.crowns[p.team] || 0;
+    if (p.lastCrowns == null) p.lastCrowns = crownsNow;
+    if (crownsNow > p.lastCrowns) { p.lastCrowns = crownsNow; mateSay(st, p, 'crown', true); }
+
+    // 가끔(16초 안팎) 파트너가 응원 사인
+    if (p.nextCheerT == null) p.nextCheerT = 12 + RY.Engine.rand(st) * 8;
+    if (st.time > p.nextCheerT) {
+      p.nextCheerT = st.time + 17 + RY.Engine.rand(st) * 12;
+      if (st.phase !== 'ended') mateSay(st, p, 'cheer');
+    }
+
     if (p.pendingPlay || p.aiLock > 0) return;
     p.aiT -= dt;
     if (p.aiT > 0) return;
-    p.aiT = 0.22 + RY.Engine.rand(st) * 0.16;
+    p.aiT = 0.18 + RY.Engine.rand(st) * 0.14;
 
     const enemy = 1 - p.team;
     const team0 = p.team === 0;
     const foes = st.units.filter((u) => !u.dead && u.team === enemy);
     const teamUnits = st.units.filter((u) => !u.dead && u.team === p.team && u.deploy <= 0);
     const hand = p.hand.map((id, i) => ({ id, card: RY.CARDS[id], i })).filter((h) => h.card && h.card.cost <= p.elixir + 0.02);
-
-    // 같은 팀에 사람이 있으면 그를 위한 예고(고스트) 표시
-    const hasHumanMate = st.players.some((q) => q.team === p.team && q.human);
-    const announce = hasHumanMate && !p.human;
-
     if (!hand.length) return;
 
+    const hasMate = hasHumanMate(st, p);
+    const announce = hasMate; // 배치 예고는 같은 팀 사람이 있을 때만
+
     /* ---------- 1) 위협 평가 ---------- */
-    const threats = foes.filter((u) => (team0 ? u.y >= 13.6 : u.y <= 18.4));
-    let urgent = null; // 가장 급한 위협
-    let urgentD = 1e9;
+    const threats = foes.filter((u) => (team0 ? u.y >= 12.8 : u.y <= 19.2));
+    let urgent = null, urgentD = 1e9;
     for (const u of threats) {
       if (u.deploy > 0) continue;
       let nd = 1e9;
@@ -99,159 +135,171 @@
       if (u.maxHp >= 700) tank = u;
       if (u.targets === 'buildings') bTargeters++;
     }
-
-    // 방어가 필요한가?
-    const needDefense = urgent && urgentD < 8.0 && threatHp > 0;
+    const needDefense = urgent && urgentD < 9.5 && threatHp > 0;
 
     if (needDefense) {
-      // 주문으로 정리 가능한가?
+      // 주문으로 정리
       let bestSpell = null, bestSpellScore = 0;
       for (const h of hand) {
         if (h.card.kind !== 'spell') continue;
         const sp = spellSpot(st, p, h.card, threats, false);
         if (!sp) continue;
-        let need = h.card.id === 'zap' ? 2.0 : h.card.id === 'arrows' ? 1.9 + 0.35 : 3.2;
-        // 마법사/물량 등 밀집 위협에 대비
-        let sc = sp.val / Math.max(1, h.card.cost * 0.75);
+        const need = h.card.id === 'zap' ? 1.7 : h.card.id === 'arrows' ? 1.7 : 2.9;
+        const sc = sp.val / Math.max(1, h.card.cost * 0.75);
         if (sp.val >= need && sc > bestSpellScore) { bestSpellScore = sc; bestSpell = { h, sp }; }
       }
-
       // 유닛/건물 방어 카드 점수
       let best = null, bestScore = 0;
       for (const h of hand) {
         const c = h.card;
         if (c.kind === 'spell') continue;
-        if (c.targets === 'buildings') continue; // 자이언트/호그는 수비용 아님
-        if (c.kind === 'building' && bTargeters === 0 && threatHp < 600) continue;
+        if (c.targets === 'buildings') continue;
+        if (c.kind === 'building' && bTargeters === 0 && threatHp < 450) continue;
         let score = (c.hp / 130 + (c.dmg / c.hs) / 38);
         if (c.count) score += c.count * 0.35;
-        if (c.targets === 'ground' && airCount > 0 && airCount === threats.length) score = 0; // 공중 위협에 지상 전용 불가
+        if (c.targets === 'ground' && airCount > 0 && airCount === threats.length) score = 0;
         if (c.targets === 'ground' && airCount > 0) score *= 0.5;
         if (c.splash && swarmCount >= 3) score *= 1.7;
         if (c.splash && swarmCount >= 5) score *= 1.4;
         if (tank && (c.dmg / c.hs) >= 150) score *= 1.7;
         if (tank && c.id === 'minipekka') score *= 1.5;
         if (c.kind === 'building') score *= (bTargeters > 0 ? 1.9 : 1.0);
-        // 과소비 방지: 위협이 작은데 비싼 카드를 쓰지 않음
         const worth = threatHp / 110;
-        if (c.cost > worth + 1.6) score *= 0.35;
-        if (c.cost > worth + 3) score *= 0.2;
-        // 이미 충분한 수비 유닛이 근처에 있으면 추가 투입 자제
+        if (c.cost > worth + 1.9) score *= 0.4;
+        if (c.cost > worth + 3.2) score *= 0.25;
         const defenders = teamUnits.filter((u) => Math.hypot(u.x - urgent.x, u.y - urgent.y) < 3.2).length;
         if (defenders >= 2 && c.cost >= 4) score *= 0.35;
         if (score > bestScore) { bestScore = score; best = h; }
       }
 
       if (bestSpell && (!best || bestSpellScore * 1.1 > bestScore / 2.2)) {
-        // 주문 우선(밀집 정리)
-        play(st, p, bestSpell.h.i, bestSpell.sp.x, bestSpell.sp.y, announce);
+        if (play(st, p, bestSpell.h.i, bestSpell.sp.x, bestSpell.sp.y, announce)) mateSay(st, p, 'spell');
         return;
       }
-      if (best && bestScore > 0.85) {
+      if (best && bestScore > 0.55) {
         const c = best.card;
         const tx = urgent.x, ty = urgent.y;
         let px, py;
         if (c.kind === 'building') {
-          // 건물은 타워 앞 중앙 부근에 끌어들이도록
           const lane = tx < 9 ? 0 : 1;
           px = lane === 0 ? 6.6 : 11.4;
           py = team0 ? 20.6 : 11.4;
         } else if ((c.range || 0) > 1.5) {
-          // 원거리: 타워 앞쪽, 위협 라인에 맞춰
           px = tx;
-          py = team0 ? 20.6 : 11.4;
+          py = team0 ? 20.4 : 11.6;
         } else {
-          // 근접: 위협 바로 앞(우리 쪽으로 약간 물러난 위치)
           px = tx;
-          py = ty + (team0 ? 1.3 : -1.3);
+          py = ty + (team0 ? 1.2 : -1.2);
         }
-        play(st, p, best.i, px, py, announce);
+        if (play(st, p, best.i, px, py, announce)) mateSay(st, p, 'def');
         return;
       }
-      // 수비할 카드가 없으면 계속 대기(엘릭서 모으기)
-      if (bestScore <= 0.85 && !bestSpell) { /* 아래 공격 로직으로 넘어가지 않고 대기 */ 
-        if (p.elixir < 9.5) return;
-      }
-      return;
+      // 수비할 카드가 없으면 엘릭서가 넘치기 직전에만 다른 카드로 넘어감
+      if (p.elixir < 9.0) return;
     }
 
     /* ---------- 2) 공격 로직 ---------- */
-    // 라인 점수: 우리 타워가 밀린 라인은 피하고, 적 타워가 약한 라인/밀린 라인을 공략
     const laneScore = (lane) => {
       let s = 0;
       const myT = st.towers.filter((t) => t.team === p.team && t.kind === 'princess' && (t.x < 9 ? 0 : 1) === lane);
       const enT = st.towers.filter((t) => t.team === enemy && t.kind === 'princess' && (t.x < 9 ? 0 : 1) === lane);
-      if (lane === 0 || lane === 1) {
-        const myAlive = myT.some((t) => t.alive);
-        if (!myAlive && myT.length) s -= 1.6; // 우리 타워 밀린 라인 → 반대 라인으로
-        const enAlive = enT.filter((t) => t.alive);
-        if (enT.length && enAlive.length === 0) s += 0.5; // 적 타워 밀린 라인
-        for (const t of enAlive) s += (1 - t.hp / t.maxHp) * 1.3;
-      }
+      if (!myT.some((t) => t.alive) && myT.length) s -= 1.6; // 우리 타워가 밀린 라인은 피하고 반대 라인으로
+      const enAlive = enT.filter((t) => t.alive);
+      if (enT.length && enAlive.length === 0) s += 0.5;
+      for (const t of enAlive) s += (1 - t.hp / t.maxHp) * 1.3;
       return s + (RY.Engine.rand(st) - 0.5) * 0.15;
     };
     let lane = laneScore(0) >= laneScore(1) ? 0 : 1;
-    const laneX = lane === 0 ? C.BRIDGES[0] : C.BRIDGES[1];
-    const laneMidX = lane === 0 ? 5.2 : 12.8;
-    const frontY = team0 ? 17.9 : 14.1; // 다리 앞 우리 측
-    const backY = team0 ? 25.6 : 6.4;
-    const supportY = team0 ? 21.0 : 11.0;
+    let laneX = lane === 0 ? C.BRIDGES[0] : C.BRIDGES[1];
+    let laneMidX = lane === 0 ? 5.2 : 12.8;
+    const frontY = team0 ? 17.9 : 14.1;
+    const midY = team0 ? 22.2 : 9.8;
+    const backY = team0 ? 25.4 : 6.6;
+    const supY = team0 ? 21.0 : 11.0;
 
-    // 진행 중인 아군 푸시(아군 전체: 2v2에선 파트너/사람 포함)
-    const pushing = teamUnits.filter((u) => (team0 ? u.y < 16.5 : u.y > 15.5) && !u.isBuilding);
+    // 진행 중인 아군 푸시 (아군 전체: 2v2에선 파트너/사람 포함)
+    const pushing = teamUnits.filter((u) => (team0 ? u.y < 17.2 : u.y > 14.8) && !u.isBuilding);
     if (pushing.length) {
-      // 푸시 라인에 맞춤
       const px = pushing.reduce((a, u) => a + u.x, 0) / pushing.length;
       lane = px < 9 ? 0 : 1;
-      const pusher = pushing.reduce((a, u) => (u.hp > a.hp ? u : a), pushing[0]);
-      // 지원 카드(원거리/광역/스펠)を持っていれば後方支援
+      laneX = lane === 0 ? C.BRIDGES[0] : C.BRIDGES[1];
+      laneMidX = lane === 0 ? 5.2 : 12.8;
+      const pusher = pushing.reduce((a, u) => (u.y < a.y ? (team0 ? u : a) : (team0 ? a : u)), pushing[0]);
+      // 1) 지원 카드(원거리/광역)로 뒤에서 엄호
       const sup = hand.find((h) => h.card.kind === 'troop' && (h.card.range || 0) > 1.5 && h.card.targets !== 'buildings');
       if (sup && p.elixir >= sup.card.cost) {
-        const sx = pusher.x, sy = pusher.y + (team0 ? 3.3 : -3.3);
-        if (play(st, p, sup.i, sx, sy, announce)) return;
+        const sx = clamp(pusher.x + (team0 ? 0.5 : -0.5), 2, 16), sy = pusher.y + (team0 ? 3.0 : -3.0);
+        const hasSup = pushing.some((u) => u.owner === p.id && (u.card.range || 0) > 1.5);
+        if (!hasSup && play(st, p, sup.i, sx, sy, announce)) { mateSay(st, p, 'support'); return; }
       }
-      // 탱커 보강
-      const tankCard = hand.find((h) => h.card.targets === 'buildings' && h.card.kind === 'troop');
-      if (tankCard && p.elixir >= tankCard.card.cost + 0.5) {
-        if (play(st, p, tankCard.i, laneX, frontY, announce)) return;
+      // 2) 탱커/근접 보강
+      const tankCard = hand.find((h) => h.card.targets === 'buildings' && h.card.kind === 'troop')
+        || hand.filter((h) => h.card.kind === 'troop' && h.card.targets !== 'buildings' && h.card.hp >= 400 && (h.card.range || 0) < 2).sort((a, b) => b.card.hp - a.card.hp)[0];
+      if (tankCard && p.elixir >= tankCard.card.cost + 0.3) {
+        if (play(st, p, tankCard.i, laneX, tankCard.card.targets === 'buildings' ? frontY : frontY + (team0 ? 0.6 : -0.6), announce)) { mateSay(st, p, 'support'); return; }
       }
-      // 주문으로 적 수비 지원
+      // 3) 주문으로 적 수비 지원 정리
       const spCard = hand.find((h) => h.card.kind === 'spell' && h.card.id !== 'rocket');
       if (spCard && p.elixir >= spCard.card.cost) {
         const sp = spellSpot(st, p, spCard.card, foes.filter((u) => u.y < 19 && u.y > 1), false);
-        if (sp && sp.val >= 2.2 && play(st, p, spCard.i, sp.x, sp.y, announce)) return;
+        if (sp && sp.val >= 1.9 && play(st, p, spCard.i, sp.x, sp.y, announce)) { mateSay(st, p, 'spell'); return; }
       }
       return;
     }
 
-    // 푸시 시작: 승리 조건 카드(건물 우선) 또는 고코스트 조합
+    // 푸시 시작
     const win = hand.find((h) => h.card.targets === 'buildings' && h.card.kind === 'troop');
     const elix = p.elixir;
     if (win) {
-      const need = win.card.cost + (win.id === 'hog' ? 1.2 : 3.0);
-      if (elix >= need || elix >= 9.3) {
+      const need = win.card.cost + (win.id === 'hog' ? 0.9 : 1.8);
+      if (elix >= need || elix >= 8.4) {
         const x = win.id === 'hog' ? laneX : laneMidX;
         const y = win.id === 'hog' ? frontY : backY;
-        if (play(st, p, win.i, x, y, announce)) return;
+        if (play(st, p, win.i, x, y, announce)) { mateSay(st, p, 'push'); return; }
       }
-      return; // 승리 조건을 아낀 채 대기
+      if (elix < 8.2) return; // 승리 조건을 아낀 채 대기
     }
 
-    // 승리 조건 카드가 손에 없음: 엘릭서가 넘치려 하면 사이클
-    if (elix >= 9.2) {
-      // 가장 싼 카드부터 (주문 제외 우선)
-      const sorted = hand.filter((h) => h.card.id !== 'rocket').sort((a, b) => a.card.cost - b.card.cost);
-      const pick = sorted[0] || hand[0];
-      if (pick.card.kind === 'spell') {
-        const sp = spellSpot(st, p, pick.card, foes, true);
-        if (sp && sp.val >= 1.6) play(st, p, pick.i, sp.x, sp.y, announce);
-        else play(st, p, pick.i, laneX, team0 ? 8.6 : 23.4, announce); // 타워 견제
-      } else if (pick.card.kind === 'building') {
-        play(st, p, pick.i, lane === 0 ? 6.6 : 11.4, team0 ? 20.6 : 11.4, announce);
-      } else {
-        play(st, p, pick.i, laneMidX, team0 ? 22.0 : 10.0, announce);
+    // 승리 조건 카드가 없을 때: 주력 병력으로 직접 밀기 (탱커는 뒤에서, 원거리는 뒤에서 엄호)
+    const brutes = hand.filter((h) => h.card.kind === 'troop').sort((a, b) => (b.card.hp * (b.card.count || 1)) - (a.card.hp * (a.card.count || 1)));
+    const brute = brutes[0];
+    if (brute) {
+      const isMelee = (brute.card.range || 0) < 1.6;
+      const need = brute.card.cost + (isMelee ? 1.4 : 0.6);
+      if (elix >= need || elix >= 8.4) {
+        if (play(st, p, brute.i, isMelee ? laneMidX : laneX, isMelee ? midY : supY, announce)) { mateSay(st, p, 'push'); return; }
       }
-      return;
+    }
+
+    // 주문 활용: 적 밀집이나 타워 견제
+    const spCard = hand.find((h) => h.card.kind === 'spell' && h.card.cost <= elix);
+    if (spCard) {
+      const sp = spellSpot(st, p, spCard.card, foes.filter((u) => u.y < 21 && u.y > 0), true);
+      if (sp && sp.val >= 1.7) {
+        if (play(st, p, spCard.i, sp.x, sp.y, announce)) { mateSay(st, p, 'spell'); return; }
+      }
+    }
+    // 방어 건물 설치
+    const bld = hand.find((h) => h.card.kind === 'building');
+    if (bld && elix >= bld.card.cost + 1.5) {
+      if (play(st, p, bld.i, lane === 0 ? 6.6 : 11.4, team0 ? 20.6 : 11.4, announce)) return;
+    }
+
+    // 엘릭서 넘침 방지: 7.5 이상이면 싼 카드로 사이클
+    if (elix >= 7.5) {
+      const sorted = hand.filter((h) => h.card.id !== 'rocket' && h.card.kind !== 'spell').sort((a, b) => a.card.cost - b.card.cost);
+      const pick = sorted[0] || hand[0];
+      if (pick) {
+        if (pick.card.kind === 'spell') {
+          const sp = spellSpot(st, p, pick.card, foes, true);
+          if (sp && sp.val >= 1.4) play(st, p, pick.i, sp.x, sp.y, announce);
+          else play(st, p, pick.i, laneX, team0 ? 8.4 : 23.6, announce);
+        } else if (pick.card.kind === 'building') {
+          play(st, p, pick.i, lane === 0 ? 6.6 : 11.4, team0 ? 20.6 : 11.4, announce);
+        } else {
+          play(st, p, pick.i, laneMidX, team0 ? 21.6 : 10.4, announce);
+        }
+      }
     }
   };
 })();
