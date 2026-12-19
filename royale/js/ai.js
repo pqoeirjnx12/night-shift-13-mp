@@ -73,13 +73,14 @@
         if (e.deploy > 0) continue;
         if (Math.hypot(e.x - c[0], e.y - c[1]) <= card.radius + e.r * 0.4) {
           cnt++;
-          val += e.maxHp > 600 ? 2.4 : e.maxHp > 250 ? 1.5 : e.maxHp < 120 ? 0.75 : 1.05;
-          if (e.maxHp < 120 && (card.id === 'arrows' || card.id === 'zap' || card.id === 'fireball')) val += 0.15;
+          // Lv.11 체력 분포 기준: 탱커(≥1100) · 중체력(≥600) · 일반(≥250) · 물량(<250)
+          val += e.maxHp >= 1100 ? 2.4 : e.maxHp >= 600 ? 1.5 : e.maxHp >= 250 ? 1.05 : 0.75;
+          if (e.maxHp < 250 && (card.id === 'arrows' || card.id === 'zap' || card.id === 'fireball')) val += 0.15;
         }
       }
       for (const t of st.towers) {
         if (t.team !== enemy || !t.alive) continue;
-        if (Math.hypot(t.x - c[0], t.y - c[1]) <= card.radius + 0.4) val += card.towerFactor * 2.4;
+        if (Math.hypot(t.x - c[0], t.y - c[1]) <= card.radius + 0.4) val += (card.towerFactor || 0) * 4.6;
       }
       if (val > bs) { bs = val; best = { x: c[0], y: c[1], val, cnt }; }
     }
@@ -131,8 +132,8 @@
     for (const u of threats) {
       threatHp += u.hp;
       if (u.fly) airCount++;
-      if (u.maxHp <= 140) swarmCount++;
-      if (u.maxHp >= 700) tank = u;
+      if (u.maxHp <= 240) swarmCount++;
+      if (u.maxHp >= 1100) tank = u;
       if (u.targets === 'buildings') bTargeters++;
     }
     const needDefense = urgent && urgentD < 9.5 && threatHp > 0;
@@ -154,17 +155,18 @@
         const c = h.card;
         if (c.kind === 'spell') continue;
         if (c.targets === 'buildings') continue;
-        if (c.kind === 'building' && bTargeters === 0 && threatHp < 450) continue;
-        let score = (c.hp / 130 + (c.dmg / c.hs) / 38);
-        if (c.count) score += c.count * 0.35;
+        if (c.kind === 'building' && bTargeters === 0 && threatHp < 900) continue;
+        let score = (c.hp / 330 + (c.dmg / c.hs) / 95);
+        if (c.count) score += Math.min(c.count, 6) * 0.35;
         if (c.targets === 'ground' && airCount > 0 && airCount === threats.length) score = 0;
         if (c.targets === 'ground' && airCount > 0) score *= 0.5;
         if (c.splash && swarmCount >= 3) score *= 1.7;
         if (c.splash && swarmCount >= 5) score *= 1.4;
+        if (c.id === 'skarmy' && tank) score *= 1.5;
         if (tank && (c.dmg / c.hs) >= 150) score *= 1.7;
         if (tank && c.id === 'minipekka') score *= 1.5;
         if (c.kind === 'building') score *= (bTargeters > 0 ? 1.9 : 1.0);
-        const worth = threatHp / 110;
+        const worth = threatHp / 280;
         if (c.cost > worth + 1.9) score *= 0.4;
         if (c.cost > worth + 3.2) score *= 0.25;
         const defenders = teamUnits.filter((u) => Math.hypot(u.x - urgent.x, u.y - urgent.y) < 3.2).length;
@@ -234,7 +236,7 @@
       }
       // 2) 탱커/근접 보강
       const tankCard = hand.find((h) => h.card.targets === 'buildings' && h.card.kind === 'troop')
-        || hand.filter((h) => h.card.kind === 'troop' && h.card.targets !== 'buildings' && h.card.hp >= 400 && (h.card.range || 0) < 2).sort((a, b) => b.card.hp - a.card.hp)[0];
+        || hand.filter((h) => h.card.kind === 'troop' && h.card.targets !== 'buildings' && h.card.hp >= 600 && (h.card.range || 0) < 2).sort((a, b) => b.card.hp - a.card.hp)[0];
       if (tankCard && p.elixir >= tankCard.card.cost + 0.3) {
         if (play(st, p, tankCard.i, laneX, tankCard.card.targets === 'buildings' ? frontY : frontY + (team0 ? 0.6 : -0.6), announce)) { mateSay(st, p, 'support'); return; }
       }

@@ -112,6 +112,9 @@
       const c = document.createElement('canvas'); b.appendChild(c); Rn.drawCardIcon(c, id, 0, 56);
       const nm = document.createElement('div'); nm.className = 'pc-name'; nm.textContent = card.name; b.appendChild(nm);
       const rl = document.createElement('div'); rl.className = 'pc-role'; rl.textContent = card.role; b.appendChild(rl);
+      const inf = document.createElement('span'); inf.className = 'pc-info'; inf.textContent = 'ⓘ'; inf.title = card.name + ' 상세 수치';
+      inf.onclick = (e) => { e.stopPropagation(); A.unlock(); A.play('click', 0.6); openCardInfo(id); };
+      b.appendChild(inf);
       b.onclick = () => {
         A.unlock();
         if (deckSel.includes(id)) { deckSel = deckSel.filter((x) => x !== id); A.play('click', 0.7); }
@@ -127,6 +130,20 @@
     S.deck = deckSel.slice(); saveDeckLocal(S.deck); A.play('crown', 0.7); showToast('덱을 저장했습니다!'); renderHome();
     return true;
   }
+
+  /* ---------------- 카드 정보 (Lv.11 공식 수치) ---------------- */
+  function openCardInfo(id) {
+    const card = RY.CARDS[id]; if (!card) return;
+    $('ciCost').textContent = card.cost;
+    $('ciName').textContent = card.name;
+    $('ciRole').textContent = card.role + ' · Lv.11';
+    $('ciDesc').textContent = card.desc || '';
+    Rn.drawCardIcon($('ciIcon'), id, 0, 76);
+    const rows = RY.cardStatRows ? RY.cardStatRows(card) : [];
+    $('ciStats').innerHTML = rows.map((r) => '<div class="ci-row"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>').join('');
+    $('cardInfoOverlay').classList.remove('hide');
+  }
+  function closeCardInfo() { $('cardInfoOverlay').classList.add('hide'); }
 
   /* ---------------- 친구 멀티 ---------------- */
   function setMultiMode(m) {
@@ -384,16 +401,25 @@
     tEl.textContent = mm + ':' + (ss < 10 ? '0' : '') + ss;
     tEl.classList.toggle('hot', st.phase === 'overtime' || left <= 60);
     const ph = $('phaseTag');
+    const mult = st.elixirMult || 1;
     if (st.phase === 'ended') { ph.textContent = '경기 종료'; ph.className = 'phase'; }
-    else if (st.phase === 'overtime') { ph.textContent = '🔥 연장전 서든 데스'; ph.className = 'phase ot'; }
-    else if (st.doubleElixir) { ph.textContent = '⚡ 2배 엘릭서'; ph.className = 'phase dbl'; }
+    else if (st.phase === 'overtime') {
+      ph.textContent = mult >= 3 ? '🔥 연장전 · ⚡3배 엘릭서' : '🔥 연장전 서든 데스';
+      ph.className = mult >= 3 ? 'phase tri' : 'phase ot';
+    }
+    else if (mult >= 2) { ph.textContent = '⚡ 2배 엘릭서'; ph.className = 'phase dbl'; }
     else { ph.textContent = st.mode === '2v2' ? '2v2 · 정규 시간' : '정규 시간'; ph.className = 'phase'; }
     setCrowns($('crownsMe'), st.crowns[myTeam] || 0);
     setCrowns($('crownsOpp'), st.crowns[oppTeam] || 0);
     const ex = p.elixir;
     $('elixirFill').style.width = Math.max(0, Math.min(100, ex * 10)) + '%';
     $('elixirNum').textContent = Math.floor(ex + 1e-6);
-    $('doubleTag').classList.toggle('hide', !st.doubleElixir);
+    const dtag = $('doubleTag');
+    dtag.classList.toggle('hide', mult < 2);
+    if (mult >= 2) {
+      dtag.textContent = mult >= 3 ? '3배!' : '2배!';
+      dtag.classList.toggle('triple', mult >= 3);
+    }
     const key = p.hand.join(',');
     if (key !== S.handKey || force) { S.handKey = key; buildHand(p); }
     const cards = $('handCards').children;
@@ -442,6 +468,7 @@
         case 'kingActivate': A.play('king_activate', 0.85); showToast((ev.team === myTeam ? '우리' : '상대') + ' 킹 타워 각성!'); break;
         case 'oneMinute': A.play('one_minute', 0.85); showBanner('⏰ 1분 남았습니다!'); break;
         case 'doubleElixir': A.play('double_elixir', 0.9); showBanner('⚡ 2배 엘릭서 시작!'); break;
+        case 'tripleElixir': A.play('double_elixir', 1); showBanner('⚡ 3배 엘릭서 시작!'); break;
         case 'overtime': A.play('one_minute', 0.8); showBanner('🔥 연장전 서든 데스!'); break;
         case 'emote': showEmote(ev.playerId, ev.idx); break;
         case 'mateCall': showMateCall(ev); break;
@@ -681,6 +708,9 @@
 
     $('deckBack').onclick = () => { A.play('click', 0.7); saveDeckFromScreen(); showScreen('home'); renderHome(); };
     $('deckSave').onclick = () => saveDeckFromScreen();
+    const ciClose = $('ciClose'); if (ciClose) ciClose.onclick = () => { A.play('click', 0.6); closeCardInfo(); };
+    const ciOv = $('cardInfoOverlay');
+    if (ciOv) ciOv.addEventListener('pointerdown', (e) => { if (e.target === ciOv) closeCardInfo(); });
 
     $('multiBack').onclick = () => { A.play('click', 0.7); Net.stop(); S.lobby = []; showScreen('home'); renderHome(); };
     document.querySelectorAll('#multiMode button').forEach((b) => { b.onclick = () => { A.play('click', 0.7); setMultiMode(b.dataset.mode); }; });

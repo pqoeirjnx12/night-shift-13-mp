@@ -40,7 +40,9 @@
       seed: (opts.seed || (Date.now() & 0xffffffff)) >>> 0,
       time: 0,
       phase: 'regular', // regular | overtime | ended
+      elixirMult: 1, // 1 | 2 | 3 (공식: 정규 0~2분 x1, 2~3분 x2 / 연장 3~4분 x2, 4~5분 x3)
       doubleElixir: false,
+      tripleElixir: false,
       oneMinAlerted: false,
       players: [],
       towers: [],
@@ -181,13 +183,18 @@
 
   function castOrSpawn(st, p, card, x, y) {
     if (card.kind === 'spell') {
+      const waves = card.waves || 1;
+      const markLife = card.delay + (waves > 1 ? (waves - 1) * (card.waveGap || 0.12) + 0.25 : 0.2);
       st.spells.push({
         id: st.nextId++, cardId: card.id, team: p.team, owner: p.id,
         x, y, t: card.delay, total: card.delay,
-        radius: card.radius, dmg: card.dmg, towerFactor: card.towerFactor,
-        knock: card.knock || 0, stun: card.stun || 0,
+        radius: card.radius, dmg: card.dmg,
+        towerDmg: card.towerDmg != null ? card.towerDmg : card.dmg * (card.towerFactor || 0),
+        towerFactor: card.towerFactor,
+        knockTiles: card.knockTiles || 0, stun: card.stun || 0,
+        waves, waveGap: card.waveGap || 0.12, wave: 0, done: false,
       });
-      st.effects.push({ t: 'spellmark', x, y, r: card.radius, life: card.delay + 0.2, max: card.delay + 0.2, team: p.team, kind: card.id });
+      st.effects.push({ t: 'spellmark', x, y, r: card.radius, life: markLife, max: markLife, team: p.team, kind: card.id });
       st.events.push({ t: 'spellstart', cardId: card.id, team: p.team, x, y });
       return;
     }
@@ -243,6 +250,7 @@
       x, y, hp: card.hp, maxHp: card.hp, r: card.r, mass: card.mass,
       fly: !!card.fly, jump: !!card.jumpRiver, speed: card.speed || 0,
       dmg: card.dmg, hs: card.hs, cd: 0, range: card.range || 0.8,
+      firstHit: card.firstHit != null ? card.firstHit : 0, firstHitPending: true,
       targets: card.targets || 'ground', splash: card.splash || 0, splashSelf: !!card.splashSelf,
       sight: card.sight || 5.5, proj: card.proj || null,
       deploy: deploy == null ? 0 : deploy,
@@ -283,7 +291,7 @@
   }
 
   function acquire(st, u) {
-    if (u.targets !== 'buildings' && !u.isBuilding) {
+    if (u.targets !== 'buildings') {
       let best = null, bd = 1e9;
       for (const e of st.units) {
         if (e.dead || e.team === u.team) continue;
@@ -294,6 +302,7 @@
         if (d <= u.sight && d < bd) { bd = d; best = e; }
       }
       if (best) return best;
+      if (u.isBuilding) return null; // 방어 건물(대포·인페르노 타워)은 적 유닛만 노린다
     }
     if (u.targets === 'buildings' && !u.isBuilding) {
       let best = null, bd = 1e9;
@@ -304,6 +313,7 @@
       }
       if (best) return best;
     }
+    if (u.isBuilding) return null;
     return nearestTower(st, u);
   }
 
@@ -441,7 +451,7 @@
   function activateKing(st, k) {
     if (k.active) return;
     k.active = true;
-    k.cd = 0.6;
+    k.cd = C.KING_ACTIVATE != null ? C.KING_ACTIVATE : 0.7;
     st.events.push({ t: 'kingActivate', team: k.team, x: k.x, y: k.y });
     st.effects.push({ t: 'ring', x: k.x, y: k.y, r: k.r + 0.8, life: 0.6, max: 0.6, team: k.team });
   }
@@ -475,15 +485,17 @@
     u.attackT = 0.32;
     u.aim = Math.atan2(tgt.y - u.y, tgt.x - u.x);
     let dmg = u.dmg;
-    // 인페르노 램프
-    if (u.card && u.card.rampMax) {
+    // 인페르노 타워 3단계 램프 (공식: 0~2초 43 → 2~4초 158 → 4초+ 847 · 0.4초 간격)
+    if (u.card && u.card.stages) {
       if (u.rampTarget === tgt) u.rampT = Math.min(u.rampT + u.hs, 999);
-      else { u.rampT = 0; u.rampTarget = tgt; }
-      dmg = u.dmg + (u.card.rampMax - u.dmg) * clamp(u.rampT / u.card.rampTime, 0, 1);
+      else { u.rampT = u.hs; u.rampTarget = tgt; }
+      const t1 = u.card.stageTime || 2, t2 = t1 * 2;
+      const stg = u.rampT < t1 - 1e-6 ? 0 : u.rampT < t2 - 1e-6 ? 1 : 2;
+      dmg = u.card.stages[stg];
     }
     if (u.range > 1.5 && u.proj) {
-      // 원거리 투사체
-      const speed = { arrow: 11, spear: 10.5, bullet: 17, fire: 8.5, cannon: 10, beam: 99 }[u.proj] || 10;
+      // 원거리 투사체 (공식 투사체 속도: 타일/초 = 내부값 / 100)
+      const speed = (u.card && u.card.projSpeed) || { arrow: 11, spear: 10.5, bullet: 10, fire: 8.5, cannon: 10, beam: 99 }[u.proj] || 10;
       if (u.proj === 'beam') {
         // 즉시 빔 피해
         dealDamage(st, u.team, tgt, dmg, u);
@@ -611,7 +623,10 @@
       if (tgt && tgt.unit && !tgt.isBuilding && !tgt.fly && u.targets !== 'both' && u.targets !== 'ground') tgt = null;
       if (tgt && tgt.unit && !tgt.isBuilding) {
         const d = dist(tgt.x, tgt.y, u.x, u.y);
-        if (d > u.sight + u.range + 2.6) { tgt = null; u.target = null; }
+        if (u.isBuilding) {
+          // 건물은 사거리/시야 밖으로 나가면 타겟을 놓는다
+          if (d - (tgt.r || 0.5) > u.sight + 0.6) { tgt = null; u.target = null; }
+        } else if (d > u.sight + u.range + 2.6) { tgt = null; u.target = null; }
       }
       if (!tgt) { tgt = acquire(st, u); u.target = tgt; }
       if (!tgt) {
@@ -627,7 +642,14 @@
         u.moving = false;
         if (Math.abs(tx - u.x) > 0.05) u.face = tx > u.x ? 1 : -1;
         u.aim = Math.atan2(ty - u.y, tx - u.x);
-        if (u.cd <= 0) doAttack(st, u, tgt);
+        if (u.cd <= 0) {
+          if (u.firstHitPending) {
+            // 공식 첫 공격 딜레이 (First hit speed)
+            u.firstHitPending = false;
+            u.cd = u.firstHit || 0;
+            if (u.cd <= 0) doAttack(st, u, tgt);
+          } else doAttack(st, u, tgt);
+        }
       } else {
         const wp = waypoint(u, tx, ty);
         moveToward(st, u, wp[0], wp[1], dt, u.stun > 0 ? 0 : 1);
@@ -738,32 +760,45 @@
       if (s.done) continue;
       s.t -= dt;
       if (s.t > 0) continue;
-      s.done = true;
-      const card = RY.CARDS[s.cardId];
+      const waves = s.waves || 1;
+      s.wave = (s.wave || 0) + 1;
+      const firstWave = s.wave === 1;
+      const lastWave = s.wave >= waves;
+      if (lastWave) s.done = true;
+      else s.t += (s.waveGap || 0.12);
+      const dU = s.dmg / waves;                                   // 웨이브당 유닛 피해 (화살 122 × 3)
+      const dT = (s.towerDmg != null ? s.towerDmg : s.dmg * (s.towerFactor || 0)) / waves; // 웨이브당 크라운 타워 피해 (25 × 3)
       // 유닛 피해
       for (const e of st.units) {
         if (e.dead || e.team === s.team) continue;
         if (dist(e.x, e.y, s.x, s.y) <= s.radius + e.r * 0.5) {
-          if (s.knock) {
-            const dx = e.x - s.x, dy = e.y - s.y, d = Math.hypot(dx, dy) || 1;
-            e.vx += (dx / d) * s.knock * 7; e.vy += (dy / d) * s.knock * 7;
+          if (firstWave && s.knockTiles) {
+            if (!e.isBuilding) {
+              const dx = e.x - s.x, dy = e.y - s.y, d = Math.hypot(dx, dy) || 1;
+              // 속도 감쇠(1/6초) 기준: 변위 ≈ 넉백 타일 수
+              e.vx += (dx / d) * s.knockTiles * 6; e.vy += (dy / d) * s.knockTiles * 6;
+            }
           }
-          if (s.stun) e.stun = Math.max(e.stun, s.stun);
-          dealDamage(st, s.team, e, s.dmg, null, s.owner);
+          if (firstWave && s.stun) {
+            e.stun = Math.max(e.stun, s.stun);
+            // 기절하면 인페르노 램프가 초기화된다 (공식: 감전 마법으로 빔 리셋)
+            if (e.card && e.card.stages) { e.rampT = 0; e.rampTarget = null; }
+          }
+          dealDamage(st, s.team, e, dU, null, s.owner);
         }
       }
-      // 타워 피해
+      // 타워 피해 (공식 크라운 타워 피해값 직접 적용)
       for (const t of st.towers) {
         if (!t.alive || t.team === s.team) continue;
         if (dist(t.x, t.y, s.x, s.y) <= s.radius + t.r * 0.6) {
-          if (s.stun && t.kind === 'king') { /* 킹은 기절 안 됨 */ }
-          damageTower(st, t, s.dmg * s.towerFactor, s.team, s.owner);
+          damageTower(st, t, dT, s.team, s.owner);
         }
       }
       // 연출
       const kind = s.cardId === 'fireball' ? 'fire' : s.cardId === 'rocket' ? 'rocket' : s.cardId === 'zap' ? 'zap' : 'arrows';
-      st.effects.push({ t: 'explosion', x: s.x, y: s.y, r: s.radius, life: kind === 'rocket' ? 0.7 : 0.45, max: kind === 'rocket' ? 0.7 : 0.45, kind });
-      sfx(st, s.cardId === 'fireball' ? 'fireball_hit' : s.cardId === 'rocket' ? 'rocket_hit' : s.cardId === 'zap' ? 'zap' : 'arrows_rain', 0.8, 0.05);
+      const life = kind === 'rocket' ? 0.7 : waves > 1 ? 0.24 : 0.45;
+      st.effects.push({ t: 'explosion', x: s.x, y: s.y, r: s.radius, life, max: life, kind });
+      if (firstWave) sfx(st, s.cardId === 'fireball' ? 'fireball_hit' : s.cardId === 'rocket' ? 'rocket_hit' : s.cardId === 'zap' ? 'zap' : 'arrows_rain', 0.8, 0.05);
     }
   }
 
@@ -837,6 +872,10 @@
         st.events.push({ t: 'overtime' });
       }
     } else if (st.phase === 'overtime') {
+      if (!st.tripleElixir && left <= 60) {
+        st.tripleElixir = true;
+        st.events.push({ t: 'tripleElixir' });
+      }
       if (left <= 0) {
         const a = towerHpScore(st, 0), b = towerHpScore(st, 1);
         if (a.total !== b.total) endGame(st, a.total > b.total ? 0 : 1, 'tiebreak');
@@ -847,8 +886,10 @@
       }
     }
 
-    // 엘릭서
-    const period = st.doubleElixir ? C.ELIXIR_DOUBLE : C.ELIXIR_BASE;
+    // 엘릭서 배수: 정규 0~2분 x1 · 2~3분 x2 / 연장 3~4분 x2 · 4~5분 x3 (2v2는 더 느린 간격)
+    st.elixirMult = st.phase === 'overtime' ? (st.time >= C.REGULAR + 60 ? 3 : 2) : (st.time >= C.REGULAR - 60 ? 2 : 1);
+    st.doubleElixir = st.elixirMult >= 2;
+    const period = RY.elixirPeriod ? RY.elixirPeriod(st.mode, st.elixirMult) : (st.elixirMult === 3 ? C.ELIXIR_TRIPLE : st.elixirMult === 2 ? C.ELIXIR_DOUBLE : C.ELIXIR_BASE);
     for (const p of st.players) {
       p.elixir = Math.min(C.ELIXIR_MAX, p.elixir + dt / period);
       if (p.emoteT > 0) { p.emoteT -= dt; if (p.emoteT <= 0) p.emote = null; }
@@ -915,7 +956,7 @@
   ============================================================ */
   E.snapshot = function (st) {
     return {
-      tm: r2(st.time), ph: st.phase, cr: st.crowns.slice(), db: st.doubleElixir ? 1 : 0,
+      tm: r2(st.time), ph: st.phase, cr: st.crowns.slice(), em: st.elixirMult || 1, db: st.doubleElixir ? 1 : 0, tp: st.tripleElixir ? 1 : 0,
       wi: st.winner, er: st.endReason,
       tw: st.towers.map((t) => [Math.round(t.hp), t.alive ? 1 : 0, t.active ? 1 : 0, r2(t.hitFlash), r2(t.aim || 0)]),
       un: st.units.map((u) => [u.id, u.cardId, u.team, u.owner, r2(u.x), r2(u.y), Math.round(u.hp), u.deploy > 0 ? r2(u.deploy) : 0, u.hitFlash > 0 ? 1 : 0, u.face, u.attackT > 0 ? 1 : 0, u.rampT || 0]),
@@ -929,7 +970,10 @@
 
   // 게스트: 스냅샷을 로컬 상태에 반영
   E.applySnapshot = function (st, s) {
-    st.time = s.tm; st.phase = s.ph; st.crowns = s.cr; st.doubleElixir = !!s.db;
+    st.time = s.tm; st.phase = s.ph; st.crowns = s.cr;
+    st.elixirMult = s.em || (s.db ? 2 : 1);
+    st.doubleElixir = !!s.db || st.elixirMult === 2;
+    st.tripleElixir = !!s.tp || st.elixirMult === 3;
     st.winner = s.wi; st.endReason = s.er;
     st.towers.forEach((t, i) => {
       const v = s.tw[i]; if (!v) return;

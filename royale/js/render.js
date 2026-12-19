@@ -993,7 +993,7 @@
     // 인페르노 빔
     if (card.id === 'inferno' && u.beamT > 0 && u.target && !u.target.dead && u.target.alive !== false) {
       const tx = u.target.x, ty = u.target.y;
-      const ramp = Math.min(1, (u.rampT || 0) / 5);
+      const ramp = Math.min(1, (u.rampT || 0) / 4);
       ctx.save();
       const g = ctx.createLinearGradient(dx, dy - 1.4, tx, ty);
       g.addColorStop(0, ramp > 0.5 ? '#fff7cc' : '#fdba74');
@@ -1399,9 +1399,16 @@
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.38)');
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
 
-    // 2배 엘릭서 / 연장전 배너 효과(화면 테두리)
+    // 2배/3배 엘릭서 / 연장전 배너 효과(화면 테두리)
     if (st.phase !== 'ended') {
-      if (st.doubleElixir) {
+      const em = st.elixirMult || (st.doubleElixir ? 2 : 1);
+      if (em === 3) {
+        const a = 0.35 + 0.2 * Math.sin(time * 6);
+        ctx.strokeStyle = 'rgba(232,121,249,' + a + ')'; ctx.lineWidth = 5;
+        ctx.strokeRect(2, 2, W - 4, H - 4);
+        ctx.strokeStyle = 'rgba(253,224,71,' + (a * 0.7) + ')'; ctx.lineWidth = 2;
+        ctx.strokeRect(5, 5, W - 10, H - 10);
+      } else if (em === 2) {
         const a = 0.25 + 0.15 * Math.sin(time * 5);
         ctx.strokeStyle = 'rgba(236,72,153,' + a + ')'; ctx.lineWidth = 4;
         ctx.strokeRect(2, 2, W - 4, H - 4);
