@@ -749,6 +749,22 @@ input, textarea, select,
 }
 .tag.ai i { font-style: normal; color: #9fb08c; margin-right: 4px; font-size: 8px; }
 .tag.ai b { font-weight: 500; color: #d8b96a; margin-left: 4px; font-size: 8px; letter-spacing: .02em; }
+.tag.ai .st { font-style: normal; margin-left: 4px; padding: 1px 5px; border-radius: 999px; font-size: 8px; letter-spacing: .02em; color: #b9d3a8; background: rgba(120,160,110,.16); border: 1px solid rgba(150,190,140,.26); }
+.tag.ai .st.flee { color: #ffb4a2; background: rgba(220,80,60,.22); border-color: rgba(255,120,90,.5); }
+.tag.ai .st.hide { color: #a9cfe6; background: rgba(80,140,190,.2); border-color: rgba(130,190,235,.4); }
+.tag.ai .st.dead { color: #8a8378; background: rgba(60,60,60,.3); border-color: rgba(120,120,120,.3); }
+.tag .bub {
+  position: absolute; left: 50%; bottom: calc(100% + 7px); transform: translateX(-50%);
+  display: block; white-space: nowrap; font-size: 9.5px; letter-spacing: .01em; color: #f3edda;
+  background: rgba(10,12,14,.86); border: 1px solid rgba(220,212,190,.35); border-radius: 8px;
+  padding: 3px 8px; text-shadow: 0 1px 4px #000; box-shadow: 0 3px 10px rgba(0,0,0,.45);
+  animation: bubIn .16s ease-out;
+}
+.tag .bub::after {
+  content: ''; position: absolute; left: 50%; top: 100%; transform: translateX(-50%);
+  border: 5px solid transparent; border-top-color: rgba(10,12,14,.86);
+}
+@keyframes bubIn { from { opacity: 0; margin-bottom: -4px; } to { opacity: 1; margin-bottom: 0; } }
 
 /* 무전 빠른 명령 — 세부 지시까지 12개 */
 #radio .rd-quick { grid-template-columns: 1fr 1fr 1fr; }

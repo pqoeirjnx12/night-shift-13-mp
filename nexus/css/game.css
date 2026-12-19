@@ -146,6 +146,27 @@ html.input-touch .mini{min-height:40px;min-width:40px;padding:8px 12px;font-size
 .ally-row{display:flex;align-items:center;gap:5px;font-size:10px;color:#a7c2b9}
 .ally-row .role{font-family:var(--mono);font-size:8.5px;color:#6d8880;border:1px solid #22332f;border-radius:3px;padding:0 4px}
 .ally-row .dead{color:#8a3b30}
+.ally-row.dead-row{opacity:.55}
+.ally-row .al-st{margin-left:auto;font-size:8.5px;letter-spacing:.02em;padding:1px 5px;border-radius:999px;color:#9fd3bc;background:rgba(90,150,120,.14);border:1px solid rgba(120,190,160,.25);white-space:nowrap}
+.ally-row .al-st.flee{color:#ffb4a2;background:rgba(220,80,60,.22);border-color:rgba(255,120,90,.5)}
+.ally-row .al-st.hide{color:#a9cfe6;background:rgba(80,140,190,.2);border-color:rgba(130,190,235,.4)}
+.ally-row .al-st.work{color:#e8c987;background:rgba(190,150,70,.16);border-color:rgba(220,180,90,.35)}
+.ally-row .al-st.dead{color:#8a3b30;background:rgba(90,30,20,.25);border-color:rgba(140,50,40,.35)}
+.ally-row .al-say{flex-basis:100%;font-size:9px;color:#cfe3da;opacity:.85;padding-left:2px}
+
+/* ---------- 동료 머리 위 상태·말풍선 ---------- */
+#tags-ai{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:3}
+.atag{position:absolute;left:0;top:0;display:flex;flex-direction:column-reverse;align-items:center;gap:4px;pointer-events:none;will-change:transform}
+.atag .nm{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:9.5px;letter-spacing:.02em;color:#d6ece3;background:rgba(5,12,12,.62);border:1px solid rgba(120,190,160,.24);border-radius:999px;padding:2px 7px;text-shadow:0 1px 5px #000;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+.atag .nm .role{font-style:normal;font-family:var(--mono);font-size:7.5px;letter-spacing:.08em;color:#6e9c8c}
+.atag .st{font-style:normal;padding:1px 5px;border-radius:999px;font-size:8px;letter-spacing:.02em;color:#9fd3bc;background:rgba(90,150,120,.18);border:1px solid rgba(120,190,160,.3)}
+.atag .st.flee{color:#ffb4a2;background:rgba(220,80,60,.25);border-color:rgba(255,120,90,.55)}
+.atag .st.hide{color:#a9cfe6;background:rgba(80,140,190,.22);border-color:rgba(130,190,235,.45)}
+.atag .st.work{color:#e8c987;background:rgba(190,150,70,.18);border-color:rgba(220,180,90,.4)}
+.atag .bub{white-space:nowrap;font-size:9.5px;letter-spacing:.01em;color:#f3edda;background:rgba(10,12,14,.88);border:1px solid rgba(220,212,190,.35);border-radius:8px;padding:3px 8px;text-shadow:0 1px 4px #000;box-shadow:0 3px 10px rgba(0,0,0,.45)}
+.atag .bub::after{content:'';display:block;position:absolute;left:50%;top:100%;transform:translateX(-50%);border:5px solid transparent;border-top-color:rgba(10,12,14,.88)}
+.atag .bub{position:relative}
+
 .radio-cmd{display:flex;gap:4px}
 .radio-cmd input{flex:1;min-width:0;background:#07100f;border:1px solid #22332f;border-radius:5px;color:#dff2ea;font-size:16px;padding:6px 7px;font-family:var(--sans)}
 .radio-cmd input:focus{outline:none;border-color:#3f7f6c}

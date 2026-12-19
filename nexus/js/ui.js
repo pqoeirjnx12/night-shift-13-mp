@@ -148,7 +148,7 @@
     $('#btn-quality').textContent = ({ auto: '자동', high: '고', mid: '중', low: '저' })[UI.quality] || '자동';
     $('#btn-retry').onclick = () => {
       hideResult();
-      startGame(NX.G.cfg || {});
+      startGame(Object.assign({}, NX.G.cfg || {}, { keepDead: true }));
     };
     $('#btn-lobby').onclick = () => { hideResult(); toLobby(); };
     $('#tab-close').onclick = () => Game.toggleTablet(false);
@@ -161,6 +161,55 @@
   }
 
   UI.tick = function (dt) {};
+
+  /* 동료 머리 위 상태/말풍선 (3D·2D 공통 DOM 오버레이) */
+  UI.tickAllyTags = function (G) {
+    const box = $('#tags-ai');
+    if (!box) return;
+    if (!G || G.over || G.hidden || !G.running || !G.allies || !G.allies.length) {
+      if (box.childElementCount) box.innerHTML = '';
+      return;
+    }
+    const W = window.innerWidth, H = window.innerHeight;
+    const p = G.player;
+    const fov = 77 * Math.PI / 180, planeLen = Math.tan(fov / 2);
+    const dirX = Math.sin(p.a), dirZ = -Math.cos(p.a);
+    const planeX = Math.cos(p.a) * planeLen, planeZ = Math.sin(p.a) * planeLen;
+    const invDet = 1 / (planeX * dirZ - dirX * planeZ);
+    const proj = (H * 0.5) / Math.tan(fov / 2);
+    const horizon = H * 0.5 + (p.pitch || 0) * H * 1.15;
+    const list = [];
+    for (const a of G.allies) {
+      if (!a.alive) continue;
+      const dx = a.x - p.x, dz = a.z - p.z;
+      const ty = invDet * (-planeZ * dx + planeX * dz);
+      if (ty <= 0.35 || ty > 16) continue;
+      const tx = invDet * (dirZ * dx - dirX * dz);
+      const sx = (W / 2) * (1 + tx / ty);
+      if (sx < -80 || sx > W + 80) continue;
+      const h = (proj * 1.52) / ty;
+      const bottom = horizon + (proj * 1.62) / ty;
+      const sy = bottom - h - 6;
+      list.push({ a, sx, sy, ty });
+    }
+    list.sort((u, v) => v.ty - u.ty);
+    if (list.length > 10) list.length = 10;
+    const kids = box.children;
+    for (let i = 0; i < list.length; i++) {
+      let e = kids[i];
+      if (!e) { e = document.createElement('div'); e.className = 'atag'; box.appendChild(e); }
+      const a = list[i].a;
+      const st = a.status || '수색 중';
+      const cls = st === '도망 중' ? 'flee' : st === '은신 중' ? 'hide' : (st === '작업 중' || st === '감시 중') ? 'work' : '';
+      e.style.display = '';
+      e.style.transform = 'translate(-50%,-100%) translate(' + list[i].sx.toFixed(1) + 'px,' + list[i].sy.toFixed(1) + 'px)';
+      e.style.opacity = String(Math.max(0.25, Math.min(0.95, 1 - list[i].ty / 18)));
+      const html = '<span class="nm"><i class="role">' + (a.role || '').toUpperCase() + '</i>' + U.escape(a.name) + ' <em class="st ' + cls + '">' + st + '</em></span>' +
+        (a.sayT > 0 && a.say ? '<span class="bub">' + U.escape(a.say) + '</span>' : '');
+      if (e._h !== html) { e._h = html; e.innerHTML = html; }
+    }
+    for (let i = list.length; i < kids.length; i++) kids[i].style.display = 'none';
+  };
 
   UI.tickHud = function (G, dt) {
     const t = G.t;
@@ -188,6 +237,7 @@
     $('#btn-light').classList.toggle('on', G.player.light);
     updateScanner(G, dt);
     U.cls($('#fx-locker'), 'on', !!G.hidden);
+    UI.tickAllyTags(G);
     if (G.t < 22 && !UI.hintOff) { /* keep */ } else { $('#hint').classList.add('off'); UI.hintOff = true; }
     // 텔레메트리
     UI.fpsEl = UI.fpsEl || $('#hud-fps');
@@ -363,12 +413,19 @@
       else if (G.identified) note.textContent = '판별: ' + NX.GHOSTS[G.identified].name + ' — 영안실 제단에 부적을 꽂아라.';
       else if (G.tokens.length >= 3) note.textContent = '단서 3개 확보. 유형을 판별하라.';
     }
-    // 동료
+    // 동료 — 생존/상태/말풍선까지
     const al = $('#ally-list');
-    if (al && UI.allySig !== G.allies.length + ':' + G.allies.filter((a) => a.alive).length) {
-      UI.allySig = G.allies.length + ':' + G.allies.filter((a) => a.alive).length;
-      if (G.allies.length === 0) al.innerHTML = '<div class="ally-row"><span class="role">SOLO</span>혼자 근무 중</div>';
-      else al.innerHTML = G.allies.map((a) => '<div class="ally-row"><span class="role">' + a.role.toUpperCase() + '</span><span class="' + (a.alive ? '' : 'dead') + '">' + U.escape(a.name) + (a.alive ? '' : ' (실종)') + '</span></div>').join('');
+    if (al) {
+      const sig = G.allies.map(a => (a.alive ? '1' : '0') + (a.status || '') + (a.sayT > 0 ? a.say : '')).join('|');
+      if (UI.allySig !== sig) {
+        UI.allySig = sig;
+        if (G.allies.length === 0) al.innerHTML = '<div class="ally-row"><span class="role">SOLO</span>혼자 근무 중</div>';
+        else al.innerHTML = G.allies.map((a) => {
+          const st = a.alive ? (a.status || '수색 중') : '사망';
+          const cls = !a.alive ? 'dead' : st === '도망 중' ? 'flee' : st === '은신 중' ? 'hide' : (st === '작업 중' || st === '감시 중') ? 'work' : '';
+          return '<div class="ally-row' + (a.alive ? '' : ' dead-row') + '"><span class="role">' + a.role.toUpperCase() + '</span><span class="' + (a.alive ? '' : 'dead') + '">' + U.escape(a.name) + (a.alive ? '' : ' (사망)') + '</span><span class="al-st ' + cls + '">' + U.escape(st) + '</span>' + (a.alive && a.sayT > 0 && a.say ? '<span class="al-say">' + U.escape(a.say) + '</span>' : '') + '</div>';
+        }).join('');
+      }
     }
     const rep = $('#btn-report');
     if (rep) rep.disabled = false;

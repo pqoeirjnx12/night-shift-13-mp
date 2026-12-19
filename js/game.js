@@ -26,7 +26,7 @@
     transition: 0, pendingStage: 0, doorNear: false,
     fps: 60, frameMs: 16, adaptAcc: 0, adaptN: 0, scale: 1,
     hintTimer: 0, subTimer: 0, danger: 0,
-    lastPrompt: '', squadCount: 1, autoOn: false, hasFuse: false, needsFuse: false,
+    lastPrompt: '', squadCount: 1, squadAlive: 1, squadDead: null, autoOn: false, hasFuse: false, needsFuse: false,
     fuseFound: false, botActT: 0,
     battery: 100, jsLock: 0, beats: null, beatIdx: 0, glimpse: null, blackoutT: 0, silence: 0,
     searchT: 0, searchObj: null, searchCool: 0, tagsT: 0, tagEls: [],
@@ -251,6 +251,7 @@
       pushRadio(line); showSub(line, 3200);
       if (G.netRole === 'host' && NS.MP && NS.MP.started && NS.NET) NS.NET.broadcast({ t: 'ai', x: line });
     };
+    NS.Squad.onDeath = () => { if (G.netRole !== 'guest') updSquadHud(true); };
     if (G.netRole !== 'guest') NS.Squad.reset(G.squadCount, G.stage, G.player);
     updSquadHud();
     if (!initial) showStageCard(n);
@@ -285,14 +286,19 @@
     return elx ? parseInt(elx.dataset.n, 10) : 1;
   }
 
-  function updSquadHud() {
+  function updSquadHud(keepLog) {
     const n = G.squadCount;
     const mp = NS.MP && NS.MP.started;
-    const total = mp ? NS.MP.total() : (n + 1);
-    el('squad-n').textContent = total > 1 ? (total + '인') : '혼자';
+    const members = NS.Squad ? NS.Squad.members : [];
+    const aiAlive = n > 0 ? (members.length ? members.filter(m => m.alive !== false).length : n) : 0;
+    const aiDead = Math.max(0, n - aiAlive);
+    const total = mp ? Math.max(1, NS.MP.total() - aiDead) : (aiAlive + 1);
+    G.squadAlive = aiAlive;
+    el('squad-n').textContent = (total > 1 ? (total + '인') : '혼자') + (aiDead > 0 ? ' · 사망 ' + aiDead : '');
     el('radio-title').textContent = total > 1 ? ('무전 · ' + total + '인 연결') : '무전 (아무도 없음)';
     el('btn-radio').classList.toggle('dim', total <= 1);
     el('btn-auto').classList.toggle('on', G.autoOn);
+    if (keepLog) return;
     el('radio-log').innerHTML = '';
     if (total <= 1) pushRadio('혼자 남았다. 무전에 응답하는 사람이 없다.');
     else pushRadio((mp && G.netRole === 'guest' ? '방 전체 ' + total + '인 연결됨.' : '동료 ' + Math.max(0, total - 1) + '명 연결됨.') + ' 무전으로 지시할 수 있어.');
@@ -382,6 +388,7 @@
     G.startMs = performance.now();
     G.netRole = (NS.NET && NS.NET.role === 'guest') ? 'guest' : ((NS.MP && NS.MP.role === 'host') ? 'host' : ((NS.NET && NS.NET.role === 'host') ? 'host' : 'offline'));
     G.squadCount = G.netRole === 'guest' ? 0 : (aiOverride != null ? (aiOverride | 0) : readSquadCount());
+    G.squadDead = new Set();          // 새 당직 — 동료는 다시 합류한다
     G.autoOn = el('opt-auto').classList.contains('on');
     loadStage(1);
     if (NS.MP && (G.netRole === 'host' || G.netRole === 'guest')) updSquadHud();
@@ -1337,6 +1344,7 @@
     G.fade = 1;
     G.startMs = performance.now();
     G.deaths = 0;
+    G.squadDead = new Set();          // 처음부터 다시 — 새 동료
     Audio.stopAllLoops();
     Audio.loopTo('ambient', 0.30);
     Audio.loopTo('bgm', 0.58);
@@ -1401,6 +1409,7 @@
     const P = G.player;
     if (NS.Squad && NS.Squad.members.length && G.squadCount > 0) {
       for (const m of NS.Squad.members) {
+        if (!m.alive) continue;
         const d = Math.hypot(m.x - P.x, m.z - P.z);
         if (d > 15) continue;
         if (m.hidden && d > 3.2) continue;
@@ -1419,7 +1428,11 @@
       if (!clip) { e.style.display = 'none'; continue; }
       e.style.display = '';
       const role = { scout: '◈', sweep: '⌕', flank: '·', rear: '↺', doorcheck: '▤' }[m.role] || '·';
-      e.innerHTML = '<i>' + role + '</i>' + m.name + (m.hidden ? ' <b>숨음</b>' : '') + (m.carry ? ' <b>' + (m.carry === 'fuse' ? '퓨즈' : '배터리') + '</b>' : '');
+      const st = m.status || '수색 중';
+      const stCls = st === '도망 중' ? ' flee' : st === '은신 중' ? ' hide' : st === '사망' ? ' dead' : '';
+      e.innerHTML = '<i>' + role + '</i>' + m.name + ' <em class="st' + stCls + '">' + st + '</em>' +
+        (m.carry ? ' <b>' + (m.carry === 'fuse' ? '퓨즈' : '배터리') + '</b>' : '') +
+        (m.sayT > 0 && m.say ? '<span class="bub">' + m.say + '</span>' : '');
       e.style.transform = 'translate(-50%,-50%) translate(' + clip[0].toFixed(1) + 'px,' + clip[1].toFixed(1) + 'px)';
       e.style.opacity = String(Math.max(0.16, Math.min(0.85, 1 - list[i].d / 15)));
     }
@@ -1533,7 +1546,7 @@
     if (G.squadCount > 0 && NS.Squad.members.length) {
       const qp = NS.qualityParams ? NS.qualityParams() : { lod: 1, cull: 26, detail: 1 };
       for (const m of NS.Squad.members) {
-        if (m.hidden) continue;
+        if (!m.alive || m.hidden) continue;
         const dm = Math.hypot(m.x - P.x, m.z - P.z);
         if (dm > qp.cull) continue;
         const lod = dm < 7 * qp.lod ? 0 : (dm < 13 * qp.lod ? 1 : 2);
@@ -1554,7 +1567,7 @@
     }
     // 동료 손전등 (가까운 2명만 실제 조명)
     if (G.squadCount > 0) {
-      const near = NS.Squad.members.filter(m => !m.hidden && m.flashlight !== false)
+      const near = NS.Squad.members.filter(m => m.alive && !m.hidden && m.flashlight !== false)
         .map(m => ({ m, d: Math.hypot(m.x - P.x, m.z - P.z) }))
         .filter(o => o.d < 8).sort((a, b) => a.d - b.d).slice(0, 2);
       for (const o of near) {

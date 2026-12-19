@@ -10,7 +10,7 @@
 (function (NS) {
   'use strict';
   const { LEVEL } = NS;
-  const { collide, pointOnPath } = LEVEL;
+  const { collide, pointOnPath, lineOfSight } = LEVEL;
 
   const NAMES = ['도현', '서준', '민재', '하윤', '지우', '예린', '태오', '수빈', '유진', '현수',
     '지호', '아린', '건우', '소율', '재윤', '다은', '시우', '나윤', '준혁', '채원',
@@ -66,7 +66,7 @@
           : role === 'flank' ? -(2.4 + Math.abs(bias) * 4)
                 : 4.5 + Math.abs(bias) * 8;
         const d = clamp(pprog + spread, 1.0, total - 1.2);
-        const p = sideAt(stage, d, side * (0.9 + (i % 3) * 0.45));
+        const p = sideAt(stage, d, side * (0.35 + (i % 3) * 0.3));
         // 시작부터 카메라 앞을 막지 않게 — 정면 5m 이내면 뒤로 물린다
         const fdx = p.x - player.x, fdz = p.z - player.z;
         const fdep = fdx * Math.sin(player.yaw) + fdz * Math.cos(player.yaw);
@@ -85,9 +85,19 @@
           alive: true, flashlight: Math.random() > 0.12, crouch: 0,
           hidden: false, hideUntil: null, carry: null, searchT: 0, searchId: -1,
           quietT: 0, sprintT: 0, lookT: 0, doorT: 0, variant: i % 4,
-          pace: 0.9 + Math.random() * 0.3
+          pace: 0.9 + Math.random() * 0.3, status: '수색 중', fleeT: 0, dodgeT: 0, dodgeDir: i % 2 ? 1 : -1
         });
       }
+
+      // 이미 사망한 동료는 리스폰·층 이동 후에도 되살아나지 않는다
+      const deadSet = NS.G && NS.G.squadDead;
+      if (deadSet && deadSet.size) {
+        for (const m of this.members) if (deadSet.has(m.id)) {
+          m.alive = false; m.state = 'dead'; m.status = '사망';
+          m.hidden = false; m.hideUntil = null; m.vx = 0; m.vz = 0; m.carry = null;
+        }
+      }
+      if (NS.G) NS.G.squadAlive = this.members.filter(m => m.alive).length;
 
       // 퓨즈 (잠긴 문이 있는 스테이지)
       const needs = [4, 8, 12].includes(stage.n);
@@ -102,12 +112,13 @@
         };
         if (this.members.length) {
           // 가장 앞에서 수색하는 동료가 퓨즈를 맡는다
-          let best = this.members[0], bd = 1e9;
+          let best = null, bd = 1e9;
           for (const m of this.members) {
+            if (!m.alive) continue;
             const dd = Math.abs(this.progressOf(m.x, m.z, stage) - d);
             if (dd < bd) { bd = dd; best = m; }
           }
-          this.seeker = best.id;
+          this.seeker = best ? best.id : null;
         }
       }
     },
@@ -122,7 +133,80 @@
       this.log.push({ t: Date.now(), text: line, who: who ? who.name : null });
       if (this.log.length > 60) this.log.shift();
       this.voiceLine = { text: line, t: 3.6 };
+      if (who) this.bubble(who, text, 2.8);
       if (this.onSay) this.onSay(line);
+    },
+
+    /* 머리 위 짧은 상황 말풍선 */
+    bubble(m, text, dur) {
+      if (!m || !m.alive || !text) return;
+      m.say = String(text).slice(0, 26);
+      m.sayT = dur || 2.4;
+    },
+
+    /* 지금 뭘 하는지 한눈에 보이는 짧은 상태 */
+    statusOf(m) {
+      if (!m || !m.alive) return '사망';
+      if (m.hidden) return '은신 중';
+      if (m.state === 'flee') return '도망 중';
+      if (m.searchT > 0) return '수색 중';
+      if (m.crouch) return '은신 중';
+      const moving = Math.hypot(m.vx || 0, m.vz || 0) > 0.3;
+      if (m.carry) return '이동 중';
+      if (m.state === 'follow' || m.state === 'lead' || m.state === 'gosearch' || m.state === 'gotodoor') return moving ? '이동 중' : '수색 중';
+      if (m.state === 'hold') return '대기 중';
+      return '수색 중';
+    },
+
+    /* 괴물에게 잡힘 — 실제로 탈락한다 (쓰러지고, 무전 끊기고, 다시 따라오지 않는다) */
+    kill(m, why, G) {
+      if (!m || !m.alive) return;
+      G = G || NS.G;
+      m.alive = false; m.state = 'dead'; m.status = '사망';
+      m.hidden = false; m.hideUntil = null; m.vx = 0; m.vz = 0; m.fleeT = 0;
+      m.say = '으아악—!'; m.sayT = 2.8;
+      if (m.carry === 'fuse' && this.fuse) {
+        // 퓨즈를 들고 있다면 떨어뜨린다 — 다시 주울 수 있게
+        this.fuse.taken = false; this.fuse.by = null; this.fuseHolder = null;
+        this.fuse.x = m.x; this.fuse.z = m.z;
+      }
+      m.carry = null;
+      if (G) {
+        if (!G.squadDead) G.squadDead = new Set();
+        G.squadDead.add(m.id);
+        G.squadAlive = this.members.filter(x => x.alive).length;
+      }
+      const line = m.name + ': 으아악—! (' + (why || '붙잡혔다') + ') 무전 끊김';
+      this.log.push({ t: Date.now(), text: line, who: m.name });
+      if (this.log.length > 60) this.log.shift();
+      this.voiceLine = { text: line, t: 3.2 };
+      if (this.onSay) this.onSay(line);
+      if (this.onDeath) this.onDeath(G ? G.squadAlive : 0);
+    },
+
+    /* 괴물이 다가오면 비명과 함께 실제로 도망친다 — 가까운 사물함이 있으면 숨고, 없으면 앞으로 달아난다 */
+    fleeFromMonster(m, c, G) {
+      if (!m || !m.alive) return;
+      if (m.state === 'flee' && m.fleeT > 0.4) return;
+      const S = G.stage, P = G.player;
+      const lk = this.nearestLocker(m);
+      this.bubble(m, pick(['괴물이다!! 뛰어!', '으아악—! 저리 가!!', '뛰어!! 뒤에 있어!']), 2.0);
+      m.fleeT = 1.8 + Math.random() * 0.6;
+      m.sprintT = Math.max(m.sprintT, 2.4);
+      if (lk && lk.d < 6.5) {
+        if (lk.d < 1.8 || Math.hypot(lk.l.fx - m.x, lk.l.fz - m.z) < 1.4) {
+          m.hidden = true; m.state = 'hide'; m.x = lk.l.fx; m.z = lk.l.fz;
+          m.vx = 0; m.vz = 0; m.hasTarget = false; m.hideUntil = 2.8; m.fleeT = 0;
+          this.bubble(m, '…숨었다', 1.6);
+          return;
+        }
+        m.state = 'flee'; m.tx = lk.l.fx; m.tz = lk.l.fz; m.hasTarget = true; m.hideUntil = null;
+      } else {
+        // 사물함이 없으면 플레이어보다 앞쪽 경로로 달아난다
+        const d = clamp(this.progressOf(P.x, P.z, S) + 3.2, 0.8, S.totalLength - 0.8);
+        const p = pointOnPath(S.path, d);
+        m.state = 'flee'; m.tx = p.x; m.tz = p.z; m.hasTarget = true; m.hideUntil = null;
+      }
     },
 
     quiet() {
@@ -160,7 +244,7 @@
       switch (type) {
         case 'rush':
           this.say(this.count > 6 ? '불 꺼진다! 다들 사물함으로!' : '야, 불 깜빡인다 — 빨리 사물함 숨어!', true);
-          for (const m of this.members) this.fleeToLocker(m);
+          for (const m of this.members) { if (m.alive) this.fleeToLocker(m); }
           break;
         case 'whisper':
           this.say('뒤에 뭔가 있어!! 돌아봐!', true);
@@ -171,7 +255,7 @@
           break;
         case 'chase':
           this.say(this.count > 8 ? '뛰어! 전부 뛰어!!' : '뛰어! 13번 문까지!', true);
-          for (const m of this.members) { m.state = 'explore'; m.sprintT = 8; }
+          for (const m of this.members) { if (!m.alive) continue; m.state = 'explore'; m.sprintT = 8; this.bubble(m, '뛰어!!', 2.0); }
           break;
         case 'door':
           this.say('여기 느낌 안 좋은데… 조심해.', true);
@@ -203,9 +287,12 @@
     },
 
     fleeToLocker(m) {
+      if (!m || !m.alive) return;
       const S = NS.G.stage;
       const lk = this.nearestLocker(m);
-      if (!lk || lk.d > 7.5) { m.state = 'crouch'; m.hasTarget = false; m.vx = m.vz = 0; return; }
+      m.fleeT = 0;
+      if (!lk) { m.state = 'crouch'; m.hasTarget = false; m.vx = m.vz = 0; return; }
+      this.bubble(m, pick(['사물함으로!', '숨어!!', '꺄악—!']), 2.2);
       const dd = Math.hypot(lk.l.fx - m.x, lk.l.fz - m.z);
       if (dd < 1.9 || lk.d < 2.3) {
         m.hidden = true; m.state = 'hide';
@@ -521,11 +608,28 @@
 
       for (let i = 0; i < this.members.length; i++) {
         const m = this.members[i];
+        if (m.sayT > 0) { m.sayT -= dt; if (m.sayT <= 0) m.say = ''; }
+        if (!m.alive) { m.status = '사망'; continue; }
         m.quietT = Math.max(0, m.quietT - dt);
         m.sprintT = Math.max(0, m.sprintT - dt);
         m.lookT = Math.max(0, m.lookT - dt);
         m.doorT = Math.max(0, m.doorT - dt);
+        m.fleeT = Math.max(0, (m.fleeT || 0) - dt);
         if (m.hideUntil != null) { m.hideUntil -= dt; if (m.hideUntil <= 0) { m.hidden = false; m.hideUntil = null; m.state = 'explore'; m.hasTarget = false; } }
+
+        /* 괴물·러시 피격 — 잡히면 실제로 사망한다 */
+        for (const c of (G.creatures || [])) {
+          if (c.kind === 'rush' && G.evtPhase === 'pass' && !m.hidden && Math.hypot(c.x - m.x, c.z - m.z) < 1.3) {
+            this.kill(m, '러시에게 붙잡혔다', G);
+            break;
+          }
+          if (c.kind === 'chase' && !m.hidden) {
+            const dmc = Math.hypot(c.x - m.x, c.z - m.z);
+            if (dmc < 1.05) { this.kill(m, '그림자에게 잡혔다', G); break; }
+            if (dmc < 5.2 && m.state !== 'flee' && m.state !== 'hide') this.fleeFromMonster(m, c, G);
+          }
+        }
+        if (!m.alive) { m.status = '사망'; continue; }
 
         /* 위험 대응 — 스스로 숨는다 */
         if (danger) {
@@ -538,7 +642,9 @@
             }
           }
         } else if (m.state === 'flee' || m.state === 'hide' || m.state === 'crouch') {
-          if (m.hideUntil == null || m.hideUntil <= 0) {
+          if (m.fleeT > 0) {
+            /* 괴물 추격에서 도망치는 중 — 시간이 될 때까지 유지 */
+          } else if (m.hideUntil == null || m.hideUntil <= 0) {
             if (m.hidden && (G.evt === null || G.evtPhase === 'pass')) {
               m.hidden = false; m.state = 'explore'; m.hasTarget = false; m.thinkT = 0.2;
             } else if (!m.hidden) { m.state = 'explore'; m.hasTarget = false; }
@@ -591,6 +697,7 @@
             if (Math.hypot(m.x - this.fuse.x, m.z - this.fuse.z) < 1.05) {
               this.fuse.taken = true; this.fuse.by = m.id; this.fuseHolder = m;
               m.carry = 'fuse';
+              this.bubble(m, '퓨즈 찾았다!', 2.4);
               this.say('찾았다! 퓨즈. 이리 와.', true);
               G.fuseFound = true;
             }
@@ -601,9 +708,11 @@
           if (Math.hypot(m.x - P.x, m.z - P.z) < 1.55) {
             if (m.carry === 'fuse') {
               G.hasFuse = true; this.fuseTaken = true;
+              this.bubble(m, '퓨즈 여기!', 2.2);
               this.say('퓨즈 여기! 문 열 수 있어.', true);
             } else if (m.carry === 'battery') {
               G.battery = Math.min(100, (G.battery || 0) + 34);
+              this.bubble(m, '배터리 받아.', 2.2);
               this.say('배터리 챙겨. 손전등에 넣어.', true);
               NS.Audio && NS.Audio.play && NS.Audio.play('locked', { vol: 0.16, rate: 1.6 });
             }
@@ -627,6 +736,20 @@
           } else if (st === 'gosearch') { m.state = 'explore'; }
         }
 
+        /* 이동 — 멀면 복도 중심 경로(척추)를 따라가고, 가까우면 목표로 직진 */
+        if (!m.hidden && st !== 'hold' && st !== 'crouch' && st !== 'follow' && st !== 'lead' && !(this.mode === 'follow') && !(this.mode === 'lead')) {
+          const straight = Math.hypot(tx - m.x, tz - m.z);
+          if (straight > 1.2) {
+            const tProg = this.progressOf(tx, tz, S), mProg2 = this.progressOf(m.x, m.z, S);
+            const diff = tProg - mProg2;
+            const los = lineOfSight(S, m.x, m.z, tx, tz);
+            if (Math.abs(diff) > 0.6 || !los) {
+              const wp = this.pathAhead(S, mProg2, tProg, 2.4);
+              if (Math.hypot(wp.x - m.x, wp.z - m.z) > 0.25) { tx = wp.x; tz = wp.z; }
+            }
+          }
+        }
+
         /* 이동 */
         let dx = tx - m.x, dz = tz - m.z;
         const dist = Math.hypot(dx, dz);
@@ -636,18 +759,28 @@
           m.vx *= 0.7; m.vz *= 0.7;
         } else if (dist > 0.42) {
           dx /= dist; dz /= dist;
+          // 막혔을 때는 옆으로 틀어서 장애물을 돌아간다
+          if (m.dodgeT > 0) {
+            m.dodgeT -= dt;
+            const da = Math.atan2(dx, dz) + (m.dodgeDir || 1) * 1.15;
+            dx = Math.sin(da); dz = Math.cos(da);
+          }
           m.vx += (dx * want - m.vx) * Math.min(1, dt * 7);
           m.vz += (dz * want - m.vz) * Math.min(1, dt * 7);
           const r = collide(S, m.x + m.vx * dt, m.z + m.vz * dt, 0.26);
           const moved = Math.hypot(r.x - m.x, r.z - m.z);
           m.x = r.x; m.z = r.z;
-          if (moved < 0.02) { m.stuck += dt; } else m.stuck = Math.max(0, m.stuck - dt);
+          if (moved < 0.02) {
+            m.stuck += dt;
+            if (m.stuck > 0.3 && m.dodgeT <= 0) { m.dodgeT = 0.75; m.dodgeDir = -(m.dodgeDir || 1); m.stuck = 0.1; }
+          } else m.stuck = Math.max(0, m.stuck - dt);
           if (Math.hypot(m.vx, m.vz) > 0.2) m.yaw = Math.atan2(m.vx, m.vz);
         } else {
           m.vx *= 0.82; m.vz *= 0.82;
-          // 도착 후 두리번
+          // 도착 후 두리번 — 자율 수색은 오래 서 있지 않고 바로 다음 구석으로 간다
           const look = m.yaw + Math.sin(G.time * 0.8 + i) * dt * 1.6;
           m.yaw = st === 'hold' ? m.yaw : look;
+          if (st === 'explore' && this.mode === 'free' && m.thinkT > 0.35) m.thinkT = 0.15 + Math.random() * 0.5;
         }
         m.phase += dt * (0.7 + Math.hypot(m.vx, m.vz) * 2.4);
 
@@ -664,38 +797,37 @@
           m.yaw += angNorm(backYaw - m.yaw) * Math.min(1, dt * 2.2);
         }
 
-        /* 플레이어/동료와 겹치지 않게 */
+        /* 플레이어/동료와 겹치지 않게 — 앞을 막지 않을 정도로만, 뒤에 있으면 가까이 있어도 된다 */
         const pdx = m.x - P.x, pdz = m.z - P.z;
         const pdist = Math.hypot(pdx, pdz);
-        const minD = m.carry ? 0.9 : (this.mode === 'follow' ? 1.75 : this.spacer);
+        const frontDot = pdist > 1e-3 ? (pdx * Math.sin(P.yaw) + pdz * Math.cos(P.yaw)) / pdist : 0;
+        const minD = m.carry ? 0.9 : (this.mode === 'follow' ? 1.75 : (frontDot > 0 ? 2.1 : 0.95));
         if (pdist < minD && pdist > 1e-3) {
-          const k = (minD - pdist) / pdist;
-          m.x += pdx * k; m.z += pdz * k;
+          const k = Math.min(minD - pdist, 0.15) / pdist;
+          const pr = collide(S, m.x + pdx * k, m.z + pdz * k, 0.24);
+          m.x = pr.x; m.z = pr.z;
         }
-        // 플레이어 시야 정면 가리지 않기 — 앞에 서 있으면 옆/뒤로 비켜난다
-        if (!m.carry && pdist < 4.8 && pdist > 1e-3) {
-          const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
-          const dot = (pdx * fx + pdz * fz) / pdist;      // 앞쪽(+1) / 뒤쪽(-1)
-          if (dot > 0.05) {
+        // 플레이어 시야 정면 가리지 않기 — 앞에 서 있으면 옆으로 작게 비켜난다 (벽을 뚫지 않게 속도 제한)
+        if (!m.carry && pdist < 2.8 && pdist > 1e-3) {
+          const dot = frontDot;                              // 앞쪽(+1) / 뒤쪽(-1)
+          if (dot > 0.3) {
             const lat = (pdx * Math.cos(P.yaw) - pdz * Math.sin(P.yaw));
             const side = lat !== 0 ? Math.sign(lat) : m.side;
             const rx = Math.cos(P.yaw) * side, rz = -Math.sin(P.yaw) * side;
-            const press = dt * (2.4 + dot * 5.5) * (pdist < 3 ? 1.8 : 1);
-            let rr3 = collide(S, m.x + rx * press, m.z + rz * press, 0.24);
-            let moved = Math.hypot(rr3.x - m.x, rr3.z - m.z);
-            if (moved < press * 0.4) {
-              const rr4 = collide(S, m.x - rx * press, m.z - rz * press, 0.24);
-              if (Math.hypot(rr4.x - m.x, rr4.z - m.z) > moved) { rr3 = rr4; moved = Math.hypot(rr4.x - m.x, rr4.z - m.z); }
-            }
-            m.x = rr3.x; m.z = rr3.z;
-            // 좁은 복도라 옆으로 못 비키면 → 뒤로 지나가게 목표를 바꿔준다
-            if (moved < press * 0.35 && pdist < 3.4 && !m.hidden) {
-              const p = pointOnPath(S.path, clamp(pprog - 3.2 - (i % 3) * 0.9, 0.6, total - 1));
-              m.tx = p.x + Math.cos(P.yaw) * m.side * 0.5;
-              m.tz = p.z - Math.sin(P.yaw) * m.side * 0.5;
+            const press = Math.min(0.06, dt * (1.2 + dot * 2.2));
+            const rr3 = collide(S, m.x + rx * press, m.z + rz * press, 0.26);
+            const moved = Math.hypot(rr3.x - m.x, rr3.z - m.z);
+            if (moved > press * 0.4) { m.x = rr3.x; m.z = rr3.z; }
+            else if (pdist < 2.2 && !m.hidden) {
+              // 좁아서 옆으로 못 비키면 → 뒤로 지나가게 목표를 바꿔준다 (플레이어 개인 공간 밖으로)
+              const dBack = pprog - 3.2 - (i % 3) * 0.8;
+              const dT = dBack > 1.2 ? dBack : (pprog + 3.2 + (i % 3) * 0.8);
+              const p = pointOnPath(S.path, clamp(dT, 0.5, total - 0.8));
+              m.tx = p.x + Math.cos(P.yaw) * m.side * 0.45;
+              m.tz = p.z - Math.sin(P.yaw) * m.side * 0.45;
               m.hasTarget = true;
               m.state = 'explore';
-              m.thinkT = 1.2;
+              m.thinkT = 1.0;
             }
           }
         }
@@ -710,6 +842,7 @@
         }
         const rr2 = collide(S, m.x, m.z, 0.24);
         m.x = rr2.x; m.z = rr2.z;
+        m.status = this.statusOf(m);
 
         // 오래 막히면 목표 재설정
         if (m.stuck > 2.2 && !m.hidden) {
@@ -722,6 +855,13 @@
           const p = pointOnPath(S.path, Math.max(0.5, pprog - 2));
           m.x = p.x + (Math.random() - 0.5); m.z = p.z + (Math.random() - 0.5);
         }
+      }
+
+      // 생존자 수가 바뀌면 HUD 갱신
+      const aliveN = this.members.filter(m => m.alive).length;
+      if (G.squadAlive !== aliveN) {
+        G.squadAlive = aliveN;
+        if (this.onDeath) this.onDeath(aliveN);
       }
 
       // 플레이어가 퓨즈 근처면 줍기
@@ -748,8 +888,8 @@
       if (!this.members.length) return null;
       if (this.fuse && this.fuse.taken) return null;
       let m = this.seeker != null ? this.members[this.seeker] : null;
-      if (m && (m.hidden || m.state === 'flee')) m = null;
-      if (!m) m = this.members.find(x => !x.hidden && x.state !== 'flee' && x.state !== 'hide') || null;
+      if (m && (!m.alive || m.hidden || m.state === 'flee')) m = null;
+      if (!m) m = this.members.find(x => x.alive && !x.hidden && x.state !== 'flee' && x.state !== 'hide') || null;
       return m;
     },
 
@@ -760,6 +900,7 @@
       const loot = o.s.loot;
       if (loot === 'battery') {
         if (m) m.carry = 'battery';
+        if (m) this.bubble(m, '배터리 발견!', 2.2);
         if (NS.Audio && NS.Audio.play) NS.Audio.play('locked', { vol: 0.14, rate: 1.8 });
         this.say('여기 배터리 있다. 챙길게.', true);
       } else if (loot === 'note') {
@@ -774,6 +915,23 @@
       for (const o of this.searchables) if (o.s === stageObj) o.done = true;
     },
 
+    /* 경로 위 d 에서 target 방향으로 최대 maxStep 만큼 — 모서리를 넘지 않는 다음 지점 */
+    pathAhead(S, d, target, maxStep) {
+      const p = S.path;
+      let acc = 0;
+      for (let i = 1; i < p.length; i++) {
+        const a = p[i - 1], c = p[i];
+        const len = Math.hypot(c.x - a.x, c.z - a.z) || 0.001;
+        const s0 = acc, s1 = acc + len;
+        acc = s1;
+        if (d >= s0 - 1e-4 && (d < s1 || i === p.length - 1)) {
+          if (target > d) return pointOnPath(p, Math.min(s1, d + maxStep));
+          return pointOnPath(p, Math.max(s0, d - maxStep));
+        }
+      }
+      return pointOnPath(p, clamp(d, 0, S.totalLength));
+    },
+
     /* 자율 모드 목표 배정 — 역할별로 복도 전체를 나눠 맡는다 */
     assignExplore(m, G, pprog) {
       const S = G.stage, total = S.totalLength;
@@ -781,7 +939,7 @@
       switch (m.role) {
         case 'scout': {
           const d = clamp(pprog + 7 + Math.abs(m.bias) * 9 + r * 3, 1.2, total - 1.4);
-          const p = sideAt(S, d, m.side * (0.4 + r * 0.8));
+          const p = sideAt(S, d, m.side * (0.15 + r * 0.7));
           m.tx = p.x; m.tz = p.z;
           break;
         }
@@ -790,28 +948,30 @@
           const sp = this.nearestSearchable(m);
           if (sp && Math.hypot(sp.s.x - m.x, sp.s.z - m.z) < 14) { m.tx = sp.s.x; m.tz = sp.s.z; break; }
           const d = clamp(pprog + 4 + r * 10, 1.2, total - 1.4);
-          const p = sideAt(S, d, m.side * 1.15);
+          const p = sideAt(S, d, m.side * 0.8);
           m.tx = p.x; m.tz = p.z;
           break;
         }
         case 'doorcheck': {
           const d = Math.min(total - 0.9, pprog + 15);
-          const p = sideAt(S, d, m.side * 0.8);
+          const p = sideAt(S, d, m.side * 0.7);
           m.tx = p.x; m.tz = p.z;
           break;
         }
         case 'rear': {
           const d = clamp(pprog - 3.2 - Math.abs(m.bias) * 6 - r * 2, 0.9, total - 1.2);
-          const p = sideAt(S, d, m.side * (0.5 + r * 0.9));
+          const p = sideAt(S, d, m.side * (0.15 + r * 0.65));
           m.tx = p.x; m.tz = p.z;
           break;
         }
         default: { // flank — 뒤따르며 주변을 살핀다
           const d = clamp(pprog - 1.8 - r * 4.2, 0.9, total - 1.2);
-          const p = sideAt(S, d, m.side * (0.55 + r * 0.5));
+          const p = sideAt(S, d, m.side * (0.2 + r * 0.55));
           m.tx = p.x; m.tz = p.z;
         }
       }
+      // 목표가 벽·소품 안이면 꺼내기
+      { const tg = collide(S, m.tx, m.tz, 0.32); m.tx = tg.x; m.tz = tg.z; }
       m.hasTarget = true;
       // 목표가 플레이어 코앞 정면이면 — 좁은 복도에서도 시야를 가리지 않게
       const P = G.player;
@@ -820,9 +980,16 @@
       const dep = dx * Math.sin(P.yaw) + dz * Math.cos(P.yaw);
       if (dd < 5.6 && dep > 0) {
         const d2 = (m.role === 'sweep' || m.role === 'scout') ? pprog + 8.5 : pprog - 3.6;
-        const p2 = sideAt(S, clamp(d2, 0.8, total - 1.2), m.side * 0.7);
+        const p2 = sideAt(S, clamp(d2, 0.8, total - 1.2), m.side * 0.55);
         m.tx = p2.x; m.tz = p2.z;
       }
+      // 목표가 플레이어 바로 옆(개인 공간)이면 — 끌러다니다 서 있지 않게 다른 곳으로
+      if (Math.hypot(m.tx - P.x, m.tz - P.z) < 2.6) {
+        const d3 = clamp(pprog + 3.6 + r * 6, 0.9, total - 1.2);
+        const p3 = sideAt(S, d3, m.side * 0.7);
+        m.tx = p3.x; m.tz = p3.z;
+      }
+      { const tg = collide(S, m.tx, m.tz, 0.32); m.tx = tg.x; m.tz = tg.z; }
     },
 
     progressOf(x, z, stage) {

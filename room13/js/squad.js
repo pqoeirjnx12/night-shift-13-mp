@@ -57,9 +57,18 @@
           carry: null, carryBattery: false, stuck: 0, lastX: 0, lastZ: 0,
           flashlight: Math.random() > 0.15, crouch: false, quietT: 0,
           say: '', sayT: 0, variant: i % 4, alive: true, lookT: 0,
-          reportT: 0, fuseGoal: null, keyGoal: null
+          reportT: 0, fuseGoal: null, keyGoal: null, status: '수색 중'
         });
       }
+      // 이미 사망한 동료는 리스폰 후에도 되살아나지 않는다
+      const deadSet = NS.G && NS.G.squadDead;
+      if (deadSet && deadSet.size) {
+        for (const m of this.members) if (deadSet.has(m.id)) {
+          m.alive = false; m.state = 'dead'; m.status = '사망';
+          m.hidden = false; m.path = null; m.vx = 0; m.vz = 0; m.carryBattery = false;
+        }
+      }
+      if (NS.G) NS.G.squadAlive = this.members.filter(m => m.alive).length;
     },
 
     /* ------------------------------------------------------------ 무전 */
@@ -73,14 +82,54 @@
       this.log.push({ t: Date.now(), text: line });
       if (this.log.length > 60) this.log.shift();
       this.voiceLine = { text: line, t: 3.4 };
+      if (m) this.bubble(m, text, 2.6);
       if (this.onSay) this.onSay(line);
     },
 
-    quiet() { return this.members.length > 0 && this.members.every(m => m.quietT > 0); },
+    /* 머리 위 짧은 상황 말풍선 */
+    bubble(m, text, dur) {
+      if (!m || !m.alive || !text) return;
+      m.say = String(text).slice(0, 26);
+      m.sayT = dur || 2.4;
+    },
+
+    /* 지금 뭘 하는지 한눈에 보이는 짧은 상태 */
+    statusOf(m) {
+      if (!m || !m.alive) return '사망';
+      if (m.hidden || m.state === 'hidden' || m.state === 'crouch') return '은신 중';
+      if (m.state === 'flee') return '도망 중';
+      const moving = Math.hypot(m.vx || 0, m.vz || 0) > 0.3;
+      if (m.carryBattery) return '이동 중';
+      if (m.state === 'follow' || m.state === 'lead' || m.state === 'goto') return moving ? '이동 중' : '수색 중';
+      if (m.state === 'hold') return '대기 중';
+      return '수색 중';
+    },
+
+    /* 그림자 당직자·배회 개체에게 잡힘 — 실제로 탈락한다 */
+    kill(m, why, G) {
+      if (!m || !m.alive) return;
+      G = G || NS.G;
+      m.alive = false; m.state = 'dead'; m.status = '사망';
+      m.hidden = false; m.hideLocker = null; m.path = null; m.vx = 0; m.vz = 0;
+      m.say = '으아악—!'; m.sayT = 2.8; m.carryBattery = false; m.crouch = false;
+      if (G) {
+        if (!G.squadDead) G.squadDead = new Set();
+        G.squadDead.add(m.id);
+        G.squadAlive = this.members.filter(x => x.alive).length;
+      }
+      const line = m.name + ': 으아악—! (' + (why || '붙잡혔다') + ') 무전 끊김';
+      this.log.push({ t: Date.now(), text: line });
+      if (this.log.length > 60) this.log.shift();
+      this.voiceLine = { text: line, t: 3.2 };
+      if (this.onSay) this.onSay(line);
+      if (this.onDeath) this.onDeath(G ? G.squadAlive : 0);
+    },
+
+    quiet() { return this.members.length > 0 && this.members.some(m => m.alive && m.quietT > 0) && this.members.every(m => !m.alive || m.quietT > 0); },
 
     speaker() {
       const awake = this.members.filter(m => !m.hidden && m.alive);
-      if (!awake.length) return this.members[0] || null;
+      if (!awake.length) return null;
       const P = NS.G && NS.G.player;
       if (P) {
         let best = awake[0], bd = 1e9;
@@ -302,8 +351,9 @@
     },
 
     fleeToLocker(m, forced) {
-      if (m.hidden) return;
-      const lk = this.nearestLocker(m, 9);
+      if (m.hidden || !m.alive) return;
+      const lk = this.nearestLocker(m, 15);
+      this.bubble(m, pick(['꺄악—! 숨어!!', '저기 온다! 사물함으로!', '숨자!!']), 2.0);
       if (!lk) { m.crouch = true; m.path = null; m.state = 'crouch'; return; }
       if (lk.d < 1.6) {
         m.hidden = true; m.hideLocker = lk.l; m.state = 'hidden';
@@ -366,24 +416,54 @@
       const proctor = G.proctor;
       const danger = !!(proctor && (proctor.state === 'chase' || (Math.hypot(proctor.x - P.x, proctor.z - P.z) < 7 && proctor.alert > 0.2)));
       for (const m of this.members) {
-        if (!m.alive) continue;
+        if (m.sayT > 0) { m.sayT -= dt; if (m.sayT <= 0) m.say = ''; }
+        if (!m.alive) { m.status = '사망'; continue; }
         m.quietT = Math.max(0, m.quietT - dt);
         m.lookT = Math.max(0, m.lookT - dt);
         if (m.hidden) {
           m.hideT += dt;
+          m.status = '은신 중';
           // 위험이 지나가면 나온다
           const safe = !proctor || (proctor.state !== 'chase' && Math.hypot(proctor.x - m.x, proctor.z - m.z) > 9);
           if (safe && m.hideT > 3.4) { m.hidden = false; m.state = 'explore'; m.path = null; }
           continue;
         }
-        // 위험 → 은신
+
+        /* 잡히면 실제로 사망 — 그림자 당직자(추격 중)·배회 개체(추격 중)에게 붙잡혔을 때 */
+        if (proctor && proctor.stun <= 0 && proctor.state === 'chase') {
+          const pdh = Math.hypot(proctor.x - m.x, proctor.z - m.z);
+          if (pdh < 1.15) { this.kill(m, '그림자 당직자', G); continue; }
+        }
+        for (const w of (G.prowlers || [])) {
+          if (w.stun > 0 || w.state !== 'chase') continue;
+          if (Math.hypot(w.x - m.x, w.z - m.z) < 1.0) { this.kill(m, '어둠 속의 무언가', G); break; }
+        }
+        if (!m.alive) continue;
+
+        // 위험 → 은신 (당직자·배회 개체가 가까워지면 비명과 함께 실제로 도망)
         const md = proctor ? Math.hypot(proctor.x - m.x, proctor.z - m.z) : 1e9;
-        if (proctor && (proctor.state === 'chase' && md < 9 || md < 3.2 && proctor.alert > 0.5)) {
+        let threat = proctor && proctor.stun <= 0 && ((proctor.state === 'chase' && md < 9) || md < 3.6);
+        for (const w of (G.prowlers || [])) {
+          if (w.stun > 0) continue;
+          const wd = Math.hypot(w.x - m.x, w.z - m.z);
+          if (wd < (w.state === 'chase' ? 7 : 2.6)) threat = true;
+        }
+        if (threat) {
           if (m.state !== 'flee' && m.state !== 'hidden') this.fleeToLocker(m);
-          if (m.state === 'flee' || m.state === 'hidden') { /* 아래 이동 처리 */ }
+          if (m.state === 'flee') {
+            // 달려가는 중에 사물함에 닿으면 들어간다
+            const lk = this.nearestLocker(m, 15);
+            if (lk && lk.d < 1.5) {
+              m.hidden = true; m.hideLocker = lk.l; m.state = 'hidden';
+              m.x = lk.l.fx; m.z = lk.l.fz; m.vx = m.vz = 0; m.path = null; m.hideT = 0;
+              this.bubble(m, '…숨었다', 1.6);
+              continue;
+            }
+          }
         } else if (m.state === 'flee') {
           m.state = 'explore'; m.path = null;
         }
+        if (m.hidden) { m.status = '은신 중'; continue; }
 
         m.thinkT -= dt;
         if (m.thinkT <= 0) {
@@ -435,10 +515,39 @@
             m.phase += dt * (speed > 3 ? 5.2 : 3.6);
             m.vx = Math.sin(m.yaw) * speed; m.vz = Math.cos(m.yaw) * speed;
           }
-          if (!m.path.length) m.path = null;
+          if (!m.path.length) {
+            m.path = null;
+            // 도착하면 오래 서 있지 않고 바로 다음 구석으로
+            if (m.state === 'goto' && m.thinkT > 0.3) m.thinkT = 0.15 + Math.random() * 0.4;
+          }
         } else if (m.state === 'hold' || m.state === 'crouch') {
           m.vx = m.vz = 0;
           if (m.lookT > 0) m.yaw += Math.sin((G.time || 0) * 3) * dt * 1.4;
+        }
+
+        // 플레이어를 막지 않게 비켜준다 (정면은 옆/뒤로)
+        if (m.state !== 'follow' && m.state !== 'lead') {
+          const pdx = m.x - P.x, pdz = m.z - P.z, pdist = Math.hypot(pdx, pdz);
+          if (pdist > 1e-3 && pdist < 0.95) {
+            const k = Math.min(0.95 - pdist, 0.15) / pdist;
+            const cc = collide(stage, m.x + pdx * k, m.z + pdz * k, 0.34);
+            m.x = cc.x; m.z = cc.z;
+          } else if (pdist > 1e-3 && pdist < 3.2) {
+            const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
+            const dot = (pdx * fx + pdz * fz) / pdist;
+            if (dot > 0.2) {
+              const lat = pdx * Math.cos(P.yaw) - pdz * Math.sin(P.yaw);
+              const side = lat >= 0 ? 1 : -1;
+              const rx = Math.cos(P.yaw) * side, rz = -Math.sin(P.yaw) * side;
+              const press = Math.min(0.06, dt * (1.6 + dot * 3.2));
+              const c1 = collide(stage, m.x + rx * press, m.z + rz * press, 0.34);
+              if (Math.hypot(c1.x - m.x, c1.z - m.z) > press * 0.35) { m.x = c1.x; m.z = c1.z; }
+              else {
+                const c2 = collide(stage, m.x - fx * press, m.z - fz * press, 0.34);
+                m.x = c2.x; m.z = c2.z;
+              }
+            }
+          }
         }
 
         // 끼임 감지
@@ -453,8 +562,15 @@
           }
         }
 
-        // 아이템 줍기
+        // 아이템 줍기 · 상태 갱신
         this.tryPickup(m, G, dt);
+        m.status = this.statusOf(m);
+      }
+      // 생존자 수 변동 알림
+      const aliveN = this.members.filter(m => m.alive).length;
+      if (G.squadAlive !== aliveN) {
+        G.squadAlive = aliveN;
+        if (this.onDeath) this.onDeath(aliveN);
       }
     },
 
