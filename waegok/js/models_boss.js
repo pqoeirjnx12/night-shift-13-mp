@@ -612,20 +612,29 @@
       T.box(0.1, 0.07, 0.22, shoe, 0, -0.42, 0.05, shin);
       legs.push({ up: l, shin: shin });
     });
-    // 손전등 빛줄기 (동료가 앞을 비추는 연출)
-    const beam = new THREE.Mesh(new THREE.ConeGeometry(0.5, 2.4, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
-    beam.position.set(0.24, 1.1, 1.3); beam.rotation.x = PI / 2; rig.add(beam);
-    g.userData.parts = { rig: rig, arms: arms, legs: legs, head: head, beam: beam };
+    // 손전등 빛줄기 (동료가 앞을 비추며 수색·도망한다 — 스캔 중 좌우로 쓸어 비춘다)
+    const beamPivot = new THREE.Group(); beamPivot.position.set(0.24, 1.25, 0.05); rig.add(beamPivot);
+    const beam = new THREE.Mesh(new THREE.ConeGeometry(0.58, 3.0, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    beam.rotation.x = -PI / 2; beam.position.z = 1.5; beamPivot.add(beam);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfff2cc }));
+    lamp.position.set(0.24, 1.3, 0.35); rig.add(lamp);
+    g.userData.parts = { rig: rig, arms: arms, legs: legs, head: head, beam: beam, beamPivot: beamPivot };
     g.userData.anim = function (t, dt, grp, e) {
       const moving = e && e.moving;
-      const ph = moving ? t * 9 : t * 1.4;
-      const amp = moving ? 0.65 : 0.05;
+      const fleeing = e && e.fleeing;
+      const scanning = e && e.state === 'search';
+      const ph = moving ? t * (fleeing ? 13 : 9) : t * 1.4;
+      const amp = moving ? (fleeing ? 0.85 : 0.65) : 0.05;
       legs[0].up.rotation.x = sin(ph) * amp; legs[1].up.rotation.x = -sin(ph) * amp;
       legs[0].shin.rotation.x = Math.max(0, -sin(ph)) * amp * 0.9; legs[1].shin.rotation.x = Math.max(0, sin(ph)) * amp * 0.9;
       arms[0].up.rotation.x = -sin(ph) * amp * 0.7; arms[1].up.rotation.x = sin(ph) * amp * 0.7;
       rig.position.y = moving ? Math.abs(sin(ph)) * 0.04 : sin(t * 1.4) * 0.008;
-      beam.material.opacity = 0.07 + 0.05 * (0.6 + 0.4 * sin(t * 2.7));
-      head.rotation.y = sin(t * 0.7 + idx) * 0.25;
+      const sweep = scanning ? sin(t * 2.2 + idx) * 0.72 : fleeing ? sin(t * 10) * 0.14 : sin(t * 1.2 + idx) * 0.3;
+      beamPivot.rotation.y = sweep;
+      beam.material.opacity = (fleeing ? 0.13 : scanning ? 0.11 : 0.07) + 0.05 * (0.6 + 0.4 * sin(t * 2.7 + idx));
+      beam.material.color.setHex(fleeing ? 0xffb090 : 0xbfe0ff);
+      head.rotation.y = sweep * 0.55;
+      lamp.visible = e ? e.flashOn !== false : true;
     };
     return g;
   };

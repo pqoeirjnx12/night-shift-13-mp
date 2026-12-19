@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>왜곡</title>
-<link rel="stylesheet" href="css/game.css">
+<link rel="stylesheet" href="css/game.css?v=4">
 </head>
 <body>
 <div id="app">
@@ -47,6 +47,11 @@
           <span id="obj-mark">◈</span>
           <div class="obj-txt"><b id="obj-text">목표</b><small id="obj-tip"></small></div>
         </div>
+        <div id="auto-badge" class="hidden" title="AI 자동 플레이 학습 상태">
+          <div class="ab-head"><i class="ab-dot"></i><b>AI 자동</b><span id="auto-badge-text">대기</span></div>
+          <div class="ab-lvrow"><em id="auto-lv" class="ab-lv">Lv.1 · 1회차 · 학습 중</em><button id="auto-reset" class="ab-reset" title="AI 학습 초기화 (배운 기록 지우기)" aria-label="AI 학습 초기화">↺</button></div>
+        </div>
+        <div id="ally-list" class="hidden" aria-live="polite"></div>
         <div id="toasts"></div>
       </div>
       <div class="hud-right">
@@ -113,6 +118,7 @@
       </div>
     </div>
 
+    <div id="ally-tags"></div>
     <div id="hint-pc">WASD 이동 · Shift 달리기 · 마우스 드래그/클릭 시점 · F 조사 · Q 부적 퇴마 · R 손전등 · J 수첩 · T 자동 · Esc 일시정지</div>
     <div id="hint-touch" class="touch-only">왼쪽 아무 곳이나 드래그해 이동 · 오른쪽 드래그로 시점 · 대상을 보면 조사</div>
     <div id="crosshair"></div>
@@ -298,7 +304,8 @@
         <div class="help hidden" id="help">
           <div><b>PC</b> WASD 이동 · Shift 달리기 · 마우스 드래그(또는 클릭 후 이동) 시점 · F 조사/줍기 · Q 부적 퇴마 · R 손전등 · J 수첩 · T 자동 · Esc 일시정지</div>
           <div><b>모바일</b> 왼쪽 조이스틱 이동 · 오른쪽 화면 드래그 시점 · 원형 버튼(달리기/라이트/조사/부적)</div>
-          <div><b>자동</b> 오른쪽 위 <b>자동</b> 버튼(PC는 T)을 누르면 AI가 1~6장을 대신 플레이한다. 직접 조작하면 잠시 양보하고, 다시 누르면 꺼진다.</div>
+          <div><b>자동</b> 오른쪽 위 <b>자동</b> 버튼(PC는 T)을 누르면 AI가 1~6장을 대신 플레이한다. 플레이할수록 위험 지형과 성공 경로를 학습해 더 잘 피하고, 배지의 ↺로 학습 기록을 지울 수 있다. 직접 조작하면 잠시 양보하고, 다시 누르면 꺼진다.</div>
+          <div><b>AI 동료</b> 로비에서 AI 동료 수를 고르면 단서·목표 지점을 찾아 손전등을 비추며 수색하고, 괴물이 다가오면 비명을 지르며 도망친다. 잡히면 실제로 끌려가 사망하며 챕터를 다시 시작해도 되살아나지 않는다(로비에서 새로 출발하면 다시 합류).</div>
           <div><b>스토리</b> 1장 학교 → 2장 봉인지 → 3장 왜곡 미로(손박령) → 4장 영혼계(시네온나) → 5장 왜곡된 학교 → 6장 수영장(수달귀). 챕터를 깨면 자동 저장된다.</div>
           <div><b>전투</b> 부적(Q)은 손박령을 잠시 물러나게 하고, 악귀를 즉시 퇴마하며, 보스의 원념을 깎는다. 빗나간 부적은 바닥에서 다시 주울 수 있다.</div>
           <div><b>보스</b> 손박령은 빛을 비추면 잠깐 움찔하지만, 오래 비추면 역으로 덮친다. 시네온나는 시선을 고정한 뒤 마주 보면 돌진하고, 피하면 순간이동한다. 수달귀는 잠수해 거품만 보이다 튀어나오며, 물결 공격 직후 이마의 봉인 인장이 드러난다(부적 2배).</div>
@@ -328,20 +335,20 @@
   </div>
 </div>
 
-<script src="js/vendor/three.min.js"></script>
-<script src="js/vendor/peerjs.min.js"></script>
-<script src="js/util.js"></script>
-<script src="js/story.js"></script>
-<script src="js/tex.js"></script>
-<script src="js/worlds.js"></script>
-<script src="js/models.js"></script>
-<script src="js/models_boss.js"></script>
-<script src="js/gl3d.js"></script>
-<script src="js/rc2d.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/net.js"></script>
-<script src="js/game.js"></script>
-<script src="js/auto.js"></script>
-<script src="js/ui.js"></script>
+<script src="js/vendor/three.min.js?v=4"></script>
+<script src="js/vendor/peerjs.min.js?v=4"></script>
+<script src="js/util.js?v=4"></script>
+<script src="js/story.js?v=4"></script>
+<script src="js/tex.js?v=4"></script>
+<script src="js/worlds.js?v=4"></script>
+<script src="js/models.js?v=4"></script>
+<script src="js/models_boss.js?v=4"></script>
+<script src="js/gl3d.js?v=4"></script>
+<script src="js/rc2d.js?v=4"></script>
+<script src="js/audio.js?v=4"></script>
+<script src="js/net.js?v=4"></script>
+<script src="js/game.js?v=4"></script>
+<script src="js/auto.js?v=4"></script>
+<script src="js/ui.js?v=4"></script>
 </body>
 </html>

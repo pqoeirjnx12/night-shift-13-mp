@@ -23,6 +23,7 @@
   G.items = [];
   G.enemies = [];
   G.allies = [];
+  G.allyDown = {};        // 이번 런에서 끌려간 AI 동료 슬롯 — 리스폰·재시작해도 되살아나지 않는다
   G.doors = {};
   G.fx = { flicker: 1, flashFlicker: 1, danger: 0, blackout: 0, talismanT: 0, powerDip: 1 };
   G.warn = null;
@@ -167,11 +168,42 @@
     }
     // 동료
     const aiN = (G.cfg.mode === 'solo' ? G.cfg.aiCount : G.cfg.aiCount) || 0;
-    if (aiN > 0 && ch !== 4 && ch !== 6) {
-      const spots = [[1.8, 1.8], [2.6, 1.8], [1.8, 2.6], [3.4, 1.8], [1.8, 3.4], [4.2, 1.8]];
+    if (aiN > 0) {
+      // 챕터별로 플레이어 스폰 주변의 실제 설 수 있는 바닥을 찾아 배치한다 (벽 안에 끼는 동료 방지)
+      const spots = [];
+      const used = [];
+      const okSpot = function (x, z) {
+        if (!canStand(x, z, 0.3)) return false;
+        if (G.ch === 6 && waterAt(x, z)) return false;
+        for (let u = 0; u < used.length; u++) if (U.dist(used[u][0], used[u][1], x, z) < 0.95) return false;
+        return true;
+      };
+      const base = def.spawn || { x: 2, z: 2 };
+      const offs = [[1.3, 0], [-1.3, 0], [0, 1.3], [0, -1.3], [1.3, 1.3], [-1.3, 1.3], [1.3, -1.3], [-1.3, -1.3],
+        [2.3, 0], [-2.3, 0], [0, 2.3], [0, -2.3], [2.3, 2.3], [-2.3, 2.3], [2.3, -2.3], [-2.3, -2.3], [3.2, 0], [-3.2, 0], [0, 3.2], [0, -3.2]];
+      for (let oi = 0; oi < offs.length && spots.length < 6; oi++) {
+        const x = base.x + offs[oi][0], z = base.z + offs[oi][1];
+        if (!okSpot(x, z)) continue;
+        spots.push([x, z]); used.push([x, z]);
+      }
+      for (let rr = 1; rr < G.mapArr.length - 1 && spots.length < 6; rr++) {
+        for (let cc = 1; cc < G.mapArr[rr].length - 1 && spots.length < 6; cc++) {
+          if (G.mapArr[rr][cc] !== '.') continue;
+          const x = cc + 0.5, z = rr + 0.5;
+          if (U.dist(x, z, base.x, base.z) > 7) continue;
+          if (!okSpot(x, z)) continue;
+          spots.push([x, z]); used.push([x, z]);
+        }
+      }
       for (let i = 0; i < Math.min(aiN, 6); i++) {
+        if (G.allyDown && G.allyDown[i]) continue;   // 끌려간 동료는 챕터를 다시 시작해도 돌아오지 않는다
+        if (!spots.length) break;
         const sp = spots[i % spots.length];
-        G.allies.push({ x: sp[0], z: sp[1], a: 0, idx: i, moving: false, tx: sp[0], tz: sp[1], wait: 1 + i * 0.4, role: ['탐색', '수색', '경계'][i % 3] });
+        G.allies.push({
+          x: sp[0], z: sp[1], a: def.spawn ? (def.spawn.a || 0) : 0, idx: i, slot: i, name: '동료 ' + (i + 1), moving: false, tx: sp[0], tz: sp[1], wait: 1 + i * 0.4,
+          role: ['탐색', '수색', '경계'][i % 3], state: 'search', status: '수색 중', fleeing: false, flashOn: true,
+          say: '', sayT: 0, throwCd: 1.2 + i * 0.7, screamCd: 0, scanT: 0, path: null, pathI: 0, pathT: 0, target: null, targetKey: '', done: {},
+        });
       }
     }
     if (WG.GLBoss) WG.GLBoss.reset();
@@ -537,6 +569,7 @@
   G.die = function (why) {
     if (G.phase === 'dead') return;
     G.phase = 'dead';
+    if (WG.Auto && WG.Auto.onDie) WG.Auto.onDie(why || '의식이 끊겼다');   // AI 학습: 사망 위치 위험도
     WG.UI.showDeath(why || '의식이 끊겼다');
     WG.Audio.play('death', 1.0);
     if (WG.GL && WG.GL.ok) WG.GL.shake(1.0);
@@ -565,6 +598,7 @@
     };
     G.invuln = Math.max(G.invuln || 0, 1.8);
     G.enemies.push(b); G.boss4 = b;
+    if (WG.Auto && WG.Auto.onBossSpawn) WG.Auto.onBossSpawn('cinaonna');
     WG.UI.bossBar('중간보스 · 시네온나', 10, 10, '👤');
     WG.UI.toast('시네온나가 나타났다! 시선을 고정하면 마주 보지 마라 — 피하면 순간이동한다.', 'warn');
     WG.Audio.play('boss', 1.0);
@@ -580,6 +614,7 @@
     G.invuln = Math.max(G.invuln || 0, 1.6);
     const pp = G.player; b.x = 15.5; b.z = pp.z < 12 ? 15.5 : 7.5;
     G.boss6 = b;
+    if (WG.Auto && WG.Auto.onBossSpawn) WG.Auto.onBossSpawn('otter');
     WG.UI.bossBar('최종보스 · 수달귀', b.hp, b.maxHp, '🌊');
     WG.UI.toast('수면이 갈라진다. 수달귀가 깨어났다! 봉인 3곳이 풀려 이마의 약점이 드러났다.', 'warn');
     WG.Audio.play('boss', 1.0);
@@ -656,6 +691,7 @@
     const vul = hit.type === 'otter' && hit.vulnerable > 0;
     hit.hp -= hit.type === 'imp' ? 3 : (vul ? 2 : 1);
     hit.stun = hit.type === 'hand' ? 2.2 : (vul ? 1.2 : 0.5);
+    if (WG.Auto && WG.Auto.onBossHit) WG.Auto.onBossHit(hit.type, vul);   // AI 학습: 부적 명중·약점 보상
     // 붉은 한자 인장 폭발 + 슬로우 히트스톱 + 화면 진동 + 정화음
     const hy = hit.type === 'otter' ? 2.2 : hit.type === 'cinaonna' ? 1.9 : hit.type === 'hand' ? 1.2 : 0.9;
     if (WG.GL && WG.GL.ok) {
@@ -698,6 +734,7 @@
   }
 
   G.onBoss4Dead = function () {
+    if (WG.Auto && WG.Auto.onBossKill) WG.Auto.onBossKill('cinaonna');
     WG.UI.hideBossBar();
     WG.UI.toast('시네온나의 형체가 실처럼 풀려 사라진다…', 'good');
     WG.Audio.play('bossDie', 1.0);
@@ -709,6 +746,7 @@
   };
 
   G.onBoss6Dead = function () {
+    if (WG.Auto && WG.Auto.onBossKill) WG.Auto.onBossKill('otter');
     WG.UI.hideBossBar();
     WG.UI.toast('수달귀의 거대한 그림자가 물밑으로 가라앉는다…', 'good');
     WG.Audio.play('bossDie', 1.0);
@@ -737,6 +775,7 @@
     WG.UI.flashScreen('#ff1020', 0.55);
     WG.UI.shakeDom();
     if (WG.GL && WG.GL.ok) WG.GL.shake(0.8);
+    if (WG.Auto && WG.Auto.onHurt) WG.Auto.onHurt(amount || 1, srcKind, srcX, srcZ);   // AI 학습: 피격 위치 위험도
     WG.UI.updateHud();
     if (G.hp <= 0) G.die('붙잡혔다');
   };
@@ -1518,31 +1557,346 @@
   }
 
   // ── 동료 AI ─────────────────────────────────────────────
-  function updateAllies(dt) {
-    const p = G.player;
-    for (let i = 0; i < G.allies.length; i++) {
-      const a = G.allies[i];
-      a.wait = (a.wait || 0) - dt;
-      const d = U.dist(a.x, a.z, a.tx, a.tz);
-      if (d < 0.35) {
-        a.moving = false;
-        if (a.wait <= 0) {
-          a.wait = 1.6 + Math.random() * 2.6;
-          // 플레이어 주변 무작위 지점
-          const ang = Math.random() * Math.PI * 2, rad = 1.4 + Math.random() * 3.4;
-          const tx = p.x + Math.cos(ang) * rad, tz = p.z + Math.sin(ang) * rad;
-          if (canStand(tx, tz, 0.25)) { a.tx = tx; a.tz = tz; }
-        }
-      } else {
-        a.moving = true;
-        const dx = a.tx - a.x, dz = a.tz - a.z;
-        const dd = Math.hypot(dx, dz) || 1;
-        const sp = 2.35;
-        const nx = a.x + (dx / dd) * sp * dt, nz = a.z + (dz / dd) * sp * dt;
-        if (canStand(nx, nz, 0.24)) { a.x = nx; a.z = nz; a.a = Math.atan2(dx, dz); }
-        else { a.tx = p.x + (Math.random() - 0.5) * 2; a.tz = p.z + (Math.random() - 0.5) * 2; }
+  // 동료가 귀신·보스에게 닿으면 실제로 끌려가 탈락한다 (리스폰해도 G.allyDown 슬롯은 돌아오지 않음)
+  function downAlly(a, kind) {
+    if (!a || a.dead) return;
+    a.dead = true;
+    if (!G.allyDown) G.allyDown = {};
+    if (a.slot != null) G.allyDown[a.slot] = true;
+    const label = kind === 'cinaonna' ? '시네온나' : kind === 'otter' ? '수달귀' : kind === 'imp' ? '악귀' : '손박령';
+    WG.Audio.play('hurt', 0.75); WG.Audio.play('impHit', 0.85);
+    if (WG.GL && WG.GL.ok) { WG.GL.burst('scratch', a.x, a.z, 0xff4060, 1.2); WG.GL.burst('imp', a.x, a.z, 0x7fe0ff, 0.7); WG.GL.shake(0.18); }
+    const rest = G.allies.filter(function (x) { return x !== a && !x.dead; }).length;
+    if (WG.UI && WG.UI.toast) WG.UI.toast('💀 ' + (a.name || '동료') + '가 ' + label + '에게 끌려갔다! (' + rest + '명 남음)', 'warn');
+    if (WG.Auto && WG.Auto.onAllyDown) WG.Auto.onAllyDown(a, kind);
+  }
+  // ── 능동 AI 동료: 목표(단서·수색·이동)를 향해 실제로 뛰놀고, 손전등을 비추며, 귀신이 오면 비명과 함께 도망친다 ──
+  function allySay(a, text, dur, urgent) {
+    if (!a || !text) return;
+    const now = Date.now();
+    if (!urgent && a._sayLock && now < a._sayLock) return;
+    a.say = text; a.sayT = dur || 1.4;
+    if (urgent) a._sayLock = now + 1100;
+  }
+  G.allySay = allySay;
+
+  function allyThreat(a) {
+    let best = null, bd = 1e9;
+    for (let i = 0; i < G.enemies.length; i++) {
+      const e = G.enemies[i];
+      if (e.dead || e.type === 'soul') continue;
+      const rad = e.type === 'hand' ? 5.4 : e.type === 'cinaonna' ? 6.2 : e.type === 'otter' ? 6.4 : e.type === 'imp' ? 3.2 : 0;
+      if (!rad) continue;
+      const d = U.dist(a.x, a.z, e.x, e.z);
+      if (d < rad && d < bd) { bd = d; best = e; }
+    }
+    return best ? { e: best, d: bd } : null;
+  }
+
+  function allyScream(a, e) {
+    let lines;
+    if (!e) lines = ['으아악, 위험해!', '피해야 해!'];
+    else if (e.type === 'hand') lines = ['꺄아악! 손박령이야!', '저기, 손이 온다!', '도망쳐!!'];
+    else if (e.type === 'cinaonna') lines = ['시네온나다… 눈 보지 마!', '저 얼굴이 움직여!', '물러나!!'];
+    else if (e.type === 'otter') lines = ['수달귀가 물에서 나온다!', '파도 온다, 피해!', '수면이 갈라진다!'];
+    else lines = ['악귀다, 피해!', '저것이 따라온다!'];
+    allySay(a, lines[Math.floor(Math.random() * lines.length)], 1.5, true);
+    if (WG.Audio) WG.Audio.play('breath', 0.42);
+  }
+
+  // 벽·코너를 피해 괴물 반대 방향으로 실제로 달아난다
+  function allyFleeStep(a, cx, cz, speed, dt) {
+    let dx = a.x - cx, dz = a.z - cz;
+    const m = Math.hypot(dx, dz) || 1;
+    dx /= m; dz /= m;
+    const base = Math.atan2(dx, dz);
+    const offs = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.0, -2.0, 2.5, -2.5, 3.14];
+    const look = 0.9;
+    for (let i = 0; i < offs.length; i++) {
+      const ang = base + offs[i];
+      const sx = Math.sin(ang), sz = Math.cos(ang);
+      const nx = a.x + sx * look, nz = a.z + sz * look;
+      if (!canStand(nx, nz, 0.24)) continue;
+      const mv = speed * dt;
+      if (canStand(a.x + sx * mv, a.z, 0.24)) a.x += sx * mv;
+      if (canStand(a.x, a.z + sz * mv, 0.24)) a.z += sz * mv;
+      a.a += U.angDiff(ang, a.a) * Math.min(1, dt * 10);
+      a.moving = true;
+      return true;
+    }
+    a.moving = false;
+    return false;
+  }
+
+  function allyCells() {
+    if (G._allyCellsCh === G.ch && G._allyCells) return G._allyCells;
+    const out = [], map = G.mapArr || [];
+    for (let r = 1; r < map.length - 1; r++) {
+      for (let c = 1; c < map[r].length - 1; c++) {
+        if (map[r][c] === '.' && canStand(c + 0.5, r + 0.5, 0.25)) out.push([c, r]);
       }
     }
+    G._allyCellsCh = G.ch; G._allyCells = out;
+    return out;
+  }
+
+  function allyPOIs() {
+    const out = [];
+    // 단서·열쇠·부적 아이템
+    for (let i = 0; i < G.items.length; i++) {
+      const it = G.items[i];
+      if (it.collected || it.hidden) continue;
+      const pr = it.type === 'key' ? 5.0 : it.type === 'talisman' ? (G.ch === 3 ? 5.0 : 3.2) : it.type === 'note' ? 2.2 : 1.0;
+      out.push({ key: 'i:' + it.id, id: it.id, kind: 'item', x: it.x, z: it.z, prio: pr });
+    }
+    // 조사 지점·문 (챕터 목표 순서와 무관하게 우선순위로 수색)
+    const list = G.interactList || [];
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i];
+      if (o.kind === 'prop') {
+        const st = G.propState(o.id);
+        if (st && st.done) continue;
+        const pt = (o.prop && o.prop.type) || '';
+        if (pt === 'portal' && !G.portalOpen) continue;
+        let pr = 1.4;
+        if (pt === 'locker' || pt === 'stele' || pt === 'sealStone' || pt === 'altar' || pt === 'breaker' || pt === 'station') pr = 4.2;
+        else if (pt === 'portal') pr = 5.0;
+        else if (pt === 'blackboard' || pt === 'bulletin' || pt === 'motto' || pt === 'shower' || pt === 'shoeCabinet') pr = 1.8;
+        out.push({ key: 'p:' + o.id, id: o.id, kind: 'prop', x: o.x, z: o.z, prio: pr });
+      } else if (o.kind === 'door') {
+        const d = G.doors ? G.doors[o.id] : null;
+        if (!d || d.open || d.locked) continue;
+        out.push({ key: 'd:' + o.id, id: o.id, kind: 'door', x: o.x, z: o.z, prio: 1.6 });
+      }
+    }
+    return out;
+  }
+
+  function allyValidTarget(t) {
+    if (!t) return false;
+    if (t.kind === 'item') {
+      for (let i = 0; i < G.items.length; i++) if (G.items[i].id === t.id) return !G.items[i].collected && !G.items[i].hidden;
+      return false;
+    }
+    if (t.kind === 'prop') { const st = G.propState(t.id); return !(st && st.done); }
+    if (t.kind === 'door') { const d = G.doors ? G.doors[t.id] : null; return !!(d && !d.open); }
+    return true;
+  }
+
+  function allyRoamPoint(a) {
+    const cells = allyCells();
+    if (!cells.length) return { x: a.x, z: a.z };
+    const p = G.player;
+    let best = null, bs = -1e9;
+    for (let k = 0; k < 26; k++) {
+      const c = cells[Math.floor(Math.random() * cells.length)];
+      const x = c[0] + 0.5, z = c[1] + 0.5;
+      const da = U.dist(x, z, a.x, a.z), dp = U.dist(x, z, p.x, p.z);
+      if (da < 3.0) continue;
+      const sc = -Math.abs(da - 9) - Math.abs(dp - 7) * 0.25 + Math.random() * 1.5;
+      if (sc > bs) { bs = sc; best = { x: x, z: z, cx: c[0], cz: c[1] }; }
+    }
+    return best || { x: a.x + 1, z: a.z };
+  }
+
+  function allyPickTask(a) {
+    const claims = {};
+    for (let i = 0; i < G.allies.length; i++) {
+      const o = G.allies[i];
+      if (o !== a && o.targetKey) claims[o.targetKey] = (claims[o.targetKey] || 0) + 1;
+    }
+    const pois = allyPOIs();
+    const tnow = G.t || 0;
+    let best = null, bs = -1e9;
+    for (let i = 0; i < pois.length; i++) {
+      const o = pois[i];
+      if (claims[o.key]) continue;
+      if (a.done && a.done[o.key] && a.done[o.key] > tnow) continue;
+      const d = U.dist(a.x, a.z, o.x, o.z);
+      const sc = o.prio * 10 - Math.min(32, d) * 0.45 - (a.lastId === o.id ? 2.5 : 0) + Math.random() * 0.8;
+      if (sc > bs) { bs = sc; best = o; }
+    }
+    if (!best) {
+      const rp = allyRoamPoint(a);
+      best = { key: 'r:' + Math.floor(rp.x) + ',' + Math.floor(rp.z), x: rp.x, z: rp.z, kind: 'roam', prio: 0.4 };
+    }
+    a.target = best; a.targetKey = best.key; a.lastId = best.id || null;
+    a.path = null; a.pathI = 0; a.pathT = 0; a.scanT = 0; a.stuckT = 0; a.pathFail = 0;
+    a.lastPX = a.x; a.lastPZ = a.z;
+  }
+
+  function allyFollowPath(a, dt) {
+    const A = WG.Auto;
+    a.pathT -= dt;
+    a.pathFail = a.pathFail || 0;
+    if (!a.path || a.pathT <= 0) {
+      a.pathT = 0.8;
+      if (a.pathFail > 10) return false;
+      const np = (A && A.findPath) ? A.findPath(a.x, a.z, a.target.x, a.target.z) : null;
+      if (np && np.length) { a.path = np; a.pathI = 0; }
+      else { a.path = null; a.pathFail++; }
+    }
+    let tx = a.target.x, tz = a.target.z;
+    if (a.path && a.path.length) {
+      while (a.pathI < a.path.length - 1 && U.dist(a.x, a.z, a.path[a.pathI].x, a.path[a.pathI].z) < 0.42) a.pathI++;
+      const wp = a.path[a.pathI]; tx = wp.x; tz = wp.z;
+    }
+    let dx = tx - a.x, dz = tz - a.z;
+    const m = Math.hypot(dx, dz);
+    if (m < 0.03) { a.moving = false; return U.dist(a.x, a.z, a.target.x, a.target.z) < 1.0; }
+    dx /= m; dz /= m;
+    const far = U.dist(a.x, a.z, a.target.x, a.target.z);
+    const sp = far > 12 ? 3.15 : 2.55;
+    const mv = sp * dt;
+    let moved = false;
+    if (canStand(a.x + dx * mv, a.z, 0.24)) { a.x += dx * mv; moved = true; }
+    if (canStand(a.x, a.z + dz * mv, 0.24)) { a.z += dz * mv; moved = true; }
+    if (moved) {
+      a.a += U.angDiff(Math.atan2(dx, dz), a.a) * Math.min(1, dt * 9);
+      a.moving = true;
+    } else { a.path = null; a.pathT = 0; a.moving = false; }
+    return U.dist(a.x, a.z, a.target.x, a.target.z) < 0.95;
+  }
+
+  // 두려움에 빠진 동료가 사거리 안의 괴물에게 부적을 던져 보조한다 (손박령 움츠림 · 보스 경직 · 악귀 퇴마)
+  function allySupportThrow(a) {
+    if (a.throwCd > 0) return;
+    let best = null, bd = 7.6;
+    for (let i = 0; i < G.enemies.length; i++) {
+      const e = G.enemies[i];
+      if (e.dead || e.type === 'soul') continue;
+      if (e.type === 'otter' && (e.submerged || e.state === 'dive')) continue;
+      const d = U.dist(a.x, a.z, e.x, e.z);
+      if (d > bd || !losClear(a.x, a.z, e.x, e.z)) continue;
+      bd = d; best = e;
+    }
+    if (!best) return;
+    a.throwCd = 4.0 + Math.random() * 1.8;
+    const ty = best.type === 'hand' ? 1.2 : best.type === 'otter' ? 1.5 : best.type === 'cinaonna' ? 1.7 : 0.95;
+    G.projectiles.push({ id: 'as' + (G.projN++), kind: 'support', sx: a.x, sz: a.z, sy: 1.25, ty: ty, tx: best.x, tz: best.z, x: a.x, z: a.z, y: 1.25, t: 0, dur: Math.max(0.18, Math.min(0.4, bd * 0.04)), target: null });
+    if (WG.Audio) WG.Audio.play('whoosh', 0.55);
+    if (best.type === 'imp') {
+      best.dead = true;
+      if (WG.GL && WG.GL.ok) WG.GL.burst('seal', best.x, best.z, 0xffd24a, 1.0);
+      allySay(a, '악귀야, 물러나!', 1.2, false);
+    } else {
+      best.stun = Math.max(best.stun || 0, best.type === 'hand' ? 1.0 : (best.type === 'otter' && best.vulnerable > 0 ? 0.9 : 0.55));
+      if (WG.GL && WG.GL.ok) WG.GL.burst('seal', best.x, best.z, 0xffb05a, 1.0);
+      allySay(a, '받아라, 부적!', 1.1, false);
+    }
+    G._allyThrowT = (G._allyThrowT || 0) + 1;
+  }
+
+  function updateAllies(dt) {
+    if (!G.allies || !G.allies.length) return;
+    for (let i = G.allies.length - 1; i >= 0; i--) {
+      const a = G.allies[i];
+      if (a.dead) { G.allies.splice(i, 1); continue; }
+      // 가해 괴물이 사거리 안에 있으면 동료는 실제로 끌려가 탈락한다 (악귀는 동료를 삼키고 사라진다)
+      let killer = null;
+      for (let j = 0; j < G.enemies.length; j++) {
+        const e = G.enemies[j];
+        if (e.dead || e.type === 'soul') continue;
+        const r = e.type === 'hand' ? 1.25 : e.type === 'cinaonna' ? 1.2 : e.type === 'otter' ? 1.75 : e.type === 'imp' ? 0.85 : 0;
+        if (r > 0 && !e.submerged && U.dist(a.x, a.z, e.x, e.z) < r) { killer = e; break; }
+      }
+      if (killer) {
+        if (killer.type === 'imp') killer.dead = true;
+        a.status = '사망'; a.state = 'dead';
+        downAlly(a, killer.type);
+        G.allies.splice(i, 1);
+        continue;
+      }
+      // 상태 초기화 (구버전 세이브/직접 생성한 동료도 안전하게)
+      if (!a.done) a.done = {};
+      if (a.throwCd == null) a.throwCd = 1.0;
+      if (a.sayT == null) a.sayT = 0;
+      if (a.screamCd == null) a.screamCd = 0;
+      a.sayT = Math.max(0, a.sayT - dt);
+      a.screamCd = Math.max(0, a.screamCd - dt);
+      a.throwCd = Math.max(0, a.throwCd - dt);
+      a.flashOn = true;
+
+      // ── 위협 감지: 괴물 접근·경고 링 안이면 비명/경고 말풍선과 함께 실제로 도망친다 ──
+      const th = allyThreat(a);
+      const w = (G.warn && G.warn.t > 0 && U.dist(a.x, a.z, G.warn.x, G.warn.z) < (G.warn.r || 1.6) + 1.0) ? G.warn : null;
+      if (th || w) {
+        const already = a.fleeing;
+        a.fleeing = true; a.state = 'flee'; a.status = '도망 중';
+        a.path = null; a.pathT = 0;
+        if (!already || a.screamCd <= 0) { a.screamCd = 1.7; allyScream(a, th ? th.e : null); }
+        const src = w || th.e;
+        // 보스전에서는 부적 보조도 하면서 물러난다 (도망 방향 우선)
+        if (th && !w && th.d > 2.6) allySupportThrow(a);
+        allyFleeStep(a, src.x, src.z, 4.05, dt);
+        continue;
+      }
+      a.fleeing = false;
+
+      // 목표가 없거나 사라졌으면 챕터 목표/단서/수색 지점을 고른다
+      if (!a.target || !allyValidTarget(a.target)) allyPickTask(a);
+      if (a.target && a.target.kind === 'roam' && a.scanT > 0) {
+        // 수색 중
+      }
+
+      // 부적 보조: 사거리 안 괴물에게 던져 경직·퇴마
+      allySupportThrow(a);
+
+      if (a.target) {
+        const reached = allyFollowPath(a, dt);
+        if (reached) {
+          if (a.scanT <= 0) {
+            a.scanT = a.target.kind === 'roam' ? 1.5 + Math.random() * 1.3 : 2.7 + Math.random() * 1.7;
+            a.scanDir = Math.random() < 0.5 ? -1 : 1;
+            a.scanPhase = Math.random() * 6.28;
+            if (a.target.kind === 'item' || a.target.kind === 'prop') allySay(a, a.target.kind === 'item' ? '단서 발견, 여기 쪽이야!' : '여기 뭔가 있어…', 1.3, false);
+            else if (a.target.kind === 'door') allySay(a, '문은 여기 있네.', 1.1, false);
+          }
+          a.scanT -= dt;
+          a.moving = false; a.state = 'search'; a.status = '수색 중';
+          a.scanPhase = (a.scanPhase || 0) + dt * (a.scanDir || 1) * 1.5;
+          a.a += Math.sin(a.scanPhase * 1.9) * dt * 1.6;
+          if (a.scanT <= 0) {
+            if (a.target.kind !== 'roam') a.done[a.targetKey] = (G.t || 0) + 16;
+            a.scanT = 0; a.scanPhase = 0;
+            allyPickTask(a);
+          }
+        } else if (a.pathFail > 10) {
+          if (a.target.kind !== 'roam') a.done[a.targetKey] = (G.t || 0) + 18;
+          allyPickTask(a);
+        } else {
+          a.scanT = 0;
+          a.state = 'move'; a.status = '이동 중';
+        }
+      }
+      if (a.moving) { a.moving = true; } // renderer anim uses moving flag
+    }
+  }
+
+  G.allyStatus = function () {
+    const n = Math.min((G.cfg && G.cfg.aiCount) || 0, 6);
+    const out = [];
+    const p = G.player || { x: 0, z: 0 };
+    for (let i = 0; i < n; i++) {
+      const a = G.allies.find(function (x) { return x.slot === i; });
+      if (a) out.push({ slot: i, name: a.name, status: a.status || '수색 중', alive: true, x: a.x, z: a.z, dist: Math.round(U.dist(a.x, a.z, p.x, p.z) * 10) / 10, fleeing: !!a.fleeing, say: a.sayT > 0 ? a.say : '' });
+      else if (G.allyDown && G.allyDown[i]) out.push({ slot: i, name: '동료 ' + (i + 1), status: '사망', alive: false, fleeing: false, say: '' });
+      else out.push({ slot: i, name: '동료 ' + (i + 1), status: '대기', alive: false, fleeing: false, say: '' });
+    }
+    return out;
+  };
+
+  // 3D·2D 동료 머리 위 말풍선/상태를 위한 월드→화면 투영
+  if (WG.GL && !WG.GL.project) {
+    WG.GL.project = function (x, z, y) {
+      if (!WG.GL.ok || !WG.GL.camera || !WG.GL.renderer) return null;
+      try {
+        const cv = WG.GL.renderer.domElement;
+        const v = new THREE.Vector3(x * U.CELL, y == null ? 1.9 : y, z * U.CELL).project(WG.GL.camera);
+        if (v.z > 1 || v.z < -1) return null;
+        return { sx: (v.x * 0.5 + 0.5) * (cv.clientWidth || window.innerWidth), sy: (-v.y * 0.5 + 0.5) * (cv.clientHeight || window.innerHeight), depth: v.z };
+      } catch (e) { return null; }
+    };
   }
 
   // ── 입력 초기화 ─────────────────────────────────────────

@@ -132,7 +132,7 @@
         if (UI.inGame && (G.phase === 'play' || G.phase === 'intro' || G.phase === 'outro')) WG.RC2D.draw = WG.RC2D.draw;
       }
     } catch (e) { console.warn('draw', e); }
-    if (UI.inGame) { drawMinimap(); updateHearts(); updateStamina(); updateTalismanChip(); }
+    if (UI.inGame) { drawMinimap(); updateHearts(); updateStamina(); updateTalismanChip(); updateAllyList(); drawAllyTags(); }
     requestAnimationFrame(frame);
   }
 
@@ -201,6 +201,7 @@
     $('#ending').classList.add('hidden');
     $('#chselect').classList.add('hidden');
     $('#journal').classList.add('hidden');
+    if (UI._clearAllyOverlay) UI._clearAllyOverlay();
     WG.Audio.bgm(false);
     if (WG.Net.connected) WG.Net.close();
     refreshLobby();
@@ -656,6 +657,73 @@
     G.save();
   };
 
+  // ════════════════ AI 동료 상태 목록 · 머리 위 말풍선 ════════════════
+  function updateAllyList() {
+    const el = $('#ally-list');
+    if (!el) return;
+    if (!UI.inGame || !G.player || G.phase === 'ending') {
+      el.classList.add('hidden');
+      if (UI._allyHtml) { UI._allyHtml = ''; el.innerHTML = ''; }
+      return;
+    }
+    const list = (WG.G && WG.G.allyStatus) ? WG.G.allyStatus() : [];
+    if (!list.length) {
+      el.classList.add('hidden');
+      if (UI._allyHtml) { UI._allyHtml = ''; el.innerHTML = ''; }
+      return;
+    }
+    el.classList.remove('hidden');
+    let html = '';
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      const cls = a.alive ? (a.fleeing ? 'flee' : a.status === '이동 중' ? 'move' : 'search') : 'dead';
+      html += '<span class="ally-chip ' + cls + '" data-slot="' + a.slot + '"><i class="adot"></i><b>' + U.esc(a.name || ('동료 ' + (a.slot + 1))) + '</b><em>' + U.esc(a.status) + '</em></span>';
+    }
+    if (html !== UI._allyHtml) { UI._allyHtml = html; el.innerHTML = html; }
+  }
+
+  function drawAllyTags() {
+    const wrap = $('#ally-tags');
+    if (!wrap) return;
+    const show = UI.inGame && G.phase === 'play' && G.allies && G.allies.length;
+    if (!show) {
+      if (UI._allyTagN) { wrap.innerHTML = ''; UI._allyTagMap = {}; UI._allyTagN = 0; }
+      return;
+    }
+    const proj = (WG.GL && WG.GL.ok && WG.GL.project) ? WG.GL.project : ((WG.RC2D && WG.RC2D.project) ? WG.RC2D.project : null);
+    if (!proj) return;
+    const map = UI._allyTagMap || (UI._allyTagMap = {});
+    const seen = {};
+    for (let i = 0; i < G.allies.length; i++) {
+      const a = G.allies[i];
+      const key = 'a' + (a.slot != null ? a.slot : i);
+      seen[key] = true;
+      if (!(a.sayT > 0 && a.say)) { if (map[key]) map[key].style.display = 'none'; continue; }
+      let el = map[key];
+      if (!el) { el = document.createElement('div'); el.className = 'ally-bubble'; el.setAttribute('data-slot', a.slot != null ? a.slot : i); wrap.appendChild(el); map[key] = el; }
+      if (el.textContent !== a.say) el.textContent = a.say;
+      el.classList.toggle('flee', !!a.fleeing);
+      const pr = proj(a.x, a.z, 2.02);
+      if (!pr || pr.sx < -40 || pr.sx > window.innerWidth + 40) { el.style.display = 'none'; continue; }
+      el.style.display = 'block';
+      // 화면 밖으로 말풍선이 잘리지 않게 좌우를 안쪽으로 클램프
+      const halfW = Math.min(120, Math.max(52, (el.offsetWidth || 120) * 0.5));
+      const lx = Math.max(halfW + 4, Math.min(window.innerWidth - halfW - 4, Math.round(pr.sx)));
+      el.style.left = lx + 'px';
+      el.style.top = Math.max(4, Math.min(window.innerHeight - 8, Math.round(pr.sy))) + 'px';
+    }
+    Object.keys(map).forEach(function (k) {
+      if (!seen[k]) { if (map[k].parentNode) map[k].parentNode.removeChild(map[k]); delete map[k]; }
+    });
+    UI._allyTagN = Object.keys(map).length;
+  }
+  UI._clearAllyOverlay = function () {
+    const w = $('#ally-tags'); if (w) w.innerHTML = '';
+    UI._allyTagMap = {}; UI._allyTagN = 0;
+    const l = $('#ally-list'); if (l) { l.classList.add('hidden'); l.innerHTML = ''; }
+    UI._allyHtml = '';
+  };
+
   // ════════════════ 미니맵 ════════════════
   function drawMinimap() {
     const cv = $('#minimap');
@@ -1103,6 +1171,7 @@
 
   function startGame(ch) {
     G.cfg = { mode: mode, aiCount: aiCount, diff: 'normal' };
+    G.allyDown = {};   // 로비에서 새로 출발하면 AI 동료도 다시 합류한다
     if (!UI._runStarted || ch === 1) { G.stats = { start: Date.now(), notes: 0, chapters: {} }; UI._runStarted = true; }
     G.phase = 'play';
     UI.inGame = true;

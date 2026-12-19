@@ -38,6 +38,14 @@
 
   function pal() { return (WG.Worlds[WG.G.ch] || WG.Worlds[1]).pal; }
 
+  // 2D 폴백에서도 동료 머리 위 말풍선/상태를 띄울 수 있도록 월드→화면 CSS 픽셀 투영
+  R.project = function (x, z, y) {
+    const G = WG.G;
+    if (!G || !G.player) return null;
+    const camA = G.player.a, horizon = H * 0.5 - (G.player.pitch || 0) * H * 0.9, scale = (H * 0.5) / Math.tan(FOV / 2);
+    return project(x, z, y == null ? 1.9 : y, G.player.x, G.player.z, camA, horizon, scale);
+  };
+
   function castRay(G, ang) {
     const map = G.mapArr;
     if (!map) return 40;
@@ -633,6 +641,18 @@
     ctx.beginPath(); ctx.arc(0, -h * 0.87, h * 0.09, 0, 7); ctx.fill();
     ctx.fillStyle = '#1a1410';
     ctx.beginPath(); ctx.arc(0, -h * 0.9, h * 0.095, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+    // 손전등 빛무리 (동료가 앞을 비추며 수색한다)
+    if (a.flashOn !== false) {
+      ctx.globalCompositeOperation = 'lighter';
+      const fl = 0.7 + 0.3 * Math.sin(t * 6 + (a.slot || 0));
+      const gr = ctx.createRadialGradient(0, -h * 0.55, h * 0.03, 0, -h * 0.55, h * (a.fleeing ? 1.0 : 0.85));
+      const warm = a.fleeing ? '255,150,120' : '255,232,180';
+      gr.addColorStop(0, 'rgba(' + warm + ',' + (0.30 * fl).toFixed(3) + ')');
+      gr.addColorStop(0.45, 'rgba(' + warm + ',' + (0.10 * fl).toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(' + warm + ',0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.ellipse(0, -h * 0.55, h * 0.62, h * 0.92, 0, 0, 7); ctx.fill();
+    }
     ctx.restore();
     fogOverlay(ctx, fogA, p, x, topY, h * 0.3, h);
   }

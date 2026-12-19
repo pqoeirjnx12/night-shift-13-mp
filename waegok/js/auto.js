@@ -21,6 +21,159 @@
   A.log = [];
   A.clears = {};
 
+  // ── 학습(경험) 시스템 — localStorage 영속 ──────────────────────────────
+  // 챕터·격자별 위험도 히트맵(d 피격·사망, s 끼임, a 동료 피격) + 성공 경로(g)
+  // 챕터별 클리어/최고 시간/단서/약점 명중, 보스 회피 성공률, 이동·투척 가중치
+  const LKEY = 'waegok-auto-learn-v1';
+  function freshL() {
+    return {
+      v: 1, ep: 0, clears: 0, best: 0, sumT: 0, deaths: 0, hits: 0, stucks: 0, allyGrabs: 0, weakHits: 0, talismanHits: 0,
+      cell: {}, chap: {},
+      boss: { fights: 0, kills: 0, attacks: 0, hitsTaken: 0, weakHits: 0, talismanHits: 0 },
+      opts: { bossDist: 1.0, throwGap: 0.5, runBias: 1.0 },
+      at: 0,
+    };
+  }
+  function r1(v) { return Math.round(v * 10) / 10; }
+  function r2(v) { return Math.round(v * 100) / 100; }
+  A.loadLearn = function () {
+    let d = null;
+    try { const s = window.localStorage && localStorage.getItem(LKEY); if (s) d = JSON.parse(s); } catch (e) { d = null; }
+    A.L = (d && d.v === 1) ? d : freshL();
+    if (!A.L.cell) A.L.cell = {};
+    if (!A.L.chap) A.L.chap = {};
+    const def = freshL();
+    if (!A.L.boss) A.L.boss = def.boss;
+    if (!A.L.opts) A.L.opts = def.opts;
+    ['bossDist', 'throwGap', 'runBias'].forEach(function (k) { if (typeof A.L.opts[k] !== 'number') A.L.opts[k] = def.opts[k]; });
+    ['fights', 'kills', 'attacks', 'hitsTaken', 'weakHits', 'talismanHits'].forEach(function (k) { if (typeof A.L.boss[k] !== 'number') A.L.boss[k] = 0; });
+  };
+  A.saveLearn = function () {
+    try { if (window.localStorage) { A.L.at = Date.now(); localStorage.setItem(LKEY, JSON.stringify(A.L)); } } catch (e) {}
+  };
+  function cellKey(cx, cz, ch) { return (ch == null ? (G.ch || 1) : ch) + ':' + cx + ',' + cz; }
+  function cellAt(cx, cz, ch) { return A.L && A.L.cell ? A.L.cell[cellKey(cx, cz, ch)] : null; }
+  function riskPoints(c) {
+    if (!c) return 0;
+    return Math.min(30, (c.d || 0) * 5 + (c.s || 0) * 2.5 + (c.a || 0) * 4);
+  }
+  function riskAtCell(cx, cz, ch) { return riskPoints(cellAt(cx, cz, ch)); }
+  A.riskAt = function (cx, cz, ch) { return riskAtCell(cx, cz, ch); };
+  function routeBonusAt(cx, cz, ch) {
+    const c = cellAt(cx, cz, ch);
+    if (!c || !c.g) return 0;
+    return Math.min(5, c.g * 0.5);
+  }
+  function addRisk(cx, cz, kind, amt, ch) {
+    if (!A.L) return null;
+    const k = cellKey(cx, cz, ch);
+    const c = A.L.cell[k] || (A.L.cell[k] = { d: 0, s: 0, a: 0, g: 0 });
+    c[kind] = (c[kind] || 0) + amt;
+    const caps = { d: 24, s: 8, a: 16, g: 12 };
+    if (c[kind] > caps[kind]) c[kind] = caps[kind];
+    A._badgeDirty = true;
+    return c;
+  }
+  function addNeighborRisk(cx, cz, kind, amt, ch) {
+    addRisk(cx + 1, cz, kind, amt, ch); addRisk(cx - 1, cz, kind, amt, ch);
+    addRisk(cx, cz + 1, kind, amt, ch); addRisk(cx, cz - 1, kind, amt, ch);
+  }
+  function addRoute(cx, cz, amt, ch) {
+    if (!A.L) return false;
+    const k = cellKey(cx, cz, ch);
+    const c = A.L.cell[k] || (A.L.cell[k] = { d: 0, s: 0, a: 0, g: 0 });
+    const prev = c.g || 0;
+    c.g = Math.min(12, prev + amt);
+    return c.g !== prev;
+  }
+  function chapRec(ch) {
+    if (!A.L.chap) A.L.chap = {};
+    const k = String(ch || G.ch || 1);
+    const c = A.L.chap[k] || (A.L.chap[k] = {
+      runs: 0, clears: 0, best: 0, sumT: 0, deaths: 0, hits: 0, stucks: 0, allyGrabs: 0, notes: 0,
+      weakHits: 0, talismanHits: 0, kills: 0, bossFights: 0, bossAttacks: 0, bossHitsTaken: 0, route: [],
+    });
+    return c;
+  }
+  function riskCellCount(chOnly) {
+    if (!A.L || !A.L.cell) return 0;
+    let n = 0;
+    Object.keys(A.L.cell).forEach(function (k) {
+      if (chOnly != null && k.indexOf(chOnly + ':') !== 0) return;
+      const c = A.L.cell[k];
+      if (c && ((c.d || 0) > 0 || (c.s || 0) > 0 || (c.a || 0) > 0)) n++;
+    });
+    return n;
+  }
+  function routeCellCount(chOnly) {
+    if (!A.L || !A.L.cell) return 0;
+    let n = 0;
+    Object.keys(A.L.cell).forEach(function (k) {
+      if (chOnly != null && k.indexOf(chOnly + ':') !== 0) return;
+      const c = A.L.cell[k];
+      if (c && (c.g || 0) > 0) n++;
+    });
+    return n;
+  }
+  function nodeCount() { return riskCellCount() + routeCellCount(); }
+  function lvOf() {
+    const L = A.L || freshL();
+    const xp = (L.clears || 0) * 3 + (L.ep || 0) * 0.5 + riskCellCount() * 0.3 + routeCellCount() * 0.01 + (L.weakHits || 0) * 0.3 + ((L.boss && L.boss.kills) || 0) * 2 + (L.talismanHits || 0) * 0.05;
+    return 1 + Math.min(19, Math.floor(Math.log2(1 + xp)));
+  }
+  function evadeRate() {
+    const b = (A.L && A.L.boss) || {};
+    if (!b.attacks) return null;
+    return Math.round(100 * Math.max(0, Math.min(1, 1 - (b.hitsTaken || 0) / b.attacks)));
+  }
+  function learnText() {
+    const L = A.L || {};
+    let s = 'Lv.' + lvOf() + ' · ' + (L.ep || 1) + '회차';
+    if (L.clears > 0) s += ' · 클리어 ' + L.clears + (L.best ? ' (' + Math.round(L.best) + '초)' : '');
+    const rc = riskCellCount();
+    if (rc > 0) s += ' · 위험 ' + rc + '칸 학습';
+    else s += ' · 학습 중';
+    return s;
+  }
+  A.stats = function () {
+    const L = A.L || freshL();
+    return {
+      lv: lvOf(), episodes: L.ep, clears: L.clears, bestTime: L.best,
+      avgTime: L.clears ? Math.round((L.sumT / L.clears) * 10) / 10 : 0,
+      deaths: L.deaths, hits: L.hits, stucks: L.stucks, allyGrabs: L.allyGrabs,
+      riskCells: riskCellCount(), routeCells: routeCellCount(), nodes: nodeCount(), learnedNodes: nodeCount(),
+      chapters: L.chap, bossFights: L.boss.fights, bossKills: L.boss.kills, bossAttacks: L.boss.attacks,
+      bossHits: L.boss.hitsTaken, weakHits: L.weakHits, talismanHits: L.talismanHits,
+      evadeRate: evadeRate(), bossEvadeRate: evadeRate(),
+      opts: { bossDist: r2(L.opts.bossDist), throwGap: r2(L.opts.throwGap), runBias: r2(L.opts.runBias) },
+    };
+  };
+  function refreshBadge() {
+    const btn = document.getElementById('btn-auto');
+    if (btn) { btn.classList.toggle('on', A.on); btn.setAttribute('aria-pressed', A.on ? 'true' : 'false'); }
+    const st = document.getElementById('auto-state');
+    if (st) st.textContent = A.on ? 'AI 자동 플레이' : '수동 조작';
+    const b = document.getElementById('auto-badge');
+    if (!b) return;
+    if (!A.on) { b.classList.add('hidden'); return; }
+    b.classList.remove('hidden');
+    const manual = A.manualT > 0;
+    b.classList.toggle('manual', manual);
+    const txt = manual ? '직접 조작 우선' : (A.state || '대기');
+    if (txt !== A._uiText) { A._uiText = txt; const el = document.getElementById('auto-badge-text'); if (el) el.textContent = txt; }
+    const lvEl = document.getElementById('auto-lv');
+    if (lvEl) { const lt = learnText(); if (lt !== A._lvText) { A._lvText = lt; lvEl.textContent = lt; } }
+  }
+  A.refreshBadge = refreshBadge;
+  A.resetLearn = function () {
+    A.L = freshL(); A.saveLearn();
+    A.visit = {}; A._uiText = ''; A._lvText = '';
+    refreshBadge();
+    if (WG.UI && WG.UI.toast && WG.UI.inGame) WG.UI.toast('AI 학습 데이터를 초기화했다 — Lv.1부터 다시 배운다.', 'note');
+    if (WG.Audio) WG.Audio.play('click', 0.5);
+  };
+  A.loadLearn();
+
   function remember(msg) {
     A.state = msg;
     A.log.push({ t: Math.round((G.t || 0) * 10) / 10, ch: G.ch, s: msg });
@@ -91,24 +244,56 @@
     }
     return null;
   }
-  function findPath(sx, sz, gx, gz) {
+  // 학습 가중치 다익스트라: 기본 이동비용 10 + 위험 페널티 − 성공 경로 보너스
+  function routeDijkstra(sx, sz, gx, gz) {
     const map = G.mapArr;
     if (!map) return null;
     const W = map[0].length, H = map.length;
+    const ch = G.ch;
     let sc = [Math.floor(sx), Math.floor(sz)];
     if (!cellOpen(sc[0], sc[1])) sc = nearestOpenCell(sc[0], sc[1]) || sc;
     const gc = nearestOpenCell(Math.floor(gx), Math.floor(gz));
     if (!gc) return null;
     const start = sc[1] * W + sc[0];
     const target = gc[1] * W + gc[0];
-    if (start === target) return [{ x: gc[0] + 0.5, z: gc[1] + 0.5 }];
-    const prev = new Int32Array(W * H).fill(-1);
-    const seen = new Uint8Array(W * H);
-    const q = [start];
-    seen[start] = 1;
-    let head = 0, found = -1;
-    while (head < q.length) {
-      const cur = q[head++];
+    if (start === target) return { pts: [{ x: gc[0] + 0.5, z: gc[1] + 0.5 }], cost: 0 };
+    const N = W * H;
+    const dist = new Float32Array(N); dist.fill(1e9);
+    const prev = new Int32Array(N); prev.fill(-1);
+    const done = new Uint8Array(N);
+    const hi = [], hd = [];
+    function push(i, d) {
+      let k = hi.length; hi.push(i); hd.push(d);
+      while (k > 0) {
+        const p = (k - 1) >> 1;
+        if (hd[p] <= d) break;
+        hi[k] = hi[p]; hd[k] = hd[p]; k = p;
+      }
+      hi[k] = i; hd[k] = d;
+    }
+    function pop() {
+      const top = hi[0], td = hd[0];
+      const li = hi.pop(), ld = hd.pop();
+      const n = hi.length;
+      if (n > 0) {
+        let k = 0;
+        while (true) {
+          let c = k * 2 + 1; if (c >= n) break;
+          if (c + 1 < n && hd[c + 1] < hd[c]) c++;
+          if (hd[c] >= ld) break;
+          hi[k] = hi[c]; hd[k] = hd[c]; k = c;
+        }
+        hi[k] = li; hd[k] = ld;
+      }
+      return [top, td];
+    }
+    dist[start] = 0; push(start, 0);
+    let found = -1;
+    while (hi.length) {
+      const top = pop();
+      const cur = top[0];
+      if (done[cur]) continue;
+      done[cur] = 1;
       if (cur === target) { found = cur; break; }
       const cx = cur % W, cy = (cur - cx) / W;
       for (let k = 0; k < 4; k++) {
@@ -116,24 +301,45 @@
         const ny = cy + (k === 2 ? 1 : k === 3 ? -1 : 0);
         if (!cellOpen(nx, ny)) continue;
         const ni = ny * W + nx;
-        if (seen[ni]) continue;
-        seen[ni] = 1; prev[ni] = cur; q.push(ni);
+        if (done[ni]) continue;
+        const w = Math.max(1, 10 + riskAtCell(nx, ny, ch) - routeBonusAt(nx, ny, ch));
+        const nd = top[1] + w;
+        if (nd < dist[ni]) { dist[ni] = nd; prev[ni] = cur; push(ni, nd); }
       }
     }
     if (found < 0) return null;
     const out = [];
-    let cur = found;
-    let guard = 0;
-    while (cur !== start && guard++ < W * H) {
+    let cur = found, guard = 0;
+    while (cur !== start && guard++ < N) {
       const cx = cur % W;
       out.push({ x: cx + 0.5, z: (cur - cx) / W + 0.5 });
       cur = prev[cur];
       if (cur < 0) break;
     }
     out.reverse();
-    return out;
+    return { pts: out, cost: dist[found] };
+  }
+  function findPath(sx, sz, gx, gz) {
+    const r = routeDijkstra(sx, sz, gx, gz);
+    return r ? r.pts : null;
   }
   A.findPath = findPath;
+  A.pathCost = function (sx, sz, gx, gz) {
+    const r = routeDijkstra(sx, sz, gx, gz);
+    return r ? Math.round(r.cost * 10) / 10 : null;
+  };
+  function lineRisk(x1, z1, x2, z2) {
+    const d = U.dist(x1, z1, x2, z2), steps = Math.max(1, Math.ceil(d / 0.45));
+    let sum = 0, last = '';
+    const ch = G.ch;
+    for (let i = 0; i <= steps; i++) {
+      const x = x1 + (x2 - x1) * i / steps, z = z1 + (z2 - z1) * i / steps;
+      const cx = Math.floor(x), cz = Math.floor(z), k = cellKey(cx, cz, ch);
+      if (k === last) continue;
+      last = k; sum += riskAtCell(cx, cz, ch);
+    }
+    return sum;
+  }
 
   // ── 목표 정의 ───────────────────────────────────────────
   function propDef(id) {
@@ -415,7 +621,8 @@
       while (A.pathI < A.path.length - 1 && U.dist(p.x, p.z, A.path[A.pathI].x, A.path[A.pathI].z) < 0.5) A.pathI++;
       const wp = A.path[A.pathI];
       tx = wp.x; tz = wp.z;
-      if (dGoal < 6.5 && G.losClear(p.x, p.z, goal.x, goal.z)) { tx = goal.x; tz = goal.z; }
+      // 학습된 위험 칸이 직선 경로에 있으면 지름길 대신 가중치 경로(우회로)를 따른다
+      if (dGoal < 6.5 && G.losClear(p.x, p.z, goal.x, goal.z) && (dGoal < 1.4 || lineRisk(p.x, p.z, goal.x, goal.z) < 7)) { tx = goal.x; tz = goal.z; }
     }
     let vx = tx - p.x, vz = tz - p.z;
     const vm = Math.hypot(vx, vz);
@@ -431,6 +638,17 @@
         A.sideT = 0.55;
         A.sideDir = -A.sideDir;
         A.path = null; A.pathT = 0.6;
+        // 학습: 오래 끼인 벽·코너 칸에 페널티 누적 → 다음 경로는 이 칸을 피해 간다
+        if ((A._stuckCool || 0) <= 0) {
+          A._stuckCool = 1.2;
+          const scx = Math.floor(p.x), scz = Math.floor(p.z);
+          addRisk(scx, scz, 's', 1);
+          if (A.L) {
+            A.L.stucks = (A.L.stucks || 0) + 1;
+            const cr = chapRec(G.ch); cr.stucks = (cr.stucks || 0) + 1;
+            A.saveLearn(); A._badgeDirty = true;
+          }
+        }
       }
       A.lastPos = { x: p.x, z: p.z, t: 0 };
     }
@@ -511,7 +729,8 @@
     // 이동하며 위협을 정면에 두고 부적 (손박령·악귀 저지)
     if (th && th.d < 7.2) {
       const look = Math.atan2(th.e.x - p.x, -(th.e.z - p.z));
-      A.throwAt(th.e, th.d, th.e.type === 'hand' ? 0.62 : 0.46);
+      const tgap = (A.L && A.L.opts && A.L.opts.throwGap) || 0.5;
+      A.throwAt(th.e, th.d, th.e.type === 'hand' ? tgap * 1.24 : tgap * 0.92);
       reaim(look);
     }
   };
@@ -600,7 +819,11 @@
       }
     } else {
       // 거리 유지: 수달귀는 물 밖으로 나오지 못하니 넉넉히 벌리고 견제
-      const ideal = otter ? (low ? 7.4 : 6.0) : (low ? 5.8 : 4.4);
+      // 학습된 보스 거리 가중치(피격 시 벌리고, 약점 명중 시 파고든다)
+      const distMul = Math.min(1.18, (A.L && A.L.opts && A.L.opts.bossDist) || 1);
+      const baseIdeal = otter ? (low ? 7.4 : 6.0) : (low ? 5.8 : 4.4);
+      // 사거리(7.8) 안에서만 투척하므로 이상 거리가 사거리를 넘지 않도록 상한
+      const ideal = Math.min(otter ? 7.2 : 5.6, baseIdeal * distMul);
       if (d < ideal - 1.2) {
         const st = bestStep(p, ux, uz, 1.2);
         wx = st.x; wz = st.z; run = true;
@@ -620,7 +843,9 @@
       (b.state === 'wave') ||
       (otter && (b.submerged || b.state === 'dive' || (b.y || 0) < -0.3));
     if (!skip && G.ammo > 0 && A.throwT <= 0 && d < 7.8) {
-      A.throwAt(b, d, otter ? 0.55 : 0.45);
+      // 학습된 투척 간격: 약점 명중 보상으로 짧아지고, 피격·사망 시 길어진다
+      const gap = (A.L && A.L.opts && A.L.opts.throwGap) || 0.5;
+      A.throwAt(b, d, otter ? Math.max(0.34, gap * 1.1) : Math.max(0.32, gap * 0.9));
     }
   };
 
@@ -630,13 +855,18 @@
     A._dt = Math.min(0.06, dt || 0.016);
     if (A.manualT > 0) A.manualT -= dt;
     A.throwT -= dt;
+    A._stuckCool = Math.max(0, (A._stuckCool || 0) - dt);
     const UI = WG.UI || {};
     if (!G.player || !G.mapArr) return;
     if (A.actT > 0) A.actT -= dt;
+    A._uiT = (A._uiT || 0) - dt;
+    const uiDue = A._uiT <= 0;
+    if (uiDue) A._uiT = 0.2;
 
     // 사망 → 1.2초 뒤 자동 재도전
     if (G.phase === 'dead') {
       A.deadT += dt;
+      if (uiDue) refreshBadge();
       if (A.deadT > 1.2) {
         A.deadT = 0; A.path = null; A.goal = null;
         remember('사망 — 챕터 재시작');
@@ -645,6 +875,17 @@
       return;
     }
     A.deadT = 0;
+    // 엔딩 도달: 전체 클리어 학습 기록
+    if (G.phase === 'ending') {
+      A.stop();
+      if (!A._endingLogged) {
+        A._endingLogged = true;
+        if ((G.ch || 6) >= 6 || A.chSeen >= 6) A.markClear(6, true);
+        remember('엔딩 클리어 — 학습 저장');
+        refreshBadge();
+      }
+      return;
+    }
     // 컷신 넘기기
     if (UI._cutActive && UI._cutActive()) {
       A.cutT += dt;
@@ -662,43 +903,102 @@
     A.noteT = 0;
     if (G.phase !== 'play') return;
     if (G.paused) { A.stop(); return; }
-    if (A.manualT > 0) { A.stop(); remember('직접 조작 우선'); return; }
+    if (A.manualT > 0) { A.stop(); remember('직접 조작 우선'); if (uiDue) refreshBadge(); return; }
     A.t += dt;
-    if (A.chSeen !== G.ch) {
+
+    // 챕터 전환 / 같은 챕터 재시작(사망 후) 감지 → 챕터별 학습 경계
+    if (A.chSeen !== G.ch || (A._prevT != null && G.t + 0.75 < A._prevT)) {
+      const prevCh = A.chSeen;
+      if (prevCh && prevCh !== G.ch && prevCh < G.ch && A._lastPlayT != null) A.markClear(prevCh, false);
       A.chSeen = G.ch;
       A.goal = null; A.path = null; A.pathI = 0; A.pathT = 0; A.goalT = 0;
       A.skipMap = {}; A._dg = {};
-      if (A.chSeen > 1 && A.clears) A.markClear(A.chSeen - 1);
-      A.chStartMs = performance.now();
+      beginChapter(G.ch);
     }
+    A._prevT = G.t;
+    A._lastPlayT = G.t;
+
+    // 학습: 성공 경로 후보로 지나간 칸 기록
+    A.visitT = (A.visitT || 0) - dt;
+    if (A.visitT <= 0) {
+      A.visitT = 0.2;
+      const vis = A.visit && A.visit[G.ch];
+      if (vis) {
+        const k = Math.floor(G.player.x) + ',' + Math.floor(G.player.z);
+        vis[k] = (vis[k] || 0) + 1;
+      }
+    }
+
     if (A.channeling !== G.channeling) {
       A.channeling = G.channeling;
-      if (G.channeling) { A.stop(); remember('채널링 대기'); return; }
+      if (G.channeling) { A.stop(); remember('채널링 대기'); if (uiDue) refreshBadge(); return; }
     }
-    if (G.channeling) { A.stop(); return; }
+    if (G.channeling) { A.stop(); if (uiDue) refreshBadge(); return; }
 
     // 보스가 살아 있으면 보스전
     const boss = (G.ch === 4 && G.boss4 && !G.boss4.dead) ? G.boss4
       : (G.ch === 6 && G.boss6 && !G.boss6.dead) ? G.boss6 : null;
-    if (boss) { A.fightBoss(boss, dt); return; }
+    if (boss) {
+      // 보스 공격 예고(경고 링)마다 회피 시도로 집계 → 보스 회피 성공률의 분모
+      if (G.warn && G.warn.t > 0) {
+        if (A._warnRef !== G.warn) {
+          A._warnRef = G.warn;
+          if (A.L) {
+            A.L.boss.attacks = (A.L.boss.attacks || 0) + 1;
+            const cr = chapRec(G.ch); cr.bossAttacks = (cr.bossAttacks || 0) + 1;
+            A.saveLearn();
+          }
+        }
+      } else if (!G.warn) A._warnRef = null;
+      A.fightBoss(boss, dt);
+      if (uiDue) refreshBadge();
+      return;
+    }
+    A._warnRef = null;
     A.doObjective(dt);
+    if (uiDue) refreshBadge();
   };
+
+  // 챕터 시작 경계: 클리어 시간·단서·성공 경로·약점 명중을 챕터별로 초기화
+  function beginChapter(ch) {
+    A.chStartSec = G.t || 0;
+    A._lastPlayT = G.t || 0;
+    if (!A._clearLogged) A._clearLogged = {};
+    A._clearLogged[ch] = false;
+    if (!A.visit) A.visit = {};
+    A.visit[ch] = {};
+    if (!A.notesStart) A.notesStart = {};
+    A.notesStart[ch] = (G.notes || []).length;
+    if (!A.weakRun) A.weakRun = {};
+    A.weakRun[ch] = 0;
+    if (!A.hitRun) A.hitRun = {};
+    A.hitRun[ch] = 0;
+    const c = chapRec(ch);
+    c.runs = (c.runs || 0) + 1;
+    A.saveLearn();
+    refreshBadge();
+  }
 
   // ── 토글 ────────────────────────────────────────────────
   A.toggle = function (force) {
+    const was = A.on;
     A.on = force == null ? !A.on : !!force;
     A.path = null; A.goal = null; A.log = [];
-    const b = document.getElementById('btn-auto');
-    if (b) {
-      b.classList.toggle('on', A.on);
-      b.setAttribute('aria-pressed', A.on ? 'true' : 'false');
+    if (A.on && !was) {
+      if (!A.L) A.loadLearn();
+      // 새 시행(에피소드/세대) 기록
+      A.L.ep = (A.L.ep || 0) + 1;
+      A.clears = {}; A._clearLogged = {}; A._fullLogged = false; A._endingLogged = false;
+      A.chSeen = 0; A._prevT = null; A._lastPlayT = null; A.chStartSec = 0;
+      A.visit = {}; A.notesStart = {}; A.weakRun = {}; A.hitRun = {};
+      A._warnRef = null; A.visitT = 0; A._stuckCool = 0; A.manualT = 0; A.deadT = 0;
+      A.saveLearn();
     }
-    const st = document.getElementById('auto-state');
-    if (st) st.textContent = A.on ? 'AI 자동 플레이' : '수동 조작';
     if (!A.on) A.stop();
+    refreshBadge();
     if (WG.Audio) WG.Audio.play('click', 0.6);
     if (WG.UI && WG.UI.toast && WG.UI.inGame) {
-      WG.UI.toast(A.on ? '🤖 자동 플레이 켜짐 — AI가 조작을 맡는다 (T)' : '자동 플레이 꺼짐 — 직접 조작', A.on ? 'note' : '');
+      WG.UI.toast(A.on ? '🤖 자동 플레이 켜짐 — AI가 배우며 조작을 맡는다 (T)' : '자동 플레이 꺼짐 — 직접 조작', A.on ? 'note' : '');
     }
     return A.on;
   };
@@ -725,17 +1025,167 @@
     if (t && t.id === 'view3d') A.manualT = 2.2;
   }, true);
 
-  // 챕터 클리어 기록 (검증용)
-  A.markClear = function (ch) {
+  // ── 챕터 클리어 · 학습 기록 ─────────────────────────────
+  A.markClear = function (ch, full) {
     if (!ch) return;
-    const dur = (A.chStartMs ? (performance.now() - A.chStartMs) / 1000 : (G.t || 0));
-    A.clears[ch] = Math.round(dur * 10) / 10;
+    if (!A._clearLogged) A._clearLogged = {};
+    if (A._clearLogged[ch]) return;
+    A._clearLogged[ch] = true;
+    const lastT = (A._lastPlayT != null) ? A._lastPlayT : (G.t || 0);
+    const dur = Math.max(0.1, r1(lastT - (A.chStartSec || 0)));
+    A.clears[ch] = dur;
+    if (!A.L) return;
+    const c = chapRec(ch);
+    const isBest = !c.best || dur < c.best;
+    c.clears = (c.clears || 0) + 1;
+    c.sumT = r1((c.sumT || 0) + dur);
+    if (isBest) c.best = dur;
+    const notesNow = (G.notes || []).length;
+    const n0 = (A.notesStart && A.notesStart[ch] != null) ? A.notesStart[ch] : notesNow;
+    c.notes = (c.notes || 0) + Math.max(0, notesNow - n0);
+    c.weakHits = (c.weakHits || 0) + ((A.weakRun && A.weakRun[ch]) || 0);
+    c.talismanHits = (c.talismanHits || 0) + ((A.hitRun && A.hitRun[ch]) || 0);
+    if (A.weakRun) A.weakRun[ch] = 0;
+    if (A.hitRun) A.hitRun[ch] = 0;
+    // 성공 경로 기억: 이번 클리어에서 지나간 칸에 이동 가중치(+g) 보상
+    const vis = A.visit && A.visit[ch];
+    if (vis) {
+      Object.keys(vis).forEach(function (k) {
+        if (!vis[k]) return;
+        const xy = k.split(',');
+        addRoute(+xy[0], +xy[1], 1, ch);
+      });
+      if (isBest) c.route = Object.keys(vis).filter(function (k) { return vis[k] > 0; });
+    }
+    // 클리어 보상: 이동·투척 가중치를 조금 더 공격적으로
+    A.L.opts.runBias = Math.min(1.35, r2((A.L.opts.runBias || 1) + 0.02));
+    A.L.opts.throwGap = Math.max(0.38, r2((A.L.opts.throwGap || 0.5) - 0.005));
+    if (full && ch >= 6 && !A._fullLogged) {
+      A._fullLogged = true;
+      A.L.clears = (A.L.clears || 0) + 1;
+      let total = 0;
+      for (let i = 1; i <= 6; i++) if (A.clears[i] != null) total += A.clears[i];
+      total = Math.max(1, Math.round(total || G.t || 0));
+      if (!A.L.best || total < A.L.best) A.L.best = total;
+      A.L.sumT = (A.L.sumT || 0) + total;
+    }
+    A._badgeDirty = true;
+    A.saveLearn();
+    refreshBadge();
   };
+
+  // ── 게임 이벤트 → 학습 훅 (game.js 호출) ──────────────
+  // 피격: 그 자리와 주변 칸을 위험 히트맵에 기록, 보스전이면 보스 거리·투척 간격 가중치 조정
+  A.onHurt = function (amount, srcKind, srcX, srcZ) {
+    if (!A.L) return;
+    const p = G.player; if (!p) return;
+    const ch = G.ch, cx = Math.floor(p.x), cz = Math.floor(p.z);
+    addRisk(cx, cz, 'd', 2, ch); addNeighborRisk(cx, cz, 'd', 1, ch);
+    A.L.hits = (A.L.hits || 0) + 1;
+    const cr = chapRec(ch); cr.hits = (cr.hits || 0) + 1;
+    const boss = (ch === 4 && G.boss4 && !G.boss4.dead) ? G.boss4 : (ch === 6 && G.boss6 && !G.boss6.dead) ? G.boss6 : null;
+    if (boss) {
+      A.L.boss.hitsTaken = (A.L.boss.hitsTaken || 0) + 1;
+      cr.bossHitsTaken = (cr.bossHitsTaken || 0) + 1;
+      if (!G.warn) A.L.boss.attacks = (A.L.boss.attacks || 0) + 1;
+      A.L.opts.bossDist = Math.min(1.18, r2((A.L.opts.bossDist || 1) + 0.03));
+      A.L.opts.throwGap = Math.min(0.62, r2((A.L.opts.throwGap || 0.5) + 0.025));
+    }
+    A.saveLearn(); A._badgeDirty = true;
+    remember('피격 학습: (' + cx + ',' + cz + ') ' + (srcKind || '위협') + ' 위험 +');
+  };
+  // 사망: 쓰러진 자리 위험도 누적 + 사망 횟수
+  A.onDie = function (why) {
+    if (!A.L) return;
+    const p = G.player; if (!p) return;
+    const ch = G.ch, cx = Math.floor(p.x), cz = Math.floor(p.z);
+    addRisk(cx, cz, 'd', 3, ch); addNeighborRisk(cx, cz, 'd', 1, ch);
+    A.L.deaths = (A.L.deaths || 0) + 1;
+    const cr = chapRec(ch); cr.deaths = (cr.deaths || 0) + 1;
+    const boss = (ch === 4 && G.boss4 && !G.boss4.dead) ? G.boss4 : (ch === 6 && G.boss6 && !G.boss6.dead) ? G.boss6 : null;
+    if (boss) {
+      A.L.opts.bossDist = Math.min(1.2, r2((A.L.opts.bossDist || 1) + 0.03));
+      A.L.opts.throwGap = Math.min(0.68, r2((A.L.opts.throwGap || 0.5) + 0.025));
+    }
+    A.saveLearn(); A._badgeDirty = true;
+    remember('사망 학습: (' + cx + ',' + cz + ') — ' + (why || '사망'));
+  };
+  // 보스 등장/정화: 전투·회피 통계와 보상 가중치
+  A.onBossSpawn = function (type) {
+    if (!A.L) return;
+    A.L.boss.fights = (A.L.boss.fights || 0) + 1;
+    const cr = chapRec(G.ch); cr.bossFights = (cr.bossFights || 0) + 1;
+    A.saveLearn(); A._badgeDirty = true;
+    if (A.on) remember('보스전 학습 시작: ' + type);
+  };
+  A.onBossKill = function (type) {
+    if (!A.L) return;
+    A.L.boss.kills = (A.L.boss.kills || 0) + 1;
+    const cr = chapRec(G.ch); cr.kills = (cr.kills || 0) + 1;
+    A.L.opts.throwGap = Math.max(0.36, r2((A.L.opts.throwGap || 0.5) - 0.02));
+    A.L.opts.runBias = Math.min(1.35, r2((A.L.opts.runBias || 1) + 0.02));
+    A.saveLearn(); A._badgeDirty = true;
+    if (A.on) remember('보스 정화 보상: ' + type);
+  };
+  // 부적 명중: 약점(드러난 봉인) 명중이면 큰 보상(투척 간격 단축·거리 축소)
+  A.onBossHit = function (type, vul) {
+    if (!A.L) return;
+    const ch = G.ch, cr = chapRec(ch);
+    if (type === 'hand' || type === 'imp') {
+      A.L.talismanHits = (A.L.talismanHits || 0) + 1;
+      cr.talismanHits = (cr.talismanHits || 0) + 1;
+      if (A.hitRun) A.hitRun[ch] = (A.hitRun[ch] || 0) + 1;
+      A.saveLearn(); A._badgeDirty = true;
+      return;
+    }
+    if (type !== 'cinaonna' && type !== 'otter') return;
+    A.L.boss.talismanHits = (A.L.boss.talismanHits || 0) + 1;
+    A.L.talismanHits = (A.L.talismanHits || 0) + 1;
+    cr.talismanHits = (cr.talismanHits || 0) + 1;
+    if (A.hitRun) A.hitRun[ch] = (A.hitRun[ch] || 0) + 1;
+    if (vul) {
+      A.L.weakHits = (A.L.weakHits || 0) + 1;
+      A.L.boss.weakHits = (A.L.boss.weakHits || 0) + 1;
+      cr.weakHits = (cr.weakHits || 0) + 1;
+      if (A.weakRun) A.weakRun[ch] = (A.weakRun[ch] || 0) + 1;
+      A.L.opts.throwGap = Math.max(0.36, r2((A.L.opts.throwGap || 0.5) - 0.015));
+      A.L.opts.bossDist = Math.max(0.94, r2((A.L.opts.bossDist || 1) - 0.015));
+      if (A.on) remember('약점 명중 보상: 투척 간격 단축');
+    } else {
+      A.L.opts.throwGap = Math.max(0.36, r2((A.L.opts.throwGap || 0.5) - 0.008));
+    }
+    A.saveLearn(); A._badgeDirty = true;
+  };
+  // 동료가 귀신·보스에게 잡혔을 때 그 위치를 위험 히트맵에 기록
+  A.onAllyDown = function (a, kind) {
+    if (!A.L || !a) return;
+    const ch = G.ch, cx = Math.floor(a.x), cz = Math.floor(a.z);
+    A.L.allyGrabs = (A.L.allyGrabs || 0) + 1;
+    const cr = chapRec(ch); cr.allyGrabs = (cr.allyGrabs || 0) + 1;
+    addRisk(cx, cz, 'a', 2, ch); addNeighborRisk(cx, cz, 'a', 1, ch);
+    A.saveLearn(); A._badgeDirty = true;
+    remember('동료 피격 학습: ' + (a.name || '동료') + ' (' + cx + ',' + cz + ')');
+    refreshBadge();
+  };
+
+  // 학습 초기화 버튼 (배지 안의 작은 ↺)
+  window.addEventListener('pointerdown', function (e) {
+    const t = e.target;
+    if (t && t.id === 'auto-reset') { e.preventDefault(); e.stopPropagation(); A._resetAt = Date.now(); A.resetLearn(); }
+  }, true);
+  window.addEventListener('click', function (e) {
+    const t = e.target;
+    if (t && t.id === 'auto-reset') {
+      e.preventDefault(); e.stopPropagation();
+      if (Date.now() - (A._resetAt || 0) > 500) A.resetLearn();
+    }
+  }, true);
+
   let lastCh = 0;
   setInterval(function () {
     if (!A.on) return;
     if (G.phase === 'play' && G.ch && lastCh && G.ch !== lastCh) A.markClear(lastCh);
     if (G.ch) lastCh = G.ch;
-    if (G.phase === 'ending') { if (lastCh === 6) A.markClear(6); A.enabled = false; }
+    if (G.phase === 'ending') { if (lastCh === 6 || G.ch === 6) A.markClear(6, true); A.enabled = false; refreshBadge(); }
   }, 400);
 })();

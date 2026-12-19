@@ -782,7 +782,7 @@
     if (G.allies) {
       for (let i = 0; i < G.allies.length; i++) {
         const a = G.allies[i];
-        const key = 'ally:' + i;
+        const key = 'ally:' + (a.slot != null ? a.slot : i);
         seen[key] = true;
         let g = actorObjs[key];
         if (!g) { g = ensureActor(key, function () { return M.buildAlly(a.idx != null ? a.idx : i); }); }
@@ -816,6 +816,10 @@
       }
       if (k.indexOf('proj:') === 0 && !seen[k]) {
         scene.remove(actorObjs[k]); delete actorObjs[k];
+      }
+      if (k.indexOf('ally:') === 0 && !seen[k]) {
+        scene.remove(actorObjs[k]); delete actorObjs[k];
+        if (actorObjs['sh:' + k]) { scene.remove(actorObjs['sh:' + k]); delete actorObjs['sh:' + k]; }
       }
     });
   }
