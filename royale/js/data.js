@@ -182,6 +182,15 @@
     },
   });
 
+  /* ---------- 레어리티 (카드 테두리 색: 일반 은회색 / 희귀 주황·금색 / 영웅 보라색) ---------- */
+  const RARITY_MAP = {
+    knight: 'common', archers: 'common', giant: 'common', skarmy: 'common', minions: 'common',
+    speargoblins: 'common', barbarians: 'common', fireball: 'common', arrows: 'common', zap: 'common', cannon: 'common',
+    minipekka: 'rare', hog: 'rare', wizard: 'rare', valkyrie: 'rare', musketeer: 'rare', inferno: 'rare', rocket: 'rare',
+    babydragon: 'epic',
+  };
+  for (const id of Object.keys(CARDS)) CARDS[id].rarity = RARITY_MAP[id] || 'common';
+
   RY.CARD_LIST = Object.keys(CARDS);
   RY.DEFAULT_DECK = ['knight', 'archers', 'giant', 'fireball', 'arrows', 'musketeer', 'cannon', 'babydragon'];
   RY.PRESET_DECKS = {

@@ -85,7 +85,7 @@
     for (let i = 0; i < 8; i++) {
       const id = deckSel[i];
       const b = document.createElement('button');
-      b.className = 'dslot' + (id ? ' filled' : '');
+      b.className = 'dslot' + (id ? ' filled rar-' + (RY.CARDS[id].rarity || 'common') : '');
       if (id) {
         const card = RY.CARDS[id];
         const dc = document.createElement('span'); dc.className = 'dc'; dc.textContent = card.cost; b.appendChild(dc);
@@ -106,7 +106,7 @@
     const pool = $('cardPool'); pool.innerHTML = '';
     for (const id of RY.CARD_LIST) {
       const card = RY.CARDS[id]; const inDeck = deckSel.includes(id);
-      const b = document.createElement('button'); b.className = 'pcard' + (inDeck ? ' ins' : '');
+      const b = document.createElement('button'); b.className = 'pcard rar-' + (card.rarity || 'common') + (inDeck ? ' ins' : '');
       const pc = document.createElement('span'); pc.className = 'pc-cost'; pc.textContent = card.cost; b.appendChild(pc);
       if (inDeck) { const chk = document.createElement('span'); chk.className = 'pc-check'; chk.textContent = '✓'; b.appendChild(chk); }
       const c = document.createElement('canvas'); b.appendChild(c); Rn.drawCardIcon(c, id, 0, 56);
@@ -382,7 +382,7 @@
     const wrap = $('handCards'); wrap.innerHTML = '';
     for (let i = 0; i < 4; i++) {
       const id = p.hand[i]; const card = RY.CARDS[id]; if (!card) continue;
-      const b = document.createElement('button'); b.className = 'hcard'; b.dataset.slot = i;
+      const b = document.createElement('button'); b.className = 'hcard rar-' + (card.rarity || 'common'); b.dataset.slot = i;
       const cost = document.createElement('span'); cost.className = 'hcost'; cost.textContent = card.cost; b.appendChild(cost);
       const c = document.createElement('canvas'); b.appendChild(c);
       const n = document.createElement('div'); n.className = 'hname'; n.textContent = card.name; b.appendChild(n);
