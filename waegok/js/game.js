@@ -1628,6 +1628,20 @@
     return false;
   }
 
+  // 1인칭 카메라를 동료 몸이 가리지 않도록 플레이어와 최소 간격을 유지한다
+  function allyAvoidPlayer(a) {
+    const p = G.player; if (!p) return;
+    let dx = a.x - p.x, dz = a.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d >= 0.78) return;
+    if (d < 1e-3) { dx = 0.02; dz = 0.02; }
+    const m = Math.hypot(dx, dz) || 1;
+    const nx = p.x + (dx / m) * 0.82, nz = p.z + (dz / m) * 0.82;
+    if (canStand(nx, nz, 0.22)) { a.x = nx; a.z = nz; }
+    else if (canStand(nx, a.z, 0.22)) a.x = nx;
+    else if (canStand(a.x, nz, 0.22)) a.z = nz;
+  }
+
   function allyCells() {
     if (G._allyCellsCh === G.ch && G._allyCells) return G._allyCells;
     const out = [], map = G.mapArr || [];
@@ -1829,6 +1843,7 @@
         // 보스전에서는 부적 보조도 하면서 물러난다 (도망 방향 우선)
         if (th && !w && th.d > 2.6) allySupportThrow(a);
         allyFleeStep(a, src.x, src.z, 4.05, dt);
+        allyAvoidPlayer(a);
         continue;
       }
       a.fleeing = false;
@@ -1869,6 +1884,7 @@
           a.state = 'move'; a.status = '이동 중';
         }
       }
+      allyAvoidPlayer(a);
       if (a.moving) { a.moving = true; } // renderer anim uses moving flag
     }
   }
