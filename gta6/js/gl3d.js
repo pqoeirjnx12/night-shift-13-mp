@@ -52,8 +52,10 @@
     return new Float32Array([c, 0, -s, 0, 0, sy, 0, 0, s, 0, c, 0, x, y, z, 1]);
   }
   // 차체 자세(요·피치·롤) 행렬: T(x,y,z) * Ry(-h) * Rz(pitch) * Rx(roll)
+  // 로컬 +X(차량 정면/헤드라이트)가 월드 (cos h, sin h) — 물리 전진 벡터 — 를 향하도록 회전한다.
+  // (Ry(θ)는 col0=(cosθ,0,-sinθ) 규약이므로 θ=-h가 되어야 +X → (cos h, 0, sin h))
   function m4car(x, y, z, h, pitch, roll) {
-    const ca = Math.cos(-(h || 0)), sa = Math.sin(-(h || 0));
+    const ca = Math.cos(h || 0), sa = Math.sin(h || 0);
     const cp = Math.cos(pitch || 0), sp = Math.sin(pitch || 0);
     const cr = Math.cos(roll || 0), sr = Math.sin(roll || 0);
     // col0 = R*e_x
@@ -4243,7 +4245,7 @@
           const sc = (pr.phH || 7.5) / 8.2;
           if (pr.down) {
             const tilt = (pr.tilt || 0) * 1.5;
-            m = m4car(pr.x, 0.05, pr.z, -(pr.ph || 0), -tilt, 0);
+            m = m4car(pr.x, 0.05, pr.z, (pr.ph || 0), -tilt, 0);
             m = xform(m, 0, 0, 0, 0, 0, sc, sc, sc);
           } else {
             m = m4trans(pr.x, py, pr.z, -(pr.ph || 0));

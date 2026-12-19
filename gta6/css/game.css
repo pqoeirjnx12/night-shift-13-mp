@@ -568,7 +568,14 @@ body.touch-on .hint-bar.show { opacity: 0.96; }
   #btn-boost { bottom: 72px; right: 4px; }
   #btn-exit { right: 76px; bottom: 164px; width: 46px; height: 46px; }
   #btn-fire2 { right: 10px; bottom: 160px; width: 58px; height: 58px; }
-  body.touch-on #ctx, body.in-car #ctx { bottom: calc(var(--sb) + 190px); max-width: 56vw; }
+  body.touch-on #ctx, body.in-car #ctx { bottom: calc(var(--sb) + 186px); max-width: 56vw; }
+  /* 가로 소형: 우상단 아이콘 줄과 겹치지 않게 한 줄 컴팩트 칩으로 정리 */
+  body.touch-on #ctx { display: flex; flex-direction: row-reverse; flex-wrap: wrap-reverse; align-items: flex-end; justify-content: flex-start; gap: 5px; max-width: min(76vw, 600px); }
+  body.touch-on #ctx .cx { padding: 5px 9px 5px 10px; gap: 6px; border-radius: 12px; font-size: 12px; line-height: 1.2; }
+  body.touch-on #ctx .cx .cxi { font-size: 14px; }
+  body.touch-on #ctx .cx .cxt { display: flex; align-items: baseline; gap: 5px; min-width: 0; white-space: nowrap; }
+  body.touch-on #ctx .cx small { font-size: 10px; }
+  body.touch-on #ctx .cx kbd { font-size: 11px; padding: 0 5px; line-height: 1.5; }
   body.touch-on .hint-bar { bottom: calc(var(--sb) + 178px); width: min(340px, 56vw); font-size: 10px; }
   .chat-panel { bottom: calc(var(--sb) + 52px); max-height: 62vh; }
   .weapon-ind { bottom: calc(var(--sb) + 4px); padding: 4px 10px; }
