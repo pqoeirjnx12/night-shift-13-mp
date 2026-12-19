@@ -84,17 +84,27 @@
   // ============================================================
   S.throwProjectile = function (kind, from, ang) {
     const list = G.projectiles;
-    if (list.length > 10) list.shift();
-    const speed = kind === 'molotov' ? 15 : 17;
+    if (list.length > 16) list.shift();
+    const speed = kind === 'molotov' ? 15 : kind === 'rocket' ? 38 : kind === 'ugrenade' ? 26 : 17;
+    const vy0 = kind === 'rocket' ? 0.15 : kind === 'ugrenade' ? 3.4 : kind === 'molotov' ? 5.4 : 6.2;
     const p = {
       kind, x: from.x + Math.cos(ang) * 0.7, y: from.y, z: from.z + Math.sin(ang) * 0.7,
-      vx: Math.cos(ang) * speed, vy: kind === 'molotov' ? 5.4 : 6.2, vz: Math.sin(ang) * speed,
-      fuse: kind === 'molotov' ? 0 : 2.3, spin: U.rand(0, 6), ground: false, trail: 0
+      vx: Math.cos(ang) * speed, vy: vy0, vz: Math.sin(ang) * speed,
+      fuse: kind === 'rocket' ? 0 : kind === 'ugrenade' ? 3 : kind === 'molotov' ? 0 : 2.3, spin: U.rand(0, 6), ground: false, trail: 0, by: 'player'
     };
     list.push(p);
-    Audio.play('throw', { vol: 0.35 });
+    if (kind !== 'rocket' && kind !== 'ugrenade') Audio.play('throw', { vol: 0.35 });
     return p;
   };
+
+  function fireRocketExplosion(x, y, z, by) {
+    if (VC6.Destruct && VC6.Destruct.explosion) VC6.Destruct.explosion(x, Math.max(0.8, y), z, { radius: 12, dmg: 190, structDmg: 620, by, big: true, fire: true });
+    else blast(x, z, 9, 150, by, true);
+  }
+  function fireGrenadeExplosion(x, y, z, by) {
+    if (VC6.Destruct && VC6.Destruct.explosion) VC6.Destruct.explosion(x, Math.max(0.6, y), z, { radius: 7.5, dmg: 120, structDmg: 280, by, fire: false });
+    else blast(x, z, 6.5, 100, by, false);
+  }
 
   function blast(x, z, radius, dmg, by, fire) {
     const p = G.player;
@@ -125,6 +135,13 @@
     if (d0 < radius && !p.inCar) Game.applyPlayerDamage(dmg * (1 - d0 / (radius + 2)) * 0.75, x, z);
     else if (p.inCar && d0 < radius + 2.5) Game.applyPlayerDamage(dmg * 0.22 * (1 - d0 / (radius + 6)), x, z);
     if (by === 'player') Game.addWanted(1, '폭발물');
+    // 건물 피해 (전면 파괴 시스템)
+    if (VC6.Destruct && VC6.Destruct.blastDamage) VC6.Destruct.blastDamage(x, z, radius + 1.4, dmg * 3.4, by);
+    // 잔해 파편
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2, sp = U.rand(4, 11);
+      G.fx.push({ x, y: 0.5, z, vx: Math.cos(a) * sp, vy: U.rand(3, 8), vz: Math.sin(a) * sp, life: U.rand(0.9, 1.5), max: 1.5, size: U.rand(0.12, 0.3), color: [0.58, 0.56, 0.55], kind: 'debris', grav: 16, rx: Math.random() * 6, ry: Math.random() * 6, rz: Math.random() * 6, spin: U.rand(4, 12) });
+    }
     if (fire) addFire(x, z, radius * 0.62, 11);
   }
 
@@ -145,6 +162,52 @@
     for (let i = list.length - 1; i >= 0; i--) {
       const pr = list[i];
       pr.spin += dt * 9;
+      // ---- 로켓(바주카포) · 유탄(유탄발사기): 직진/포물선 비행 + 충돌 시 폭발 ----
+      if (pr.kind === 'rocket' || pr.kind === 'ugrenade') {
+        const grav = pr.kind === 'rocket' ? 1.1 : 13;
+        pr.vy -= grav * dt;
+        const px0 = pr.x, pz0 = pr.z;
+        pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.z += pr.vz * dt;
+        // 흰 연기 꼬리
+        pr.trail -= dt;
+        if (pr.trail <= 0 && G.fx.length < 520) {
+          pr.trail = pr.kind === 'rocket' ? 0.015 : 0.05;
+          const nSm = pr.kind === 'rocket' ? 2 : 1;
+          for (let k = 0; k < nSm; k++) {
+            G.fx.push({ x: pr.x + U.rand(-0.12, 0.12), y: pr.y + U.rand(-0.1, 0.12), z: pr.z + U.rand(-0.12, 0.12), vx: U.rand(-0.5, 0.5), vy: U.rand(0.2, 0.9), vz: U.rand(-0.5, 0.5), life: U.rand(0.5, 0.95), max: 0.95, size: pr.kind === 'rocket' ? U.rand(0.45, 0.9) : 0.32, color: pr.kind === 'rocket' ? [0.93, 0.93, 0.96] : [0.72, 0.74, 0.76], kind: 'smoke', grav: -0.9 });
+          }
+        }
+        let boom = false, bx = pr.x, bz = pr.z;
+        const rc = Game.rayColliders ? Game.rayColliders(px0, pz0, pr.x, pr.z) : null;
+        if (rc && rc.rc && (rc.rc.h == null || rc.rc.h >= 0.35)) {
+          boom = true; bx = px0 + (pr.x - px0) * rc.t; bz = pz0 + (pr.z - pz0) * rc.t;
+        }
+        if (!boom && pr.y <= 0.18) { boom = true; pr.y = 0.18; }
+        if (!boom && City.isWater(pr.x, pr.z)) boom = true;
+        if (!boom) {
+          for (const q of G.people) {
+            if (!q.alive || q.kind === 'driver') continue;
+            if (U.dist(q.x, q.z, pr.x, pr.z) < 0.95) { boom = true; bx = pr.x; bz = pr.z; break; }
+          }
+        }
+        if (!boom) {
+          for (const v of G.vehicles) {
+            if (v.dead) continue;
+            const T = VC6.VTYPE[v.type];
+            if (U.dist(v.x, v.z, pr.x, pr.z) < T.l * 0.42 + 0.5) { boom = true; bx = pr.x; bz = pr.z; break; }
+          }
+        }
+        if (boom) {
+          const by = pr.by || 'player';
+          const x = bx, z = bz, y = Math.max(0.5, pr.y);
+          list.splice(i, 1);
+          if (pr.kind === 'rocket') fireRocketExplosion(x, y, z, by);
+          else fireGrenadeExplosion(x, y, z, by);
+          continue;
+        }
+        if (Math.abs(pr.x) > 220 || Math.abs(pr.z) > 220 || pr.y > 95) list.splice(i, 1);
+        continue;
+      }
       pr.vy -= 13 * dt;
       pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.z += pr.vz * dt;
       // 벽/물

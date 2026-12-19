@@ -53,6 +53,7 @@
   // ---------------------------------------------------------------- 높이(지붕/부두)
   const roofCache = new WeakMap();
   function roofY(b) {
+    if (b._roofY != null) return b._roofY; // 파괴된 건물: 잔해 높이
     let r = roofCache.get(b);
     if (r != null) return r;
     r = b.h;
@@ -444,7 +445,7 @@
     return pr;
   }
   SB.addProp = addProp;
-  const HP = { hydrant: 26, pump: 34, lamp: 40, signal: 40, bench: 20, fence: 16, atm: 90 };
+  const HP = { hydrant: 26, pump: 34, lamp: 40, signal: 40, bench: 20, fence: 16, atm: 90, trash: 18, palm: 52, pole: 64, barrier: 78 };
 
   function buildProps() {
     if (S.propsBuilt) return;
@@ -479,6 +480,39 @@
     // ---- 울타리 (부두 입구 / 주유소 가장자리) ----
     for (let k = 0; k < 5; k++) addProp('fence', 110.2, 88.6 + k * 2.2, { yaw: Math.PI / 2, hp: HP.fence, r: 0.55, w: 2.2 });
     for (let k = 0; k < 4; k++) addProp('fence', 21.4, 128.4 + k * 2.2, { yaw: Math.PI / 2, hp: HP.fence, r: 0.55, w: 2.2 });
+    // ---- 쓰레기통 (도로변·해변) ----
+    {
+      const bins = [
+        [99.2, -30], [99.2, 20], [99.2, 64], [98.9, 86], [52.0, -8], [8.0, 44], [-32.0, 44],
+        [-32.0, -36], [-72.0, 16], [28.0, 84], [-12.0, 84], [48.0, 44], [-68.0, -76], [100.4, 46], [-40, 100.6]
+      ];
+      for (const [bx, bz] of bins) addProp('trash', bx, bz, { hp: HP.trash, r: 0.45 });
+    }
+    // ---- 야자수 (쓰러뜨릴 수 있다) ----
+    {
+      const allP = (City.palms || []).concat(City.parkPalms || []);
+      for (const pm of allP) {
+        const pr = addProp('palm', pm.x, pm.z, { hp: HP.palm, r: 0.62, ph: pm.phase || 0, phH: pm.h || 7.5 });
+        pr.isPalm = true;
+        pm.prop = pr;
+      }
+    }
+    // ---- 전봇대 (도로변) ----
+    {
+      const poles = [
+        [87.6, -84], [87.6, -40], [87.6, 0], [87.6, 40], [87.6, 84],
+        [-46.2, 96.5], [-86.2, 36], [-46.2, 36], [-6.2, -44], [47.0, -44], [-106.2, 84], [47.0, 84]
+      ];
+      for (const [pX, pZ] of poles) addProp('pole', pX, pZ, { hp: HP.pole, r: 0.42 });
+    }
+    // ---- 콘크리트 바리케이드 / 담장 (항구·공항·경찰서 앞) ----
+    {
+      const bars = [
+        [22, 126.5, 0], [40.5, 126.5, 0], [-120, 136, Math.PI / 2], [-120, 146, Math.PI / 2],
+        [-60, 133, 0], [-48, 133, 0], [12, 20, Math.PI / 2], [-18, 34, 0], [-2, 34, 0], [97.2, 24.5, Math.PI / 2]
+      ];
+      for (const [bx, bz, yaw] of bars) addProp('barrier', bx, bz, { hp: HP.barrier, r: 1.05, yaw, w: 2.6 });
+    }
   }
 
   function buildColliders() {
@@ -591,12 +625,56 @@
       G.pickups.push({ x: pr.x, z: pr.z + 0.8, amount: cash, life: 30, vy: 0, phase: 0 });
       Game.addWanted(2, 'ATM 파괴 절도', true);
       toast('💵 ATM이 터져 현금 ' + U.money(cash) + ' 이 떨어졌다 (수배 ★2)', 'warn');
-    } else {
+    } else if (pr.kind === 'trash') {
+      pr.down = true; pr.respawnT = 0;
+      pr.tiltA = Math.atan2(pz() - pr.z, px() - pr.x) + Math.PI + U.rand(-0.6, 0.6);
+      Audio.play('crash', { vol: 0.35 });
+      burst(pr.x, 0.5, pr.z, 8, [0.55, 0.52, 0.5], 3, 0.22, 'glow', 0.5);
+    } else if (pr.kind === 'bench' || pr.kind === 'fence') {
       // 가로등 / 신호등 / 벤치 / 울타리 — 쓰러짐
       pr.down = true;
       const ang = Math.atan2(pz() - pr.z, px() - pr.x) + Math.PI + U.rand(-0.5, 0.5);
       pr.tiltA = ang;
       pr.respawnT = pr.kind === 'bench' || pr.kind === 'fence' ? 0 : 55;
+      Audio.play('crash', { vol: 0.5 });
+      if (pr.kind === 'lamp' || pr.kind === 'signal') { shake(0.12); burst(pr.x, 3.2, pr.z, 6, [1, 0.9, 0.6], 2.5, 0.25, 'glow', 0.4); }
+    } else if (pr.kind === 'palm') {
+      // 야자수 — 부러져 쓰러짐 (먼지 + 잎/파편)
+      pr.down = true; pr.respawnT = 0;
+      pr.tiltA = Math.atan2(pz() - pr.z, px() - pr.x) + Math.PI + U.rand(-0.7, 0.7);
+      Audio.play('crash', { vol: 0.55 });
+      shake(0.16);
+      burst(pr.x, (pr.phH || 7) * 0.75, pr.z, 14, [0.16, 0.5, 0.22], 4, 0.32, 'glow', 0.8);
+      burst(pr.x, 0.5, pr.z, 10, [0.62, 0.58, 0.52], 3, 0.38, 'smoke', 0.9);
+      for (let k = 0; k < 6; k++) {
+        const a = Math.random() * Math.PI * 2, sp = U.rand(2, 6);
+        addFx({ x: pr.x, y: (pr.phH || 7) * 0.6, z: pr.z, vx: Math.cos(a) * sp, vy: U.rand(1, 4), vz: Math.sin(a) * sp, life: 1.1, max: 1.1, size: U.rand(0.1, 0.22), color: [0.5, 0.36, 0.22], kind: 'debris', grav: 14, rx: Math.random() * 6, ry: Math.random() * 6, rz: Math.random() * 6, spin: U.rand(4, 10) });
+      }
+    } else if (pr.kind === 'pole') {
+      // 전봇대 — 쓰러지며 스파크
+      pr.down = true; pr.respawnT = 0;
+      pr.tiltA = Math.atan2(pz() - pr.z, px() - pr.x) + Math.PI + U.rand(-0.4, 0.4);
+      Audio.play('crash', { vol: 0.6 });
+      shake(0.18);
+      burst(pr.x, 6.0, pr.z, 14, [1, 0.9, 0.55], 5, 0.28, 'glow', 0.5);
+      burst(pr.x, 0.5, pr.z, 8, [0.55, 0.5, 0.45], 2.5, 0.34, 'smoke', 0.8);
+    } else if (pr.kind === 'barrier') {
+      // 콘크리트 바리케이드 — 부서져 깔림
+      pr.down = true; pr.respawnT = 0;
+      pr.tiltA = U.rand(-0.5, 0.5);
+      Audio.play('crash', { vol: 0.55 });
+      shake(0.14);
+      burst(pr.x, 0.6, pr.z, 12, [0.62, 0.6, 0.58], 3.4, 0.4, 'smoke', 0.9);
+      for (let k = 0; k < 8; k++) {
+        const a = Math.random() * Math.PI * 2, sp = U.rand(2.5, 8);
+        addFx({ x: pr.x, y: 0.5, z: pr.z, vx: Math.cos(a) * sp, vy: U.rand(2, 5), vz: Math.sin(a) * sp, life: 1.2, max: 1.2, size: U.rand(0.14, 0.32), color: [0.6, 0.58, 0.56], kind: 'debris', grav: 16, rx: Math.random() * 6, ry: Math.random() * 6, rz: Math.random() * 6, spin: U.rand(4, 10) });
+      }
+    } else {
+      // 가로등 / 신호등 — 쓰러짐
+      pr.down = true;
+      const ang = Math.atan2(pz() - pr.z, px() - pr.x) + Math.PI + U.rand(-0.5, 0.5);
+      pr.tiltA = ang;
+      pr.respawnT = 55;
       Audio.play('crash', { vol: 0.5 });
       if (pr.kind === 'lamp' || pr.kind === 'signal') { shake(0.12); burst(pr.x, 3.2, pr.z, 6, [1, 0.9, 0.6], 2.5, 0.25, 'glow', 0.4); }
     }
@@ -617,6 +695,11 @@
     addFx({ x, y: 1.4, z, vx: 0, vy: 0, vz: 0, life: 0.2, max: 0.2, size: 7, color: [1, 0.85, 0.5], kind: 'glow', grav: 0 });
     addFx({ x, z, y: 0.2, ring: true, r0: 1, r1: 20, life: 0.6, max: 0.6, color: [1, 0.7, 0.3], size: 1, kind: 'ring' });
     if (VC6.Story && VC6.Story.addFire) VC6.Story.addFire(x, z, 6.5, 16);
+    if (VC6.Destruct && VC6.Destruct.blastDamage) VC6.Destruct.blastDamage(x, z, 12, 620, 'boom');
+    for (let k = 0; k < 14; k++) {
+      const a = Math.random() * Math.PI * 2, sp = U.rand(4, 13);
+      addFx({ x, y: 0.6, z, vx: Math.cos(a) * sp, vy: U.rand(3, 9), vz: Math.sin(a) * sp, life: 1.3, max: 1.3, size: U.rand(0.14, 0.34), color: [0.58, 0.56, 0.55], kind: 'debris', grav: 16, rx: Math.random() * 6, ry: Math.random() * 6, rz: Math.random() * 6, spin: U.rand(4, 12) });
+    }
     const p = G.player, d0 = U.dist(px(), pz(), x, z);
     for (const q of G.people) {
       if (!q.alive || q.kind === 'driver') continue;

@@ -9,6 +9,9 @@
   const R3 = (VC6.Renderer3D = { kind: '3d' });
   let gl = null, canvas = null, CW = 0, CH = 0, scale = 1;
   let progs = {}, cityBuf, cityCount = 0, dynBuf, dynOff = {}, skyBuf, waterBuf, glowBuf, signBuf, skidBuf;
+  let ruinBuf = null, ruinCount = 0, ruinVersion = -1;
+  // 도시 정적 메시 안에서 건물 영역의 범위(파괴된 건물을 건너뛰고 그리기 위해)
+  const staticSplit = { bStart: 0, bEnd: 0, ranges: [] };
   let glowTex, ringTex, signTex = {}, labelTex = {}, texList = [];
   let atlasTex = null, shadowTex = null, shadowBuf = null;
   let postQuad = null, post = null, postOn = true;
@@ -587,7 +590,14 @@
     }
 
     // ---- 건물 ----
-    for (const b of City.buildings) buildBuildingGeo(g, b);
+    staticSplit.bStart = g.v.length / 14;
+    staticSplit.ranges = [];
+    for (const b of City.buildings) {
+      const v0 = g.v.length / 14;
+      buildBuildingGeo(g, b);
+      staticSplit.ranges.push([v0, g.v.length / 14 - v0]);
+    }
+    staticSplit.bEnd = g.v.length / 14;
 
     // ---- 건물 실내 입구 구조물 (문틀 · 네온 · 지하철 입구) ----
     if (VC6.Interior && VC6.Interior.buildCityGeo) {
@@ -718,9 +728,8 @@
       g.box(cr.x - cr.jib + 0.4, cr.x - cr.jib + 1.6, cr.h - 13.4, cr.h - 12, cr.z - 0.6, cr.z + 0.6, [1, 0.85, 0.2], 0.3);
     }
 
-    // ---- 야자수 ----
-    const allPalms = City.palms.concat(City.parkPalms || []);
-    for (const p of allPalms) buildPalm(g, p);
+    // ---- 야자수: 동적 소품(샌드박스 props)으로 렌더 — 총·폭발로 쓰러뜨릴 수 있다 ----
+    // (정적 메시에서는 제외하고, 렌더 시 샌드박스 palm 소품으로 그린다)
 
     // ---- 가로등 기둥/등: 동적 소품으로 렌더 (샌드박스에서 쓰러뜨릴 수 있음) ----
     for (const lp of City.lamps) {
@@ -1539,6 +1548,194 @@
     }
   }
 
+  // ================= 파괴된 건물 메시 (균열 → 외벽 붕괴 → 잔해) =================
+  function buildRuinGeo() {
+    const g = new Geo();
+    const D = VC6.Destruct;
+    if (!D || !D.list) return new Float32Array(0);
+    for (const b of D.list) {
+      const d = b._d;
+      if (!d || d.stage <= 0) continue;
+      if (d.stage === 1) addDamageOverlayGeo(g, b, d);
+      else if (d.stage === 2) addPartialRuinGeo(g, b, d);
+      else addCollapsedRuinGeo(g, b, d);
+    }
+    let bad = 0;
+    for (let i = 0; i < g.v.length; i++) if (!isFinite(g.v[i])) bad++;
+    if (bad) console.error('VC6 ruin NaN/Inf floats:', bad);
+    return new Float32Array(g.v);
+  }
+
+  // 1단계: 균열·그을음·바닥 파편 오버레이
+  function addDamageOverlayGeo(g, b, d) {
+    const rnd = U.rng(b.id * 131 + 17);
+    const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    const w = b.x1 - b.x0, dp = b.z1 - b.z0;
+    const h = Math.max(4, b.h);
+    const scorch = [0.10, 0.09, 0.10], crackC = [0.07, 0.07, 0.08];
+    const faces = [
+      { axis: 'x', fixed: b.x1, sign: 1, o0: b.z0, len: dp },
+      { axis: 'x', fixed: b.x0, sign: -1, o0: b.z0, len: dp },
+      { axis: 'z', fixed: b.z1, sign: 1, o0: b.x0, len: w },
+      { axis: 'z', fixed: b.z0, sign: -1, o0: b.x0, len: w }
+    ];
+    for (const f of faces) {
+      const n = 6 + Math.floor(rnd() * 4);
+      for (let i = 0; i < n; i++) {
+        const u = f.o0 + 1.2 + rnd() * Math.max(0.5, f.len - 2.4);
+        const halfW = 0.8 + rnd() * 2.2;
+        const y0 = Math.min(h - 1.2, 1.2 + rnd() * Math.max(1, h * 0.62));
+        const y1 = Math.min(h - 0.6, y0 + 1.4 + rnd() * Math.min(5, h * 0.3));
+        const u0 = Math.max(f.o0 + 0.1, u - halfW), u1 = Math.min(f.o0 + f.len - 0.1, u + halfW);
+        if (u1 - u0 < 0.3) continue;
+        const off = 0.07 * f.sign;
+        if (f.axis === 'x') {
+          const x = f.fixed + off;
+          if (f.sign > 0) g.quad([x, y0, u0], [x, y0, u1], [x, y1, u1], [x, y1, u0], [1, 0, 0], scorch, 0.02);
+          else g.quad([x, y0, u0], [x, y1, u0], [x, y1, u1], [x, y0, u1], [-1, 0, 0], scorch, 0.02);
+        } else {
+          const z = f.fixed + off;
+          if (f.sign > 0) g.quad([u0, y0, z], [u1, y0, z], [u1, y1, z], [u0, y1, z], [0, 0, 1], scorch, 0.02);
+          else g.quad([u0, y0, z], [u0, y1, z], [u1, y1, z], [u1, y0, z], [0, 0, -1], scorch, 0.02);
+        }
+      }
+      for (let i = 0; i < 4; i++) {
+        const u = f.o0 + 1 + rnd() * Math.max(0.5, f.len - 2);
+        const ya = Math.min(h - 1, 1 + rnd() * Math.max(1, h * 0.6));
+        const len = 1.5 + rnd() * Math.min(6, h * 0.4);
+        const du = (rnd() - 0.5) * 2.4;
+        const yb = Math.min(h - 0.4, ya + len);
+        const off = 0.1 * f.sign;
+        let a, c;
+        if (f.axis === 'x') { a = [f.fixed + off, ya, u]; c = [f.fixed + off, yb, u + du]; }
+        else { a = [u, ya, f.fixed + off]; c = [u + du, yb, f.fixed + off]; }
+        g.beam(a, c, 0.09, 0.09, crackC, 0);
+      }
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = rnd() * Math.PI * 2;
+      const x = cx + Math.cos(a) * (w * 0.5 + 0.6 + rnd() * 1.4);
+      const z = cz + Math.sin(a) * (dp * 0.5 + 0.6 + rnd() * 1.4);
+      const s = 0.3 + rnd() * 0.45;
+      g.boxRot(x, s * 0.5, z, s * 1.5, s, s * 1.2, rnd() * 6, [0.55 + rnd() * 0.1, 0.53, 0.5], 0);
+    }
+  }
+
+  // 2단계: 외벽 붕괴 — 들쭉날쭉한 잔벽 + 드러난 바닥 슬래브 + 철골 + 잔해
+  function addPartialRuinGeo(g, b, d) {
+    const rnd = U.rng(b.id * 211 + 53);
+    const w = b.x1 - b.x0, dp = b.z1 - b.z0;
+    const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    const partH = b._roofY != null ? b._roofY : Math.max(4, b.h * 0.4);
+    const cw = [0.62, 0.61, 0.59], cwD = [0.4, 0.39, 0.38], slab = [0.5, 0.49, 0.48], dark = [0.12, 0.11, 0.12];
+    // 안쪽 어두운 코어 (뻥 뚫린 내부)
+    g.box(b.x0 + 0.4, b.x1 - 0.4, 0.02, partH * 0.86, b.z0 + 0.4, b.z1 - 0.4, dark, 0);
+    const sides = [
+      { ax: 'x', x0: b.x0, x1: b.x1, z: b.z0 },
+      { ax: 'x', x0: b.x0, x1: b.x1, z: b.z1 },
+      { ax: 'z', z0: b.z0, z1: b.z1, x: b.x0 },
+      { ax: 'z', z0: b.z0, z1: b.z1, x: b.x1 }
+    ];
+    const th = 0.55;
+    for (const sd of sides) {
+      const len = sd.ax === 'x' ? (sd.x1 - sd.x0) : (sd.z1 - sd.z0);
+      const segs = Math.max(3, Math.round(len / 4.2));
+      const sl = len / segs;
+      for (let k = 0; k < segs; k++) {
+        const rr = rnd();
+        const hh = rr < 0.32 ? 0.15 + rnd() * 0.5 : partH * (0.55 + rnd() * 0.5);
+        const kk = 0.8 + rnd() * 0.35;
+        const col = [cw[0] * kk, cw[1] * kk, cw[2] * kk];
+        const a0 = (sd.ax === 'x' ? sd.x0 : sd.z0) + k * sl;
+        if (sd.ax === 'x') {
+          g.box(a0, a0 + sl * 0.96, 0, hh, sd.z - th / 2, sd.z + th / 2, col, 0);
+          if (hh > partH * 0.5 && rnd() < 0.5) g.box(a0 + sl * 0.1, a0 + sl * 0.5, hh, hh + rnd() * 0.8, sd.z - th / 2, sd.z + th / 2, cwD, 0);
+        } else {
+          g.box(sd.x - th / 2, sd.x + th / 2, 0, hh, a0, a0 + sl * 0.96, col, 0);
+          if (hh > partH * 0.5 && rnd() < 0.5) g.box(sd.x - th / 2, sd.x + th / 2, hh, hh + rnd() * 0.8, a0 + sl * 0.1, a0 + sl * 0.5, cwD, 0);
+        }
+      }
+    }
+    const floors = Math.max(1, Math.floor(partH / 3.4));
+    for (let fl = 1; fl <= floors; fl++) {
+      const fy = fl * 3.4;
+      if (fy > partH - 0.4) break;
+      const shrink = 0.3 + rnd() * 1.2;
+      g.box(b.x0 + shrink, b.x1 - shrink, fy - 0.22, fy, b.z0 + shrink * 0.6, b.z1 - shrink * 0.6, slab, 0);
+    }
+    const steel = [0.36, 0.24, 0.17], steelD = [0.3, 0.32, 0.36];
+    const corners = [[b.x0 + 0.7, b.z0 + 0.7], [b.x1 - 0.7, b.z0 + 0.7], [b.x0 + 0.7, b.z1 - 0.7], [b.x1 - 0.7, b.z1 - 0.7]];
+    for (const [px, pz] of corners) {
+      const top = partH * (0.8 + rnd() * 0.5);
+      g.box(px - 0.14, px + 0.14, 0, top, pz - 0.14, pz + 0.14, steelD, 0.04);
+      if (rnd() < 0.6) g.beam([px, top, pz], [px + (rnd() - 0.5) * 2.4, top + 1.2 + rnd() * 2.2, pz + (rnd() - 0.5) * 2.4], 0.09, 0.09, steel, 0);
+    }
+    for (let i = 0; i < 6; i++) {
+      const x = b.x0 + 1 + rnd() * Math.max(1, w - 2), z = b.z0 + 1 + rnd() * Math.max(1, dp - 2);
+      const hh = 0.4 + rnd() * partH * 0.6;
+      g.beam([x, 0.2, z], [x + (rnd() - 0.5) * 1.6, hh + 1.2 + rnd() * 2, z + (rnd() - 0.5) * 1.6], 0.07, 0.07, steel, 0);
+    }
+    for (let i = 0; i < 22; i++) {
+      const x = cx + (rnd() - 0.5) * w * 0.95, z = cz + (rnd() - 0.5) * dp * 0.95;
+      const sx = 0.8 + rnd() * 2.2, sy = 0.25 + rnd() * 0.9, sz = 0.8 + rnd() * 2.2;
+      const kk2 = 0.55 + rnd() * 0.35;
+      g.boxRot(x, sy * 0.5, z, sx, sy, sz, rnd() * 6, [cw[0] * kk2, cw[1] * kk2, cw[2] * kk2], 0);
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = rnd() * Math.PI * 2, rx2 = w * 0.55 + 1 + rnd() * 3, rz2 = dp * 0.55 + 1 + rnd() * 3;
+      const x = cx + Math.cos(a) * rx2, z = cz + Math.sin(a) * rz2;
+      const sx = 0.5 + rnd() * 0.9, sy = 0.18 + rnd() * 0.4;
+      g.boxRot(x, sy * 0.5, z, sx, sy, sx, rnd() * 6, cwD, 0);
+    }
+  }
+
+  // 3단계: 완전 붕괴 — 콘크리트 잔해 언덕 + 드러난 철골·철근 + 흘러나온 먼지
+  function addCollapsedRuinGeo(g, b, d) {
+    const rnd = U.rng(b.id * 307 + 91);
+    const w = b.x1 - b.x0, dp = b.z1 - b.z0;
+    const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    const con = [0.58, 0.57, 0.54], conD = [0.4, 0.39, 0.37], conM = [0.49, 0.48, 0.46], dust = [0.67, 0.65, 0.62];
+    const steel = [0.34, 0.23, 0.16], steelD = [0.3, 0.32, 0.36];
+    g.box(b.x0 + 0.2, b.x1 - 0.2, 0.02, 0.1, b.z0 + 0.2, b.z1 - 0.2, conD, 0);
+    const n = Math.max(26, Math.round(w * dp / 8));
+    for (let i = 0; i < n; i++) {
+      const fx = rnd(), fz = rnd();
+      const x = b.x0 + 0.5 + fx * Math.max(0.5, w - 1), z = b.z0 + 0.5 + fz * Math.max(0.5, dp - 1);
+      const cd = Math.min(fx, 1 - fx, fz, 1 - fz) * 2.2;
+      const sy = 0.22 + rnd() * 0.42 + cd * (0.42 + rnd() * 0.34);
+      const sx = 0.9 + rnd() * 2.6, sz = 0.9 + rnd() * 2.6;
+      const kk3 = 0.72 + rnd() * 0.42;
+      g.boxRot(x, sy * 0.5 + 0.06, z, sx, sy, sz, rnd() * 6, [con[0] * kk3, con[1] * kk3, con[2] * kk3], 0);
+    }
+    // 비스듬히 얹힌 큰 슬래브 조각
+    for (let i = 0; i < 5; i++) {
+      const x = cx + (rnd() - 0.5) * w * 0.6, z = cz + (rnd() - 0.5) * dp * 0.6;
+      const ll = 2 + rnd() * Math.min(5, Math.min(w, dp) * 0.5);
+      const y0 = 0.45 + rnd() * 0.5;
+      g.beam([x - ll, y0, z], [x + ll, y0 + rnd() * 0.9, z + (rnd() - 0.5) * 1.2], ll * 0.7, 0.2, conM, 0);
+    }
+    // 드러난 철골·철근
+    const corners = [[b.x0 + 0.8, b.z0 + 0.8], [b.x1 - 0.8, b.z0 + 0.8], [b.x0 + 0.8, b.z1 - 0.8], [b.x1 - 0.8, b.z1 - 0.8]];
+    for (const [px, pz] of corners) {
+      const top = 1.2 + rnd() * 2.6;
+      g.beam([px, 0.1, pz], [px + (rnd() - 0.5) * 1.8, top, pz + (rnd() - 0.5) * 1.8], 0.16, 0.16, steelD, 0.03);
+    }
+    for (let i = 0; i < 12; i++) {
+      const x = b.x0 + 1 + rnd() * Math.max(1, w - 2), z = b.z0 + 1 + rnd() * Math.max(1, dp - 2);
+      const hh = 0.6 + rnd() * 2.4;
+      g.beam([x, 0.15, z], [x + (rnd() - 0.5) * 2, hh, z + (rnd() - 0.5) * 2], 0.07, 0.07, steel, 0);
+    }
+    // 밖으로 흘러나온 잔해·먼지
+    for (let i = 0; i < 14; i++) {
+      const a = rnd() * Math.PI * 2;
+      const out = 1 + rnd() * 3.2;
+      const x = cx + Math.cos(a) * (w * 0.5 + out), z = cz + Math.sin(a) * (dp * 0.5 + out);
+      const sx = 0.5 + rnd() * 1.4, sy = 0.15 + rnd() * 0.45;
+      const kk4 = 0.72 + rnd() * 0.3;
+      g.boxRot(x, sy * 0.5, z, sx, sy, sx * (0.7 + rnd() * 0.6), rnd() * 6, [dust[0] * kk4, dust[1] * kk4, dust[2] * kk4], 0);
+    }
+  }
+
   // ================= 동적 모델 메시 (차량/바퀴/인물) =================
   function buildDynModels() {
     const all = [];
@@ -1639,6 +1836,64 @@
       gp.box(-0.62, 0.62, 0.08, 0.18, -0.28, 0.3, [0.5, 1, 0.7], 0.6);
     }
     add('atm', gp);
+
+    // ---- 쓰레기통 (동적 소품) ----
+    gp = new Geo();
+    {
+      const body = [0.14, 0.34, 0.24], rim = [0.09, 0.2, 0.15], lid = [0.24, 0.3, 0.28];
+      gp.cyl('y', 0, 0.5, 0, 0.3, 0.34, 1.0, 10, body, 0.03);
+      gp.cyl('y', 0, 1.04, 0, 0.37, 0.37, 0.09, 10, rim, 0.03);
+      gp.cyl('y', 0, 1.12, 0, 0.3, 0.16, 0.14, 8, lid, 0.04);
+      for (let k = 0; k < 4; k++) {
+        const a = k * Math.PI / 2 + 0.4;
+        gp.box(Math.cos(a) * 0.3 - 0.04, Math.cos(a) * 0.3 + 0.04, 0.1, 0.95, Math.sin(a) * 0.3 - 0.04, Math.sin(a) * 0.3 + 0.04, rim, 0);
+      }
+    }
+    add('trash', gp);
+
+    // ---- 전봇대 ----
+    gp = new Geo();
+    {
+      const wood = [0.3, 0.22, 0.15], woodD = [0.2, 0.15, 0.1], arm = [0.24, 0.19, 0.14], ins = [0.78, 0.86, 0.92], wire = [0.06, 0.06, 0.07];
+      gp.cyl('y', 0, 0.35, 0, 0.24, 0.2, 0.7, 10, woodD, 0);
+      gp.cyl('y', 0, 4.4, 0, 0.15, 0.11, 8.0, 8, wood, 0);
+      // 십자 완철 2단
+      for (const yy of [6.9, 7.9]) {
+        gp.box(-1.5, 1.5, yy - 0.07, yy + 0.07, -0.08, 0.08, arm, 0);
+        for (const sx of [-1.3, -0.5, 0.5, 1.3]) {
+          gp.cyl('y', sx, yy + 0.14, 0, 0.07, 0.05, 0.16, 6, ins, 0.1);
+        }
+      }
+      // 변압기
+      gp.cyl('y', 0.35, 5.4, 0, 0.28, 0.28, 0.85, 8, [0.36, 0.38, 0.44], 0.05);
+      // 늘어진 전선 느낌(짧은 굽은 선 대신 위에서 내려오는 어두운 선)
+      gp.beam([-1.3, 8.05, 0], [-1.3, 9.4, 0.3], 0.03, 0.03, wire, 0);
+      gp.beam([1.3, 8.05, 0], [1.3, 9.4, -0.3], 0.03, 0.03, wire, 0);
+    }
+    add('pole', gp);
+
+    // ---- 콘크리트 바리케이드 / 담장 ----
+    gp = new Geo();
+    {
+      const con = [0.62, 0.61, 0.59], conD = [0.42, 0.41, 0.4], stripe = [1, 0.55, 0.14];
+      gp.box(-1.3, 1.3, 0, 0.28, -0.42, 0.42, conD, 0);
+      gp.frustum(-1.28, 1.28, -0.34, 0.34, 0.28, -1.25, 1.25, -0.16, 0.16, 1.05, con, 0);
+      gp.box(-1.0, 1.0, 0.62, 0.8, -0.17, -0.145, stripe, 0.25);
+      gp.box(-1.0, 1.0, 0.62, 0.8, 0.145, 0.17, stripe, 0.25);
+    }
+    add('barrier', gp);
+
+    // ---- 파편 조각 (콘크리트·벽돌·유리 파편용 단위 박스) ----
+    gp = new Geo();
+    {
+      gp.box(-0.5, 0.5, -0.5, 0.5, -0.5, 0.5, [1, 1, 1], 0, 1);
+    }
+    add('debris', gp);
+
+    // ---- 야자수 (동적 소품: 쓰러뜨릴 수 있다) ----
+    gp = new Geo();
+    buildPalm(gp, { x: 0, z: 0, h: 8.2, phase: 1.0 });
+    add('palm', gp);
 
     // ---- 스피드보트 (원점=수면 중심, +x 전방) ----
     let gb = new Geo();
@@ -2841,6 +3096,9 @@
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(cityGeo.v), gl.STATIC_DRAW);
     R3._cityV = cityGeo.v; // 디버그용 참조
     cityCount = cityGeo.v.length / 14;
+    R3._staticSplit = staticSplit;
+    ruinBuf = gl.createBuffer();
+    ruinCount = 0; ruinVersion = -1;
 
     // 텍스처 아틀라스
     atlasTex = uploadTex(VC6.TexAtlas.build());
@@ -3319,7 +3577,7 @@
     gl.uniform3f(u.uTint, 1, 1, 1);
     gl.uniform3f(u.uTint2, 1, 1, 1);
 
-    // 정적 도시
+    // 정적 도시 (파괴된 건물은 건너뛰고 그린다)
     const ident = m4id();
     gl.uniformMatrix4fv(u.uModel, false, ident);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, atlasTex);
@@ -3327,7 +3585,41 @@
     gl.uniform1f(u.uTileN, 1 / 8);
     gl.bindBuffer(gl.ARRAY_BUFFER, cityBuf);
     setMainAttribs(progs.main, 14);
-    gl.drawArrays(gl.TRIANGLES, 0, cityCount);
+    {
+      const Dc = VC6.Destruct;
+      if (Dc && staticSplit.ranges.length) {
+        const bs = Math.max(0, staticSplit.bStart);
+        if (bs > 0) gl.drawArrays(gl.TRIANGLES, 0, bs);
+        for (let bi = 0; bi < City.buildings.length; bi++) {
+          const b = City.buildings[bi];
+          if (b._d && b._d.stage >= 2) continue; // 붕괴·외벽 붕괴된 건물은 잔해 메시로 대체
+          const rg = staticSplit.ranges[bi]; if (!rg) continue;
+          gl.drawArrays(gl.TRIANGLES, rg[0], rg[1]);
+        }
+        const be = staticSplit.bEnd;
+        if (cityCount > be) gl.drawArrays(gl.TRIANGLES, be, cityCount - be);
+        // ---- 파손/붕괴 건물의 동적 메시 (균열·외벽 붕괴·잔해) ----
+        if (Dc.geoVersion !== ruinVersion) {
+          ruinVersion = Dc.geoVersion;
+          try {
+            const rv = buildRuinGeo();
+            gl.bindBuffer(gl.ARRAY_BUFFER, ruinBuf);
+            gl.bufferData(gl.ARRAY_BUFFER, rv, gl.DYNAMIC_DRAW);
+            ruinCount = rv.length / 14;
+            R3._ruinV = rv;
+          } catch (e) { console.error('ruin geo:', e); ruinCount = 0; }
+          gl.bindBuffer(gl.ARRAY_BUFFER, cityBuf);
+          setMainAttribs(progs.main, 14);
+        }
+        if (ruinCount > 0) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, ruinBuf);
+          setMainAttribs(progs.main, 14);
+          gl.drawArrays(gl.TRIANGLES, 0, ruinCount);
+        }
+      } else {
+        gl.drawArrays(gl.TRIANGLES, 0, cityCount);
+      }
+    }
 
     // --- 타이어 스키드마크 (지면 검은 자국, 일반 알파 블렌딩) ---
     const skids = VC6.G.skids;
@@ -3418,6 +3710,7 @@
       };
       // 건물 접지 AO (벽 밖 얇은 띠 — 오버드로 최소화)
       if (R3._shAO !== false) for (const b of City.buildings) {
+        if (b._d && b._d.stage >= 2) continue; // 붕괴된 건물은 AO 제거
         const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
         const dd = Math.hypot(cx - eye[0], cz - eye[2]);
         if (dd > 78) continue;
@@ -3434,6 +3727,7 @@
       }
       // 야자수 그림자 (줄기 + 잎 그름자)
       if (R3._shPalm !== false) for (const pm of City.palms) {
+        if (pm.prop && pm.prop.down) continue; // 쓰러진 야자수는 그림자 생략
         if (!inView(pm.x, pm.z, 120)) continue;
         const gx = gY(pm.x, pm.z);
         const off = 1.1 + pm.h * 0.06;
@@ -3927,6 +4221,20 @@
         if (!inView(pr.x, pr.z, 95)) continue;
         const py = pr.y || 0;
         let m;
+        if (pr.kind === 'palm') {
+          // 야자수: 원점 모델을 회전·높이 스케일해서 배치. 쓰러지면 넘어뜨린다
+          const sc = (pr.phH || 7.5) / 8.2;
+          if (pr.down) {
+            const tilt = (pr.tilt || 0) * 1.5;
+            m = m4car(pr.x, 0.05, pr.z, -(pr.ph || 0), -tilt, 0);
+            m = xform(m, 0, 0, 0, 0, 0, sc, sc, sc);
+          } else {
+            m = m4trans(pr.x, py, pr.z, -(pr.ph || 0));
+            m = xform(m, 0, 0, 0, 0, 0, sc, sc, sc);
+          }
+          drawModel('palm', m);
+          continue;
+        }
         if (pr.down) {
           if (pr.kind === 'atm') continue;
           const tilt = (pr.tilt || 0) * (pr.kind === 'bench' || pr.kind === 'fence' ? 1.45 : 1.5);
@@ -3938,6 +4246,7 @@
           const hs = pr.hs || 1;
           if (hs !== 1) m = xform(m, 0, 0, 0, 0, 0, 1, hs, 1);
         }
+        if (pr.kind === 'palm') m = xform(m, 0, 0, 0, 0, 0, (pr.phH || 7.5) / 8.2, (pr.phH || 7.5) / 8.2, (pr.phH || 7.5) / 8.2);
         drawModel(pr.kind, m);
         // 쓰러진 소화전/주유기에서 피어오르는 연기
         if (pr.down && (pr.kind === 'pump' || pr.kind === 'hydrant') && Math.random() < 0.25) {
@@ -4009,6 +4318,19 @@
         pushGlow(wx, wy, wz, 0.55, 0.55, k % 2 ? [1, 0.35, 0.7] : [0.2, 0.85, 1], 0.5 * glowU);
       }
       pushGlow(F.x, F.y, F.z, 4.5, 4.5, [1, 0.45, 0.75], 0.25 * glowU);
+    }
+
+    // ---- 날아다니는 파편 조각 (콘크리트·벽돌·유리) 3D 박스 패스 ----
+    if (G2.fx.length) {
+      for (const f of G2.fx) {
+        if (f.kind !== 'debris' || f.ring) continue;
+        if (!inView(f.x, f.z, 140)) continue;
+        const age = f.max - f.life;
+        const rot = age * (f.spin || 6);
+        const sc = Math.max(0.05, f.size || 0.2) * 1.9;
+        const m = m4part(m4trans(f.x, f.y, f.z, 0), 0, 0, 0, f.rx || 0.4, rot, f.rz || 0.3, sc);
+        drawModel('debris', m, f.color || [0.6, 0.58, 0.56]);
+      }
     }
 
     // 픽업
@@ -4204,6 +4526,66 @@
       }
     }
 
+    // ---- 미니건 총열 회전 · 달궈진 총열 연출 ----
+    {
+      const pl = G2.player;
+      const wNow = pl ? (VC6.WEAPONS && VC6.WEAPONS[pl.weapon]) : null;
+      if (pl && wNow && wNow.spinup && !pl.inCar && !pl.dead) {
+        const sp = pl.spin || 0;
+        const adx = Math.cos(pl.aimDir), adz = Math.sin(pl.aimDir);
+        const mx = pl.x + adx * 0.95, mz = pl.z + adz * 0.95, my = 1.06 + (pl.y || 0);
+        if (sp > 0.04) {
+          const ang0 = (G2.t || t) * (2 + sp * 38);
+          const nx = -adz, nz = adx;
+          for (let k = 0; k < 3; k++) {
+            const ba = ang0 + k * (Math.PI / 3) * 2;
+            const o1 = Math.cos(ba) * 0.12, o2 = Math.sin(ba) * 0.12;
+            pushTracer(mx + nx * o1, my + o2, mz + nz * o1, mx + adx * 0.8 + nx * o1, my + o2, mz + adz * 0.8 + nz * o1, 0.045, [0.5, 0.52, 0.58], 0.9);
+            pushGlow(mx + adx * 0.8 + nx * o1, my + o2, mz + adz * 0.8 + nz * o1, 0.09, 0.09, sp > 0.6 ? [1, 0.66, 0.28] : [0.7, 0.72, 0.78], 0.6 * sp);
+          }
+          pushGlow(mx + adx * 0.85, my, mz + adz * 0.85, 0.32 + sp * 0.3, 0.32 + sp * 0.3, sp > 0.55 ? [1, 0.6, 0.24] : [0.62, 0.64, 0.7], 0.42 * sp);
+        }
+      }
+    }
+    // ---- C4 폭탄 깜박이는 적색등 ----
+    if (VC6.Destruct && VC6.Destruct.c4s) {
+      for (const c of VC6.Destruct.c4s) {
+        if (!inView(c.x, c.z, 95)) continue;
+        const bl = Math.sin(t * 11) > 0 ? 1 : 0.22;
+        pushGlow(c.x, (c.y || 0.4) + 0.08, c.z, 0.34, 0.34, [1, 0.16, 0.12], 0.9 * bl);
+        pushGroundGlow(c.x, 0.08, c.z, 1.6, [1, 0.16, 0.12], 0.35 * bl);
+      }
+    }
+    // ---- 무너진 건물의 연기 기둥 · 화염 ----
+    if (VC6.Destruct && VC6.Destruct.list) {
+      for (const b of VC6.Destruct.list) {
+        const d = b._d;
+        if (!d || d.stage < 2) continue;
+        const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+        if (!inView(cx, cz, 190)) continue;
+        const alive = d.stage === 3 ? Math.max(0.2, 1 - (d.ruinAge || 0) / 55) : 1;
+        const w = b.x1 - b.x0, dp = b.z1 - b.z0;
+        // 검은 연기 기둥
+        for (let k = 0; k < 5; k++) {
+          const ph = ((t * 0.22) + k / 5 + (b.id * 0.17)) % 1;
+          const yy = 0.8 + ph * (d.stage === 3 ? 15 : 24);
+          const sway = Math.sin(t * 0.7 + k * 1.7 + b.id) * (0.5 + ph * 1.6);
+          pushGlow(cx + sway, yy, cz + Math.cos(t * 0.5 + k * 1.3) * (0.4 + ph), 1.8 + ph * 3.6, 1.8 + ph * 3.6, [0.2, 0.18, 0.18], (0.34 - ph * 0.26) * alive);
+        }
+        // 불길(외벽 붕괴 단계이거나 붕괴 직후)
+        if (d.stage === 2 || (d.ruinAge || 0) < 26) {
+          for (let k = 0; k < 4; k++) {
+            const a = t * 1.3 + k * 1.9 + b.id;
+            const fxp = cx + Math.cos(a) * Math.min(w, dp) * 0.24, fzp = cz + Math.sin(a * 1.1) * Math.min(w, dp) * 0.24;
+            const fl = 0.6 + 0.4 * Math.sin(t * 9 + k * 2.1);
+            pushGlow(fxp, 1.0 + fl * 1.4, fzp, 1.1 + fl * 0.5, 2.2 + fl * 0.9, [1, 0.5, 0.14], 0.45 * alive);
+            pushGlow(fxp, 2.6 + fl, fzp, 0.7, 1.4, [1, 0.78, 0.34], 0.3 * alive);
+          }
+          pushGroundGlow(cx, 0.12, cz, Math.min(w, dp) * 0.75, [1, 0.42, 0.12], 0.26 * alive);
+        }
+      }
+    }
+
     // ---- FX 파티클 ----
     for (const f of G2.fx) {
       const k = f.life / f.max;
@@ -4254,6 +4636,7 @@
     // ---- 간판 후광 (발광 배치 전에 미리 쌓기) ----
     if (City.signs) for (let si = 0; si < City.signs.length; si++) {
       const sg = City.signs[si];
+      if (sg.b && sg.b._d && sg.b._d.stage >= 2) continue; // 붕괴한 건물의 간판은 꺼진다
       if (!inView(sg.x, sg.z, 185)) continue;
       const ST = signTexture(sg.text, sg.color, sg.street);
       const h = sg.h * 1.55, w = Math.min(sg.w, sg.h * ST.aspect) * 1.35;
@@ -4315,6 +4698,7 @@
     gl.activeTexture(gl.TEXTURE0); gl.uniform1i(progs.sign.u.uTex, 0);
     if (City.signs) for (let si = 0; si < City.signs.length; si++) {
       const sg = City.signs[si];
+      if (sg.b && sg.b._d && sg.b._d.stage >= 2) continue;
       if (!inView(sg.x, sg.z, 185)) continue;
       const ST = signTexture(sg.text, sg.color, sg.street);
       const h = sg.h, w = Math.min(sg.w, h * ST.aspect);

@@ -241,6 +241,60 @@
           if (!ok(name, 0.03)) return;
           tone(t, 'triangle', 1500, 1200, 0.05, 0.12 * v);
           break;
+        // ---- 중화기 · 파괴 ----
+        case 'lmg':
+          if (!ok(name, 0.05)) return;
+          noise(t, 0.11, 'bandpass', 2100, 700, 0.62 * v);
+          tone(t, 'sawtooth', 155, 48, 0.09, 0.34 * v);
+          noise(t, 0.05, 'highpass', 2600, 1200, 0.22 * v);
+          break;
+        case 'minigun':
+          if (!ok(name, 0.028)) return;
+          noise(t, 0.055, 'bandpass', 2300, 900, 0.42 * v);
+          tone(t, 'square', 170, 70, 0.045, 0.22 * v);
+          noise(t, 0.03, 'highpass', 3200, 1500, 0.16 * v);
+          break;
+        case 'rocket':
+          if (!ok(name, 0.1)) return;
+          noise(t, 0.62, 'bandpass', 420, 2600, 0.62 * v);
+          noise(t, 0.28, 'lowpass', 900, 160, 0.5 * v);
+          tone(t, 'sawtooth', 190, 55, 0.4, 0.34 * v);
+          break;
+        case 'gl':
+          if (!ok(name, 0.08)) return;
+          noise(t, 0.16, 'lowpass', 900, 220, 0.55 * v);
+          tone(t, 'sine', 150, 46, 0.18, 0.46 * v);
+          break;
+        case 'flame':
+          if (!ok(name, 0.07)) return;
+          noise(t, 0.22, 'bandpass', 480, 1250, 0.26 * v);
+          noise(t, 0.1, 'highpass', 1900, 1100, 0.08 * v);
+          break;
+        case 'bigboom':
+          if (!ok(name, 0.08)) return;
+          noise(t, 1.9, 'lowpass', 760, 30, 1.0 * v);
+          tone(t, 'sine', 64, 15, 1.5, 0.95 * v);
+          tone(t, 'sawtooth', 42, 12, 0.9, 0.55 * v);
+          noise(t, 0.34, 'highpass', 2600, 700, 0.45 * v);
+          break;
+        case 'collapse':
+          if (!ok(name, 0.25)) return;
+          noise(t, 2.4, 'lowpass', 420, 38, 0.9 * v);
+          tone(t, 'sine', 52, 17, 2.0, 0.7 * v);
+          noise(t, 0.5, 'bandpass', 700, 220, 0.5 * v);
+          noise(t, 0.4, 'bandpass', 520, 160, 0.42 * v, 0.35);
+          break;
+        case 'crack':
+          if (!ok(name, 0.06)) return;
+          noise(t, 0.12, 'bandpass', 1400, 500, 0.42 * v);
+          tone(t, 'square', 210, 80, 0.08, 0.16 * v);
+          break;
+        case 'shatter':
+          if (!ok(name, 0.08)) return;
+          noise(t, 0.28, 'highpass', 2800, 1400, 0.36 * v);
+          tone(t, 'triangle', 2100, 1300, 0.14, 0.12 * v);
+          tone(t, 'triangle', 2700, 1700, 0.18, 0.1 * v, 0.05);
+          break;
       }
     } catch (e) {}
   };
@@ -330,6 +384,35 @@
       const k = U.clamp(intensity == null ? 0.6 : intensity, 0, 1);
       skid.g.gain.setTargetAtTime((0.02 + 0.075 * k) * A.sfxVol, tt, 0.07);
       skid.f.frequency.setTargetAtTime(1100 + k * 1500, tt, 0.1);
+    } catch (e) {}
+  };
+
+  // ---- 미니건 모터 루프 (스핀업 회전음) ----
+  let minigun = null;
+  A.minigunUpdate = function (active, spin) {
+    if (!A.ctx || !A.sfxOn || !active) {
+      if (minigun) { try { minigun.g.gain.setTargetAtTime(0.0001, A.ctx.currentTime, 0.08); } catch (e) {} }
+      return;
+    }
+    if (!minigun) {
+      try {
+        const c = A.ctx;
+        const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 70;
+        const o2 = c.createOscillator(); o2.type = 'square'; o2.frequency.value = 140;
+        const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+        const g = c.createGain(); g.gain.value = 0.0001;
+        o.connect(f); o2.connect(f); f.connect(g); g.connect(c.destination);
+        o.start(); o2.start();
+        minigun = { o, o2, f, g };
+      } catch (e) { minigun = null; return; }
+    }
+    try {
+      const tt = A.ctx.currentTime;
+      const k = U.clamp(spin == null ? 0.5 : spin, 0, 1);
+      minigun.g.gain.setTargetAtTime((0.03 + 0.055 * k) * A.sfxVol, tt, 0.05);
+      minigun.o.frequency.setTargetAtTime(52 + k * 150, tt, 0.06);
+      minigun.o2.frequency.setTargetAtTime(104 + k * 300, tt, 0.06);
+      minigun.f.frequency.setTargetAtTime(500 + k * 1500, tt, 0.08);
     } catch (e) {}
   };
 
@@ -463,5 +546,6 @@
     A.sirenUpdate(0);
     if (A.skidUpdate) A.skidUpdate(false, 0);
     if (A.heliUpdate) A.heliUpdate(0, false);
+    if (A.minigunUpdate) A.minigunUpdate(false, 0);
   };
 })();

@@ -337,7 +337,12 @@
         if (!e.repeat) {
           if (e.code === 'KeyE' || e.code === 'KeyX') Game.tryContext();
           else if (e.code === 'KeyR') Game.startReload();
-          else if (/^Digit[1-8]$/.test(e.code)) { selectWeapon(parseInt(e.code.slice(5), 10) - 1); }
+          else if (e.code === 'KeyF') { G.input.fireTap = true; G.keys['KeyF'] = true; }
+          else if (/^Digit[0-9]$/.test(e.code)) { const dg = parseInt(e.code.slice(5), 10); selectWeapon(dg === 0 ? 9 : dg - 1); }
+          else if (e.code === 'Minus') selectWeapon(10);
+          else if (e.code === 'Equal') selectWeapon(11);
+          else if (e.code === 'BracketLeft') selectWeapon(12);
+          else if (e.code === 'BracketRight') selectWeapon(13);
           else if (e.code === 'KeyQ' || e.code === 'Tab') { e.preventDefault(); openWheel(); }
           else if (e.code === 'KeyB') toggleRadio();
           else if (e.code === 'KeyN') { const n = Audio.nextStation(); if (Audio.radio.on) UI.toast('📻 스테이션 — ' + n, 'info'); }
@@ -373,20 +378,29 @@
 
   // ================= 무기 휠 =================
   let wheelOpen = false;
+  function wheelKeyLabel(i) {
+    if (i < 9) return String(i + 1);
+    if (i === 9) return '0';
+    return ['-', '=', '[', ']'][i - 10] || '';
+  }
   function buildWheel() {
     const wrap = $('ww-items');
     if (!wrap) return;
     wrap.innerHTML = '';
     const W = VC6.WEAPONS, n = W.length;
+    const many = n > 10;
+    const wheelEl = $('weapon-wheel');
+    if (wheelEl) wheelEl.classList.toggle('many', many);
     W.forEach((w, i) => {
       const b = document.createElement('button');
       b.className = 'ww-item';
       b.dataset.i = String(i);
       const ang = (-Math.PI / 2) + (i / n) * Math.PI * 2;
-      const R = Math.min(window.innerWidth, window.innerHeight) < 620 ? 98 : 116;
+      const small = Math.min(window.innerWidth, window.innerHeight) < 620 || window.innerWidth < 700;
+      const R = many ? (small ? 120 : 164) : (small ? 98 : 116);
       b.style.left = (Math.cos(ang) * R).toFixed(1) + 'px';
       b.style.top = (Math.sin(ang) * R).toFixed(1) + 'px';
-      b.innerHTML = '<span class="ww-key">' + (i + 1) + '</span><span class="ww-ico">' + (w.icon || '🔫') + '</span><span class="ww-nm">' + w.name + '</span>';
+      b.innerHTML = '<span class="ww-key">' + wheelKeyLabel(i) + '</span><span class="ww-ico">' + (w.icon || '🔫') + '</span><span class="ww-nm">' + w.name + '</span>';
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault(); e.stopPropagation();
         selectWeapon(i);
@@ -436,6 +450,7 @@
       if (e.pointerType === 'mouse') {
         if (e.button === 0) {
           G.pointer.active = true; G.pointer.x = e.clientX; G.pointer.y = e.clientY; G.pointer.movedT = G.t;
+          G.input.fireTap = true;
           if (!G.player || !G.player.inCar) G.pointer.down = true;
         }
         return;

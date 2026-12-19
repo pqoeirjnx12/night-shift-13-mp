@@ -50,7 +50,9 @@
     return c;
   }
   function addSign(text, color, x, y, z, w, h, yaw) {
-    signs.push({ text, color: U.hex(color), x, y, z, w, h, yaw });
+    const sg = { text, color: U.hex(color), x, y, z, w, h, yaw };
+    signs.push(sg);
+    return sg;
   }
   function signOnWall(b, side, text, color, y, w, h, shift) {
     const d = 0.28;
@@ -60,12 +62,16 @@
     else if (side === 'n') { z = b.z0 - d; x = (b.x0 + b.x1) / 2; yaw = -Math.PI / 2; rx = -1; }
     else { z = b.z1 + d; x = (b.x0 + b.x1) / 2; yaw = Math.PI / 2; rx = 1; }
     if (shift) { x += rx * shift; z += rz * shift; }
-    addSign(text, color, x, y, z, w, h, yaw);
+    const sg = addSign(text, color, x, y, z, w, h, yaw);
+    sg.b = b;
+    (b.signs = b.signs || []).push(sg);
   }
   function addBuilding(b) {
     b.id = buildings.length;
     buildings.push(b);
-    addCollider(b.x0, b.x1, b.z0, b.z1, b.kind, b.h);
+    const col = addCollider(b.x0, b.x1, b.z0, b.z1, b.kind, b.h);
+    col.b = b;
+    b.col = col;
     return b;
   }
 

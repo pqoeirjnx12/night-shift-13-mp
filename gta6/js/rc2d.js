@@ -104,6 +104,162 @@
     if (tint) { ctx.fillStyle = tint; ctx.fillRect(px, py, pw, ph); }
   }
 
+  // ================= 파손·붕괴 건물 2D 연출 =================
+  function drawDamageOverlay2D(b, n) {
+    const rnd = U.rng((b.id * 131 + 17) | 0);
+    const bx = X(b.x0), bz = Y(b.z0), bw = (b.x1 - b.x0) * ppm, bh = (b.z1 - b.z0) * ppm;
+    // 그을음 얼룩
+    ctx.save();
+    for (let i = 0; i < 8; i++) {
+      const ux = bx + rnd() * bw, uz = bz + rnd() * bh;
+      const rr = Math.max(4, (0.8 + rnd() * 1.8) * ppm);
+      ctx.fillStyle = 'rgba(8,8,12,' + (0.26 + rnd() * 0.28).toFixed(2) + ')';
+      ctx.beginPath(); ctx.ellipse(ux, uz, rr, rr * (0.6 + rnd() * 0.5), rnd() * 3, 0, Math.PI * 2); ctx.fill();
+    }
+    // 균열선
+    ctx.strokeStyle = 'rgba(4,4,8,0.85)';
+    ctx.lineWidth = Math.max(1, ppm * 0.12);
+    for (let i = 0; i < 6; i++) {
+      let x = bx + rnd() * bw, y = bz + rnd() * bh;
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (let k = 0; k < 4; k++) { x += (rnd() - 0.5) * 3 * ppm; y += (rnd() - 0.5) * 3 * ppm; ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
+    // 깨진 유리 반짝임
+    ctx.fillStyle = 'rgba(150,225,255,' + (0.5 + 0.3 * n) + ')';
+    for (let i = 0; i < 9; i++) {
+      const gx = bx + rnd() * bw, gy = bz + rnd() * bh;
+      ctx.fillRect(gx, gy, Math.max(1.2, ppm * 0.16), Math.max(1.2, ppm * 0.16));
+    }
+    ctx.restore();
+  }
+
+  function drawPartialRuin2D(b, n) {
+    const bx = X(b.x0), bz = Y(b.z0), bw = (b.x1 - b.x0) * ppm, bh = (b.z1 - b.z0) * ppm;
+    ctx.save();
+    // 무너져 내린 어두운 내부
+    ctx.fillStyle = 'rgba(22,20,22,0.96)';
+    ctx.fillRect(bx + 1.5, bz + 1.5, bw - 3, bh - 3);
+    fillTex('roof', 10, b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0, 'rgba(40,38,36,0.5)');
+    // 잔존 외벽 (드문드문 남은 벽 조각)
+    const rnd = U.rng((b.id * 211 + 53) | 0);
+    const th = Math.max(2.4, ppm * 0.42);
+    const wallC = 'rgba(128,124,118,0.95)', wallD = 'rgba(84,80,76,0.95)';
+    const seg = 5;
+    const sides = [
+      { x: bx, y: bz, w: bw, h: th, hor: true, len: bw }, { x: bx, y: bz + bh - th, w: bw, h: th, hor: true, len: bw },
+      { x: bx, y: bz, w: th, h: bh, hor: false, len: bh }, { x: bx + bw - th, y: bz, w: th, h: bh, hor: false, len: bh }
+    ];
+    for (const sd of sides) {
+      const sl = sd.len / seg;
+      for (let k = 0; k < seg; k++) {
+        if (rnd() < 0.34) continue; // 완전히 무너진 구간
+        ctx.fillStyle = rnd() < 0.5 ? wallC : wallD;
+        if (sd.hor) ctx.fillRect(sd.x + k * sl + 1, sd.y, sl - 2, sd.h);
+        else ctx.fillRect(sd.x, sd.y + k * sl + 1, sd.w, sl - 2);
+      }
+    }
+    // 드러난 바닥 슬래브
+    ctx.strokeStyle = 'rgba(170,166,160,0.5)'; ctx.lineWidth = Math.max(1, ppm * 0.14);
+    for (let k = 1; k <= 2; k++) {
+      ctx.strokeRect(bx + bw * 0.12 * k, bz + bh * 0.12 * k, bw * (1 - 0.24 * k), bh * (1 - 0.24 * k));
+    }
+    // 철골·철근
+    ctx.strokeStyle = 'rgba(150,100,66,0.9)'; ctx.lineWidth = Math.max(1.2, ppm * 0.16);
+    for (let k = 0; k < 7; k++) {
+      const x = bx + rnd() * bw, y = bz + rnd() * bh;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rnd() - 0.5) * 3 * ppm, y + (rnd() - 0.5) * 3 * ppm); ctx.stroke();
+    }
+    // 중앙 잔해 더미
+    for (let k = 0; k < 16; k++) {
+      const x = bx + rnd() * bw, y = bz + rnd() * bh, s = (0.3 + rnd() * 0.8) * ppm;
+      ctx.fillStyle = rnd() < 0.5 ? 'rgba(138,134,128,0.9)' : 'rgba(92,88,84,0.9)';
+      ctx.beginPath(); ctx.rect(x, y, s, s * (0.6 + rnd() * 0.8)); ctx.fill();
+    }
+    // 불길·연기
+    const t2 = VC6.G.t || 0;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 5; k++) {
+      const fx2 = bx + bw * (0.2 + ((k * 37) % 60) / 100), fy2 = bz + bh * (0.25 + ((k * 53) % 55) / 100);
+      const fl = 0.5 + 0.5 * Math.sin(t2 * 9 + k * 2.1);
+      const gr = ctx.createRadialGradient(fx2, fy2, 0, fx2, fy2, (0.8 + fl * 0.7) * ppm);
+      gr.addColorStop(0, 'rgba(255,190,90,' + (0.5 * (0.5 + fl * 0.5)) + ')');
+      gr.addColorStop(0.5, 'rgba(255,110,30,0.3)'); gr.addColorStop(1, 'rgba(255,80,20,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(fx2, fy2, (0.8 + fl * 0.7) * ppm, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    // 연기
+    for (let k = 0; k < 4; k++) {
+      const ph = ((t2 * 0.35 + k * 0.25 + b.id * 0.13) % 1);
+      ctx.fillStyle = 'rgba(42,38,36,' + (0.34 * (1 - ph)) + ')';
+      ctx.beginPath(); ctx.arc(bx + bw * (0.3 + 0.4 * ((k * 41) % 10) / 10), bz + bh * 0.45 - ph * 2.4 * ppm, (0.5 + ph * 0.9) * ppm, 0, Math.PI * 2); ctx.fill();
+    }
+    // 이름 라벨 (붕괴 표시)
+    if (ppm >= 5.2 && bw > 34) {
+      ctx.font = '700 ' + Math.min(11, Math.max(8, ppm * 1.0)) + 'px "Barlow Condensed", "Arial Narrow", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillText('⚡ ' + (b.name || '') + ' 붕괴', bx + bw / 2, bz + bh / 2);
+    }
+    ctx.restore();
+  }
+
+  function drawRubble2D(b, n) {
+    const bx = X(b.x0), bz = Y(b.z0), bw = (b.x1 - b.x0) * ppm, bh = (b.z1 - b.z0) * ppm;
+    const cxw = (b.x0 + b.x1) / 2, czw = (b.z0 + b.z1) / 2;
+    const rnd = U.rng((b.id * 307 + 91) | 0);
+    ctx.save();
+    // 무너진 기초·먼지 바닥
+    ctx.fillStyle = 'rgba(74,72,70,0.92)';
+    roundRect(bx + 1, bz + 1, bw - 2, bh - 2, 3); ctx.fill();
+    // 잔해 언덕 (겹겹의 콘크리트 덩어리, 가운데가 밝고 두툼하게)
+    const nChunks = Math.max(18, Math.round(bw * bh / (ppm * ppm) * 0.9));
+    for (let i = 0; i < nChunks; i++) {
+      const fx2 = rnd(), fz2 = rnd();
+      const x = bx + fx2 * bw, y = bz + fz2 * bh;
+      const cd = Math.min(fx2, 1 - fx2, fz2, 1 - fz2);
+      const s = (0.45 + rnd() * 0.9 + cd * 0.8) * ppm;
+      const k = 0.66 + rnd() * 0.34 + cd * 0.18;
+      ctx.fillStyle = 'rgba(' + Math.round(150 * k) + ',' + Math.round(147 * k) + ',' + Math.round(141 * k) + ',0.95)';
+      ctx.save(); ctx.translate(x, y); ctx.rotate(rnd() * 3);
+      ctx.fillRect(-s * 0.5, -s * 0.35, s, s * (0.55 + rnd() * 0.4));
+      ctx.restore();
+    }
+    // 드러난 철골·철근
+    ctx.strokeStyle = 'rgba(120,80,54,0.95)'; ctx.lineWidth = Math.max(1.1, ppm * 0.14);
+    for (let k = 0; k < 9; k++) {
+      const x = bx + rnd() * bw, y = bz + rnd() * bh;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rnd() - 0.5) * 2.6 * ppm, y + (rnd() - 0.5) * 2.6 * ppm); ctx.stroke();
+    }
+    // 먼지·연기
+    const t2 = VC6.G.t || 0;
+    const age = b._d ? (b._d.ruinAge || 0) : 99;
+    const alive = Math.max(0.25, 1 - age / 55);
+    for (let k = 0; k < 5; k++) {
+      const ph = ((t2 * 0.3 + k * 0.2 + b.id * 0.11) % 1);
+      ctx.fillStyle = 'rgba(54,50,48,' + (0.3 * (1 - ph) * alive) + ')';
+      ctx.beginPath(); ctx.arc(bx + bw * (0.25 + 0.5 * ((k * 43) % 10) / 10), bz + bh * 0.5 - ph * 2.8 * ppm, (0.5 + ph * 1.0) * ppm, 0, Math.PI * 2); ctx.fill();
+    }
+    if (age < 22) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (let k = 0; k < 3; k++) {
+        const ffl = 0.5 + 0.5 * Math.sin(t2 * 10 + k * 2.4);
+        const r = (0.6 + ffl * 0.5) * ppm;
+        const gr = ctx.createRadialGradient(bx + bw * 0.5, bz + bh * 0.5, 0, bx + bw * 0.5, bz + bh * 0.5, r * (1.6 + k * 0.5));
+        gr.addColorStop(0, 'rgba(255,150,60,' + (0.38 * alive) + ')');
+        gr.addColorStop(1, 'rgba(255,80,20,0)');
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(bx + bw * (0.35 + k * 0.15), bz + bh * (0.4 + 0.2 * (k % 2)), r * (1.6 + k * 0.5), 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    if (ppm >= 5.2 && bw > 34) {
+      ctx.font = '700 ' + Math.min(11, Math.max(8, ppm * 1.0)) + 'px "Barlow Condensed", "Arial Narrow", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(255,235,200,0.8)';
+      ctx.fillText('💥 ' + (b.name || '') + ' 잔해', cxw ? X(cxw) : bx + bw / 2, Y(czw));
+    }
+    ctx.restore();
+  }
+
   R2.render = function (dt) {
     const G = VC6.G;
     if (!ctx) return;
@@ -276,6 +432,7 @@
     const sunAng2 = (() => { const g = VC6.Game.todInfo ? VC6.Game.todInfo(G.phase) : null; return g && g.sunDir ? Math.atan2(g.sunDir[2], g.sunDir[0]) : -2.2; })();
     for (const b of City.buildings) {
       if (!vis(b.x0, b.z0, b.x1, b.z1)) continue;
+      if (b._d && b._d.stage >= 2) continue; // 붕괴한 건물은 그림자 생략
       const shx = Math.cos(sunAng2 + Math.PI) * (2.6 + n * 1.2), shz = Math.sin(sunAng2 + Math.PI) * (2.6 + n * 1.2);
       ctx.fillStyle = 'rgba(4,4,14,' + (0.26 - n * 0.08).toFixed(3) + ')';
       ctx.fillRect(X(b.x0 + shx * 0.5), Y(b.z0 + shz * 0.5), (b.x1 - b.x0) * ppm, (b.z1 - b.z0) * ppm);
@@ -284,6 +441,9 @@
     }
     for (const b of City.buildings) {
       if (!vis(b.x0, b.z0, b.x1, b.z1)) continue;
+      const bd = b._d;
+      if (bd && bd.stage >= 3) { drawRubble2D(b, n); continue; }
+      if (bd && bd.stage === 2) { drawPartialRuin2D(b, n); continue; }
       const bx = X(b.x0), bz = Y(b.z0), bw = (b.x1 - b.x0) * ppm, bh = (b.z1 - b.z0) * ppm;
       const base = b.base;
       // 밤에는 살짝 어둡게
@@ -418,6 +578,7 @@
         ctx.fillText(b.name, bx + bw / 2, bz + bh / 2 + 0.5);
         ctx.restore();
       }
+      if (bd && bd.stage === 1) drawDamageOverlay2D(b, n);
     }
 
     // ---------- 항구 디테일 ----------
@@ -475,6 +636,23 @@
       const px = X(p.x), py = Y(p.z);
       const rr = Math.max(3.2, ppm * 1.18);
       const hgt = p.h || 7.5;
+      if (p.prop && p.prop.down) {
+        // 쓰러진 야자수: 넘어진 줄기 + 바닥에 깔린 잎
+        const ta = p.prop.tiltA || 0;
+        const tl = (p.prop.tilt == null ? 1 : p.prop.tilt) * hgt * ppm * 0.92;
+        const ex = px + Math.cos(ta) * tl, ey = py + Math.sin(ta) * tl;
+        ctx.save();
+        ctx.strokeStyle = n > 0.5 ? '#4a3622' : '#7a5634';
+        ctx.lineWidth = Math.max(2.2, ppm * 0.4); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.fillStyle = n > 0.5 ? 'rgba(34,104,70,0.8)' : 'rgba(64,158,86,0.88)';
+        for (let k = 0; k < 7; k++) {
+          const a = (k / 7) * Math.PI * 2 + p.phase;
+          ctx.beginPath(); ctx.ellipse(ex + Math.cos(a) * rr * 0.5, ey + Math.sin(a) * rr * 0.5, rr * 0.56, rr * 0.28, a, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+        continue;
+      }
       // 그림자 (잎 + 줄기)
       const sx = px + shDirX * hgt * ppm * 0.62, sy = py + shDirZ * hgt * ppm * 0.62;
       ctx.save();
@@ -635,6 +813,44 @@
           roundRect(cx - ppm * 0.6, cy - ppm * 0.3, ppm * 1.2, ppm * 0.6, 2); ctx.fill();
           ctx.fillStyle = '#5ef0d8';
           ctx.fillRect(cx - ppm * 0.42, cy - ppm * 0.2, ppm * 0.84, ppm * 0.24);
+        } else if (pr.kind === 'trash') {
+          ctx.save();
+          if (down) { ctx.translate(cx, cy); ctx.rotate(pr.tiltA || 1); ctx.translate(-cx, -cy); }
+          ctx.fillStyle = down ? 'rgba(40,80,60,0.75)' : '#1f5a3a';
+          ctx.beginPath(); ctx.arc(cx, cy, Math.max(2, ppm * 0.34), 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(10,26,18,0.9)'; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.arc(cx, cy, Math.max(2, ppm * 0.34), 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = 'rgba(140,160,150,0.55)';
+          ctx.beginPath(); ctx.arc(cx, cy, Math.max(1.2, ppm * 0.15), 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        } else if (pr.kind === 'pole') {
+          ctx.strokeStyle = down ? 'rgba(120,90,64,0.7)' : '#4a3622';
+          ctx.lineWidth = Math.max(2, ppm * 0.28);
+          ctx.beginPath(); ctx.moveTo(cx, cy);
+          if (down) ctx.lineTo(cx + Math.cos(pr.tiltA || 0) * 7 * ppm, cy + Math.sin(pr.tiltA || 0) * 7 * ppm);
+          else ctx.lineTo(cx, cy);
+          ctx.stroke();
+          if (!down) {
+            // 십자 완철 (위에서 본 모습)
+            ctx.strokeStyle = '#5e4630'; ctx.lineWidth = Math.max(1.6, ppm * 0.2);
+            ctx.beginPath(); ctx.moveTo(cx - ppm * 1.15, cy); ctx.lineTo(cx + ppm * 1.15, cy); ctx.stroke();
+            ctx.fillStyle = '#cfe2ee';
+            for (const s of [-1.15, -0.45, 0.45, 1.15]) { ctx.beginPath(); ctx.arc(cx + s * ppm, cy, Math.max(1, ppm * 0.1), 0, Math.PI * 2); ctx.fill(); }
+          }
+        } else if (pr.kind === 'barrier') {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(pr.yaw || 0);
+          if (down) ctx.rotate(0.4);
+          ctx.fillStyle = down ? 'rgba(110,108,104,0.8)' : '#8d8b87';
+          roundRect(-ppm * 1.3, -ppm * 0.32, ppm * 2.6, ppm * 0.64, 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(30,30,30,0.55)'; ctx.lineWidth = 1; ctx.stroke();
+          ctx.fillStyle = down ? 'rgba(180,120,70,0.6)' : '#ff8c24';
+          ctx.fillRect(-ppm * 0.95, -ppm * 0.16, ppm * 1.9, ppm * 0.12);
+          ctx.fillRect(-ppm * 0.95, ppm * 0.04, ppm * 1.9, ppm * 0.12);
+          ctx.restore();
+        } else if (pr.kind === 'palm') {
+          // 야자수는 별도 루프에서 그린다
         }
         if (pr.kind === 'hydrant' && pr.down) {
           ctx.strokeStyle = 'rgba(190,230,255,' + (0.5 + 0.3 * Math.sin(t * 6)) + ')';
@@ -998,6 +1214,16 @@
         ctx.lineWidth = 2.5;
         ctx.beginPath(); ctx.arc(X(f.x), Y(f.z), r * ppm, 0, Math.PI * 2); ctx.stroke();
         glowDot(f.x, f.z, r * 0.8, f.color, lifeK * 0.4);
+      } else if (f.kind === 'debris') {
+        // 콘크리트 파편: 굴러가는 작은 사각형
+        const s = Math.max(1.2, (f.size || 0.2) * ppm * 1.6);
+        ctx.save();
+        ctx.translate(X(f.x), Y(f.z));
+        ctx.rotate((f.max - f.life) * (f.spin || 6));
+        ctx.globalAlpha = Math.min(1, lifeK * 2);
+        ctx.fillStyle = U.css(f.color || [0.6, 0.58, 0.56]);
+        ctx.fillRect(-s, -s * 0.6, s * 2, s * 1.2);
+        ctx.restore();
       } else {
         glowDot(f.x, f.z, f.size * (f.kind === 'smoke' ? 1.6 : 1.1) * (0.5 + (1 - lifeK) * 0.6), f.kind === 'smoke' ? [90, 84, 90] : f.color, Math.min(1, lifeK * (f.kind === 'smoke' ? 0.45 : 1)));
       }
@@ -1017,7 +1243,47 @@
       }
     }
     for (const pr of G.projectiles || []) {
-      glowDot(pr.x, pr.z, 0.7, pr.kind === 'molotov' ? [255, 140, 50] : [180, 200, 130], 0.95);
+      if (pr.kind === 'rocket') {
+        glowDot(pr.x, pr.z, 1.15, [255, 242, 210], 1);
+        glowDot(pr.x, pr.z, 2.0, [255, 170, 80], 0.55);
+        // 꼬리 연기
+        ctx.strokeStyle = 'rgba(225,228,235,0.6)';
+        ctx.lineWidth = Math.max(2, ppm * 0.34); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(X(pr.x), Y(pr.z)); ctx.lineTo(X(pr.x - pr.vx * 0.06), Y(pr.z - pr.vz * 0.06)); ctx.stroke();
+      } else if (pr.kind === 'ugrenade') {
+        glowDot(pr.x, pr.z, 0.7, [170, 220, 120], 0.95);
+        glowDot(pr.x, pr.z, 0.3, [255, 210, 120], 0.7);
+      } else {
+        glowDot(pr.x, pr.z, 0.7, pr.kind === 'molotov' ? [255, 140, 50] : [180, 200, 130], 0.95);
+      }
+    }
+    // C4 깜박임 · 미니건 총열 회전
+    {
+      const D2 = VC6.Destruct;
+      if (D2 && D2.c4s) for (const c of D2.c4s) {
+        const bl = Math.sin(t * 11) > 0 ? 1 : 0.2;
+        glowDot(c.x, c.z, 1.2, [255, 40, 30], 0.85 * bl);
+        ctx.fillStyle = 'rgba(255,60,50,' + 0.9 * bl + ')';
+        ctx.beginPath(); ctx.arc(X(c.x), Y(c.z), Math.max(2, ppm * 0.22), 0, Math.PI * 2); ctx.fill();
+      }
+      const pl = p;
+      const wNow = pl ? (VC6.WEAPONS && VC6.WEAPONS[pl.weapon]) : null;
+      if (pl && wNow && wNow.spinup && !pl.inCar && !pl.dead && (pl.spin || 0) > 0.04) {
+        const sp = pl.spin || 0;
+        const cx2 = X(pl.x), cy2 = Y(pl.z);
+        const ang0 = t * (3 + sp * 42);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(200,205,215,0.9)'; ctx.lineWidth = Math.max(1.4, ppm * 0.14); ctx.lineCap = 'round';
+        for (let k = 0; k < 3; k++) {
+          const ba = ang0 + k * Math.PI / 1.5;
+          const ox = Math.cos(ba) * 0.16 * ppm, oy = Math.sin(ba) * 0.16 * ppm;
+          const fx2 = Math.cos(pl.aimDir) * 0.9 * ppm, fy2 = Math.sin(pl.aimDir) * 0.9 * ppm;
+          ctx.beginPath(); ctx.moveTo(cx2 + ox, cy2 + oy); ctx.lineTo(cx2 + fx2 + ox, cy2 + fy2 + oy); ctx.stroke();
+        }
+        ctx.fillStyle = sp > 0.55 ? 'rgba(255,170,80,0.9)' : 'rgba(180,190,205,0.7)';
+        ctx.beginPath(); ctx.arc(cx2 + Math.cos(pl.aimDir) * 0.95 * ppm, cy2 + Math.sin(pl.aimDir) * 0.95 * ppm, Math.max(1.5, ppm * (0.16 + sp * 0.16)), 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
     }
     const heli = G.heli;
     if (heli) {
@@ -1041,8 +1307,12 @@
     ctx.lineCap = 'round';
     for (const tr of G.tracers) {
       const a = tr.life / tr.max;
-      ctx.strokeStyle = U.rgba(tr.color, Math.min(1, a * 1.3));
-      ctx.lineWidth = 2;
+      const th = tr.thick || 0;
+      ctx.strokeStyle = U.rgba(tr.color, Math.min(1, a * 1.3) * (th ? 0.55 : 0.35));
+      ctx.lineWidth = th ? Math.max(5, ppm * 0.62) : 4;
+      ctx.beginPath(); ctx.moveTo(X(tr.x0), Y(tr.z0)); ctx.lineTo(X(tr.x1), Y(tr.z1)); ctx.stroke();
+      ctx.strokeStyle = U.rgba([Math.min(1, tr.color[0] + 0.35), Math.min(1, tr.color[1] + 0.35), Math.min(1, tr.color[2] + 0.35)], Math.min(1, a * 1.4));
+      ctx.lineWidth = th ? Math.max(2.4, ppm * 0.28) : 1.8;
       ctx.beginPath(); ctx.moveTo(X(tr.x0), Y(tr.z0)); ctx.lineTo(X(tr.x1), Y(tr.z1)); ctx.stroke();
     }
     // 분수대 빛

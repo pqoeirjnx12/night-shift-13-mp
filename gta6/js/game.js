@@ -29,7 +29,14 @@
     { id: 'shotgun', name: '샷건', icon: '🔫', dmg: 15, rate: 0.82, range: 34, mag: 6, reload: 2.1, spread: 0.075, pellets: 8, sfx: 'shotgun', tracer: [1, 0.78, 0.38], knock: 1.9 },
     { id: 'bat', name: '야구방망이', icon: '🏏', dmg: 42, rate: 0.55, range: 3.1, mag: 0, reload: 0, spread: 0, melee: true, sfx: 'bat', tracer: [1, 1, 1], knock: 2.4 },
     { id: 'grenade', name: '수류탄', icon: '💣', dmg: 0, rate: 0.95, range: 0, mag: 4, reload: 0, spread: 0, proj: 'grenade', sfx: 'throw', tracer: [1, 1, 1] },
-    { id: 'molotov', name: '화염병', icon: '🔥', dmg: 0, rate: 1.1, range: 0, mag: 3, reload: 0, spread: 0, proj: 'molotov', sfx: 'throw', tracer: [1, 1, 1] }
+    { id: 'molotov', name: '화염병', icon: '🔥', dmg: 0, rate: 1.1, range: 0, mag: 3, reload: 0, spread: 0, proj: 'molotov', sfx: 'throw', tracer: [1, 1, 1] },
+    // ---- 중화기 · 폭발 무기 (기존 무기 휠 뒤에 이어 붙는다) ----
+    { id: 'lmg', name: '기관총', icon: '🔫', dmg: 25, rate: 0.072, range: 88, mag: 100, reload: 2.5, spread: 0.03, sfx: 'lmg', tracer: [1, 0.82, 0.36], pierce: 2, structMul: 1.0, heavy: 1, recoil: 0.42 },
+    { id: 'minigun', name: '미니건', icon: '🌀', dmg: 17, rate: 0.036, range: 78, mag: 300, reload: 3.4, spread: 0.05, sfx: 'minigun', tracer: [1, 0.74, 0.28], pierce: 2, structMul: 0.85, heavy: 1, spinup: 1, recoil: 0.3 },
+    { id: 'rpg', name: '바주카포', icon: '🚀', dmg: 0, rate: 1.3, range: 0, mag: 6, reload: 0, spread: 0, proj: 'rocket', sfx: 'rocket', tracer: [1, 1, 1], heavy: 1 },
+    { id: 'gl', name: '유탄발사기', icon: '💣', dmg: 0, rate: 0.62, range: 0, mag: 8, reload: 0, spread: 0, proj: 'ugrenade', sfx: 'gl', tracer: [1, 1, 1], heavy: 1 },
+    { id: 'flamer', name: '화염방사기', icon: '🔥', dmg: 4.6, rate: 0.036, range: 13, mag: 220, reload: 2.6, spread: 0, sfx: 'flame', tracer: [1, 0.6, 0.25], flame: 1, structMul: 0.35, heavy: 1 },
+    { id: 'c4', name: 'C4 폭탄', icon: '🧨', dmg: 0, rate: 0.5, range: 0, mag: 4, reload: 0, spread: 0, proj: 'c4', sfx: 'click', tracer: [1, 1, 1], heavy: 1 }
   ];
   VC6.WEAPONS = WEAPONS;
 
@@ -214,6 +221,19 @@
       p.x = dest[0]; p.z = dest[1]; p.y = 0; p.vx = p.vz = 0;
       return say('✨ (' + Math.round(dest[0]) + ', ' + Math.round(dest[1]) + ') 로 이동');
     }
+    // 건물 파괴 / 복구 (전면 파괴 시스템)
+    if (/도시\s*복구|전체\s*복구|다\s*복구|원상\s*복구|복구|rebuild|repair/.test(t0) && !/(차|차량|수리\s*비)/.test(t0)) {
+      if (VC6.Destruct && VC6.Destruct.repairAll) { const n = VC6.Destruct.repairAll(); return say('🏗 도시 복구 완료 — 건물 ' + n + '채·가로시설 원상복구'); }
+      return say('복구할 파괴 시스템이 없다', 'warn');
+    }
+    if (/(건물|빌딩|고층|타워|약국|호텔|도시|싹다|전부).*(파괴|붕괴|무너|터뜨|부서|철거|날려)/.test(t0) || /^(건물\s*붕괴|붕괴|철거)$/.test(t0)) {
+      if (VC6.Destruct && VC6.Destruct.collapseNear) {
+        const n = VC6.Destruct.collapseNear(here.x, here.z, 55);
+        return say(n ? '💥 건물 ' + n + '채 붕괴' : '근처에 무너뜨릴 건물이 없다', n ? 'warn' : 'info');
+      }
+      return false;
+    }
+    // 중화기 붕괴 방지: 무기 장착 명령보다 '붕괴'가 먼저 읽히도록 위에서 처리함
     // 폭발 / 학살
     if (/(폭발|터뜨|폭파|explode)/.test(t0)) {
       let n = 0;
@@ -253,7 +273,7 @@
       return say('💪 근력 강화 (Lv.' + (1 + Math.floor(p.stats.str / 5)) + ')');
     }
     if (/(무기|weapon|총)/.test(t0)) {
-      const map = [[/권총|피스톨|pistol/, 1], [/smg|기관단총/, 2], [/라이플|rifle/, 3], [/샷건|shotgun/, 4], [/방망이|bat/, 5], [/수류탄|grenade/, 6], [/화염병|molotov/, 7], [/주먹|fist/, 0]];
+      const map = [[/미니건|개틀링|minigun/, 9], [/바주카|로켓|rpg|rocket/, 10], [/유탄|그레네이드|gl/, 11], [/화염\s*방사|화방|불꽃\s*분사|flame/, 12], [/c4|씨\s*포|원격\s*폭탄|폭탄/, 13], [/기관총|lmg/, 8], [/권총|피스톨|pistol/, 1], [/smg|기관단총/, 2], [/라이플|rifle/, 3], [/샷건|shotgun/, 4], [/방망이|bat/, 5], [/수류탄|grenade/, 6], [/화염병|molotov/, 7], [/주먹|fist/, 0]];
       let idx = 1;
       for (const [re, i] of map) if (re.test(t0)) idx = i;
       p.weapon = idx;
@@ -361,7 +381,7 @@
       name: '나', netId: 'host', walkPhase: 0, lastShotT: -9, kills: 0,
       swim: false, stamina: 100, maxStamina: 100, drownT: 0, onRoof: 0, fallFrom: 0, clothes: loadClothes(),
       poseDebug: null, invuln: 0, coverMode: false, rollT: 0, rollCd: 0, hero: 'lucia',
-      stats: { str: 0, sta: 0, hp: 0 }, trainT: 0, trainKind: null, fightStyle: 'brawl', styles: {}, comboN: 0
+      stats: { str: 0, sta: 0, hp: 0 }, trainT: 0, trainKind: null, fightStyle: 'brawl', styles: {}, comboN: 0, spin: 0, recoil: 0
     };
   }
 
@@ -495,6 +515,7 @@
     const bx0 = Math.min(x0, x1), bx1 = Math.max(x0, x1), bz0 = Math.min(z0, z1), bz1 = Math.max(z0, z1);
     for (let i = 0; i < City.colliders.length; i++) {
       const rc = City.colliders[i];
+      if (rc.h != null && rc.h < 0.35) continue; // 무너진 잔해(낮은 충돌박스)는 총알이 넘어간다
       if (rc.x1 < bx0 || rc.x0 > bx1 || rc.z1 < bz0 || rc.z0 > bz1) continue;
       const t = U.segRect(x0, z0, x1, z1, rc);
       if (t >= 0 && t < best) { best = t; hitRc = rc; }
@@ -1085,21 +1106,23 @@
   function firePlayerRay(angle, w) {
     const p = G.player;
     const ox = p.x, oz = p.z, oy = 1.05 + p.y;
-    const spread = w.spread * (Math.abs(p.vx) + Math.abs(p.vz) > 1 ? 1.35 : 1);
+    const moving = Math.abs(p.vx) + Math.abs(p.vz) > 1;
+    const spread = (w.spread || 0) * (moving ? 1.35 : 1) * (1 + (p.recoil || 0) * (w.heavy ? 1.25 : 0.55));
     const a = angle + (Math.random() * 2 - 1) * spread;
     const dx = Math.cos(a), dz = Math.sin(a);
     const range = w.range;
     const ex = ox + dx * range, ez = oz + dz * range;
-    let bestT = 1, hit = null;
     const rc = rayColliders(ox, oz, ex, ez);
-    if (rc) { bestT = rc.t; hit = { kind: 'wall', x: ox + dx * range * rc.t, z: oz + dz * range * rc.t }; }
-    // 파괴 가능한 거리 소품 (소화전·주유기·가로등·벤치·울타리)
+    const wallT = rc ? rc.t : 2;
+    // 가까운 순으로 정렬한 피격 후보 (관통 처리 포함)
+    const hits = [];
+    if (rc) hits.push({ t: rc.t, kind: 'wall', rc: rc.rc, x: ox + dx * range * rc.t, z: oz + dz * range * rc.t, y: 1.0 });
     const pr = (VC6.Sandbox && VC6.Sandbox.rayHit) ? VC6.Sandbox.rayHit(ox, oz, dx, dz, range) : null;
-    if (pr && pr.t < range * bestT + 0.9) { bestT = pr.t / range; hit = { kind: 'prop', ref: pr.prop, x: ox + dx * pr.t, z: oz + dz * pr.t, y: pr.y || 0.8 }; }
+    if (pr && pr.t / range < wallT + 0.05) hits.push({ t: pr.t / range, kind: 'prop', ref: pr.prop, x: ox + dx * pr.t, z: oz + dz * pr.t, y: pr.y || 0.8 });
     for (const q of G.people) {
       if (!q.alive || q.kind === 'driver') continue;
       const t = rayCircle(ox, oz, dx, dz, q.x, q.z, 0.5);
-      if (t >= 0 && t < range * bestT) { bestT = t / range; hit = { kind: 'person', ref: q, x: ox + dx * t, z: oz + dz * t, y: 1.0 }; }
+      if (t >= 0 && t / range <= 1 && t / range <= wallT + 0.02) hits.push({ t: t / range, kind: 'person', ref: q, x: ox + dx * t, z: oz + dz * t, y: 1.0 });
     }
     for (const v of G.vehicles) {
       if (v.dead) continue;
@@ -1107,18 +1130,50 @@
       const c = Math.cos(v.h), s = Math.sin(v.h);
       for (const off of [-T.l * 0.24, T.l * 0.24]) {
         const t = rayCircle(ox, oz, dx, dz, v.x + c * off, v.z + s * off, T.w * 0.56);
-        if (t >= 0 && t < range * bestT) { bestT = t / range; hit = { kind: 'vehicle', ref: v, x: ox + dx * t, z: oz + dz * t, y: 0.9 }; }
+        if (t >= 0 && t / range <= 1 && t / range <= wallT + 0.02) hits.push({ t: t / range, kind: 'vehicle', ref: v, x: ox + dx * t, z: oz + dz * t, y: 0.9 });
       }
     }
-    const hx = hit ? hit.x : ex, hz = hit ? hit.z : ez;
-    G.tracers.push({ x0: ox + dx * 0.9, y0: oy - 0.12, z0: oz + dz * 0.9, x1: hx, y1: hit && hit.y ? hit.y : 1.0, z1: hz, life: 0.09, max: 0.09, color: w.tracer });
-    addFx({ x: ox + dx * 1.2, y: oy, z: oz + dz * 1.2, vx: 0, vy: 0, vz: 0, life: 0.07, max: 0.07, size: 1.2, color: [1, 0.85, 0.4], kind: 'glow', grav: 0, muzzle: true, dx, dz });
-    if (hit) {
-      if (hit.kind === 'person') { applyDamagePerson(hit.ref, w.dmg, 'player'); if (G.hitMark <= 0.02) Audio.play('hitmark', { vol: 0.5 }); G.hitMark = 0.16; G.hitMarkEnemy = hit.ref.kind !== 'citizen'; }
-      else if (hit.kind === 'vehicle') { damageVehicle(hit.ref, w.dmg, 'player'); sparks(hx, 0.9, hz, [1, 0.75, 0.3]); if (G.hitMark <= 0.02) Audio.play('hitmark', { vol: 0.4 }); G.hitMark = 0.14; G.hitMarkEnemy = true; }
-      else if (hit.kind === 'prop') { if (VC6.Sandbox) VC6.Sandbox.hitProp(hit.ref, w.dmg, 'player'); sparks(hx, hit.y || 0.8, hz, [1, 0.8, 0.45]); G.hitMark = 0.12; G.hitMarkEnemy = false; }
-      else { sparks(hx, 1.0, hz, [0.9, 0.9, 1]); }
+    hits.sort((a2, b2) => a2.t - b2.t);
+    const pierceMax = w.pierce || 1;
+    const used = new Set();
+    const end = { x: ex, z: ez, y: 1.0 };
+    let pierced = 0;
+    for (const h of hits) {
+      if (h.t > 1) break;
+      if (h.kind === 'person' || h.kind === 'vehicle') {
+        if (used.has(h.ref)) continue;
+        used.add(h.ref);
+      }
+      end.x = h.x; end.z = h.z; end.y = h.y;
+      if (h.kind === 'person') {
+        applyDamagePerson(h.ref, w.dmg, 'player');
+        if (G.hitMark <= 0.02) Audio.play('hitmark', { vol: 0.5 });
+        G.hitMark = 0.16; G.hitMarkEnemy = h.ref.kind !== 'citizen';
+        if (pierced + 1 < pierceMax) { pierced++; continue; }
+        break;
+      }
+      if (h.kind === 'vehicle') {
+        damageVehicle(h.ref, w.dmg, 'player'); sparks(h.x, 0.9, h.z, [1, 0.75, 0.3]);
+        if (G.hitMark <= 0.02) Audio.play('hitmark', { vol: 0.4 });
+        G.hitMark = 0.14; G.hitMarkEnemy = true;
+        break;
+      }
+      if (h.kind === 'prop') {
+        if (VC6.Sandbox) VC6.Sandbox.hitProp(h.ref, w.dmg, 'player', h.x, h.z);
+        sparks(h.x, h.y || 0.8, h.z, [1, 0.8, 0.45]); G.hitMark = 0.12; G.hitMarkEnemy = false;
+        break;
+      }
+      if (h.kind === 'wall') {
+        const b = h.rc && h.rc.b;
+        if (b && VC6.Destruct) VC6.Destruct.hitBuilding(b, w.dmg * (w.structMul || 1), h.x, h.z, { y: 1.0 + Math.random() * 5, weapon: w });
+        sparks(h.x, 1.0, h.z, [0.9, 0.9, 1]);
+        break;
+      }
+      break;
     }
+    G.tracers.push({ x0: ox + dx * 0.9, y0: oy - 0.12, z0: oz + dz * 0.9, x1: end.x, y1: end.y, z1: end.z, life: w.heavy ? 0.14 : 0.09, max: w.heavy ? 0.14 : 0.09, color: w.tracer, thick: w.heavy ? 1 : 0 });
+    addFx({ x: ox + dx * 1.2, y: oy, z: oz + dz * 1.2, vx: 0, vy: 0, vz: 0, life: w.heavy ? 0.09 : 0.07, max: w.heavy ? 0.09 : 0.07, size: w.heavy ? 1.35 : 1.2, color: w.heavy ? [1, 0.8, 0.36] : [1, 0.85, 0.4], kind: 'glow', grav: 0, muzzle: true, dx, dz });
+    if (w.heavy) addFx({ x: ox + dx * 1.6, y: oy, z: oz + dz * 1.6, vx: dx * 2.2, vy: 0.5, vz: dz * 2.2, life: 0.16, max: 0.16, size: 0.55, color: [1, 0.55, 0.18], kind: 'glow', grav: 0 });
     if (VC6.Net) VC6.Net.sendShot({ x: ox, z: oz, y: oy, dx, dz, w: p.weapon });
   }
 
@@ -1187,6 +1242,54 @@
       }
       return;
     }
+    if (w.flame) {
+      if (p.mag[p.weapon] <= 0) { startReload(); return; }
+      p.mag[p.weapon]--; p.fireCd = w.rate; p.lastShotT = G.t;
+      Audio.play('flame', { vol: 0.55 });
+      shakeCam(0.014);
+      const ang0 = p.aimDir;
+      for (let i = 0; i < 3; i++) {
+        const sa = ang0 + (Math.random() * 2 - 1) * 0.16, sp = U.rand(11, 21);
+        addFx({ x: p.x + Math.cos(ang0) * 0.9, y: 1.0 + p.y + U.rand(-0.12, 0.16), z: p.z + Math.sin(ang0) * 0.9, vx: Math.cos(sa) * sp, vy: U.rand(-0.4, 1.1), vz: Math.sin(sa) * sp, life: U.rand(0.28, 0.5), max: 0.5, size: U.rand(0.35, 0.62), color: i === 0 ? [1, 0.86, 0.4] : [1, 0.52, 0.16], kind: 'glow', grav: -1.6 });
+      }
+      const fx2 = Math.cos(ang0), fz2 = Math.sin(ang0);
+      for (const q of G.people) {
+        if (!q.alive || q.kind === 'driver') continue;
+        const ddx = q.x - p.x, ddz = q.z - p.z, d = Math.hypot(ddx, ddz);
+        if (d < w.range && (ddx * fx2 + ddz * fz2) / (d || 1) > 0.86 && G.t - (q._flameT || -9) > 0.09) {
+          q._flameT = G.t; applyDamagePerson(q, w.dmg, 'player'); q.panicT = Math.max(q.panicT || 0, 4);
+        }
+      }
+      for (const v of G.vehicles) {
+        if (v.dead) continue;
+        const ddx = v.x - p.x, ddz = v.z - p.z, d = Math.hypot(ddx, ddz);
+        if (d < w.range + 1 && (ddx * fx2 + ddz * fz2) / (d || 1) > 0.82) damageVehicle(v, w.dmg * 0.8, 'player');
+      }
+      const rc0 = rayColliders(p.x, p.z, p.x + fx2 * w.range, p.z + fz2 * w.range);
+      if (rc0) {
+        const hx2 = p.x + fx2 * w.range * rc0.t, hz2 = p.z + fz2 * w.range * rc0.t;
+        if (rc0.rc && rc0.rc.b && VC6.Destruct) VC6.Destruct.hitBuilding(rc0.rc.b, w.dmg * (w.structMul || 1), hx2, hz2, { fire: true, weapon: w });
+        if (Math.random() < 0.3) sparks(hx2, 1.0, hz2, [1, 0.6, 0.25]);
+      }
+      const pr0 = (VC6.Sandbox && VC6.Sandbox.rayHit) ? VC6.Sandbox.rayHit(p.x, p.z, fx2, fz2, w.range) : null;
+      if (pr0 && VC6.Sandbox && Math.random() < 0.4) VC6.Sandbox.hitProp(pr0.prop, w.dmg * 2, 'player', pr0.prop.x, pr0.prop.z);
+      panicNear(p.x, p.z, 22, p.x, p.z);
+      if (p.mag[p.weapon] <= 0) startReload();
+      return;
+    }
+    if (w.proj === 'c4') {
+      if (VC6.Destruct && VC6.Destruct.placeC4) {
+        if (p.mag[p.weapon] <= 0) {
+          if (G.t - (p.emptyToastT || -9) > 1.2) { p.emptyToastT = G.t; toast('🧨 C4 없음 — 암무네이션에서 보충 · 이미 설치한 C4는 R로 폭파', 'warn'); }
+          return;
+        }
+        p.mag[p.weapon]--; p.fireCd = w.rate; p.lastShotT = G.t;
+        VC6.Destruct.placeC4(p.x, p.z, p.aimDir);
+        Audio.play('click', { vol: 0.7 });
+        panicNear(p.x, p.z, 18, p.x, p.z);
+      }
+      return;
+    }
     if (w.proj) {
       if (p.mag[p.weapon] <= 0) {
         if (G.t - (p.emptyToastT || -9) > 1.2) { p.emptyToastT = G.t; toast('💣 ' + w.name + ' 없음 — 암무네이션에서 보충', 'warn'); }
@@ -1195,15 +1298,49 @@
       }
       p.mag[p.weapon]--;
       p.fireCd = w.rate; p.punchT = 0.18; p.lastShotT = G.t;
-      if (VC6.Story) VC6.Story.throwProjectile(w.proj, { x: p.x, y: 1.15 + p.y, z: p.z }, p.aimDir);
-      shakeCam(0.04);
+      if (w.proj === 'rocket') {
+        if (VC6.Story) VC6.Story.throwProjectile('rocket', { x: p.x + Math.cos(p.aimDir) * 0.9, y: 1.45 + p.y, z: p.z + Math.sin(p.aimDir) * 0.9 }, p.aimDir);
+        Audio.play('rocket');
+        shakeCam(0.5); p.vx -= Math.cos(p.aimDir) * 5.2; p.vz -= Math.sin(p.aimDir) * 5.2;
+        for (let i = 0; i < 6; i++) addFx({ x: p.x - Math.cos(p.aimDir) * 0.8, y: 1.1 + p.y, z: p.z - Math.sin(p.aimDir) * 0.8, vx: -Math.cos(p.aimDir) * U.rand(2, 6) + U.rand(-1.5, 1.5), vy: U.rand(0.2, 1.2), vz: -Math.sin(p.aimDir) * U.rand(2, 6) + U.rand(-1.5, 1.5), life: 0.7, max: 0.7, size: U.rand(0.6, 1.1), color: [0.72, 0.72, 0.75], kind: 'smoke', grav: -0.8 });
+        panicNear(p.x, p.z, 48, p.x, p.z);
+        addWanted(1, '바주카포 발사');
+      } else if (w.proj === 'ugrenade') {
+        if (VC6.Story) VC6.Story.throwProjectile('ugrenade', { x: p.x + Math.cos(p.aimDir) * 0.8, y: 1.3 + p.y, z: p.z + Math.sin(p.aimDir) * 0.8 }, p.aimDir);
+        Audio.play('gl');
+        shakeCam(0.26); p.vx -= Math.cos(p.aimDir) * 2.4; p.vz -= Math.sin(p.aimDir) * 2.4;
+        panicNear(p.x, p.z, 40, p.x, p.z);
+        addWanted(1, '유탄 발사');
+      } else {
+        if (VC6.Story) VC6.Story.throwProjectile(w.proj, { x: p.x, y: 1.15 + p.y, z: p.z }, p.aimDir);
+        shakeCam(0.04);
+      }
+      return;
+    }
+    if (w.spinup) {
+      // 미니건: 총열이 충분히 돌기 전에는 발사되지 않는다 (스핀업)
+      if (p.mag[p.weapon] <= 0) { startReload(); return; }
+      if ((p.spin || 0) < 0.28) return;
+      p.mag[p.weapon]--;
+      p.fireCd = w.rate * (0.5 + 0.5 / (0.35 + (p.spin || 0) * 0.85));
+      p.lastShotT = G.t; p.recoil = Math.min(1, (p.recoil || 0) + w.recoil * 0.5);
+      Audio.play('minigun');
+      shakeCam(0.03 + 0.045 * (p.spin || 0));
+      firePlayerRay(p.aimDir, w);
+      const rx = -Math.sin(p.h), rz = Math.cos(p.h);
+      addFx({ x: p.x + rx * 0.25, y: 1.15 + p.y, z: p.z + rz * 0.25, vx: rx * U.rand(3, 6) + Math.cos(p.h) * 0.8, vy: U.rand(1.6, 3), vz: rz * U.rand(3, 6) + Math.sin(p.h) * 0.8, life: 0.6, max: 0.6, size: 0.07, color: [0.95, 0.75, 0.3], kind: 'glow', grav: 16 });
+      p.vx -= Math.cos(p.aimDir) * 0.07; p.vz -= Math.sin(p.aimDir) * 0.07;
+      panicNear(p.x, p.z, 30, p.x, p.z);
+      if (G.t - (p._heavyWarnT || -9) > 2.5) { p._heavyWarnT = G.t; addWanted(1, '중화기 난사'); }
+      if (p.mag[p.weapon] <= 0) startReload();
       return;
     }
     if (p.mag[p.weapon] <= 0) { startReload(); return; }
     p.mag[p.weapon]--;
     p.fireCd = w.rate; p.lastShotT = G.t;
     Audio.play(w.sfx);
-    shakeCam(w.id === 'rifle' ? 0.14 : w.id === 'shotgun' ? 0.2 : w.id === 'pistol' ? 0.05 : 0.025);
+    const heavy = !!w.heavy;
+    shakeCam(w.id === 'rifle' ? 0.14 : w.id === 'shotgun' ? 0.2 : w.id === 'pistol' ? 0.05 : heavy ? 0.085 : 0.025);
     // 샷건은 8발 산탄, 나머지는 단발
     const shots = w.pellets || 1;
     if (shots > 1) {
@@ -1211,21 +1348,27 @@
     } else {
       firePlayerRay(p.aimDir, w);
     }
-    panicNear(p.x, p.z, 26, p.x, p.z);
+    // 반동 누적(연사할수록 탄퍼짐) + 총구 반동
+    if (w.recoil) {
+      p.recoil = Math.min(1, (p.recoil || 0) + w.recoil);
+      p.vx -= Math.cos(p.aimDir) * (heavy ? 0.15 : 0.05); p.vz -= Math.sin(p.aimDir) * (heavy ? 0.15 : 0.05);
+    }
+    panicNear(p.x, p.z, heavy ? 34 : 26, p.x, p.z);
+    if (heavy && G.t - (p._heavyWarnT || -9) > 2.5) { p._heavyWarnT = G.t; addWanted(1, '중화기 난사'); }
     // 탄피 배출 (오른쪽으로 튀는 황동 케이스)
     if (w.mag) {
-      for (let i = 0; i < (w.pellets ? 2 : 1); i++) {
+      const nCas = heavy ? 2 : (w.pellets ? 2 : 1);
+      for (let i = 0; i < nCas; i++) {
         const rx = -Math.sin(p.h), rz = Math.cos(p.h);
         addFx({
           x: p.x + rx * 0.25, y: 1.2 + p.y, z: p.z + rz * 0.25,
           vx: rx * U.rand(1.6, 3.2) + Math.cos(p.h) * 0.6, vy: U.rand(1.4, 2.6), vz: rz * U.rand(1.6, 3.2) + Math.sin(p.h) * 0.6,
-          life: 0.7, max: 0.7, size: 0.075, color: [0.95, 0.75, 0.3], kind: 'glow', grav: 16
+          life: heavy ? 0.55 : 0.7, max: heavy ? 0.55 : 0.7, size: heavy ? 0.09 : 0.075, color: [0.95, 0.75, 0.3], kind: 'glow', grav: 16
         });
       }
     }
     // 샷건 반동으로 살짝 밀림
     if (w.id === 'shotgun') { p.vx -= Math.cos(p.h) * 1.6; p.vz -= Math.sin(p.h) * 1.6; }
-    // 총성 → 근처 경찰이 인지
     if (p.mag[p.weapon] <= 0) startReload();
   }
   Game.playerFire = playerFire;
@@ -1263,6 +1406,8 @@
   function losClear(x0, z0, x1, z1) {
     return !rayColliders(x0, z0, x1, z1);
   }
+  Game.losClear = losClear;
+  Game.panicNear = panicNear;
 
   // ---------- 차량 물리 ----------
   // 아커만 조향 + 타이어 슬립 기반 주행 물리 (제자리 회전 제거)
@@ -2399,7 +2544,7 @@
       G.cam.fovKick = U.damp(G.cam.fovKick, U.clamp(csp / cT.max, 0, 1), 4, dt);
       // 드라이브바이: 차 안에서 전방으로 사격
       const wantFireCar = inp.fire || k['KeyF'] || (G.pointer.down && G.pointer.active);
-      if (wantFireCar) { p.aimDir = car.h; playerFire(); }
+      if (wantFireCar || inp.fireTap) { inp.fireTap = false; p.aimDir = car.h; playerFire(); }
       return;
     }
     G.cam.fovKick = U.damp(G.cam.fovKick, 0, 5, dt);
@@ -2535,7 +2680,21 @@
     updateAim(dt, moveAng);
     // 발사
     const wantFire = inp.fire || k['KeyF'] || (G.pointer.down && G.pointer.active);
-    if (wantFire) playerFire();
+    if (wantFire || inp.fireTap) { inp.fireTap = false; playerFire(); }
+    // 반동 회복 · 미니건 총열 스핀업
+    p.recoil = Math.max(0, (p.recoil || 0) - dt * 2.6);
+    {
+      const wNow = WEAPONS[p.weapon];
+      if (wNow && wNow.spinup) {
+        const spinOn = wantFire && !p.reloading && !p.dead;
+        p.spin = spinOn ? Math.min(1, (p.spin || 0) + dt * 2.4) : Math.max(0, (p.spin || 0) - dt * 2.8);
+        if (Audio.minigunUpdate) Audio.minigunUpdate(spinOn, p.spin || 0);
+        p._spinAudio = true;
+      } else if (p._spinAudio) {
+        p._spinAudio = false; p.spin = 0;
+        if (Audio.minigunUpdate) Audio.minigunUpdate(false, 0);
+      }
+    }
     p.hitByCarT = Math.max(0, (p.hitByCarT || 0) - dt);
     // 차량에 치임
     if (p.hitByCarT <= 0) for (const v of G.vehicles) {

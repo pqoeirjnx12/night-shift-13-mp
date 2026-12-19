@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <title>바이스 6 : 레오니다</title>
 <script>window.__GTA6_ERR=[];(function(){window.addEventListener('error',function(e){try{window.__GTA6_ERR.push((e.message||'error')+' @'+(e.filename||'').split('/').pop()+':'+(e.lineno||0));}catch(x){}});window.addEventListener('unhandledrejection',function(e){try{window.__GTA6_ERR.push('promise: '+(e.reason&&e.reason.message||e.reason));}catch(x){}});})();</script>
-<link rel="stylesheet" href="css/game.css?v=20261217j">
+<link rel="stylesheet" href="css/game.css?v=20261219a">
 </head>
 <body>
 <div id="app">
@@ -176,7 +176,7 @@
     </div>
 
     <div id="rotate-hint" class="rotate-hint hidden"><span class="rh-label">↻ 가로로 보면 더 넓어요</span><button id="rotate-full">↻ 전체화면</button><button id="rotate-close" class="xbtn">✕</button></div>
-    <div id="hint-bar" class="hint-bar">WASD 이동 · E 탑승/상호작용/건물 입장(편의점·클럽·은행·경찰서·격투장·역) · M 스마트폰 · 마우스 조준+클릭 발사 · 1~8 무기 · Q 무기휠 · B 라디오 · Shift 부스트/수영 · Space 점프/드리프트</div>
+    <div id="hint-bar" class="hint-bar">WASD 이동 · E 탑승/상호작용/건물 입장(편의점·클럽·은행·경찰서·격투장·역) · M 스마트폰 · 마우스 조준+클릭 발사 · 1~9·0·-·=·[·] 무기(1~8 기본, 9 기관총, 0 미니건, - 바주카, = 유탄, [ 화염방사기, ] C4) · 휠로 무기 교체 · Q 무기휠 · R 재장전/C4 폭파 · B 라디오 · Shift 부스트/수영 · Space 점프/드리프트</div>
   </div>
 
   <div id="death-overlay" class="hidden">
@@ -203,10 +203,10 @@
         <button id="btn-lobby" class="ghost danger">로비로 나가기</button>
       </div>
       <div id="pause-help" class="help hidden">
-        <div><b>PC</b> WASD/방향키 이동·조종 · E 탑승/하차/미션/상점/ATM/세이프하우스 · 마우스 조준 + 클릭(또는 F) 발사 · 1~8 무기 · Q 무기 휠 · R 재장전 · B 라디오 · M 스마트폰 · Shift 부스트/달리기/헬기 상승 · Space 점프/드리프트/헬기 하강 · Enter 채팅 · Esc 일시정지</div>
+        <div><b>PC</b> WASD/방향키 이동·조종 · E 탑승/하차/미션/상점/ATM/세이프하우스 · 마우스 조준 + 클릭(또는 F) 발사 · 1~9·0·-·=·[·] 무기(9 기관총 · 0 미니건 · - 바주카포 · = 유탄발사기 · [ 화염방사기 · ] C4) · 마우스 휠 무기 교체 · Q 무기 휠 · R 재장전/C4 폭파 · B 라디오 · M 스마트폰 · Shift 부스트/달리기/헬기 상승 · Space 점프/드리프트/헬기 하강 · Enter 채팅 · Esc 일시정지</div>
         <div><b>모바일</b> 왼쪽 화면 드래그 = 조이스틱 · 오른쪽 화면 드래그 = 시점 회전 · FIRE/JUMP/탑승 버튼 · 무기 버튼을 길게 누르면 무기 휠 · 차량에선 LEFT/RIGHT 조향 + ACCEL/BRAKE/BOOST/DRIFT/EXIT · 헬기에선 BOOST=상승, DRIFT=하강</div>
         <div><b>육해공</b> 바다에 들어가면 수영(기력 소모, 다하면 익사) · 해변/물가에 제트스키·스피드보트, 피어 끝과 옥상에 헬리콥터 · E로 탑승해 바다와 하늘을 자유롭게.</div>
-        <div><b>생활/범죄</b> 24시 마트(E 구매 · 총을 꺼내면 점원이 손들고 금고 현금 - 수배 ★2) · Pay 'n' Spray(차로 진입 = 수배 해제+수리+도색) · 세이프하우스(E 잠자기/옷) · ATM(E 인출/해킹 미니게임) · 주유기·소화전은 부수면 폭발/물기둥.</div>
+        <div><b>생활/범죄</b> 24시 마트(E 구매 · 총을 꺼내면 점원이 손들고 금고 현금 - 수배 ★2) · Pay 'n' Spray(차로 진입 = 수배 해제+수리+도색) · 세이프하우스(E 잠자기/옷) · ATM(E 인출/해킹 미니게임) · 주유기·소화전은 부수면 폭발/물기둥. <b>전면 파괴</b> 중화기·폭발로 모든 건물(균열→외벽 붕괴→완전 붕괴 잔해)·가로등·신호등·야자수·전봇대·바리케이드·차량까지 부술 수 있고, 잔해 위로 걸어 다닐 수 있다. 채팅에 "도시 복구"를 보내면 원상복구.</div>
         <div><b>스마트폰(M)</b> 차량 소환 · 911 출동(경찰/구급차) · 주식 · 룰렛 · 날씨/시간 · 빠른 목표(GPS 안내).</div>
         <div><b>스토리</b> 해변 금색 마커에서 4챕터 미션 체인 (수송차 탈취 → ★3 추격 따돌리기 → 피어 차고 → 갱단 제압). 미니맵 시안색 선이 GPS 경로.</div>
         <div><b>수배</b> 별이 오를수록 경찰차·로드블록(★3↑)·헬기(★5) 투입. 8초 이상 시야에서 벗어나면 별이 줄고 0이면 해제.</div>
@@ -274,10 +274,10 @@
           <button id="lobby-help-btn" class="link-btn">조작 안내</button>
         </div>
         <div id="lobby-help" class="help hidden">
-          <div><b>PC</b> WASD 이동 · E 탑승/하차/미션/상점 · 마우스 조준 + 클릭(또는 F) 발사 · 1~8 무기 · Q 무기 휠 · B 라디오 · Shift 부스트 · Space 드리프트/점프 · Enter 채팅</div>
+          <div><b>PC</b> WASD 이동 · E 탑승/하차/미션/상점 · 마우스 조준 + 클릭(또는 F) 발사 · 1~9·0·-·=·[·] 무기 · 마우스 휠/Q 무기 휠 · B 라디오 · Shift 부스트 · Space 드리프트/점프 · Enter 채팅</div>
           <div><b>모바일</b> 왼쪽 드래그 = 이동 · 오른쪽 드래그 = 시점 · 무기 버튼 길게 = 무기 휠 · 도보에선 FIRE/JUMP/탑승, 차량에선 LEFT/RIGHT 조향 + ACCEL/BRAKE/BOOST/DRIFT/EXIT</div>
           <div><b>목표</b> 해변 금색 마커에서 4챕터 스토리(수송차 탈취 → ★3 추격 따돌리기 → 바이스 피어 은신처 → 갱단 구역 제압)를 진행하고, 자유 미션·암무네이션 상점·보급 상자도 활용하세요.</div>
-          <div><b>자유도</b> 바다에 들어가면 수영(기력 소모) · 물가에 제트스키/스피드보트, 피어 끝·옥상에 헬리콥터(E 탑승, Shift 상승 / Space 하강) · 24시 마트(E 구매·강도) · Pay 'n' Spray(차로 진입 = 수배 해제+수리+도색) · 세이프하우스(E 잠자기·옷) · ATM(E 인출·해킹) · M 스마트폰(차량 소환·911·주식·룰렛·날씨·목표) · 소화전/가로등/신호등/주유기는 부수면 물기둥·쓰러짐·연쇄폭발.</div>
+          <div><b>자유도</b> 바다에 들어가면 수영(기력 소모) · 물가에 제트스키/스피드보트, 피어 끝·옥상에 헬리콥터(E 탑승, Shift 상승 / Space 하강) · 24시 마트(E 구매·강도) · Pay 'n' Spray(차로 진입 = 수배 해제+수리+도색) · 세이프하우스(E 잠자기·옷) · ATM(E 인출·해킹) · M 스마트폰(차량 소환·911·주식·룰렛·날씨·목표) · 소화전/가로등/신호등/주유기는 부수면 물기둥·쓰러짐·연쇄폭발. <b>중화기</b>(기관총·미니건·바주카포·유탄발사기·화염방사기·C4)로 모든 건물을 단계별로 붕괴시킬 수 있고 잔해 위를 걸어 다닐 수 있다. 채팅 "도시 복구"로 원상복구.</div>
         </div>
       </div>
     </div>
@@ -295,18 +295,19 @@
   <audio id="bgm" src="assets/audio/bgm.m4a" loop preload="auto"></audio>
 </div>
 
-<script src="js/vendor/peerjs.min.js?v=20261217j"></script>
-<script src="js/util.js?v=20261217j"></script>
-<script src="js/audio.js?v=20261217j"></script>
-<script src="js/city.js?v=20261217j"></script>
-<script src="js/tex.js?v=20261217j"></script>
-<script src="js/game.js?v=20261217j"></script>
-<script src="js/story.js?v=20261217j"></script>
-<script src="js/sandbox.js?v=20261217j"></script>
-<script src="js/interior.js?v=20261217j"></script>
-<script src="js/gl3d.js?v=20261217j"></script>
-<script src="js/rc2d.js?v=20261217j"></script>
-<script src="js/net.js?v=20261217j"></script>
-<script src="js/ui.js?v=20261217j"></script>
+<script src="js/vendor/peerjs.min.js?v=20261219a"></script>
+<script src="js/util.js?v=20261219a"></script>
+<script src="js/audio.js?v=20261219a"></script>
+<script src="js/city.js?v=20261219a"></script>
+<script src="js/tex.js?v=20261219a"></script>
+<script src="js/game.js?v=20261219a"></script>
+<script src="js/story.js?v=20261219a"></script>
+<script src="js/sandbox.js?v=20261219a"></script>
+<script src="js/destruct.js?v=20261219a"></script>
+<script src="js/interior.js?v=20261219a"></script>
+<script src="js/gl3d.js?v=20261219a"></script>
+<script src="js/rc2d.js?v=20261219a"></script>
+<script src="js/net.js?v=20261219a"></script>
+<script src="js/ui.js?v=20261219a"></script>
 </body>
 </html>
