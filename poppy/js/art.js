@@ -55,6 +55,58 @@
     }
     ctx.restore();
   }
+  // 위에서 흘러내린 물때 · 녹 자국 (벽 상단 → 아래로 길게)
+  function drips(ctx, w, h, n, seed, col, maxLen) {
+    const r = U.rng(seed || 17);
+    ctx.save();
+    for (let i = 0; i < n; i++) {
+      const x = r() * w, y0 = r() * h * 0.35, len = h * (0.18 + r() * (maxLen || 0.55));
+      const wd = 1.5 + r() * 5;
+      const g = ctx.createLinearGradient(0, y0, 0, y0 + len);
+      g.addColorStop(0, col); g.addColorStop(0.25, col.replace(/[\d.]+\)$/, '0.55)')); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(x - wd * 0.5, y0); ctx.lineTo(x + wd * 0.5, y0);
+      ctx.lineTo(x + wd * 1.6, y0 + len); ctx.lineTo(x - wd * 1.6, y0 + len);
+      ctx.closePath(); ctx.fill();
+      // 흘러내린 끝의 작은 방울
+      ctx.fillStyle = col.replace(/[\d.]+\)$/, '0.5)');
+      ctx.beginPath(); ctx.ellipse(x + (r() - 0.5) * wd, y0 + len * (0.55 + r() * 0.4), wd * 0.55, wd * 0.8, 0, 0, 6.2832); ctx.fill();
+    }
+    ctx.restore();
+  }
+  // 페인트 벗겨짐 — 아래 회벽/석고가 드러난 얇은 조각
+  function peel(ctx, w, h, n, seed, underCol, edgeCol) {
+    const r = U.rng(seed || 23);
+    ctx.save();
+    for (let i = 0; i < n; i++) {
+      const cx = r() * w, cy = r() * h, R = w * (0.012 + r() * 0.035);
+      ctx.beginPath();
+      const pts = 6 + Math.floor(r() * 4);
+      for (let k = 0; k < pts; k++) {
+        const a = (k / pts) * 6.2832 + r() * 0.4, rr = R * (0.45 + r() * 0.85);
+        const px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr * 0.85;
+        k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = underCol; ctx.fill();
+      ctx.strokeStyle = edgeCol; ctx.lineWidth = 1.2; ctx.stroke();
+      // 떨어진 자리의 윗면 하이라이트
+      ctx.strokeStyle = 'rgba(255,250,235,0.22)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(cx - R * 0.5, cy - R * 0.35); ctx.lineTo(cx, cy - R * 0.6); ctx.lineTo(cx + R * 0.45, cy - R * 0.3); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // 벽 하단/전체 입체 음영 (바닥 가까이 어둡게 — 접지 그림자 느낌)
+  function wallAO(ctx, S, top, bot) {
+    const g = ctx.createLinearGradient(0, S * (top == null ? 0.66 : top), 0, S);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.72, 'rgba(0,0,0,' + (bot == null ? 0.16 : bot * 0.55) + ')'); g.addColorStop(1, 'rgba(0,0,0,' + (bot == null ? 0.34 : bot) + ')');
+    ctx.fillStyle = g; ctx.fillRect(0, S * (top == null ? 0.66 : top), S, S * (1 - (top == null ? 0.66 : top)));
+    // 천장 가까이 살짝 어둡게 (처마 그늘)
+    const g2 = ctx.createLinearGradient(0, 0, 0, S * 0.12);
+    g2.addColorStop(0, 'rgba(0,0,0,0.26)'); g2.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g2; ctx.fillRect(0, 0, S, S * 0.12);
+  }
   function star(ctx, x, y, r, points, rot) {
     ctx.beginPath();
     for (let i = 0; i < points * 2; i++) {
@@ -223,7 +275,16 @@
     blotches(ctx, S, S, 14, 'rgba(70,50,20,0.9)', (opts.seed || 71) + 3, 0.07, 0.18);
     blotches(ctx, S, S, 8, 'rgba(0,0,0,0.9)', (opts.seed || 71) + 7, 0.1, 0.26);
     cracks(ctx, S, S, 6, (opts.seed || 71) + 11, 'rgba(30,22,12,0.16)');
-    grain(ctx, S, S, 12, (opts.seed || 71) + 5);
+    // 흘러내린 물때 · 곰팡이 자국 · 페인트 벗겨짐 · 접지 음영
+    drips(ctx, S, S, 10, (opts.seed || 71) + 21, 'rgba(58,40,18,0.42)', 0.52);
+    blotches(ctx, S, S, 6, 'rgba(28,34,22,0.95)', (opts.seed || 71) + 23, 0.16, 0.2);
+    peel(ctx, S, S, 9, (opts.seed || 71) + 31, 'rgba(196,184,160,0.9)', 'rgba(40,30,20,0.5)');
+    // 벽 하단 끈적한 때(바닥 몰딩 위)
+    const gr = ctx.createLinearGradient(0, 0.62 * S, 0, 0.82 * S);
+    gr.addColorStop(0, 'rgba(20,14,8,0)'); gr.addColorStop(1, 'rgba(20,14,8,0.30)');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0.62 * S, S, 0.2 * S);
+    wallAO(ctx, S, 0.68, 0.34);
+    grain(ctx, S, S, 14, (opts.seed || 71) + 5);
     return c;
   }
 
@@ -311,7 +372,20 @@
     blotches(ctx, S, S, 20, 'rgba(30,26,20,0.9)', (opts.seed || 5) + 3, 0.12, 0.25);
     blotches(ctx, S, S, 7, 'rgba(120,70,30,0.9)', (opts.seed || 5) + 8, 0.10, 0.14);
     cracks(ctx, S, S, 12, (opts.seed || 5) + 1, 'rgba(0,0,0,0.3)');
-    grain(ctx, S, S, 18, (opts.seed || 5) + 6);
+    // 거푸집 이음 자국(가로/세로) · 물때 · 습기 얼룩 · 벗겨진 부위
+    for (let x = 0; x < S; x += 170) {
+      ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(x, 0, 3, S);
+      ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(x + 3, 0, 1.5, S);
+      for (let y = 40; y < S; y += 120) {
+        ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.arc(x + 30, y, 3.2, 0, 6.2832); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.beginPath(); ctx.arc(x + 30, y - 1, 1.6, 0, 6.2832); ctx.fill();
+      }
+    }
+    drips(ctx, S, S, 12, (opts.seed || 5) + 27, 'rgba(24,20,14,0.5)', 0.66);
+    blotches(ctx, S, S, 8, 'rgba(46,54,34,0.95)', (opts.seed || 5) + 29, 0.22, 0.24);
+    peel(ctx, S, S, 5, (opts.seed || 5) + 33, 'rgba(104,98,88,0.85)', 'rgba(10,10,8,0.5)');
+    wallAO(ctx, S, 0.64, 0.36);
+    grain(ctx, S, S, 20, (opts.seed || 5) + 6);
     return c;
   }
 
@@ -410,6 +484,11 @@
     }
     blotches(ctx, S, S, 12, 'rgba(122,68,26,0.9)', (opts.seed || 9) + 2, 0.30, 0.18);
     blotches(ctx, S, S, 6, 'rgba(60,30,10,0.9)', (opts.seed || 9) + 6, 0.36, 0.09);
+    drips(ctx, S, S, 9, (opts.seed || 9) + 17, 'rgba(96,52,18,0.55)', 0.5);
+    // 패널 이음매 강조 · 스크래치
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 2.5;
+    ctx.strokeRect(4, 4, S - 8, S - 8);
+    wallAO(ctx, S, 0.7, 0.3);
     grain(ctx, S, S, 16, (opts.seed || 9) + 3);
     return c;
   }
@@ -505,6 +584,14 @@
       ctx.fillRect(r() * S, r() * S, 6 + r() * 40, 1 + r() * 3);
     }
     blotches(ctx, S, S, 10, 'rgba(120,70,26,0.9)', (opts.seed || 51) + 2, 0.22, 0.18);
+    // 녹물 흘러내림 · 리벳 · 그림자
+    drips(ctx, S, S, 8, (opts.seed || 51) + 19, 'rgba(104,58,20,0.5)', 0.42);
+    for (let y = 28; y < S; y += 124) for (let x = 20; x < S; x += 84) {
+      const g = ctx.createRadialGradient(x - 1.5, y - 1.5, 0, x, y, 5);
+      g.addColorStop(0, 'rgba(255,255,255,0.4)'); g.addColorStop(1, 'rgba(10,12,14,0.55)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 4.2, 0, 6.2832); ctx.fill();
+    }
+    wallAO(ctx, S, 0.7, 0.32);
     grain(ctx, S, S, 14, (opts.seed || 51) + 4);
     return c;
   }

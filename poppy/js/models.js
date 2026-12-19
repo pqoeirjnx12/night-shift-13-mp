@@ -1140,13 +1140,13 @@
       map: 'prop.furDark', bump: 'prop.furDark', color: statue ? 0xdde6ff : 0xffffff,
       rough: 0.93, standard: true, bumpScale: 0.03,
     });
-    // 사지용 — 지도 없이 매끈한 플러시 (원작 동상의 매끈한 털 표면)
+    // 사지용 — 털 결 텍스처(플러시 파일)를 입혀 가까이서도 털 느낌이 살아나게
     const furLimb = M.mat('hFurLimb' + key, {
-      color: statue ? 0x1b4fc0 : 0x1747ae, rough: statue ? 0.78 : 0.92, standard: true,
-      emissive: statue ? 0x01030c : 0x010616, ei: statue ? 0.15 : 0.4,
+      map: 'prop.fur', bump: 'prop.fur', color: statue ? 0xbcd4ff : 0xffffff, rough: statue ? 0.76 : 0.9, standard: true, bumpScale: 0.026,
+      emissive: statue ? 0x01030c : 0x031226, ei: statue ? 0.18 : 0.75,
     });
     const furLimbD = M.mat('hFurLimbD' + key, {
-      color: statue ? 0x133fa4 : 0x123a92, rough: statue ? 0.82 : 0.94, standard: true,
+      map: 'prop.furDark', color: statue ? 0xa4c0f5 : 0xd8e4ff, rough: 0.92, standard: true,
     });
     const furL = M.mat('hFurL' + key, {
       map: 'prop.fur', color: statue ? 0xc6dcff : 0xa6ccff, rough: 0.93, standard: true,
@@ -1249,8 +1249,8 @@
       // Vector2(x=반지름, y=높이)
       const v2 = prof.map((q) => new THREE.Vector2(q[0], q[1]));
       const torsoMat = C.furLimb.clone();
-      torsoMat.color.setHex(statue ? 0x1d55c8 : 0x194cb4).convertSRGBToLinear();
-      torsoMat.roughness = statue ? 0.76 : 0.92;
+      torsoMat.color.setHex(statue ? 0xd0e0ff : 0xf2f6ff).convertSRGBToLinear();
+      torsoMat.roughness = statue ? 0.74 : 0.9;
       torsoMat.needsUpdate = true;
       const lathe = new THREE.Mesh(new THREE.LatheGeometry(v2, 26), torsoMat);
       lathe.scale.set(1.0, 1.0, 0.88);
@@ -1608,8 +1608,10 @@
       setRage: function (on) {
         ud.rage = !!on;
         eyes.forEach((e) => { e.glow.visible = !!on; });
-        C.lips.emissiveIntensity = on ? 1.5 : 0.6;
-        C.glowW.emissiveIntensity = on ? 2.8 : 2.4;
+        C.lips.emissiveIntensity = on ? 1.7 : 0.6;
+        C.glowW.emissiveIntensity = on ? 3.2 : 2.4;
+        C.furLimb.emissiveIntensity = statue ? 0.18 : (on ? 1.25 : 0.75);
+        C.teeth.emissiveIntensity = on ? 0.85 : 0.4;
       },
       anim: function (dt, speed, mode) {
         ud.walkT += dt * (speed || 0) * 2.2;
@@ -1662,50 +1664,113 @@
   }
   M.buildHuggy = buildHuggy;
 
-  /* ---------------- 그랩팩 손 ---------------- */
+  /* ---------------- 그랩팩 손 (1인칭 뷰모델 겸 월드 손) ----------------
+     로컬 축: 손가락이 -Z(앞)로 뻗고, 손바닥은 -Y(아래), 손등이 +Y(위), 손목·소매가 +Z(카메라 쪽). */
   M.buildHand = function (color, opts) {
     opts = opts || {};
     const g = new THREE.Group();
     const red = color === 'red';
-    const m = M.mat('handHull' + color, { color: red ? 0xc8283a : 0x2a62c8, rough: 0.36, metal: 0.25, standard: true, emissive: red ? 0x2a0408 : 0x061a3a, ei: 0.55 });
-    const mDark = M.mat('handDark' + color, { color: red ? 0x5a1018 : 0x12305c, rough: 0.5, metal: 0.4, standard: true });
-    const glow = red ? 0xff5a6a : 0x5affc8;
-    // 둥근 손바닥 외곽 쉘
-    const shell = sph(0.19, m, 0, 0.02, 0, 14);
-    shell.scale.set(0.95, 1.15, 0.52);
-    g.add(shell);
-    const palm = box(0.26, 0.3, 0.13, m, 0, 0.02, 0.02);
-    g.add(palm);
-    // 손등 리브 · 관절
-    for (let i = 0; i < 3; i++) g.add(box(0.24, 0.025, 0.16, mDark, 0, -0.08 + i * 0.1, 0.0));
-    // 손가락 2관절 × 4개 + 엄지
-    for (let i = 0; i < 4; i++) {
-      const fx = -0.09 + i * 0.06;
-      const tilt = (i - 1.5) * 0.08;
-      const k1 = new THREE.Group(); k1.position.set(fx, 0.19, 0); k1.rotation.z = tilt;
-      const f1 = cyl(0.032, 0.03, 0.13, 8, m, 0, 0.065, 0); k1.add(f1);
-      k1.add(sph(0.034, mDark, 0, 0.13, 0, 8));
-      const k2 = new THREE.Group(); k2.position.set(0, 0.13, 0); k2.rotation.x = 0.28;
-      const f2 = cyl(0.03, 0.024, 0.12, 8, m, 0, 0.06, 0); k2.add(f2);
-      k2.add(sph(0.026, mDark, 0, 0.125, 0, 8));
-      k1.add(k2);
-      g.add(k1);
+    const glowHex = red ? 0xff4a5c : 0x58b4ff;
+    const shellHex = red ? 0xb8242e : 0x1f54bd;
+    const linc = (m) => { m.color.convertSRGBToLinear(); if (m.emissive) m.emissive.convertSRGBToLinear(); return m; };
+    const m = linc(M.mat('handHull' + color, { color: shellHex, rough: 0.34, metal: 0.22, standard: true, emissive: red ? 0x2a0408 : 0x061a3a, ei: 0.5 }));
+    const mDark = linc(M.mat('handDark' + color, { color: red ? 0x56101a : 0x122c58, rough: 0.52, metal: 0.38, standard: true }));
+    const mMetal = M.mat('handMetal', { color: 0x6e7780, rough: 0.42, metal: 0.8, standard: true });
+    const mRubber = M.mat('handRubber', { color: 0x17191d, rough: 0.92, metal: 0.04 });
+    const mGlove = linc(M.mat('handGlove', { color: 0x26324a, rough: 0.86, metal: 0.04, standard: true }));
+    const mCopper = M.mat('handCopper', { color: 0xb9783c, rough: 0.34, metal: 0.78, standard: true });
+    const mPad = M.mat('handPad', { map: 'prop.velcro', color: 0xf2d264, rough: 0.92, metal: 0.0 });
+    const mGlow = M.mat('handGlow' + color, { color: glowHex, emissive: glowHex, ei: 1.8, rough: 0.25 });
+
+    // ---- 소매(팔목) — 화면 밖으로 짧게 이어지는 작업복 소매 ----
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.07, 0.27, 16, 1), mGlove);
+    sleeve.rotation.x = Math.PI / 2; sleeve.position.set(0, -0.005, 0.15);
+    g.add(sleeve);
+    // 소매 안쪽 주름 (고무 밴드 2줄)
+    [-0.02, 0.03].forEach((z, i) => {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.082 - i * 0.004, 0.011, 6, 18), mRubber);
+      ring.position.set(0, -0.005, z); g.add(ring);
+    });
+    // ---- 손목 커프 (금속 테 + 볼트) ----
+    const cuffM = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.072, 0.065, 16, 1), mMetal);
+    cuffM.rotation.x = Math.PI / 2; cuffM.position.set(0, 0, -0.03); g.add(cuffM);
+    const cuffB = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.01, 6, 20), mDark);
+    cuffB.position.set(0, 0, -0.066); g.add(cuffB);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const b = sph(0.008, mMetal, Math.cos(a) * 0.068, Math.sin(a) * 0.068, -0.03, 6);
+      g.add(b);
     }
-    const th = new THREE.Group(); th.position.set(0.16, 0.02, 0); th.rotation.z = 0.8;
-    th.add(cyl(0.034, 0.028, 0.16, 8, m, 0, 0.07, 0));
-    th.add(sph(0.03, mDark, 0, 0.16, 0, 8));
-    g.add(th);
-    // 손바닥 발광 링 + 코어 (그랩팩 인터페이스)
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.014, 6, 20), M.mat('handRing' + color, { color: glow, emissive: glow, ei: 1.6, rough: 0.3 }));
-    ring.position.set(0, 0.02, 0.075); g.add(ring);
-    const core = new THREE.Mesh(new THREE.CircleGeometry(0.062, 16), new THREE.MeshBasicMaterial({ color: glow }));
-    core.position.set(0, 0.02, 0.078);
-    g.add(core);
-    // 손목 커프 · 케이블 소켓
-    const cuff = cyl(0.07, 0.085, 0.09, 10, mDark, 0, -0.17, 0);
-    g.add(cuff);
-    g.add(cyl(0.035, 0.045, 0.15, 8, M.mat('handCable', { color: 0x17181c, rough: 0.7 }), 0, -0.27, 0));
+    // ---- 케이블 릴 (손목 위쪽의 구리 코일 — 발사 시 회전·팽창) ----
+    const coil = new THREE.Group(); coil.position.set(0, 0.082, 0.085);
+    coil.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.018, 16), mDark));
+    [0.036, 0.044, 0.052].forEach((r, i) => {
+      const t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.008, 6, 20), mCopper);
+      t.rotation.x = Math.PI / 2; t.position.y = -0.008 + i * 0.008; coil.add(t);
+    });
+    const reelCap = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.03, 10), mMetal); reelCap.position.y = 0.014; coil.add(reelCap);
+    g.add(coil);
+    // ---- 손등 하우징 (둥근 사각 판 + 앞쪽 둥근 너클 캡) ----
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.058, 0.2, 1, 1, 1), m);
+    housing.position.set(0, 0.008, -0.16); g.add(housing);
+    const cap = sph(0.08, m, 0, 0.004, -0.255, 14); cap.scale.set(0.98, 0.46, 0.5); g.add(cap);
+    // 손등 판넬 장식 · 발광 스트립 · 리벳
+    g.add(box(0.1, 0.008, 0.115, mDark, 0, 0.038, -0.15));
+    const strip = box(0.052, 0.006, 0.1, mGlow, 0, 0.0425, -0.15); g.add(strip);
+    [-0.062, 0.062].forEach((x) => { g.add(sph(0.008, mMetal, x, 0.04, -0.085, 6)); g.add(sph(0.008, mMetal, x, 0.04, -0.235, 6)); });
+    // 손목 위 작은 상태등
+    const led = sph(0.012, mGlow, 0.058, 0.032, -0.06, 8); g.add(led);
+    // ---- 손가락 4개 (2관절 + 손끝 패드, 살짝 구부러진 자연스러운 자세) ----
+    const fingers = [];
+    const fxs = [-0.057, -0.019, 0.019, 0.057];
+    const flen = [[0.098, 0.076], [0.108, 0.082], [0.104, 0.078], [0.088, 0.07]];
+    for (let i = 0; i < 4; i++) {
+      const fx = fxs[i];
+      const kn = new THREE.Group(); kn.position.set(fx, 0.002, -0.25);
+      kn.rotation.z = (i - 1.5) * 0.055;
+      kn.rotation.x = -0.16 - (i === 0 || i === 3 ? 0.04 : 0);
+      kn.add(sph(0.03, mDark, 0, 0, 0, 10));
+      const p1 = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.023, flen[i][0], 10), m);
+      p1.rotation.x = Math.PI / 2; p1.position.set(0, -0.004, -flen[i][0] / 2); kn.add(p1);
+      // 손가락 등쪽 금속 마디 플레이트
+      const plate = box(0.04, 0.01, flen[i][0] * 0.62, mMetal, 0, 0.021, -flen[i][0] * 0.48); kn.add(plate);
+      const j2 = new THREE.Group(); j2.position.set(0, -0.006, -flen[i][0]); j2.rotation.x = -0.42;
+      j2.add(sph(0.026, mDark, 0, 0, 0, 10));
+      const p2 = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, flen[i][1], 10), m);
+      p2.rotation.x = Math.PI / 2; p2.position.set(0, -0.002, -flen[i][1] / 2); j2.add(p2);
+      const tip = sph(0.021, mDark, 0, -0.003, -flen[i][1] - 0.004, 10); j2.add(tip);
+      // 벨크로 그립 패드 (손바닥 쪽)
+      const pad = box(0.026, 0.008, flen[i][1] * 0.55, mPad, 0, -0.019, -flen[i][1] * 0.5); j2.add(pad);
+      kn.add(j2);
+      g.add(kn);
+      fingers.push(kn);
+    }
+    // ---- 엄지 (손바닥 쪽으로 마주보는 안쪽) ----
+    const thumbSide = red ? -1 : 1;
+    const th = new THREE.Group(); th.position.set(thumbSide * 0.078, -0.02, -0.095);
+    th.rotation.set(-0.35, thumbSide * -0.75, thumbSide * -0.55);
+    th.add(sph(0.034, mDark, 0, 0, 0, 10));
+    const t1 = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.026, 0.085, 10), m);
+    t1.rotation.x = Math.PI / 2; t1.position.set(0, 0, -0.05); th.add(t1);
+    const t2 = new THREE.Group(); t2.position.set(0, 0, -0.095); t2.rotation.x = -0.5;
+    t2.add(sph(0.028, mDark, 0, 0, 0, 10));
+    const t2m = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.02, 0.07, 10), m);
+    t2m.rotation.x = Math.PI / 2; t2m.position.set(0, 0, -0.038); t2.add(t2m);
+    t2.add(sph(0.023, mDark, 0, 0, -0.078, 10));
+    t2.add(box(0.028, 0.008, 0.038, mPad, 0, -0.02, -0.038));
+    th.add(t2); g.add(th);
+    // ---- 손바닥 (아래쪽 고무 패드 · 발광 코어) ----
+    const palm = box(0.13, 0.022, 0.165, mRubber, 0, -0.022, -0.165); g.add(palm);
+    const palmPad = box(0.095, 0.01, 0.105, mPad, 0, -0.034, -0.165); g.add(palmPad);
+    const core = new THREE.Mesh(new THREE.CircleGeometry(0.028, 16), mGlow);
+    core.rotation.x = Math.PI / 2; core.position.set(0, -0.04, -0.16); g.add(core);
+    const coreRing = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.006, 6, 18), mMetal);
+    coreRing.rotation.x = Math.PI / 2; coreRing.position.set(0, -0.038, -0.16); g.add(coreRing);
+    // 케이블 소켓 (손목 뒤쪽 위 — 케이블이 여기서 뻗어나간다)
+    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.03, 0.05, 10), mDark);
+    sock.rotation.x = 0.5; sock.position.set(0, 0.032, -0.005); g.add(sock);
     g.userData.color = color;
+    g.userData.handParts = { coil, strip, led, core, fingers, glowMat: mGlow, socket: new THREE.Vector3(0, 0.05, -0.02) };
     return g;
   };
 

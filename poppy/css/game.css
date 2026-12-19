@@ -32,16 +32,16 @@ html, body {
 #fxlayer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 .fx-grain {
   position: absolute; inset: -50%;
-  background-image: radial-gradient(rgba(255,255,255,0.055) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px);
   background-size: 3px 3px;
-  opacity: 0.5; mix-blend-mode: overlay;
+  opacity: 0.34; mix-blend-mode: overlay;
   animation: grainShift 0.6s steps(2) infinite;
 }
 @keyframes grainShift { 0% { transform: translate(0,0); } 50% { transform: translate(-2px,1px); } 100% { transform: translate(1px,-1px); } }
 .fx-scan {
   position: absolute; inset: 0;
-  background: repeating-linear-gradient(0deg, rgba(0,0,0,0.16) 0px, rgba(0,0,0,0.16) 1px, transparent 2px, transparent 4px);
-  opacity: 0.35;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,0.14) 0px, rgba(0,0,0,0.14) 1px, transparent 2px, transparent 4px);
+  opacity: 0.22;
 }
 .fx-vignette {
   position: absolute; inset: 0;
@@ -70,37 +70,38 @@ html, body {
 .hud-left { display: flex; flex-wrap: nowrap; gap: 5px; flex: 0 1 auto; min-width: 0; overflow: hidden; }
 .chip {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 5px 10px; border-radius: 999px; white-space: nowrap; max-width: 148px;
-  background: rgba(10,12,17,0.6); border: 1px solid var(--line);
-  backdrop-filter: blur(6px); font-size: 12px; line-height: 1;
-  overflow: hidden;
+  padding: 4px 10px; border-radius: 999px; white-space: nowrap; max-width: 148px;
+  background: rgba(8,11,16,0.55); border: 1px solid rgba(255,255,255,0.09);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 11.5px; line-height: 1;
+  overflow: hidden; letter-spacing: 0.01em;
 }
 .chip b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chip i { font-style: normal; opacity: 0.5; font-size: 9.5px; letter-spacing: 0.04em; white-space: nowrap; }
-.chip b { font-weight: 700; font-size: 12.5px; }
-.chip.room { background: rgba(24,36,62,0.72); }
+.chip i { font-style: normal; opacity: 0.42; font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
+.chip b { font-weight: 700; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.chip.room { background: linear-gradient(180deg, rgba(28,44,78,0.62), rgba(12,20,38,0.58)); border-color: rgba(130,170,240,0.22); }
 .hud-center { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 5px; min-width: 0; }
 #objective {
   display: flex; align-items: center; gap: 8px;
-  max-width: min(560px, 46vw);
-  padding: 7px 14px; border-radius: 14px;
-  background: linear-gradient(180deg, rgba(16,20,28,0.85), rgba(10,12,18,0.72));
-  border: 1px solid var(--line);
-  box-shadow: 0 8px 26px rgba(0,0,0,0.45);
+  max-width: min(520px, 40vw);
+  padding: 5px 13px; border-radius: 12px;
+  background: rgba(9,12,18,0.62);
+  border: 1px solid rgba(255,255,255,0.08);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 6px 20px rgba(0,0,0,0.35);
 }
-#obj-arrow { color: var(--gold); font-size: 13px; transform: rotate(0deg); }
-.obj-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.obj-txt b { font-size: 12.5px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.obj-txt small { font-size: 10.5px; opacity: 0.55; }
+#obj-arrow { color: var(--gold); font-size: 12px; transform: rotate(0deg); opacity: 0.9; }
+.obj-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.obj-txt b { font-size: 11.5px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #f4ecda; }
+.obj-txt small { font-size: 9.5px; opacity: 0.5; font-variant-numeric: tabular-nums; }
 .hud-right { display: flex; gap: 6px; align-items: flex-start; }
 .mini {
-  min-width: 34px; height: 34px; padding: 0 7px; white-space: nowrap;
-  border-radius: 10px; border: 1px solid var(--line);
-  background: rgba(10,12,17,0.62); color: var(--cream);
-  font-size: 12.5px; font-weight: 700; backdrop-filter: blur(6px);
-  cursor: pointer; flex: 0 0 auto;
+  min-width: 32px; height: 32px; padding: 0 7px; white-space: nowrap;
+  border-radius: 10px; border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(9,12,17,0.5); color: var(--cream);
+  font-size: 12px; font-weight: 700; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  cursor: pointer; flex: 0 0 auto; opacity: 0.88;
 }
-.mini:active { transform: scale(0.95); }
+.mini:active { transform: scale(0.95); opacity: 1; }
 /* AI 자동 토글 버튼 — ON/OFF 상태를 색·깜빡임·문구로 명확히 */
 .mini.auto {
   display: inline-flex; align-items: center; gap: 5px;
@@ -204,8 +205,9 @@ html, body {
 #stam-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #7fe0a0, #e8c33a); border-radius: 99px; transition: width 0.1s; }
 .hands { display: flex; gap: 6px; }
 .hand-chip {
-  display: flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 8px;
-  background: rgba(10,12,17,0.55); border: 1px solid var(--line); font-size: 10.5px; opacity: 0.42;
+  display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 8px;
+  background: rgba(8,10,15,0.5); border: 1px solid rgba(255,255,255,0.08); font-size: 10px; opacity: 0.4;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
 }
 .hand-chip b { font-size: 11px; }
 .hand-chip#hand-l { color: #9cc4ff; }
@@ -214,8 +216,10 @@ html, body {
 .hand-chip#hand-r.on { box-shadow: 0 0 0 1px rgba(255,120,140,0.35) inset; }
 
 #hint-pc {
-  position: absolute; right: 12px; bottom: calc(12px + var(--safe-b));
-  font-size: 10.5px; opacity: 0.4; max-width: 52vw; text-align: right; line-height: 1.5;
+  position: absolute; right: 12px; bottom: calc(10px + var(--safe-b));
+  font-size: 9px; opacity: 0.34; max-width: 44vw; text-align: right; line-height: 1.55;
+  letter-spacing: 0.01em; text-shadow: 0 1px 3px rgba(0,0,0,0.8); pointer-events: none;
+  white-space: normal;
 }
 #hint-touch { display: none; }
 
@@ -285,6 +289,19 @@ body.touch.bigbtn #touch-actions { transform: scale(1.15); transform-origin: bot
 body.touch.smallbtn #touch-actions { transform: scale(0.86); transform-origin: bottom right; }
 
 /* 가로 모드: 버튼을 오른쪽에 더 낮게 */
+@media (max-width: 430px) and (orientation: portrait) {
+  .hud-top { gap: 4px; padding: 0 6px; flex-wrap: wrap; row-gap: 4px; }
+  .hud-center { order: 3; flex: 1 0 100%; align-items: stretch; }
+  #chip-step { display: none; }
+  .chip.room { max-width: 104px; }
+  #objective { max-width: 100%; padding: 4px 9px; }
+  .obj-txt b { font-size: 10.5px; }
+  #auto-badge { max-width: 84vw; }
+  #ally-roster { top: 86px; }
+  #hint-pc { display: none; }
+  #prompt { bottom: calc(120px + var(--safe-b)); }
+  #msg { top: calc(96px + var(--safe-t)); }
+}
 @media (max-width: 520px) {
   .chip { padding: 4px 7px; gap: 4px; }
   .chip i { display: none; }
@@ -637,14 +654,20 @@ body.touch.smallbtn #touch-actions { transform: scale(0.86); transform-origin: b
 #msg.good { border-color: rgba(110,240,170,0.35); }
 
 /* ===== v11: HUD 동료 현황판 (누가 지금 뭘 하는지) ===== */
-#ally-roster { position: absolute; left: 10px; top: 52px; width: 190px; padding: 6px 9px 7px; border-radius: 10px; background: rgba(8,12,20,0.66); border: 1px solid rgba(140,170,220,0.2); font-size: 10.5px; line-height: 1.5; pointer-events: none; z-index: 3; color: #dfe6f2; backdrop-filter: blur(3px); }
+#ally-roster { position: absolute; left: 10px; top: 46px; width: 158px; padding: 5px 8px 6px; border-radius: 10px; background: rgba(8,12,20,0.48); border: 1px solid rgba(140,170,220,0.14); font-size: 9.5px; line-height: 1.45; pointer-events: none; z-index: 3; color: #dfe6f2; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 0.86; }
 #ally-roster.hidden { display: none; }
-#ally-roster .ar-head { font-size: 9.5px; opacity: 0.72; letter-spacing: 0.04em; margin-bottom: 3px; display: flex; justify-content: space-between; gap: 6px; }
+#ally-roster .ar-head { font-size: 8.5px; opacity: 0.62; letter-spacing: 0.08em; margin-bottom: 2px; display: flex; justify-content: space-between; gap: 6px; }
 #ally-roster .ar-head b { font-weight: 700; color: #ffd98a; }
 #ally-roster .ar-row { display: flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; }
 #ally-roster .ar-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px rgba(255,255,255,0.35); }
 #ally-roster .ar-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; opacity: 0.92; }
-#ally-roster .ar-tag { font-weight: 700; font-size: 10px; flex: none; }
-#ally-roster .ar-more { opacity: 0.55; font-size: 9.5px; margin-top: 2px; }
-@media (max-height: 480px) { #ally-roster { top: 46px; width: 164px; font-size: 9.5px; max-height: 46vh; overflow: hidden; } #ally-roster .ar-tag { font-size: 9.5px; } }
-@media (max-width: 520px) { #ally-roster { width: 152px; font-size: 9.5px; } }
+#ally-roster .ar-tag { font-weight: 700; font-size: 9px; flex: none; }
+#ally-roster .ar-more { opacity: 0.55; font-size: 9px; margin-top: 2px; }
+@media (max-height: 480px) { #ally-roster { top: 44px; width: 142px; font-size: 9px; max-height: 42vh; overflow: hidden; } #ally-roster .ar-tag { font-size: 8.5px; } }
+@media (max-width: 520px) { #ally-roster { width: 136px; font-size: 9px; } }
+
+/* 세로 좁은 화면: 2단 HUD(윗줄 칩·버튼 / 아랫줄 목표)와 겹치지 않게 동료 현황·메시지 위치 보정 */
+@media (max-width: 430px) and (orientation: portrait) {
+  #ally-roster { top: 92px; }
+  #msg { top: 126px; }
+}

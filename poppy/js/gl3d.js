@@ -61,13 +61,13 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     if (THREE.sRGBEncoding !== undefined) renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.98;
+    renderer.toneMappingExposure = 1.02;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.setClearColor(0x05070a, 1);
+    renderer.setClearColor(0x030406, 1);
 
     scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x0a0c10, 0.026);
+    scene.fog = new THREE.FogExp2(0x080a0d, 0.03);
     try {
       envTex = makeEnvTexture();
       if (THREE.PMREMGenerator) {
@@ -82,9 +82,9 @@
     camera = new THREE.PerspectiveCamera(74, 1, 0.08, 160);
     camera.rotation.order = 'YXZ';
 
-    hemi = new THREE.HemisphereLight(0x8ea6cc, 0x120f0c, 0.3);
+    hemi = new THREE.HemisphereLight(0x8ea6cc, 0x120f0c, 0.22);
     scene.add(hemi);
-    ambLight = new THREE.AmbientLight(0x2a3342, 0.2);
+    ambLight = new THREE.AmbientLight(0x2a3342, 0.16);
     scene.add(ambLight);
 
     for (let i = 0; i < 4; i++) {
@@ -202,7 +202,7 @@
       renderer.setPixelRatio(pixelRatio);
       // 자동·고화질에서는 로비 히어로 스포트라이트 그림자만 켠다 (플래시라이트 그림자는 고화질 전용)
       renderer.shadowMap.enabled = shadowOn || q !== 'low';
-      renderer.toneMappingExposure = 1.04;
+      renderer.toneMappingExposure = 1.06;
     }
     if (GL.lobbyHero) GL.lobbyHero.key.castShadow = (q !== 'low');
     GL.resize();
@@ -221,7 +221,7 @@
 
   GL.setBrightness = function (b) {
     brightness = b;
-    if (renderer) renderer.toneMappingExposure = (0.94 + b * 0.34) * 0.95;
+    if (renderer) renderer.toneMappingExposure = (0.96 + b * 0.32) * 0.96;
   };
 
   /* ================= 월드 지오메트리 ================= */
@@ -238,6 +238,7 @@
     buildCeilings();
     buildProps();
     buildLobbyDressing();
+    buildDressing();
     buildDoorMeshes();
     buildPlayerRig();
     buildHuggy();
@@ -466,7 +467,7 @@
     const set = Art.pbr(Art.wallKey(matName), rx, ry);
     const m = new THREE.MeshStandardMaterial({
       map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap,
-      roughness: 0.88, metalness: 0.05, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: 0.25,
+      roughness: 0.86, metalness: 0.06, normalScale: new THREE.Vector2(0.8, 0.8), envMapIntensity: 0.36,
     });
     wallMatCache[k] = m;
     return m;
@@ -570,8 +571,8 @@
       mesh.userData.noShadow = true;
       statics.add(mesh);
     });
-    // 복도 천장
-    const cm = new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: 0.9, metalness: 0.08, side: THREE.DoubleSide });
+    // 복도 천장 — 어두운 타일 텍스처(미세 요철)
+    const cm = pbrMat('prop.tile', 1, 1, { color: 0x5c564c, roughness: 0.94, metalness: 0.03, side: THREE.DoubleSide, env: 0.14 });
     const geo = new THREE.PlaneGeometry(1, 1);
     for (let z = 0; z < W.H; z++) for (let x = 0; x < W.W; x++) {
       if (W.grid[z * W.W + x] === 1) continue;
@@ -624,17 +625,156 @@
     });
   }
 
+  /* ================= 구역별 환경 소품 밀도 (파이프 · 덕트 · 환풍구 · 바닥 잡동사니) ================= */
+  function buildDressing() {
+    const add = (m) => { m.castShadow = false; m.receiveShadow = true; statics.add(m); return m; };
+    const V3 = THREE.Vector3;
+    const matPipeS = M.mat('drPipeS', { color: 0x515960, rough: 0.48, metal: 0.62, standard: true });
+    const matPipeR = M.mat('drPipeR', { color: 0x7a5134, rough: 0.85, metal: 0.28, standard: true });
+    const matDuct = M.mat('drDuct2', { color: 0x5b6167, rough: 0.52, metal: 0.5, standard: true });
+    const matDark = M.mat('drDark2', { color: 0x23272c, rough: 0.62, metal: 0.45, standard: true });
+    const matPaper = M.mat('drPaper', { color: 0xb8b09a, rough: 0.95 });
+    const matHazard = M.mat('drHazard', { map: 'prop.hazard', color: 0xffffff, rough: 0.72 });
+    const matGrate = M.mat('drGrate', { color: 0x3b4248, rough: 0.5, metal: 0.55, standard: true });
+    const addMesh = (geo, mat, x, y, z, ry) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (ry) m.rotation.y = ry; return add(m); };
+    function addPipe(ax, ay, az, bx, by, bz, r, mat, seg) {
+      const a = new V3(ax, ay, az), b = new V3(bx, by, bz);
+      const d = b.clone().sub(a); const len = d.length(); if (len < 0.05) return null;
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, seg || 8), mat);
+      m.position.copy(a).addScaledVector(d, 0.5);
+      m.quaternion.setFromUnitVectors(new V3(0, 1, 0), d.clone().normalize());
+      return add(m);
+    }
+    function ventGrate(x, y, z, ry, w, h) {
+      const g = new THREE.Group();
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.06), matGrate); g.add(fr);
+      const inner = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, h * 0.82, 0.075), matDark); inner.position.z = 0.01; g.add(inner);
+      const sl = Math.max(3, Math.round(h / 0.12));
+      for (let i = 0; i < sl; i++) {
+        const s = new THREE.Mesh(new THREE.BoxGeometry(w * 0.84, 0.028, 0.09), matGrate);
+        s.position.set(0, -h * 0.38 + (i / (sl - 1 || 1)) * h * 0.76, 0.03); g.add(s);
+      }
+      g.position.set(x, y, z); g.rotation.y = ry || 0;
+      g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+      statics.add(g);
+    }
+    const isWallAt = (x, z) => { const xi = Math.floor(x), zi = Math.floor(z); return xi < 0 || zi < 0 || xi >= W.W || zi >= W.H || W.grid[zi * W.W + xi] === 1; };
+    const rnd = (s) => { let t = s; return () => { t = (t * 16807) % 2147483647; return (t - 1) / 2147483646; }; };
+
+    W.rooms.forEach((r) => {
+      if (r.id === 'lobby' || r.id === 'vent' || r.ceil <= 0) return;
+      const X0 = r.x0, X1 = r.x1 + 1, Z0 = r.z0, Z1 = r.z1 + 1;
+      const cy = r.ceil;
+      const toy = (r.mat === 'reception' || r.mat === 'gift' || r.mat === 'maf');
+      const R = rnd(r.x0 * 131 + r.z0 * 17 + 7);
+      const yLow = toy ? 0.5 : 0.42;
+      // ---- 벽면 배관(걸레받이 위) · 벽 환풍구 ----
+      const sides = [
+        { v: Z0 + 0.12, from: X0, to: X1, base: 'x', idx: 0 },
+        { v: Z1 - 0.12, from: X0, to: X1, base: 'x', idx: 1 },
+        { v: X0 + 0.12, from: Z0, to: Z1, base: 'z', idx: 2 },
+        { v: X1 - 0.12, from: Z0, to: Z1, base: 'z', idx: 3 },
+      ];
+      sides.forEach((sd) => {
+        let run = 0, runStart = 0;
+        const len = sd.to - sd.from;
+        for (let t = 0; t <= len; t++) {
+          let hasWall = false;
+          if (t < len) {
+            if (sd.base === 'x') hasWall = isWallAt(sd.from + t + 0.5, sd.v + (sd.idx === 0 ? -0.3 : 0.3));
+            else hasWall = isWallAt(sd.v + (sd.idx === 2 ? -0.3 : 0.3), sd.from + t + 0.5);
+          }
+          if (hasWall) { if (!run) runStart = t; run++; }
+          else if (run) {
+            const a = sd.from + runStart + 0.05, b = sd.from + runStart + run - 0.05;
+            if (sd.base === 'x') addPipe(a, yLow, sd.v, b, yLow, sd.v, 0.042, (sd.idx % 2 ? matPipeR : matPipeS), 8);
+            else addPipe(sd.v, yLow, a, sd.v, yLow, b, 0.042, (sd.idx % 2 ? matPipeS : matPipeR), 8);
+            run = 0;
+          }
+        }
+        // 환풍구 그레이팅 — 벽이 있는 칸마다 몇 개
+        for (let t = 2.5; t < len - 1.5; t += 6.5) {
+          const gx = sd.base === 'x' ? sd.from + t : sd.v + (sd.idx === 2 ? 0.98 : -0.98);
+          const gz = sd.base === 'x' ? sd.v + (sd.idx === 0 ? 0.98 : -0.98) : sd.from + t;
+          if (!isWallAt(gx, gz)) continue;
+          if (R() < 0.25) continue;
+          const vy = Math.min(cy - 0.7, 2.35);
+          if (vy < 1.2) continue;
+          if (sd.base === 'x') ventGrate(sd.from + t, vy, sd.v + (sd.idx === 0 ? 0.04 : -0.04), sd.idx === 0 ? 0 : Math.PI, 0.62, 0.46);
+          else ventGrate(sd.v + (sd.idx === 2 ? 0.04 : -0.04), vy, sd.from + t, sd.idx === 2 ? Math.PI / 2 : -Math.PI / 2, 0.62, 0.46);
+        }
+      });
+      // ---- 천장 배관 · 덕트 ----
+      const cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2;
+      const wideX = (X1 - X0) >= (Z1 - Z0);
+      const yC = cy - 0.42;
+      const halfSpan = wideX ? (Z1 - Z0) / 2 : (X1 - X0) / 2;
+      if (cy >= 3.0 && cy <= 9.5) {
+        [-0.95, 0.95].forEach((o, oi) => {
+          if (wideX) {
+            addPipe(X0 + 0.6, yC - oi * 0.06, cz + o, X1 - 0.6, yC - oi * 0.06, cz + o, 0.085, oi ? matPipeR : matPipeS, 10);
+            if (oi === 0 && (X1 - X0) > 10) addPipe(X0 + 0.6, yC - 0.24, cz + o - 0.3, X1 - 0.6, yC - 0.24, cz + o - 0.3, 0.045, matDark, 8);
+          } else {
+            addPipe(cx + o, yC - oi * 0.06, Z0 + 0.6, cx + o, yC - oi * 0.06, Z1 - 0.6, 0.085, oi ? matPipeR : matPipeS, 10);
+            if (oi === 0 && (Z1 - Z0) > 10) addPipe(cx + o - 0.3, yC - 0.24, Z0 + 0.6, cx + o - 0.3, yC - 0.24, Z1 - 0.6, 0.045, matDark, 8);
+          }
+        });
+        if ((X1 - X0) * (Z1 - Z0) > 90) {
+          const L = wideX ? (X1 - X0) * 0.8 : (Z1 - Z0) * 0.8;
+          const d = 0.46;
+          if (wideX) addMesh(new THREE.BoxGeometry(L, d, d), matDuct, cx, cy - 0.72, cz);
+          else addMesh(new THREE.BoxGeometry(d, d, L), matDuct, cx, cy - 0.72, cz);
+        }
+      }
+      // ---- 바닥 잡동사니: 종이 · 작은 상자(벽 가까이) ----
+      const area = (X1 - X0) * (Z1 - Z0);
+      const nPaper = Math.min(14, Math.round(area * 0.06));
+      for (let i = 0; i < nPaper; i++) {
+        const px = X0 + 0.8 + R() * Math.max(0.1, X1 - X0 - 1.6), pz = Z0 + 0.8 + R() * Math.max(0.1, Z1 - Z0 - 1.6);
+        if (W.isWall(px, pz)) continue;
+        addMesh(new THREE.BoxGeometry(0.21 + R() * 0.12, 0.006, 0.3 + R() * 0.12), matPaper, px, 0.004 + i * 0.0006, pz, R() * 6.28);
+      }
+      if (!toy) {
+        const nBox = r.id === 'storage' ? 7 : 3;
+        for (let i = 0; i < nBox; i++) {
+          const bx = X0 + 1.4 + R() * Math.max(0.1, X1 - X0 - 2.8), bz = Z0 + 1.4 + R() * Math.max(0.1, Z1 - Z0 - 2.8);
+          if (W.isWall(bx, bz)) continue;
+          const nearWall = [[1, 0], [-1, 0], [0, 1], [0, -1]].some((d) => W.isWall(bx + d[0] * 1.2, bz + d[1] * 1.2));
+          if (!nearWall) continue;
+          const s = 0.34 + R() * 0.3;
+          addMesh(new THREE.BoxGeometry(s * 1.3, s, s), M.MAT.crate(), bx, s / 2, bz, R() * 0.8);
+        }
+      }
+    });
+  }
+
   function buildLampBulbs() {
+    // 발광체(전구) · 천장 등기구 · 그라데이션 빗줄기 — 위치마다 실제로 빛나는 소스가 보이게
+    const bulbGeo = new THREE.SphereGeometry(0.11, 10, 8);
+    const fixtureGeo = new THREE.BoxGeometry(1.1, 0.07, 0.24);
+    const fixtureMat = new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: 0.6, metalness: 0.5 });
+    const gradC = document.createElement('canvas'); gradC.width = 8; gradC.height = 64;
+    { const gg = gradC.getContext('2d'); const gr = gg.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.3)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); gg.fillStyle = gr; gg.fillRect(0, 0, 8, 64); }
+    const coneTex = new THREE.CanvasTexture(gradC);
     W.lamps.forEach((l) => {
       if (l.flick) flickerLamps.push(l);
-      // 라이트 샤프트 (반투명 원뿔)
+      const col = new THREE.Color(l.c[0], l.c[1], l.c[2]);
+      const bulbMat = new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(1.6) });
+      const bulb = new THREE.Mesh(bulbGeo, bulbMat); bulb.position.set(l.x, l.y + 0.12, l.z); statics.add(bulb);
+      const ceilY = W.ceilAt(l.x, l.z) || l.y + 0.5;
+      if (l.room !== 'lobby' && l.room !== 'vent' && l.room !== 'catwalk' && l.room !== 'poppywalk' && ceilY - l.y < 1.6) {
+        const fx = new THREE.Mesh(fixtureGeo, fixtureMat); fx.position.set(l.x, l.y + 0.3, l.z); statics.add(fx);
+        const tubeMat = new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(1.4) });
+        const tube = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.03, 0.12), tubeMat); tube.position.set(l.x, l.y + 0.255, l.z); statics.add(tube);
+      }
+      // 라이트 샤프트 (반투명 원뿔 — 그라데이션으로 위가 밝고 아래는 옅게)
       if (l.y < 5.6 && l.y > 3.2 && l.room !== 'vent' && l.room !== 'corridor') {
         const h = l.y - 0.85;
         if (h < 0.6) return;
         const geo = new THREE.ConeGeometry(Math.max(0.8, l.r * 0.42), h, 16, 1, true);
         const mat = new THREE.MeshBasicMaterial({
-          color: new THREE.Color(l.c[0], l.c[1], l.c[2]),
-          transparent: true, opacity: 0.05, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+          color: col,
+          map: coneTex, transparent: true, opacity: 0.085, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
         });
         const cone = new THREE.Mesh(geo, mat);
         cone.position.set(l.x, l.y - h / 2 - 0.2, l.z);
@@ -833,15 +973,22 @@
     playerGroup = new THREE.Group();
     scene.add(playerGroup);
     fpH.L = M.buildHand('blue');
-    fpH.L.scale.setScalar(0.72);
-    fpH.L.position.set(-0.34, -0.3, -0.62);
-    fpH.L.rotation.set(-0.3, 0.25, 0.1);
+    fpH.L.scale.setScalar(0.92);
+    fpH.L.position.set(-0.33, -0.31, -0.4);
+    fpH.L.rotation.set(0.16, -0.22, 0.12);
     camera.add(fpH.L);
     fpH.R = M.buildHand('red');
-    fpH.R.scale.setScalar(0.72);
-    fpH.R.position.set(0.34, -0.3, -0.62);
-    fpH.R.rotation.set(-0.3, -0.25, -0.1);
+    fpH.R.scale.setScalar(0.92);
+    fpH.R.position.set(0.33, -0.31, -0.4);
+    fpH.R.rotation.set(0.16, 0.22, -0.12);
     camera.add(fpH.R);
+    // 뷰모델 전용 보조광 — 1인칭 장갑 손이 어둠 속에서도 또렷하게 보이게 (월드에는 거의 영향 없는 범위)
+    if (!GL.viewLight) {
+      const vl = new THREE.PointLight(0xfff0dc, 0.9, 2.6, 1.4);
+      vl.position.set(0.05, 0.35, 0.25);
+      camera.add(vl);
+      GL.viewLight = vl;
+    }
     scene.add(camera);
 
     for (let i = 0; i < 2; i++) {
@@ -896,7 +1043,7 @@
     ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
   }
   // 머리 위 3D 빌보드(스프라이트): 이름 + 상태 태그 + 상황 말풍선
-  function drawAllyTag(cv, a, tag) {
+  function drawAllyTag(cv, a, tag, withBubble) {
     const c = cv.getContext('2d');
     const W0 = cv.width, H0 = cv.height;
     c.clearRect(0, 0, W0, H0);
@@ -918,7 +1065,7 @@
     rr(c, px - 8, 15, tw + 16, 34, 10); c.fillStyle = col; c.fill();
     c.fillStyle = '#101216'; c.fillText(tag, px, 33);
     // 상황 말풍선
-    if (a.bubble && a.bubbleT > 0) {
+    if (withBubble !== false && a.bubble && a.bubbleT > 0) {
       const b = a.bubble;
       c.font = 'bold 25px "Noto Sans KR","Malgun Gothic",Arial,sans-serif';
       // 두 줄로 나누기
@@ -976,7 +1123,7 @@
     tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
     const sm = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: true });
     const sp = new THREE.Sprite(sm);
-    sp.scale.set(2.65, 1.2, 1);
+    sp.scale.set(2.1, 0.95, 1);
     sp.center.set(0.5, 0);
     dynamic.add(sp);
     g.userData = { body, head, legL, legR, armL, armR, walking: 0, lamp, beam, beamMat, tagSprite: sp, tagCanvas: cv, tagTex: tex, tagKey: '' };
@@ -988,6 +1135,14 @@
       const o = buildAlly(allyObjs.length);
       dynamic.add(o);
       allyObjs.push(o);
+    }
+    // 말풍선은 카메라에 가장 가까운 3명만 — 화면이 말풍선 벽으로 덮이지 않게
+    const bubRank = {};
+    if (camera) {
+      const cand = [];
+      for (let i = 0; i < list.length; i++) { const a = list[i]; if (a && a.bubble && a.bubbleT > 0) cand.push({ i: i, d: U.dist2(a.x, a.z, camera.position.x, camera.position.z) }); }
+      cand.sort(function (p, q) { return p.d - q.d; });
+      for (let k = 0; k < Math.min(3, cand.length); k++) bubRank[cand[k].i] = 1;
     }
     for (let i = 0; i < allyObjs.length; i++) {
       const o = allyObjs[i], a = list[i];
@@ -1019,11 +1174,11 @@
       const spr = ud.tagSprite;
       if (spr) {
         const tag = PT.Game && PT.Game.allyTag ? PT.Game.allyTag(a) : (a.tag || '');
-        const bubOn = (a.bubble && a.bubbleT > 0) ? 1 : 0;
-        const key = a.name + '|' + tag + '|' + bubOn + '|' + (bubOn ? a.bubbleSeq : 0);
+        const bubOn = (bubRank[i] && a.bubble && a.bubbleT > 0) ? 1 : 0;
+        const key = a.name + '|' + tag + '|' + bubOn + '|' + (bubOn ? a.bubbleSeq : 0) + '|' + (bubOn ? a.bubble : '');
         if (key !== ud.tagKey) {
           ud.tagKey = key;
-          drawAllyTag(ud.tagCanvas, a, tag);
+          drawAllyTag(ud.tagCanvas, a, tag, !!bubOn);
           ud.tagTex.needsUpdate = true;
         }
         const near = !camera || U.dist2(a.x, a.z, camera.position.x, camera.position.z) < 34;
@@ -1266,12 +1421,12 @@
       const tint = room.tint || [1, 1, 1];
       const amb = room.amb == null ? 0.4 : room.amb;
       hemi.color.setRGB(tint[0] * 0.78, tint[1] * 0.8, tint[2] * 0.92);
-      hemi.intensity = 0.025 + amb * 0.16;
+      hemi.intensity = 0.02 + amb * 0.095;
       ambLight.color.setRGB(tint[0] * 0.36, tint[1] * 0.36, tint[2] * 0.42);
-      ambLight.intensity = amb * 0.22;
-      roomFog.setRGB(tint[0] * 0.04, tint[1] * 0.04, tint[2] * 0.055);
+      ambLight.intensity = amb * 0.135;
+      roomFog.setRGB(tint[0] * 0.03, tint[1] * 0.03, tint[2] * 0.045);
       scene.fog.color.copy(roomFog);
-      scene.fog.density = room.open ? 0.016 : (room.id === 'lobby' ? 0.019 : 0.032);
+      scene.fog.density = room.open ? 0.013 : (room.id === 'lobby' ? 0.017 : 0.026);
     }
     // 가장 가까운 램프 6개
     const near = [];
@@ -1287,7 +1442,8 @@
         const l = near[i].l;
         li.position.set(l.x, l.y, l.z);
         li.color.setRGB(l.c[0], l.c[1], l.c[2]);
-        let inten = l.i * (1 - Math.pow(U.clamp(near[i].d / ((l.r || 10) + 6), 0, 1), 2)) * 2.5;
+        let inten = l.i * (1 - Math.pow(U.clamp(near[i].d / ((l.r || 10) + 6), 0, 1), 2)) * 2.8;
+        inten = Math.min(inten, 2.2);
         if (l.room === 'lobby') inten *= 0.34; // 로비는 히어로 스포트라이트가 주인공 — 천장등은 은은하게만
         if (G.powerOut && l.room !== 'vent') inten *= 0.06;
         if (l.flick && !G.powerOut) {
@@ -1297,7 +1453,7 @@
           if (!G.running && n > 0.35) inten *= 0.2 + Math.random() * 0.4;
         }
         li.intensity = Math.max(0, inten);
-        li.distance = (l.r || 10) * 1.5;
+        li.distance = (l.r || 10) * 1.55;
       } else li.intensity = 0;
     }
     // 전체 전원 차단 연출
@@ -1545,28 +1701,47 @@
   };
 
   function updateHands(G, dt) {
-    // FP 손 흔들림
+    // FP 손 흔들림 · 반동 · 케이블 릴 회전 · 발광 코어 맥박
     const p = G.player;
     const bob = p.bob || 0;
     const spd = p.speed || 0;
-    const sway = Math.sin(time * 7) * 0.012 * Math.min(1, spd * 0.6);
-    const recoilL = G.hands.L.animT || 0;
-    const recoilR = G.hands.R.animT || 0;
+    const t = time;
+    const runK = Math.min(1, spd * 0.9);
     fpH.L.visible = G.hasBlue;
     fpH.R.visible = G.hasRed;
-    fpH.L.position.set(-0.34 + sway, -0.32 + bob * 0.4 + recoilL * 0.06, -0.62 - recoilL * 0.16);
-    fpH.R.position.set(0.34 - sway, -0.32 + bob * 0.4 + recoilR * 0.06, -0.62 - recoilR * 0.16);
-    fpH.L.rotation.x = -0.3 - recoilL * 0.3;
-    fpH.R.rotation.x = -0.3 - recoilR * 0.3;
+    ['L', 'R'].forEach((side) => {
+      const h = fpH[side]; if (!h) return;
+      const st = G.hands[side];
+      const sgn = side === 'L' ? -1 : 1;
+      const rec = Math.min(1, st.animT || 0);
+      const firing = (st.state === 'fly' || st.state === 'attached' || st.state === 'pull' || st.state === 'retract') ? 1 : 0;
+      const ph = side === 'L' ? 0 : 1.3;
+      const swayx = Math.sin(t * 7.4 + ph) * 0.013 * runK;
+      const jog = Math.sin(t * 14.8 + ph) * 0.012 * runK;
+      h.position.set(
+        sgn * 0.33 + swayx + sgn * firing * 0.02,
+        -0.31 + bob * 0.55 + Math.sin(t * 1.7 + ph) * 0.007 + jog + rec * 0.05 - firing * 0.035,
+        -0.4 + rec * 0.1 - firing * 0.07
+      );
+      h.rotation.x = 0.16 + rec * 0.34 + firing * 0.12 + Math.sin(t * 7.4 + ph) * 0.02 * runK;
+      h.rotation.y = sgn * 0.22 + firing * sgn * 0.12;
+      h.rotation.z = -sgn * 0.12;
+      const hp = h.userData.handParts;
+      if (hp) {
+        hp.coil.rotation.y += dt * (firing ? 22 : (1.2 + runK * 2.5));
+        const cs = 1 + firing * (0.08 + 0.06 * Math.sin(t * 32 + ph));
+        hp.coil.scale.setScalar(cs);
+        hp.glowMat.emissiveIntensity = firing ? (2.6 + Math.sin(t * 42 + ph) * 0.7) : (1.35 + Math.sin(t * 2.1 + ph) * 0.22);
+      }
+    });
     // 이번 프레임 카메라·FP 손의 월드 행렬을 갱신 → 손목(케이블 소켓)의 실제 월드 좌표를 발사 기준점으로 쓴다
     camera.updateMatrixWorld(true);
 
     ['L', 'R'].forEach((side) => {
       const st = G.hands[side];
       const wh = worldH[side], cab = cables[side];
-      // 발사 시작점 = 1인칭 그랩팩(파란 왼손 / 빨간 오른손)의 손목·케이블 소켓 위치.
-      // 예전에는 머리 위(y=2.45)에서 줄이 튀어나와 '위에서 손이 나가는' 것처럼 보였다.
-      const anchor = new THREE.Vector3(0, -0.2, 0.06);
+      // 발사 시작점 = 1인칭 그랩팩(파란 왼손 / 빨간 오른손)의 손목 케이블 소켓 위치.
+      const anchor = (fpH[side] && fpH[side].userData.handParts) ? fpH[side].userData.handParts.socket.clone() : new THREE.Vector3(0, -0.2, 0.06);
       fpH[side].localToWorld(anchor);
       let target = null;
       let handPos = null;
@@ -1579,8 +1754,7 @@
         handPos = new THREE.Vector3().lerpVectors(anchor, target, k);
         wh.visible = true;
         wh.position.copy(handPos);
-        wh.lookAt(anchor);
-        wh.rotation.x += Math.PI / 2;
+        wh.lookAt(anchor);  // 모델의 손가락이 -Z → +Z(소켓)가 손목 쪽을 향하도록
       } else {
         wh.visible = false;
       }

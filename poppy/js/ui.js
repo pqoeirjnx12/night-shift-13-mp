@@ -38,7 +38,7 @@
     PT.Renderer.build(PT.World);
     PT.Renderer.resize();
     bindAll();
-    const status = ok ? ('입체 3D · THREE.JS' + (touch ? ' · 터치 모드' : '')) : '2D 탑다운 모드 (이 화면은 WebGL 미지원)';
+    const status = ok ? ('입체 3D · THREE.JS' + (touch ? ' · 터치 모드' : '')) : '2D 1인칭 레이캐스터 모드 (WebGL 미지원)';
     const st = $('lobby-status');
     if (st) st.textContent = status;
     const seg = $('seg-quality');
