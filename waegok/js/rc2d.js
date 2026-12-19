@@ -406,6 +406,7 @@
       while (rel > Math.PI) rel -= Math.PI * 2;
       while (rel < -Math.PI) rel += Math.PI * 2;
       if (Math.abs(rel) > FOV / 2 + 0.35) continue;
+      if (s.kind === 'ally' && s.dist < 0.65) continue;   // 카메라 코앞 동료는 화면을 가리지 않게 잠시 숨김
       const depth = s.dist * Math.cos(rel) * C;
       if (depth < 0.12) continue;
       const scr = W / 2 + Math.tan(rel) / Math.tan(FOV / 2) * (W / 2);

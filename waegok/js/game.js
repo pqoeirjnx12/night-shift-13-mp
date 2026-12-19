@@ -1633,13 +1633,22 @@
     const p = G.player; if (!p) return;
     let dx = a.x - p.x, dz = a.z - p.z;
     const d = Math.hypot(dx, dz);
-    if (d >= 0.78) return;
+    if (d >= 0.72) return;
     if (d < 1e-3) { dx = 0.02; dz = 0.02; }
     const m = Math.hypot(dx, dz) || 1;
-    const nx = p.x + (dx / m) * 0.82, nz = p.z + (dz / m) * 0.82;
-    if (canStand(nx, nz, 0.22)) { a.x = nx; a.z = nz; }
-    else if (canStand(nx, a.z, 0.22)) a.x = nx;
-    else if (canStand(a.x, nz, 0.22)) a.z = nz;
+    const rx = dx / m, rz = dz / m;
+    // 좁은 복도를 막지 않도록 '옆으로 비켜서기'를 먼저 시도하고, 불가능하면 카메라 근접 시 렌더러가 숨긴다
+    const cands = [
+      [p.x - rz * 0.82, p.z + rx * 0.82],
+      [p.x + rz * 0.82, p.z - rx * 0.82],
+      [p.x + rx * 0.82, p.z + rz * 0.82],
+      [p.x - rz * 0.6, p.z + rx * 0.6],
+      [p.x + rz * 0.6, p.z - rx * 0.6],
+    ];
+    for (let i = 0; i < cands.length; i++) {
+      const nx = cands[i][0], nz = cands[i][1];
+      if (canStand(nx, nz, 0.22)) { a.x = nx; a.z = nz; return; }
+    }
   }
 
   function allyCells() {

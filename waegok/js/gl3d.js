@@ -786,6 +786,13 @@
         seen[key] = true;
         let g = actorObjs[key];
         if (!g) { g = ensureActor(key, function () { return M.buildAlly(a.idx != null ? a.idx : i); }); }
+        // 카메라 코앞(0.65칸 이내)까지 붙은 동료는 1인칭 화면을 가리지 않게 잠시 숨긴다
+        const nearP = WG.G.player ? Math.hypot(a.x - WG.G.player.x, a.z - WG.G.player.z) : 9;
+        if (nearP < 0.65 && WG.G.phase === 'play') {
+          g.visible = false;
+          const shNear = actorObjs['sh:' + key]; if (shNear) shNear.visible = false;
+          continue;
+        }
         g.visible = true;
         g.position.set(a.x * C, 0, a.z * C);
         g.rotation.y = a.a != null ? a.a : 0;
