@@ -913,7 +913,11 @@
 
   function drawCannonBody(pal, team, o) {
     const tc = TC[team];
+    // 부모(drawUnitBody)에서 facing -1이면 좌우 반전된 상태 → 포신 각도(aim)는 월드 절대각이므로 반전을 풀고 그린다
+    if (o.facing === -1) ctx.scale(-1, 1);
     const aim = o.aim != null ? o.aim : (team === 0 ? -Math.PI / 2 : Math.PI / 2);
+    const atk = o.attackT || 0;
+    const rec = atk > 0 ? Math.sin(Math.min(1, (1 - atk / 0.32)) * Math.PI) : 0;
     // 나무 받침
     ctx.fillStyle = '#6b4226'; rr(-0.5, -0.3, 1.0, 0.5, 0.12); ctx.fill();
     ctx.fillStyle = '#8b5a34'; rr(-0.42, -0.34, 0.84, 0.14, 0.06); ctx.fill();
@@ -921,17 +925,26 @@
     // 바퀴
     ctx.fillStyle = '#3f2d1d'; circ(-0.34, 0.1, 0.22); ctx.fill(); circ(0.34, 0.1, 0.22); ctx.fill();
     ctx.fillStyle = '#8b5a34'; circ(-0.34, 0.1, 0.1); ctx.fill(); circ(0.34, 0.1, 0.1); ctx.fill();
-    // 포신
-    ctx.save(); ctx.translate(0, -0.42); ctx.rotate(aim);
+    // 포신 (조준 각도로 회전 + 발사 반동)
+    ctx.save(); ctx.translate(0, -0.42); ctx.rotate(aim); ctx.translate(-rec * 0.16, 0);
     const g = ctx.createLinearGradient(0, -0.2, 0, 0.2);
     g.addColorStop(0, '#64748b'); g.addColorStop(0.5, '#334155'); g.addColorStop(1, '#1e293b');
     ctx.fillStyle = g; rr(-0.2, -0.17, 0.9, 0.34, 0.12); ctx.fill();
     ctx.fillStyle = '#0f172a'; circ(0.66, 0, 0.17); ctx.fill();
     ctx.fillStyle = '#94a3b8'; rr(-0.2, -0.2, 0.16, 0.4, 0.06); ctx.fill();
-    if (o.attackT > 0) {
-      const gl = ctx.createRadialGradient(0.9, 0, 0.02, 0.9, 0, 0.5);
-      gl.addColorStop(0, '#fff7cc'); gl.addColorStop(0.5, '#fb923c'); gl.addColorStop(1, 'rgba(239,68,68,0)');
-      ctx.fillStyle = gl; circ(0.95, 0, 0.5); ctx.fill();
+    if (atk > 0) {
+      // 총구 화염 (밝은 별 모양 + 화염광)
+      const fl = Math.max(0.4, atk / 0.32);
+      const gl = ctx.createRadialGradient(0.95, 0, 0.02, 0.95, 0, 0.75);
+      gl.addColorStop(0, '#fffde7'); gl.addColorStop(0.35, '#fde047'); gl.addColorStop(0.65, '#fb923c'); gl.addColorStop(1, 'rgba(239,68,68,0)');
+      ctx.fillStyle = gl; circ(0.98, 0, 0.7 * fl); ctx.fill();
+      ctx.fillStyle = '#fff7cc';
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2 + 0.4;
+        ctx.beginPath(); ctx.moveTo(1.02, 0); ctx.lineTo(1.02 + Math.cos(a - 0.25) * 0.34, Math.sin(a - 0.25) * 0.34); ctx.lineTo(1.02 + Math.cos(a + 0.25) * 0.34, Math.sin(a + 0.25) * 0.34); ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(203,213,225,0.65)';
+      circ(1.18, -0.28, 0.18 * (1.4 - fl * 0.6)); ctx.fill(); circ(1.34, 0.1, 0.14 * (1.4 - fl * 0.6)); ctx.fill();
     }
     ctx.restore();
   }
@@ -1063,9 +1076,27 @@
       ctx.fillStyle = g; circ(0, 0, 0.36); ctx.fill();
       ctx.fillStyle = '#fef3c7'; circ(0, 0, 0.13); ctx.fill();
     } else if (p.type === 'cannon' || p.type === 'kingBolt') {
-      ctx.translate(x, y);
-      if (p.type === 'kingBolt') { ctx.fillStyle = '#fbbf24'; circ(0, 0, 0.2); ctx.fill(); ctx.fillStyle = '#fff7cc'; circ(-0.05, -0.05, 0.08); ctx.fill(); }
-      else { ctx.fillStyle = '#1f2937'; circ(0, 0, 0.18); ctx.fill(); ctx.fillStyle = 'rgba(148,163,184,0.5)'; circ(-0.05, -0.05, 0.06); ctx.fill(); }
+      if (p.type === 'cannon' && p.x0 != null && p.life != null && p.total > 0) {
+        // 대포알: 포물선 아크 + 연기 꼬리 (확실히 보이게)
+        const u = Math.max(0, Math.min(1, p.life / p.total));
+        const ddx = p.tx - p.x0, ddy = p.ty - p.y0;
+        const arcH = Math.min(1.5, 0.45 + Math.hypot(ddx, ddy) * 0.12);
+        for (let i = 1; i <= 4; i++) {
+          const u2 = Math.max(0, u - i * 0.07);
+          const tx2 = p.x0 + ddx * u2, ty2 = p.y0 + ddy * u2 - Math.sin(u2 * Math.PI) * arcH;
+          ctx.fillStyle = 'rgba(203,213,225,' + (0.42 - i * 0.09) + ')';
+          circ(tx2, ty2, 0.24 - i * 0.035); ctx.fill();
+        }
+        const cx = p.x0 + ddx * u, cy = p.y0 + ddy * u - Math.sin(u * Math.PI) * arcH;
+        ctx.translate(cx, cy);
+        ctx.fillStyle = '#111827'; circ(0, 0, 0.27); ctx.fill();
+        ctx.fillStyle = '#374151'; circ(-0.07, -0.07, 0.12); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.75)'; circ(-0.1, -0.1, 0.05); ctx.fill();
+      } else {
+        ctx.translate(x, y);
+        if (p.type === 'kingBolt') { ctx.fillStyle = '#fbbf24'; circ(0, 0, 0.2); ctx.fill(); ctx.fillStyle = '#fff7cc'; circ(-0.05, -0.05, 0.08); ctx.fill(); }
+        else { ctx.fillStyle = '#111827'; circ(0, 0, 0.25); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.6)'; circ(-0.08, -0.08, 0.06); ctx.fill(); }
+      }
     } else {
       ctx.translate(x, y); ctx.rotate(ang); ctx.fillStyle = '#f8fafc'; rr(-0.3, -0.05, 0.6, 0.1, 0.04); ctx.fill();
     }
@@ -1230,6 +1261,17 @@
         ctx.lineTo(e.x + Math.cos(ang) * (0.2 + pr * 0.3), e.y + Math.sin(ang) * (0.2 + pr * 0.3));
         ctx.stroke();
       }
+    } else if (e.t === 'muzzle') {
+      // 대포 총구 화염·연기
+      const a = 1 - pr;
+      ctx.globalAlpha = a;
+      ctx.translate(e.x, e.y); ctx.rotate(e.ang || 0);
+      const g = ctx.createRadialGradient(0.55, 0, 0.03, 0.55, 0, 0.75);
+      g.addColorStop(0, '#fffde7'); g.addColorStop(0.3, '#fde047'); g.addColorStop(0.6, '#fb923c'); g.addColorStop(1, 'rgba(239,68,68,0)');
+      ctx.fillStyle = g; circ(0.55, 0, 0.7 + pr * 0.2); ctx.fill();
+      ctx.fillStyle = 'rgba(226,232,240,' + (a * 0.55) + ')';
+      circ(0.7 + pr * 0.5, -0.18 - pr * 0.2, 0.2); ctx.fill();
+      circ(0.85 + pr * 0.5, 0.14 - pr * 0.15, 0.15); ctx.fill();
     }
     ctx.restore();
   }

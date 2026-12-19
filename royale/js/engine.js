@@ -290,30 +290,54 @@
     return best;
   }
 
+  // 유닛 u가 유닛/방어 건물 e를 노릴 수 있는가 (사거리·시야와 무관한 종류 판정)
+  //  - 방어 건물(대포·인페르노): 적 유닛만 노린다 (공중은 'both'만)
+  //  - 건물 우선 유닛(자이언트·호그): 적 방어 건물만 (타워는 acquire에서 따로)
+  //  - 일반 유닛(기사·미니 페카 등): 지상 적 유닛 + 적 방어 건물(대포·인페르노도 공격 대상)
+  //  - 배치 중(deploy > 0)인 적도 노릴 수 있다 (타워가 이미 그렇게 쏘고 있음)
+  function canTargetUnit(u, e) {
+    if (!e || e.dead || e.hp <= 0 || e.team === u.team) return false;
+    if (e.fly) return u.targets === 'both';
+    if (u.isBuilding) return !e.isBuilding;
+    if (u.targets === 'buildings') return !!e.isBuilding;
+    return true;
+  }
+
+  // 현재 타겟(타워 포함)과의 '가장자리 간 거리'
+  function edgeDist(a, b) {
+    return dist(a.x, a.y, b.x, b.y) - (b.r || 1.0) * (b.tower ? 0.8 : 1);
+  }
+
   function acquire(st, u) {
-    if (u.targets !== 'buildings') {
+    if (u.isBuilding) {
+      // 방어 건물: 시야(사거리) 안의 적 유닛 중 가장 가까운 적 (타워·건물은 노리지 않음)
       let best = null, bd = 1e9;
       for (const e of st.units) {
-        if (e.dead || e.team === u.team) continue;
-        if (e.deploy > 0) continue;
-        if (e.fly && u.targets !== 'both') continue;
-        if (u.targets === 'ground' && e.fly) continue;
+        if (!canTargetUnit(u, e)) continue;
         const d = dist(e.x, e.y, u.x, u.y) - e.r;
         if (d <= u.sight && d < bd) { bd = d; best = e; }
       }
-      if (best) return best;
-      if (u.isBuilding) return null; // 방어 건물(대포·인페르노 타워)은 적 유닛만 노린다
+      return best;
     }
-    if (u.targets === 'buildings' && !u.isBuilding) {
+    if (u.targets === 'buildings') {
+      // 건물 우선 유닛: 적 방어 건물이 하나라도 있으면 거리와 무관하게 가장 가까운 건물로 어그로
       let best = null, bd = 1e9;
       for (const e of st.units) {
         if (e.dead || e.team === u.team || !e.isBuilding) continue;
-        const d = dist(e.x, e.y, u.x, u.y);
+        const d = dist(e.x, e.y, u.x, u.y) - e.r;
         if (d < bd) { bd = d; best = e; }
       }
       if (best) return best;
+      return nearestTower(st, u);
     }
-    if (u.isBuilding) return null;
+    // 일반 유닛: 시야 안의 적 유닛·방어 건물 중 가장 가까운 것 → 없으면 가장 가까운 타워
+    let best = null, bd = 1e9;
+    for (const e of st.units) {
+      if (!canTargetUnit(u, e)) continue;
+      const d = dist(e.x, e.y, u.x, u.y) - e.r;
+      if (d <= u.sight && d < bd) { bd = d; best = e; }
+    }
+    if (best) return best;
     return nearestTower(st, u);
   }
 
@@ -508,6 +532,7 @@
         target: tgt, speed, dmg, splash: u.splash, src: u,
         arc: u.proj === 'fire' || u.proj === 'cannon' || u.proj === 'spear',
       });
+      if (u.proj === 'cannon') st.effects.push({ t: 'muzzle', x: u.x, y: u.y - 0.42, ang: u.aim, team: u.team, life: 0.22, max: 0.22 });
       if (u.proj === 'arrow') sfx(st, 'bow', 0.32, 0.1);
       else if (u.proj === 'fire') sfx(st, 'fire', 0.3, 0.16);
       else if (u.proj === 'cannon') sfx(st, 'cannon', 0.3, 0.15);
@@ -617,19 +642,42 @@
       if (u.stun > 0) { u.stun -= dt; u.moving = false; continue; }
 
       u.cd -= dt;
-      // 타겟 검증
+      // ---- 타겟 검증·재선정 ----
+      //  · 이전 코드는 타워를 한 번 잡으면 타워가 부서질 때까지 절대 다시 안 찾았다.
+      //    (적이 바로 앞에 서 있어도, 방어 건물이 새로 깔려도 그냥 지나침 — 규민 님 제보 버그)
+      //  · 매 프레임 유효성과 우선순위를 다시 따져서 코앞의 적 유닛/건물을 100% 공격하게 한다.
       let tgt = u.target;
       if (tgt && (tgt.dead || tgt.alive === false || tgt.hp <= 0)) tgt = null;
-      if (tgt && tgt.unit && !tgt.isBuilding && !tgt.fly && u.targets !== 'both' && u.targets !== 'ground') tgt = null;
-      if (tgt && tgt.unit && !tgt.isBuilding) {
-        const d = dist(tgt.x, tgt.y, u.x, u.y);
+      if (tgt && u.isBuilding && tgt.tower) tgt = null; // 방어 건물은 타워를 노리지 않는다
+      if (tgt && !tgt.tower && u.unit) {
+        // 유닛/방어 건물 타겟이 사거리·시야 밖으로 멀어졌으면 놓는다
+        const ed = edgeDist(u, tgt);
         if (u.isBuilding) {
-          // 건물은 사거리/시야 밖으로 나가면 타겟을 놓는다
-          if (d - (tgt.r || 0.5) > u.sight + 0.6) { tgt = null; u.target = null; }
-        } else if (d > u.sight + u.range + 2.6) { tgt = null; u.target = null; }
+          if (ed > u.sight + 0.6) tgt = null;
+        } else if (u.targets === 'buildings' && tgt.isBuilding) {
+          // 건물 우선 유닛은 방어 건물을 계속 쫓는다 (거리 제한 없음)
+        } else if (ed > u.sight + u.range + 2.6) tgt = null;
+        // 공격 종류가 맞지 않는 타겟(예: 공중 유닛인데 지상 전용)은 놓는다
+        if (tgt && !canTargetUnit(u, tgt)) tgt = null;
       }
-      if (!tgt) { tgt = acquire(st, u); u.target = tgt; }
+      if (u.unit && u.targets === 'buildings' && tgt && tgt.unit && tgt.isBuilding) {
+        // 건물 우선 유닛: 새로 깔린 더 가까운 방어 건물이 있으면 즉시 어그로 전환
+        const cur = edgeDist(u, tgt);
+        for (const e of st.units) {
+          if (e === tgt || e.dead || e.team === u.team || !e.isBuilding) continue;
+          if (edgeDist(u, e) < cur - 0.05) { tgt = e; break; }
+        }
+      }
+      if (!tgt || tgt.tower) {
+        // 타겟이 없거나 타워를 노리는 중이면: 시야 안의 적 유닛·방어 건물을 우선 잡는다
+        // (적 유닛·건물이 없으면 acquire가 하던 타워를 그대로 돌려준다)
+        const cand = acquire(st, u);
+        if (cand) tgt = cand;
+      }
+      u.target = tgt;
       if (!tgt) {
+        // 방어 건물은 이동하지 않는다
+        if (u.isBuilding || !u.speed) { u.moving = false; continue; }
         const k = enemyKing(st, u.team);
         if (k) moveToward(st, u, k.x, k.y, dt);
         continue;
@@ -638,6 +686,8 @@
       const tr = (tgt.r || 1.0) * (tgt.tower ? 0.8 : 1);
       const d = dist(tx, ty, u.x, u.y);
       const reach = u.range + u.r + tr;
+      // 방어 건물은 사거리 밖이어도 목표 방향으로 포신을 조준해 둔다
+      if (u.isBuilding) u.aim = Math.atan2(ty - u.y, tx - u.x);
       if (d <= reach) {
         u.moving = false;
         if (Math.abs(tx - u.x) > 0.05) u.face = tx > u.x ? 1 : -1;
@@ -651,6 +701,7 @@
           } else doAttack(st, u, tgt);
         }
       } else {
+        if (u.isBuilding || !u.speed) { u.moving = false; continue; }
         const wp = waypoint(u, tx, ty);
         moveToward(st, u, wp[0], wp[1], dt, u.stun > 0 ? 0 : 1);
       }
@@ -678,13 +729,15 @@
         const d = Math.sqrt(d2);
         const ov = rr - d;
         const nx = dx / d, ny = dy / d;
-        const ma = a.isBuilding ? 0.001 : 1 / a.mass;
-        const mb = b.isBuilding ? 0.001 : 1 / b.mass;
-        const tot = ma + mb;
-        const pa = (mb / tot) * ov * 0.9;
-        const pb = (ma / tot) * ov * 0.9;
-        nudge(st, a, -nx * pa, -ny * pa);
-        nudge(st, b, nx * pb, ny * pb);
+        // 반동량은 '자기 역질량'에 비례해야 한다 (가벼운 유닛이 더 밀려나고, 건물은 고정).
+        // 이전 코드는 가중치가 뒤바뀌어 무거운 유닛이 더 밀리고 대포가 적에게 밀려다님.
+        const ma = a.isBuilding ? 0 : 1 / a.mass;
+        const mb = b.isBuilding ? 0 : 1 / b.mass;
+        const tot = (ma + mb) || 1;
+        const pa = (ma / tot) * ov * 0.9;
+        const pb = (mb / tot) * ov * 0.9;
+        if (pa > 0) nudge(st, a, -nx * pa, -ny * pa);
+        if (pb > 0) nudge(st, b, nx * pb, ny * pb);
       }
     }
     // 타워와 유닛 분리
@@ -736,11 +789,12 @@
         p.x = p.tx; p.y = p.ty; p.done = true;
         // 임팩트
         if (p.splash > 0) {
-          applySplash(st, p.team, p.tx, p.ty, p.splash, p.dmg, p.target && !p.target.tower ? p.target : null, p.owner);
+          // 스플래시 투사체(베이비 드래곤·마법사): 주 타겟에게도 반드시 피해를 준다.
+          // (예전에는 applySplash의 skip으로 주 타겟이 빠져서 단독 표적에게 0 피해였음)
+          const tgtU = p.target && !p.target.tower ? p.target : null;
+          if (tgtU && !tgtU.dead && tgtU.hp > 0) dealDamage(st, p.team, tgtU, p.dmg, null, p.owner);
+          applySplash(st, p.team, p.tx, p.ty, p.splash, p.dmg, tgtU, p.owner);
           if (p.target && p.target.tower) dealDamage(st, p.team, p.target, p.dmg, null, p.owner);
-          if (!p.target || p.target.dead) {
-            // 타겟이 죽었으면 주변에만
-          }
           st.effects.push({ t: 'explosion', x: p.tx, y: p.ty, r: p.splash, life: 0.36, max: 0.36, kind: p.type === 'fire' ? 'fire' : 'blast' });
           if (p.type === 'fire') sfx(st, 'fireball_hit', 0.35, 0.14);
         } else {
@@ -748,6 +802,11 @@
             dealDamage(st, p.team, p.target, p.dmg, p.src, p.owner);
           }
           st.effects.push({ t: 'spark', x: p.tx, y: p.ty, life: 0.18, max: 0.18, team: p.team, kind: p.type });
+          if (p.type === 'cannon') {
+            // 대포 탄 명중: 불꽃·연기 폭발
+            st.effects.push({ t: 'explosion', x: p.tx, y: p.ty, r: 0.8, life: 0.3, max: 0.3, kind: 'blast' });
+            sfx(st, 'tower_hit', 0.3, 0.12);
+          }
         }
       } else {
         p.x += (dx / d) * step; p.y += (dy / d) * step;
@@ -959,7 +1018,7 @@
       tm: r2(st.time), ph: st.phase, cr: st.crowns.slice(), em: st.elixirMult || 1, db: st.doubleElixir ? 1 : 0, tp: st.tripleElixir ? 1 : 0,
       wi: st.winner, er: st.endReason,
       tw: st.towers.map((t) => [Math.round(t.hp), t.alive ? 1 : 0, t.active ? 1 : 0, r2(t.hitFlash), r2(t.aim || 0)]),
-      un: st.units.map((u) => [u.id, u.cardId, u.team, u.owner, r2(u.x), r2(u.y), Math.round(u.hp), u.deploy > 0 ? r2(u.deploy) : 0, u.hitFlash > 0 ? 1 : 0, u.face, u.attackT > 0 ? 1 : 0, u.rampT || 0]),
+      un: st.units.map((u) => [u.id, u.cardId, u.team, u.owner, r2(u.x), r2(u.y), Math.round(u.hp), u.deploy > 0 ? r2(u.deploy) : 0, u.hitFlash > 0 ? 1 : 0, u.face, u.attackT > 0 ? 1 : 0, u.rampT || 0, r2(u.aim || 0), u.beamT > 0 ? 1 : 0]),
       pr: st.projs.map((p) => [p.id, p.type, p.team, r2(p.x), r2(p.y), r2(p.tx), r2(p.ty)]),
       sp: st.spells.map((s) => [s.cardId, s.team, r2(s.x), r2(s.y), r2(s.t), r2(s.total)]),
       gh: st.ghosts.map((g) => [g.playerId, g.team, g.cardId, r2(g.x), r2(g.y), r2(g.t), r2(g.total)]),
@@ -984,7 +1043,7 @@
     for (const u of st.units) old[u.id] = u;
     const list = [];
     for (const a of s.un) {
-      const [id, cardId, team, owner, x, y, hp, dep, hf, face, atk, ramp] = a;
+      const [id, cardId, team, owner, x, y, hp, dep, hf, face, atk, ramp, aim, beam] = a;
       const card = RY.CARDS[cardId];
       let u = old[id];
       if (!u) {
@@ -993,7 +1052,7 @@
           fly: !!card.fly, jump: !!card.jumpRiver, isBuilding: card.kind === 'building',
           maxHp: card.hp, range: card.range || 0.8, splash: card.splash || 0,
           walkT: 0, moving: false, attackT: 0, stun: 0, vx: 0, vy: 0, born: st.time, hop: 0,
-          rampT: ramp || 0, visible: true,
+          rampT: ramp || 0, visible: true, aim: 0,
         };
         st.effects.push({ t: 'ring', x, y, r: Math.max(0.5, card.r + 0.35), life: 0.35, max: 0.35, team });
       }
@@ -1001,6 +1060,8 @@
       if (Math.hypot(x - u.x, y - u.y) > 3.5) { u.x = x; u.y = y; } // 순간이동 보정
       u.hp = hp; u.maxHp = card.hp; u.deploy = dep; u.hitFlash = hf ? 0.16 : 0;
       u.face = face; u.attackT = atk ? 0.25 : 0; u.rampT = ramp || 0;
+      u.aim = aim != null ? aim : (team === 0 ? -Math.PI / 2 : Math.PI / 2);
+      u.beamT = beam ? 0.12 : 0;
       u.moving = Math.hypot(x - u.x, y - u.y) > 0.03;
       list.push(u);
     }
