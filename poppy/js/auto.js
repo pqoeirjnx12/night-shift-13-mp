@@ -107,36 +107,111 @@
   A.stop = function () {
     if (PT.Game) { PT.Game.setMove(0, 0); PT.Game.setRun(false); }
     clearCtrl();
+    CAM.thr = 0;
   };
   function setCtrl(on) {
     if (!PT.Game || !PT.Game.keys) return;
     if (on) { PT.Game.keys['control'] = true; A._ctrl = true; }
     else clearCtrl();
   }
-  // 월드 방향(dx,dz)으로 이동 — 시선을 그 방향으로 돌리고 앞으로 민다
-  function moveDir(dx, dz, run) {
+
+  /* ================= 시선 카메라 — 사람처럼 부드러운 관성·감쇠 (v11) =================
+     · 스프링-댐퍼(임계 감쇠)로 목표 각도까지 회전 — 최대 각속도·각가속도 제한, 뚝 끊기는 스냅 없음
+     · 작은 각도 차이(데드존)에서는 속도를 0으로 두어 미세 떨림(지터) 완전 제거
+     · 이동 중에는 '지금 카메라가 보는 방향' 기준으로 앞/옆 입력을 나춤으로 경로를 정확히 따라가며 시선은 예측 웨이포인트로 미리 돌린다 */
+  const CAM = A.cam = { on: false, yaw: 0, pitch: 0, vYaw: 0, vPitch: 0, tgtYaw: 0, tgtPitch: 0, thr: 0 };
+  const CAM_CFG = {
+    move: { kY: 30, cY: 10.95, aY: 30, vY: 4.6, dzY: 0.034, kP: 24, cP: 9.8, aP: 14, vP: 1.8, dzP: 0.03 },
+    aim:  { kY: 46, cY: 13.56, aY: 40, vY: 5.2, dzY: 0.010, kP: 42, cP: 12.96, aP: 20, vP: 2.4, dzP: 0.009 },
+  };
+  A.camStats = { maxYawRate: 0, maxPitchRate: 0, steps: 0 };
+  function wrapPi(a) { a = (a + Math.PI) % (Math.PI * 2); if (a < 0) a += Math.PI * 2; return a - Math.PI; }
+  function angDiff(from, to) { return wrapPi(to - from); }
+  function camSync() {
+    const p = PT.G.player;
+    CAM.yaw = wrapPi(p.yaw || 0); CAM.pitch = p.pitch || 0; CAM.vYaw = 0; CAM.vPitch = 0;
+    CAM.tgtYaw = CAM.yaw; CAM.tgtPitch = CAM.pitch; CAM.on = true; CAM.thr = 0;
+  }
+  function camReset() { CAM.on = false; CAM.vYaw = 0; CAM.vPitch = 0; CAM.thr = 0; }
+  function camTurn(tgtYaw, tgtPitch, dt, cfg) {
+    const p = PT.G.player;
+    if (!CAM.on) camSync();
+    dt = Math.min(0.05, Math.max(0.002, dt || A._dt || 0.016));
+    const dY = angDiff(CAM.yaw, tgtYaw);
+    const tp = tgtPitch == null ? CAM.tgtPitch : tgtPitch;
+    const dP = tp - CAM.pitch;
+    CAM.tgtYaw = tgtYaw; CAM.tgtPitch = tp;
+    // ---- yaw ----
+    if (Math.abs(dY) < cfg.dzY && Math.abs(CAM.vYaw) < cfg.vY * 0.25) {
+      CAM.vYaw = 0;                       // 데드존: 아무리 오래 서 있어도 떨리지 않는다
+    } else {
+      const acc = U.clamp(cfg.kY * dY - cfg.cY * CAM.vYaw, -cfg.aY, cfg.aY);
+      CAM.vYaw = U.clamp(CAM.vYaw + acc * dt, -cfg.vY, cfg.vY);
+      CAM.yaw = wrapPi(CAM.yaw + CAM.vYaw * dt);
+    }
+    // ---- pitch ----
+    if (Math.abs(dP) < cfg.dzP && Math.abs(CAM.vPitch) < cfg.vP * 0.25) {
+      CAM.vPitch = 0;
+    } else {
+      const accP = U.clamp(cfg.kP * dP - cfg.cP * CAM.vPitch, -cfg.aP, cfg.aP);
+      CAM.vPitch = U.clamp(CAM.vPitch + accP * dt, -cfg.vP, cfg.vP);
+      CAM.pitch = U.clamp(CAM.pitch + CAM.vPitch * dt, -1.35, 1.35);
+    }
+    p.yaw = CAM.yaw; p.pitch = CAM.pitch;
+    const yr = Math.abs(CAM.vYaw), pr = Math.abs(CAM.vPitch);
+    if (yr > A.camStats.maxYawRate) A.camStats.maxYawRate = yr;
+    if (pr > A.camStats.maxPitchRate) A.camStats.maxPitchRate = pr;
+    A.camStats.steps++;
+  }
+  // 시선이 목표를 충분히 향하고 있는지 (그랩팩을 허공에 쏘지 않도록)
+  function aimAligned(n, tol) {
+    const p = PT.G.player;
+    const ey = 1.55 + (p.py || 0);
+    const dx = n.x - p.x, dz = n.z - p.z, dy = (n.y == null ? 1.2 : n.y) - ey;
+    const hz = Math.hypot(dx, dz) || 0.001;
+    const ty = Math.atan2(-dx, -dz), tp = Math.max(-1.3, Math.min(1.3, Math.atan2(dy, hz)));
+    const t = tol == null ? 0.036 : tol;
+    return Math.abs(angDiff(p.yaw, ty)) < t && Math.abs((p.pitch || 0) - tp) < t;
+  }
+  // 월드 방향(dx,dz)으로 이동 — 시선은 (lookDx,lookDz) 쪽으로 부드럽게 돌리고, 카메라 기준 앞/옆 입력으로 민다
+  function moveDir(dx, dz, run, dt, slow, lookDx, lookDz) {
     const G = PT.G, p = G.player;
     const m = Math.hypot(dx, dz) || 1;
     dx /= m; dz /= m;
-    p.yaw = Math.atan2(-dx, -dz);
-    p.pitch += (0 - (p.pitch || 0)) * Math.min(1, A._dt * 7);
-    PT.Game.setMove(0, -1);
+    dt = dt || A._dt || 0.016;
+    if (!CAM.on) camSync();
+    let lx = lookDx == null ? dx : lookDx, lz = lookDz == null ? dz : lookDz;
+    const lm = Math.hypot(lx, lz) || 1; lx /= lm; lz /= lm;
+    A.dirX = dx; A.dirZ = dz;
+    // 1) 시선: 예측 웨이포인트 방향으로 스프링 회전
+    camTurn(Math.atan2(-lx, -lz), 0, dt, CAM_CFG.move);
+    // 2) 이동: 지금 보는 방향 기준으로 앞/옆 성분을 나춰 민다 — 시선이 도는 동안에도 실제 경로는 정확히 따라간다
+    const yaw = p.yaw;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const fwd = dx * fx + dz * fz;
+    const right = dx * rx + dz * rz;
+    // 3) 출발·도착 가속 완화 (급정거 방지)
+    const want = slow == null ? 1 : slow;
+    CAM.thr = U.damp(CAM.thr || 0, want, 10, dt);
+    if (CAM.thr < 0.02) CAM.thr = want < 0.05 ? 0 : 0.02;
+    PT.Game.setMove(right * CAM.thr, -fwd * CAM.thr);
     PT.Game.setRun(!!run);
     // 낮은 천장(환기구 · 환기구 입구)은 Ctrl을 눌러 숙여서 통과 (PC) — 터치 모드는 자동 숙임
     const ahead = W.ceilAt(p.x + dx * 0.9, p.z + dz * 0.9);
     if (W.ceilAt(p.x, p.z) < 2.5 || ahead < 2.5) setCtrl(true); else clearCtrl();
   }
-  // 노드(또는 지점)를 정확히 바라본다 — 시선(yaw·pitch)으로 그랩팩 조준
+  // 노드(또는 지점)를 정확히 바라본다 — 시선(yaw·pitch)을 스프링으로 부드럽게 회전해 그랩팩 조준
   function aimAt(n) {
     const G = PT.G, p = G.player;
     const ey = 1.55 + (p.py || 0);
     const dx = n.x - p.x, dz = n.z - p.z;
     const dy = (n.y == null ? 1.2 : n.y) - ey;
     const hz = Math.hypot(dx, dz) || 0.001;
-    p.yaw = Math.atan2(-dx, -dz);
-    p.pitch = Math.max(-1.3, Math.min(1.3, Math.atan2(dy, hz)));
+    camTurn(Math.atan2(-dx, -dz), Math.max(-1.3, Math.min(1.3, Math.atan2(dy, hz))), A._dt, CAM_CFG.aim);
     PT.Game.setMove(0, 0);
     PT.Game.setRun(false);
+    CAM.thr = 0;
   }
   function handCanReach(n, side) {
     const G = PT.G, p = G.player;
@@ -258,7 +333,7 @@
     let hPrev = W.groundAt(ax, az);
     for (let i = 1; i <= steps; i++) {
       const x = ax + (dx * i) / steps, z = az + (dz * i) / steps;
-      if (W.isBlocked(x, z) || !W.canStand(x, z, 0.31)) return false;
+      if (W.isBlocked(x, z) || !W.canStand(x, z, 0.33)) return false;
       const h = W.groundAt(x, z);
       if (Math.abs(h - hPrev) > 1.25) return false;
       hPrev = h;
@@ -304,6 +379,17 @@
   A.path = null; A.pathI = 0; A.pathT = 0; A.goalKey = ''; A.pathCell = '';
   function travel(tx, tz, dt, run) {
     const p = PT.G.player;
+    // 계단·캣워크 턱에서 낮은 바닥으로 내려서는 동작 (py를 잠시 낮춰 한 발 내려놓는다)
+    if (A.stepDown) {
+      const sd = A.stepDown; sd.t -= dt;
+      const sdx = sd.x - A.px, sdz = sd.z - A.pz, sdm = Math.hypot(sdx, sdz);
+      if (sd.t <= 0 || sdm < 0.14) { A.stepDown = null; A.path = null; A.pathT = 0; }
+      else {
+        if (p.py > 0.97) p.py = 0.97;
+        moveDir(sdx / sdm, sdz / sdm, false, dt, 1);
+        return false;
+      }
+    }
     const pc = Math.floor(A.px) + ',' + Math.floor(A.pz);
     A.pathT -= dt;
     const gk = Math.round(tx * 10) + ',' + Math.round(tz * 10);
@@ -326,18 +412,44 @@
       const px = -dz * A.sideDir, pz = dx * A.sideDir;
       dx = dx * 0.3 + px * 0.95; dz = dz * 0.3 + pz * 0.95;
     }
-    moveDir(dx, dz, run);
+    // 예측 시선: 다음 웨이포인트 방향을 미리 섞어 코너를 사람처럼 미리 바라본다
+    let lookDx = dx, lookDz = dz;
+    if (A.pathI < A.path.length - 1) {
+      const nx = A.path[A.pathI + 1].x - A.px, nz = A.path[A.pathI + 1].z - A.pz;
+      const nm = Math.hypot(nx, nz) || 1;
+      const blend = U.clamp(1 - m / 2.2, 0, 0.62);
+      lookDx = dx * (1 - blend) + (nx / nm) * blend;
+      lookDz = dz * (1 - blend) + (nz / nm) * blend;
+    }
+    // 마지막 목표에 가까워지면 속도를 자연스럽게 줄여 급정거를 없앤다
+    let slow = 1;
+    if (A.pathI === A.path.length - 1) slow = U.clamp(m / 1.15, 0.36, 1);
+    moveDir(dx, dz, run, dt, slow, lookDx, lookDz);
     return (A.pathI === A.path.length - 1 && m < Math.min(0.3, lead));
   }
   function onStuck() {
     const G = PT.G, p = G.player;
     // 학습: 이 자리에서 끼었던 기록 → 다음부터는 이 칸을 피해 경로를 잡는다
     addRisk(Math.floor(p.x), Math.floor(p.z), 's', 1);
+    // 캣워크·계단 끝단의 턱에 걸렸을 때: 바로 아래에 내려설 수 있는 낮은 바닥이 있으면 한 발 내려선다
+    if ((p.py || 0) > 1.0 && W.groundAt(p.x, p.z) < 1.7) {
+      let low = null, ld = 1e9;
+      for (let r = 0.6; r <= 2.4 && !low; r += 0.3) {
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * 6.2832;
+          const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+          if (W.isBlocked(x, z) || !W.canStand(x, z, 0.32)) continue;
+          if (W.groundAt(x, z) > 0.2) continue;
+          if (r < ld) { ld = r; low = { x, z }; }
+        }
+      }
+      if (low) { A.stepDown = { x: low.x, z: low.z, t: 0.5 }; A.path = null; A.pathT = 0; A.sideT = 0; A.stand = null; A.poleStand = null; return; }
+    }
     A.sideDir = -A.sideDir;
     A.sideT = 0.42;
     A.path = null; A.pathT = 0; A.stand = null; A.poleStand = null;
     // 앞에 넘을 수 있는 낮은 장애물(개찰구 등)이 있으면 점프로 넘어 본다
-    const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+    const fx = A.dirX != null ? A.dirX : -Math.sin(p.yaw), fz = A.dirZ != null ? A.dirZ : -Math.cos(p.yaw);
     for (let d = 0.35; d <= 2.4; d += 0.35) {
       const x = p.x + fx * d, z = p.z + fz * d;
       for (let i = 0; i < W.props.length; i++) {
@@ -457,7 +569,7 @@
       const dx = n.x - p.x, dz = n.z - p.z, m = Math.hypot(dx, dz) || 1;
       if (m > 0.9) {
         const nx = p.x + (dx / m) * 0.4, nz = p.z + (dz / m) * 0.4;
-        if (W.canStand(nx, nz, 0.32) && !W.isBlocked(nx, nz)) moveDir(dx, dz, false);
+        if (W.canStand(nx, nz, 0.32) && !W.isBlocked(nx, nz)) moveDir(dx, dz, false, dt, 0.7);
       }
     }
   }
@@ -484,7 +596,7 @@
     if (d > 0.3) { travel(sp.x, sp.z, dt, d > 3.0); return; }
     A.stop();
     aimAt(n);
-    if (handCanReach(n, side) && h.state === 'idle' && A.shootT <= 0) {
+    if (handCanReach(n, side) && aimAligned(n) && h.state === 'idle' && A.shootT <= 0) {
       A.shootT = 0.28;
       PT.Game.shoot(side);
     } else if (h.state === 'idle' && !handCanReach(n, side)) {
@@ -505,11 +617,11 @@
       if (d > 0.3) { travel(sp.x, sp.z, dt, d > 3.0); return; }
       A.stop();
       aimAt(n);
-      if (A.shootT <= 0 && handCanReach(n, 'L')) { A.shootT = 0.32; PT.Game.shoot('L'); }
+      if (A.shootT <= 0 && handCanReach(n, 'L') && aimAligned(n, 0.08)) { A.shootT = 0.32; PT.Game.shoot('L'); }
       return;
     }
     aimAt(n);
-    if (L.state === 'attached' && R.state === 'idle' && A.shootT <= 0 && handCanReach(n, 'R')) {
+    if (L.state === 'attached' && R.state === 'idle' && A.shootT <= 0 && handCanReach(n, 'R') && aimAligned(n, 0.08)) {
       A.shootT = 0.32; PT.Game.shoot('R');
     }
   }
@@ -525,7 +637,7 @@
       const d = Math.hypot(p.x - sp.x, p.z - sp.z);
       if (d > 0.3) { travel(sp.x, sp.z, dt, d > 3.0); return; }
       A.stop(); aimAt(sock);
-      if (A.shootT <= 0 && handCanReach(sock, 'L')) { A.shootT = 0.28; PT.Game.shoot('L'); }
+      if (A.shootT <= 0 && handCanReach(sock, 'L') && aimAligned(sock)) { A.shootT = 0.28; PT.Game.shoot('L'); }
       return;
     }
     if (L.state === 'fly') { aimAt(sock); return; }
@@ -554,12 +666,12 @@
       const d = Math.hypot(p.x - pick.x, p.z - pick.z);
       if (d > 0.3) { travel(pick.x, pick.z, dt, d > 3.0); return; }
       A.stop(); aimAt(nb);
-      if (A.shootT <= 0 && handCanReach(nb, 'L')) { A.shootT = 0.3; PT.Game.shoot('L'); }
+      if (A.shootT <= 0 && handCanReach(nb, 'L') && aimAligned(nb)) { A.shootT = 0.3; PT.Game.shoot('L'); }
       return;
     }
     if (L.state === 'attached' && L.node === nb) {
       aimAt(nr);
-      if (R.state === 'idle' && A.shootT <= 0 && handCanReach(nr, 'R')) { A.shootT = 0.3; PT.Game.shoot('R'); }
+      if (R.state === 'idle' && A.shootT <= 0 && handCanReach(nr, 'R') && aimAligned(nr)) { A.shootT = 0.3; PT.Game.shoot('R'); }
       return;
     }
     aimAt(nb);
@@ -600,7 +712,7 @@
       const d = Math.hypot(p.x - sp.x, p.z - sp.z);
       if (d > 0.3) { travel(sp.x, sp.z, dt, d > 3.0); return; }
       A.stop(); aimAt(sA);
-      if (A.shootT <= 0 && handCanReach(sA, 'L')) { A.shootT = 0.28; PT.Game.shoot('L'); }
+      if (A.shootT <= 0 && handCanReach(sA, 'L') && aimAligned(sA)) { A.shootT = 0.28; PT.Game.shoot('L'); }
       return;
     }
     if (L.state === 'fly') { aimAt(sA); return; }
@@ -622,7 +734,7 @@
         const d = Math.hypot(p.x - sp.x, p.z - sp.z);
         if (d > 0.3) { travel(sp.x, sp.z, dt, d > 3.0); return; }
         A.stop(); aimAt(sB);
-        if (A.shootT <= 0 && handCanReach(sB, 'R')) { A.shootT = 0.28; PT.Game.shoot('R'); }
+        if (A.shootT <= 0 && handCanReach(sB, 'R') && aimAligned(sB)) { A.shootT = 0.28; PT.Game.shoot('R'); }
         return;
       }
       aimAt(sB); return;
@@ -643,7 +755,7 @@
       const d = Math.hypot(p.x - sp.x, p.z - sp.z);
       if (d > 0.3) { travel(sp.x, sp.z, dt, d > 3.0); return; }
       A.stop(); aimAt(sA);
-      if (A.shootT <= 0 && handCanReach(sA, 'L')) { A.shootT = 0.28; PT.Game.shoot('L'); }
+      if (A.shootT <= 0 && handCanReach(sA, 'L') && aimAligned(sA)) { A.shootT = 0.28; PT.Game.shoot('L'); }
       return;
     }
     if (L.state === 'fly') { aimAt(sA); return; }
@@ -668,7 +780,7 @@
         const d = Math.hypot(p.x - sp.x, p.z - sp.z);
         if (d > 0.3) { travel(sp.x, sp.z, dt, d > 3.0); return; }
         A.stop(); aimAt(sB);
-        if (A.shootT <= 0 && handCanReach(sB, 'R')) { A.shootT = 0.28; PT.Game.shoot('R'); }
+        if (A.shootT <= 0 && handCanReach(sB, 'R') && aimAligned(sB)) { A.shootT = 0.28; PT.Game.shoot('R'); }
         return;
       }
       aimAt(sB); return;
@@ -697,7 +809,7 @@
     const d = Math.hypot(p.x - sp.x, p.z - sp.z);
     if (d > 0.3) { travel(sp.x, sp.z, dt, d > 3.0); return; }
     A.stop(); aimAt(n);
-    if (A.shootT <= 0 && handCanReach(n, 'L')) { A.shootT = 0.28; PT.Game.shoot('L'); }
+    if (A.shootT <= 0 && handCanReach(n, 'L') && aimAligned(n)) { A.shootT = 0.28; PT.Game.shoot('L'); }
   }
   // 그 자리에서 그 레버를 저준하면 그랩팩이 정확히 그 레버를 집어가는지 (앞 레버에 가리지 않는지) 사전 검사
   function leverShootable(x, z, py, target) {
@@ -763,11 +875,11 @@
     aimAt(crate);
     if (G.crateState !== 'idle') return;
     if (L.state === 'idle' && R.state === 'idle') {
-      if (A.shootT <= 0 && handCanReach(crate, 'L')) { A.shootT = 0.3; PT.Game.shoot('L'); }
+      if (A.shootT <= 0 && handCanReach(crate, 'L') && aimAligned(crate, 0.09)) { A.shootT = 0.3; PT.Game.shoot('L'); }
       return;
     }
     if (L.state === 'attached' && R.state === 'idle') {
-      if (A.shootT <= 0 && handCanReach(crate, 'R')) { A.shootT = 0.3; PT.Game.shoot('R'); }
+      if (A.shootT <= 0 && handCanReach(crate, 'R') && aimAligned(crate, 0.09)) { A.shootT = 0.3; PT.Game.shoot('R'); }
     }
   }
 
@@ -847,7 +959,7 @@
     }
     A.taskId = task.id;
     A.label = task.label;
-    A.path = null; A.goalKey = ''; A.stand = null; A.poleStand = null; A.taskT = 0; A.sideT = 0;
+    A.path = null; A.goalKey = ''; A.stand = null; A.poleStand = null; A.taskT = 0; A.sideT = 0; A.stepDown = null;
     rem('과제 → ' + task.label);
   }
 
@@ -876,6 +988,7 @@
     A.path = null; A.field = null; A.taskId = ''; A.stand = null; A.poleStand = null;
     A.manualT = 0; A.deadT = 0; A.tapeT = 0; A.cutT = 0; A.taskT = 0;
     A.deathLogged = false; A.winLogged = false; A.chaseLogged = false;
+    camReset(); A.camStats = { maxYawRate: 0, maxPitchRate: 0, steps: 0 }; A.stepDown = null; A.dirX = null; A.dirZ = null;
     if (!A.on) { A.stop(); }
     else {
       A.fieldT = 0; A.lastX = A.px; A.lastZ = A.pz; A.stuckT = 0;
@@ -956,7 +1069,7 @@
         A._uiT -= A._dt; if (A._uiT <= 0) { A._uiT = 0.3; refreshBadge(); }
         return;
       }
-      A.stop();
+      A.stop(); camReset();
       // 학습: 쓰러진 자리와 주변 칸을 위험 히트맵에 기록한다
       if (!A.deathLogged) {
         A.deathLogged = true;
@@ -980,25 +1093,25 @@
       return;
     }
     A.deadT = 0; A.deathLogged = false;
-    if (!G.running || G.paused) { A.stop(); return; }
+    if (!G.running || G.paused) { A.stop(); camReset(); return; }
 
     // 컷신 · 테이프 · 키패드 오버레이
     if (G.cut) {
-      A.stop();
+      A.stop(); camReset();
       A.cutT += A._dt;
       if (A.cutT > 0.9) { A.cutT = 0; PT.Game.advanceCut(); }
       return;
     }
     A.cutT = 0;
     if (G.tapeOpen) {
-      A.stop();
+      A.stop(); camReset();
       A.tapeT += A._dt;
       if (A.tapeT > 0.45) { A.tapeT = 0; if (PT.UI && PT.UI.skipTape) PT.UI.skipTape(); }
       return;
     }
     A.tapeT = 0;
     if (G.keypadOpen) {
-      A.stop();
+      A.stop(); camReset();
       if (!G.codeSolved) {
         A.codeT -= A._dt;
         if (A.codeT <= 0) {
@@ -1018,7 +1131,7 @@
     A.kpT = 0;
 
     // 사용자가 직접 조작 중이면 비켜준다 (입력은 그대로 둔다)
-    if (A.manualT > 0) { A._uiT -= A._dt; if (A._uiT <= 0) { A._uiT = 0.2; refreshBadge(); } return; }
+    if (A.manualT > 0) { camReset(); A._uiT -= A._dt; if (A._uiT <= 0) { A._uiT = 0.2; refreshBadge(); } return; }
 
     // 내비 필드 갱신 (플레이어 칸 · 문 상태가 바뀌거나 0.18초마다)
     ensureNav();

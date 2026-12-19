@@ -472,6 +472,16 @@
         ctx.restore();
         return;
       }
+      // 동료 손전등 빛줄기 — 수색하며 좌우로 비추는 게 탑다운에서도 보인다
+      ctx.save();
+      ctx.translate(a.x, a.z);
+      ctx.rotate(Math.PI - (a.yaw || 0));
+      const cr = a.scanT > 0 ? 7.0 : 5.4;
+      const cg = ctx.createLinearGradient(0, 0, 0, -cr);
+      cg.addColorStop(0, 'rgba(255,236,190,0.19)'); cg.addColorStop(0.55, 'rgba(255,236,190,0.07)'); cg.addColorStop(1, 'rgba(255,236,190,0)');
+      ctx.fillStyle = cg;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, cr, -Math.PI / 2 - 0.46, -Math.PI / 2 + 0.46); ctx.closePath(); ctx.fill();
+      ctx.restore();
       drawPerson(a.x, a.z, a.yaw, a.color || '#6a7a9a', a.speed || 0);
     });
 
@@ -485,6 +495,39 @@
 
     drawLighting(G, w, h, dt);
     drawHUDMarkers(G, w, h);
+    drawAllyTags2D(G, w, h);
+  }
+
+  // 2D 탑다운에서도 동료 머리 위에 이름·상태 태그 + 상황 말풍선 (화면 좌표계)
+  const ALLY_TAG_COL2 = { '사망': '#9aa0aa', '도망 중': '#ff6a6a', '숨는 중': '#e08080', '지원 중': '#c4a0ff', '수색 중': '#ffd24a', '이동 중': '#78c0ff', '퓨즈 찾는 중': '#5fe6ff', '테이프 찾는 중': '#7af0aa', '퓨즈 장전 중': '#ffb95a', '점검 중': '#8ae896' };
+  function drawAllyTags2D(G, w, h) {
+    const list = G.allies || [];
+    if (!list.length) return;
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      const s = w2s(a.x, a.z);
+      if (s.x < -70 || s.x > w + 70 || s.y < -30 || s.y > h + 50) continue;
+      const tag = PT.Game.allyTag ? PT.Game.allyTag(a) : (a.tag || '');
+      const col = ALLY_TAG_COL2[tag] || '#ffd24a';
+      ctx.save();
+      ctx.font = 'bold 10px "Noto Sans KR","Malgun Gothic",Arial,sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const label = a.name + ' · ' + tag;
+      const tw = ctx.measureText(label).width;
+      const by = s.y - 34;
+      ctx.fillStyle = 'rgba(8,10,16,0.78)';
+      U.roundRect(ctx, s.x - tw / 2 - 5, by, tw + 10, 15, 4); ctx.fill();
+      ctx.fillStyle = col; ctx.fillText(label, s.x, by + 8);
+      if (a.bubble && a.bubbleT > 0) {
+        ctx.font = 'bold 11px "Noto Sans KR","Malgun Gothic",Arial,sans-serif';
+        const bw = Math.min(w - 16, ctx.measureText(a.bubble).width + 14);
+        const byy = by - 21;
+        ctx.fillStyle = 'rgba(248,244,236,0.96)';
+        U.roundRect(ctx, s.x - bw / 2, byy, bw, 17, 5); ctx.fill();
+        ctx.fillStyle = '#14161c'; ctx.fillText(a.bubble, s.x, byy + 9, w - 24);
+      }
+      ctx.restore();
+    }
   }
 
   function colourFor(mat) {

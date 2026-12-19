@@ -1397,7 +1397,32 @@
   };
 
   /* ================= 프레임 틱 ================= */
+  const ALLY_TAG_COL_UI = { '사망': '#9aa0aa', '도망 중': '#ff6a6a', '숨는 중': '#e08080', '지원 중': '#c4a0ff', '수색 중': '#ffd24a', '이동 중': '#78c0ff', '퓨즈 찾는 중': '#5fe6ff', '테이프 찾는 중': '#7af0aa', '퓨즈 장전 중': '#ffb95a', '점검 중': '#8ae896' };
+  let rosterCache = '', rosterT = 0;
+  function updateAllyRoster(G, dt) {
+    rosterT -= dt;
+    if (rosterT > 0) return;
+    rosterT = 0.18;
+    const box = $('ally-roster'), listEl = $('ar-list'), cnt = $('ar-count');
+    if (!box || !listEl) return;
+    const all = G.allies || [];
+    if (!all.length || !G.running || G.paused || G.over) { box.classList.add('hidden'); rosterCache = ''; return; }
+    box.classList.remove('hidden');
+    const alive = all.filter((a) => a.state !== 'down').length;
+    let html = '';
+    const show = Math.min(all.length, 8);
+    for (let i = 0; i < show; i++) {
+      const a = all[i];
+      const tag = PT.Game.allyTag ? PT.Game.allyTag(a) : (a.tag || '수색 중');
+      const col = ALLY_TAG_COL_UI[tag] || '#ffd24a';
+      html += '<div class="ar-row"><i class="ar-dot" style="background:' + (a.color || '#888') + '"></i><span class="ar-name">' + a.name + '</span><span class="ar-tag" style="color:' + col + '">' + tag + '</span></div>';
+    }
+    if (all.length > show) html += '<div class="ar-more">…외 ' + (all.length - show) + '명</div>';
+    if (html !== rosterCache) { rosterCache = html; listEl.innerHTML = html; }
+    if (cnt) cnt.textContent = alive + '/' + all.length + ' 생존';
+  }
   UI.tick = function (G, dt) {
+    updateAllyRoster(G, dt || 0.016);
     // 스태미나
     const sf = $('stam-fill');
     if (sf) { sf.style.width = (G.stamina * 100) + '%'; sf.style.filter = G.exhausted ? 'grayscale(0.6)' : ''; }

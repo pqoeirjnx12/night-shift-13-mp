@@ -31,6 +31,60 @@
   // 3채널 풀: 각 채널의 src만 바꿔 재생 (iOS는 첫 제스처에서 한 번 재생된 Audio 엘리먼트의 이후 재생을 허용)
   const sfxPool = [];
   let sfxInited = false, sfxPrimed = false, sfxIdx = 0, filmEl = null;
+
+  /* ============ 발소리 (v11) — 실제 타일 바닥 걷기/달리기 ============
+     · WebAudio 가능(데스크톱): mp3를 AudioBuffer로 미리 디코딩해 지연 없이 재생 (피치·좌우 패닝)
+     · iPhone WebView: <audio> 요소 8개(run 4 · walk 4)를 미리 불러 두고 src 교체 없이 재사용
+     · 둘 다 막히면 절차적 합성(노이즈 타격 + 저역 쿵 + 짧은 잔향) 폴백 */
+  const STEP_N = 4;
+  const stepEls = { run: [], walk: [] };
+  const stepBufs = { run: [], walk: [] };
+  let stepLr = 0, stepLastAt = -1e9, stepDecodeStarted = false, stepElsInited = false;
+  A.stepStats = { count: 0, ignored: 0, run: 0, walk: 0, buf: 0, el: 0, synth: 0, lastKind: '', lastAt: 0, rate: 1 };
+  A.stepLog = [];
+  function stepUrl(kind, i) { return 'assets/sfx/' + (kind === 'run' ? 'run_step' : 'walk_step') + (i + 1) + '.mp3'; }
+  function initStepEls() {
+    if (stepElsInited) return;
+    stepElsInited = true;
+    ['run', 'walk'].forEach(function (kind) {
+      for (let i = 0; i < STEP_N; i++) {
+        try {
+          const a = new Audio();
+          a.preload = 'auto';
+          a.setAttribute('playsinline', '');
+          a.src = stepUrl(kind, i);
+          stepEls[kind].push(a);
+        } catch (e) {}
+      }
+    });
+  }
+  function decodeStepBufs() {
+    if (stepDecodeStarted || !ctx || !ctx.decodeAudioData || typeof fetch !== 'function') return;
+    stepDecodeStarted = true;
+    ['run', 'walk'].forEach(function (kind) {
+      for (let i = 0; i < STEP_N; i++) {
+        try {
+          fetch(stepUrl(kind, i)).then(function (r) { return r.arrayBuffer(); }).then(function (ab) {
+            return new Promise(function (res, rej) { ctx.decodeAudioData(ab, res, rej); });
+          }).then(function (buf) { stepBufs[kind][i] = buf; }).catch(function () {});
+        } catch (e) {}
+      }
+    });
+  }
+  function primeStepEls() {
+    initStepEls();
+    ['run', 'walk'].forEach(function (kind) {
+      stepEls[kind].forEach(function (a) {
+        try {
+          a.muted = true;
+          const p = a.play();
+          const done = function () { try { a.pause(); a.currentTime = 0; } catch (e) {} a.muted = false; };
+          if (p && p.then) p.then(function () { setTimeout(done, 30); }).catch(function () { a.muted = false; });
+          else setTimeout(done, 30);
+        } catch (e) { try { a.muted = false; } catch (e2) {} }
+      });
+    });
+  }
   function initSfxFiles() {
     if (sfxInited) return;
     sfxInited = true;
@@ -48,6 +102,7 @@
       filmEl.setAttribute('playsinline', '');
       filmEl.src = 'assets/sfx/film_1940s.mp3';
     } catch (e) { filmEl = null; }
+    initStepEls();
   }
   function primeSfxFiles() {
     if (sfxPrimed) return;
@@ -61,6 +116,8 @@
       if (p && p.then) p.then(function () { try { a.pause(); a.currentTime = 0; } catch (e) {} a.muted = false; }).catch(function () { a.muted = false; });
       else { try { a.pause(); a.currentTime = 0; } catch (e) {} a.muted = false; }
       if (filmEl) { filmEl.muted = true; const p2 = filmEl.play(); if (p2 && p2.then) p2.then(function () { try { filmEl.pause(); filmEl.currentTime = 0; } catch (e) {} filmEl.muted = false; }).catch(function () { filmEl.muted = false; }); else { try { filmEl.pause(); filmEl.currentTime = 0; } catch (e) {} filmEl.muted = false; } }
+      // 발소리 전용 <audio> 8개(run 4 · walk 4)도 첫 제스처 안에서 미리 재생해 잠금을 풀어 둔다 (iPhone WebView)
+      primeStepEls();
     } catch (e) {}
   }
   A.sfxFile = function (name, vol) {
@@ -104,6 +161,7 @@
         A.available = true;
         A.usingAudio = true;
         startAmbience();
+        decodeStepBufs();
       }
     } catch (e) { A.available = false; }
     // BGM — <audio> 태그 (index.html에 있으면 그것을 사용, 없으면 생성)
@@ -234,30 +292,72 @@
   }
 
   /* ============ 사운드 목록 ============ */
-  // 달리기 '또각또각' — 구두굽이 딱딱한 공장 바닥을 치는 경쾌한 소리 (파일 우선, 실패 시 합성 폴백)
-  A.runStep = function (surface) {
-    A.runStepIdx = (A.runStepIdx || 0) + 1;
-    const file = 'run_step' + ((A.runStepIdx % 3) + 1);
-    const vol = surface === 'carpet' ? 0.5 : 0.8;
-    if (A.sfxFile(file, vol)) return;
-    clack(surface === 'carpet' ? 0.6 : 1.0);
-  };
-  function clack(k) {
-    if (!ctx || muted) return;
-    // 짧은 클릭 + 맑은 '또' + 뒤따르는 '각'
-    noise(0.02, 'bandpass', 5200, 3.4, 0.10 * k, 3600);
-    tone(1650, 0.055, 'sine', 0.11 * k, 1180);
-    tone(2550, 0.03, 'sine', 0.045 * k, 2100);
-    noise(0.03, 'bandpass', 4200, 4, 0.05 * k, 3000, 0.032);
-    tone(540, 0.08, 'sine', 0.07 * k, 380, 0.034);
-  }
+  // v11 발소리 — 걷기/달리기 각각 4종을 왼발·오른발 교대로. 쿨다운으로 중복 재생을 막는다.
   A.footstep = function (surface, running) {
-    if (running) { A.runStep(surface); return; }
-    const p = surface === 'carpet' ? 0.05 : 0.075;
-    if (surface === 'metal' || surface === 'grate') { noise(0.10, 'bandpass', 1800, 2.4, p, 900); tone(120, 0.06, 'triangle', p * 0.7); }
-    else if (surface === 'carpet') { noise(0.12, 'lowpass', 520, 1, p * 0.8); }
-    else { noise(0.09, 'bandpass', 780, 1.6, p, 420); tone(90, 0.05, 'sine', p * 0.5); }
+    const kind = running ? 'run' : 'walk';
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    const cool = kind === 'run' ? 170 : 230;   // 이 간격보다 짧게 다시 울리면 무시 (중복 재생 방지)
+    if (now - stepLastAt < cool) { A.stepStats.ignored++; return false; }
+    stepLastAt = now;
+    stepLr ^= 1;
+    const footL = stepLr === 0;                // 왼발↔오른발 교대
+    const i = (footL ? 0 : 1) + (Math.random() < 0.5 ? 0 : 2);
+    // 왼발은 살짝 낮게, 오른발은 살짝 높게 — 자연스러운 좌우 비대칭
+    let rate = (footL ? 0.975 : 1.028) * (0.994 + Math.random() * 0.012);
+    let vol = kind === 'run' ? 0.82 : 0.58;
+    if (surface === 'carpet') { rate *= 0.93; vol *= 0.60; }
+    else if (surface === 'metal' || surface === 'grate') { rate *= 1.045; vol *= 0.90; }
+    A.stepStats.count++; A.stepStats[kind]++; A.stepStats.lastKind = kind; A.stepStats.lastAt = now; A.stepStats.rate = Math.round(rate * 1000) / 1000;
+    A.stepLog.push({ t: Math.round(now), kind: kind, i: i, foot: footL ? 'L' : 'R', rate: Math.round(rate * 100) / 100, surf: surface || 'stone' });
+    if (A.stepLog.length > 80) A.stepLog.shift();
+    if (muted) return false;
+    // 1) WebAudio AudioBuffer (데스크톱) — 미리 디코딩한 mp3를 지연 없이, 피치·좌우 패닝까지
+    if (ctx && ctx.state === 'running' && stepBufs[kind][i]) {
+      try {
+        const src = ctx.createBufferSource(); src.buffer = stepBufs[kind][i];
+        src.playbackRate.value = rate;
+        const g = ctx.createGain(); g.gain.value = vol;
+        src.connect(g);
+        if (ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = footL ? -0.16 : 0.16; g.connect(pn); pn.connect(sfxGain); }
+        else g.connect(sfxGain);
+        src.start();
+        A.usingAudio = true;
+        A.stepStats.buf = (A.stepStats.buf || 0) + 1;
+        return true;
+      } catch (e) {}
+    }
+    // 2) <audio> 폴백 (iPhone WebView) — 미리 불러 둔 전용 엘리먼트 재사용
+    initStepEls();
+    const el = stepEls[kind][i];
+    if (el) {
+      try {
+        try { el.pause(); el.currentTime = 0; } catch (e) {}
+        try { el.playbackRate = rate; } catch (e) {}
+        el.volume = Math.max(0, Math.min(1, vol * volume));
+        const p = el.play();
+        if (p && p.catch) p.catch(function () {});
+        A.usingAudio = true;
+        A.stepStats.el = (A.stepStats.el || 0) + 1;
+        return true;
+      } catch (e) {}
+    }
+    // 3) 절차적 합성 폴백
+    stepSynth(surface, kind === 'run', rate, vol);
+    A.stepStats.synth = (A.stepStats.synth || 0) + 1;
+    return false;
   };
+  A.runStep = function (surface) { return A.footstep(surface, true); };
+  function stepSynth(surface, running, rate, vol) {
+    if (!ctx || muted) return;
+    const p = rate || 1, k = (running ? 1.0 : 0.6) * (vol || 0.7);
+    // 광대역 타격 → 저역 쿵 → 중역 공명 → 짧은 잔향
+    noise(0.014, 'highpass', 1900 * p, 0.8, 0.16 * k, 900);
+    tone(98 * p, 0.085, 'sine', 0.14 * k, 58 * p);
+    noise(0.05, 'bandpass', 560 * p, 1.2, 0.10 * k, 320 * p, 0.001);
+    noise(0.07, 'bandpass', 1500, 1.4, 0.045 * k, 900, 0.006);
+    if (running) { noise(0.032, 'bandpass', 2400 * p, 1.0, 0.07 * k, 1500, 0.027); tone(124 * p, 0.05, 'sine', 0.05 * k, 80, 0.028); }
+    noise(0.18, 'bandpass', 1100, 0.9, 0.022 * k, 620, 0.012);
+  }
   // 그랩팩 모터 '위잉~' 합성 폴백 (파일을 못 쓸 때)
   function winch(out) {
     if (!ctx || muted) return;

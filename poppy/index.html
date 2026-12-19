@@ -2,13 +2,13 @@
 <html lang="ko" data-wide>
 <head>
 <meta charset="utf-8">
-<!-- build 2026-12-19 v10 (AI 자동 플레이 · 영상 하단 한국어 자막 · 달리기 무제한·또각 발소리 · 그랩팩 발사대/위잉 · 가로 조이스틱) -->
+<!-- build 2026-12-19 v11 (AI 자동 시선 관성·발소리 재제작·동료 AI 능동화/상태 태그·말풍선·동료 현황 HUD) -->
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0b0f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>플레이타임 : 블루 핸드</title>
-<link rel="stylesheet" href="css/game.css?v=10">
+<link rel="stylesheet" href="css/game.css?v=11">
 </head>
 <body>
 <div id="app">
@@ -61,6 +61,11 @@
     </div>
 
     <div id="msg"></div>
+
+    <div id="ally-roster" class="hidden">
+      <div class="ar-head">동료 현황 <b id="ar-count"></b></div>
+      <div id="ar-list"></div>
+    </div>
 
     <div id="prompt" class="hidden">
       <kbd id="prompt-key">F</kbd><span id="prompt-text"></span>
@@ -335,19 +340,19 @@
   </div>
 </div>
 
-<script src="js/vendor/peerjs.min.js?v=10"></script>
-<script src="js/vendor/three.min.js?v=10"></script>
-<script src="js/util.js?v=10"></script>
-<script src="js/art.js?v=10"></script>
-<script src="js/audio.js?v=10"></script>
-<script src="js/world.js?v=10"></script>
-<script src="js/models.js?v=10"></script>
-<script src="js/gl3d.js?v=10"></script>
-<script src="js/rc2d.js?v=10"></script>
-<script src="js/game.js?v=10"></script>
-<script src="js/auto.js?v=10"></script>
-<script src="js/net.js?v=10"></script>
-<script src="js/ui.js?v=10"></script>
+<script src="js/vendor/peerjs.min.js?v=11"></script>
+<script src="js/vendor/three.min.js?v=11"></script>
+<script src="js/util.js?v=11"></script>
+<script src="js/art.js?v=11"></script>
+<script src="js/audio.js?v=11"></script>
+<script src="js/world.js?v=11"></script>
+<script src="js/models.js?v=11"></script>
+<script src="js/gl3d.js?v=11"></script>
+<script src="js/rc2d.js?v=11"></script>
+<script src="js/game.js?v=11"></script>
+<script src="js/auto.js?v=11"></script>
+<script src="js/net.js?v=11"></script>
+<script src="js/ui.js?v=11"></script>
 <!-- BGM: 탐색(음산한 오르골/장난감 앰비언스) · 추격(심장박동/스트링) · 포피의 방(오르골 자장가) — iPhone WebView에서도 <audio>로 재생 -->
 <audio id="bgm-explore" src="assets/audio/bgm_explore.mp3" loop preload="auto" playsinline style="display:none"></audio>
 <audio id="bgm-chase" src="assets/audio/bgm_chase.mp3" loop preload="auto" playsinline style="display:none"></audio>

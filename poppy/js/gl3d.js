@@ -887,6 +887,58 @@
 
   /* ================= 동료 ================= */
   const allyColors = [0x8a3a3a, 0x3a5a8a, 0x3a7a5a, 0x7a5a2a, 0x5a3a7a, 0x2a6a6a, 0x8a6a3a, 0x6a2a4a];
+  const ALLY_TAG_COL = { '사망': '#8a8f96', '도망 중': '#ff5a5a', '숨는 중': '#d06a6a', '지원 중': '#b388ff', '수색 중': '#ffd24a', '이동 중': '#6ab8ff', '퓨즈 찾는 중': '#4fe0ff', '테이프 찾는 중': '#6cf0a0', '퓨즈 장전 중': '#ffb14a', '점검 중': '#7de08a' };
+  function rr(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+  }
+  // 머리 위 3D 빌보드(스프라이트): 이름 + 상태 태그 + 상황 말풍선
+  function drawAllyTag(cv, a, tag) {
+    const c = cv.getContext('2d');
+    const W0 = cv.width, H0 = cv.height;
+    c.clearRect(0, 0, W0, H0);
+    // 이름 + 상태 태그 띠
+    rr(c, 6, 4, W0 - 12, 56, 18);
+    c.fillStyle = 'rgba(8,10,16,0.80)'; c.fill();
+    const col = ALLY_TAG_COL[tag] || '#ffd24a';
+    c.lineWidth = 3; c.strokeStyle = col; c.globalAlpha = 0.85; c.stroke(); c.globalAlpha = 1;
+    c.beginPath(); c.arc(34, 32, 11, 0, 6.2832); c.fillStyle = a.color || '#8a3a3a'; c.fill();
+    c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,0.7)'; c.stroke();
+    c.font = 'bold 25px "Noto Sans KR","Malgun Gothic",Arial,sans-serif';
+    c.textBaseline = 'middle'; c.textAlign = 'left';
+    c.fillStyle = '#ffffff';
+    c.fillText(a.name || '', 52, 33);
+    const nameW = c.measureText(a.name || '').width;
+    c.font = 'bold 22px "Noto Sans KR","Malgun Gothic",Arial,sans-serif';
+    const tw = c.measureText(tag).width;
+    const px = Math.min(W0 - tw - 22, 52 + nameW + 12);
+    rr(c, px - 8, 15, tw + 16, 34, 10); c.fillStyle = col; c.fill();
+    c.fillStyle = '#101216'; c.fillText(tag, px, 33);
+    // 상황 말풍선
+    if (a.bubble && a.bubbleT > 0) {
+      const b = a.bubble;
+      c.font = 'bold 25px "Noto Sans KR","Malgun Gothic",Arial,sans-serif';
+      // 두 줄로 나누기
+      let l1 = b, l2 = '';
+      if (c.measureText(b).width > W0 - 44) {
+        let cut = Math.ceil(b.length / 2);
+        for (let k = cut; k <= b.length; k++) { if (c.measureText(b.slice(0, k)).width > W0 - 44) { cut = Math.max(1, k - 1); break; } }
+        l1 = b.slice(0, cut); l2 = b.slice(cut);
+      }
+      const bh = l2 ? 100 : 62;
+      const by = 68;
+      rr(c, 6, by, W0 - 12, bh, 18); c.fillStyle = 'rgba(248,244,236,0.96)'; c.fill();
+      c.strokeStyle = 'rgba(30,30,40,0.55)'; c.lineWidth = 2; c.stroke();
+      // 꼬리
+      c.beginPath(); c.moveTo(40, by + bh - 1); c.lineTo(30, by + bh + 16); c.lineTo(68, by + bh - 1); c.closePath(); c.fillStyle = 'rgba(248,244,236,0.96)'; c.fill();
+      c.fillStyle = '#14161c'; c.textAlign = 'center';
+      c.fillText(l1, W0 / 2, by + (l2 ? 31 : 33));
+      if (l2) c.fillText(l2, W0 / 2, by + 69);
+    }
+  }
   function buildAlly(i) {
     const g = new THREE.Group();
     const uniform = new THREE.MeshStandardMaterial({ color: allyColors[i % allyColors.length], roughness: 0.85 });
@@ -909,7 +961,25 @@
     // 그랩팩
     const pack = M.box(0.28, 0.3, 0.16, M.mat('packBody', { color: 0x2a3038, rough: 0.7 }), 0, 1.05, -0.22);
     g.add(pack);
-    g.userData = { body, head, legL, legR, armL, armR, walking: 0 };
+    // 헬멧 램프 + 손전등 빛줄기 (앞쪽 +Z로 뻗는 옅은 원뿔 — 어두운 복도에서 동료가 수색하는 게 보인다)
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff2c0 }));
+    lamp.position.set(0, 1.5, 0.17); g.add(lamp);
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.95, 4.6, 12, 1, true), beamMat);
+    beam.geometry.rotateX(-Math.PI / 2);  // 좁은 끝이 머리, 넓은 끝이 앞(+Z)
+    beam.position.set(0, 1.42, 2.42);
+    g.add(beam);
+    // 머리 위 상태 태그 스프라이트 (항상 카메라를 바라보는 빌보드)
+    const cv = document.createElement('canvas'); cv.width = 420; cv.height = 190;
+    const tex = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
+    const sm = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: true });
+    const sp = new THREE.Sprite(sm);
+    sp.scale.set(2.65, 1.2, 1);
+    sp.center.set(0.5, 0);
+    dynamic.add(sp);
+    g.userData = { body, head, legL, legR, armL, armR, walking: 0, lamp, beam, beamMat, tagSprite: sp, tagCanvas: cv, tagTex: tex, tagKey: '' };
     return g;
   }
   GL.syncAllies = function (list) {
@@ -921,23 +991,44 @@
     }
     for (let i = 0; i < allyObjs.length; i++) {
       const o = allyObjs[i], a = list[i];
-      if (!a) { o.visible = false; continue; }
+      if (!a) { o.visible = false; if (o.userData.tagSprite) o.userData.tagSprite.visible = false; continue; }
       o.visible = true;
       o.position.set(a.x, a.y || 0, a.z);
       o.rotation.y = a.yaw || 0;
       const spd = a.speed || 0;
-      o.userData.walking += spd * 0.9;
+      o.userData.walking += spd * 0.95;
       const w = o.userData.walking;
       const swing = Math.sin(w) * 0.5 * Math.min(1, spd);
       o.userData.legL.rotation.x = swing;
       o.userData.legR.rotation.x = -swing;
       o.userData.armL.rotation.x = -swing * 0.8;
       o.userData.armR.rotation.x = swing * 0.8;
+      // 수색 스캔 중에는 팔을 조금 들어 손전등을 비추는 자세
+      const raising = a.scanT > 0 ? 0.75 : 0;
+      if (raising) { o.userData.armL.rotation.x = -1.05 + Math.sin(w * 0.5) * 0.06; o.userData.armR.rotation.x = -1.0 - Math.sin(w * 0.5) * 0.06; }
+      const ud = o.userData;
       if (a.state === 'down') {
         o.rotation.z = 1.45;
         o.position.y = (a.y || 0) + 0.25;
+        if (ud.beam) ud.beam.visible = false;
       } else {
         o.rotation.z = 0;
+        if (ud.beam) { ud.beam.visible = true; ud.beamMat.opacity = 0.055 + 0.02 * Math.sin(time * 3.2 + i * 1.7); }
+      }
+      // 머리 위 태그·말풍선 스프라이트
+      const spr = ud.tagSprite;
+      if (spr) {
+        const tag = PT.Game && PT.Game.allyTag ? PT.Game.allyTag(a) : (a.tag || '');
+        const bubOn = (a.bubble && a.bubbleT > 0) ? 1 : 0;
+        const key = a.name + '|' + tag + '|' + bubOn + '|' + (bubOn ? a.bubbleSeq : 0);
+        if (key !== ud.tagKey) {
+          ud.tagKey = key;
+          drawAllyTag(ud.tagCanvas, a, tag);
+          ud.tagTex.needsUpdate = true;
+        }
+        const near = !camera || U.dist2(a.x, a.z, camera.position.x, camera.position.z) < 34;
+        spr.visible = near;
+        if (near) spr.position.set(a.x, (a.y || 0) + (a.state === 'down' ? -0.3 : 2.2), a.z);
       }
     }
   };
