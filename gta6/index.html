@@ -774,6 +774,127 @@ textarea.v8input{min-height:64px;resize:vertical}
 }
 
 </style>
+<style id="v12css">
+/* ===================== V12 CSS: 👥 멀티플레이 로비 · 방 코드/초대 링크 · 상태 배지 · 아바타 이름표/말풍선 ===================== */
+#v12multiBtn{position:relative}
+#v12multiBtn.on{border-color:rgba(98,224,160,.85);box-shadow:0 0 0 1px rgba(98,224,160,.35) inset}
+#v12multiBtn.on::after{content:'●';color:#62e0a0;margin-left:4px;font-size:10px;vertical-align:1px}
+#v12hud{font:600 11px/1.2 var(--b,sans-serif);color:#eafff3;padding:4px 9px;border-radius:999px;background:rgba(12,42,30,.82);border:1px solid rgba(98,224,160,.55);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+#v12hud[hidden]{display:none!important}
+
+/* 3D PC(가로·높이 481px+) 우측 2열 그리드에 멀티 버튼/방 배지 영역 추가 */
+@media (min-aspect-ratio:1/1) and (min-height:481px){
+  #tr{grid-template-columns:auto 116px;grid-template-areas:"fp map" "god map" "cmd map" "multi map" "v12 map" "ph where" "menu where";gap:6px 8px;align-items:start;justify-items:end}
+  #tr #v12multiBtn{grid-area:multi}
+  #tr #v12hud{grid-area:v12;justify-self:end}
+}
+@media (max-height:480px) and (min-aspect-ratio:1/1){
+  #v12hud{font-size:9.5px;padding:3px 7px;max-width:42vw}
+}
+@media (max-width:560px){
+  #v12hud{font-size:10px;padding:3px 8px}
+}
+
+/* ---- 멀티 모달 ---- */
+.v12ov{position:fixed;inset:0;z-index:56;display:grid;place-items:center;background:rgba(8,4,20,.8);padding:14px;box-sizing:border-box;overflow-y:auto;touch-action:pan-y}
+.v12ov[hidden]{display:none!important}
+.v12card{width:min(580px,100%);max-height:calc(100vh - 20px);overflow-y:auto;display:grid;gap:8px;padding:14px;border-radius:18px;background:linear-gradient(180deg,#1c1238,#130c28);border:1px solid rgba(120,220,255,.38);color:#fbf3ff;font:13px/1.45 var(--b,sans-serif);box-shadow:0 14px 50px rgba(0,0,0,.65);box-sizing:border-box;-webkit-overflow-scrolling:touch}
+.v12top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.v12top b{font:800 17px/1.2 var(--b,sans-serif);color:#ffe26a}
+#v12badge{font:700 11px/1.2 var(--b,sans-serif);color:#e6ddff;background:rgba(255,255,255,.1);border:1px solid var(--line,rgba(255,255,255,.18));border-radius:999px;padding:4px 9px}
+#v12badge.on{color:#c9ffe4;background:rgba(20,70,48,.85);border-color:rgba(98,224,160,.65)}
+#v12badge.loc{color:#ffe9b8;background:rgba(70,48,10,.82);border-color:rgba(255,190,110,.55)}
+#v12x{background:transparent;border:0;color:#b8add9;font-size:20px;padding:2px 8px;cursor:pointer}
+.v12row{display:flex;gap:6px;align-items:center;min-width:0}
+.v12row label{font:600 11px var(--b,sans-serif);color:#b8add9;flex:0 0 auto}
+.v12row input{flex:1;min-width:0;font:15px var(--b,sans-serif);color:#fbf3ff;background:rgba(255,255,255,.1);border:1px solid var(--line,rgba(255,255,255,.18));border-radius:10px;padding:8px 10px;outline:none;box-sizing:border-box}
+.v12row input:focus{border-color:#52e5d1}
+.v12row input::placeholder{color:#8f86b4}
+.v12b{flex:0 0 auto;font:700 12.5px/1.15 var(--b,sans-serif);color:#eae2ff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-radius:11px;padding:9px 12px;min-height:36px;cursor:pointer;touch-action:manipulation;white-space:nowrap}
+.v12b.pri{background:linear-gradient(180deg,#ffe6a8,#ffb454);color:#2a1400;border:0}
+.v12b.cyan{background:linear-gradient(180deg,#a8fff2,#4de0cf);color:#06221e;border:0}
+.v12b.ghost{background:rgba(255,92,138,.16);color:#ffd5e0;border-color:rgba(255,110,150,.5)}
+.v12b:active{filter:brightness(1.12)}
+#v12roomBox{display:grid;gap:6px}
+#v12roomBox[hidden]{display:none!important}
+.v12code{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border-radius:12px;background:rgba(82,229,209,.08);border:1px solid rgba(82,229,209,.35)}
+.v12code span{font:600 11px var(--b,sans-serif);color:#b8add9}
+.v12code b{font:800 22px/1 var(--b,sans-serif);letter-spacing:3px;color:#ffe26a;font-variant-numeric:tabular-nums}
+.v12code em{font-style:normal;font:700 10.5px var(--b,sans-serif);color:#c9ffe4;margin-left:auto}
+.v12sec{padding:8px 10px;border-radius:13px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);display:grid;gap:6px}
+.v12sub{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.v12sub b{font:700 12.5px var(--b,sans-serif);color:#eae2ff}
+.v12sub span{font:600 10.5px var(--b,sans-serif);color:#b8add9}
+#v12roster{display:grid;gap:4px;max-height:132px;overflow-y:auto}
+.v12p{display:flex;align-items:center;gap:6px;font:600 12px var(--b,sans-serif);padding:4px 6px;border-radius:9px;background:rgba(255,255,255,.04);flex-wrap:wrap}
+.v12p.me{border:1px solid rgba(82,229,209,.45)}
+.v12p i{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+.v12p b{color:#fbf3ff;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v12p b small{color:#b8add9;font-weight:600}
+.v12p span{font:600 10.5px var(--b,sans-serif);color:#cfc6ea;background:rgba(255,255,255,.07);border-radius:999px;padding:2px 7px}
+.v12p .v12st{color:#c9ffe4;background:rgba(20,70,48,.7)}
+.v12empty{font:500 11.5px/1.45 var(--b,sans-serif);color:#a89fd0;padding:4px 2px}
+#v12log{max-height:124px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;padding:4px 2px;-webkit-overflow-scrolling:touch}
+.v12msg{font:500 12.5px/1.4 var(--b,sans-serif);word-break:break-word}
+.v12msg i{font-style:normal;font-weight:700;margin-right:4px}
+.v12msg.me{align-self:flex-end;max-width:86%;background:rgba(82,229,209,.14);border-radius:10px;padding:3px 8px}
+.v12msg.sys{align-self:center;text-align:center;font:500 11px var(--b,sans-serif);color:#a89fd0}
+.v12foot{font:500 10.5px/1.5 var(--b,sans-serif);color:#a89fd0}
+.v12foot b{color:#cfc6ea}
+
+/* ---- 머리 위 이름표 · 말풍선 오버레이 ---- */
+#v12labels{position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden}
+.v12lab{position:absolute;left:0;top:0;transform:translate(-50%,-100%);display:none;text-align:center;white-space:nowrap;will-change:left,top}
+.v12nm{display:inline-block;background:rgba(14,9,34,.84);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:2px 8px;font:700 11px/1.25 var(--b,sans-serif);color:#fbf3ff;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.v12nm b{font-weight:700}
+.v12nm .v12ico{color:#ffe26a;font-weight:700;margin-left:2px}
+.v12bub{display:inline-block;max-width:190px;white-space:normal;background:rgba(255,255,255,.94);color:#1b1230;font:600 12px/1.3 var(--b,sans-serif);padding:4px 9px;border-radius:12px;margin-bottom:4px;box-shadow:0 2px 8px rgba(0,0,0,.4);word-break:keep-all}
+.v12bub[hidden]{display:none!important}
+.v12lab.self .v12nm{background:rgba(255,180,84,.9);color:#2a1400;border-color:#ffe9b8}
+.v12lab.self .v12bub{background:#fff3c9}
+
+@media (max-width:560px){
+  .v12ov{padding:8px}
+  .v12card{padding:10px;gap:6px;border-radius:15px;max-height:calc(100vh - 12px)}
+  .v12top b{font-size:14.5px}
+  #v12badge{font-size:10px;padding:3px 7px}
+  .v12row input{font-size:15px;padding:7px 9px}
+  .v12b{padding:8px 10px;min-height:34px;font-size:11.5px}
+  .v12code b{font-size:19px}
+  .v12sec{padding:6px 8px}
+  #v12roster{max-height:104px}
+  #v12log{max-height:96px}
+  .v12nm{font-size:10px;padding:2px 6px}
+  .v12bub{font-size:11px;max-width:150px}
+}
+@media (max-height:480px) and (min-aspect-ratio:1/1){
+  .v12ov{padding:5px;align-items:start}
+  .v12card{width:min(720px,100%);padding:7px 9px;gap:4px;max-height:calc(100vh - 8px)}
+  .v12top b{font-size:12.5px}
+  #v12badge{font-size:9.5px;padding:2px 6px}
+  #v12x{font-size:16px;padding:0 6px}
+  .v12b{min-height:27px;padding:4px 8px;font-size:10.5px;border-radius:9px}
+  .v12row input{padding:4px 7px;font-size:13px;border-radius:8px}
+  .v12row label{font-size:10px}
+  #v12roomBox{gap:3px}
+  .v12code{padding:4px 8px;border-radius:9px}
+  .v12code b{font-size:16px}
+  .v12code span{font-size:10px}
+  .v12code em{font-size:9.5px}
+  .v12sec{padding:4px 7px;border-radius:10px;gap:3px}
+  .v12sub b{font-size:11px}.v12sub span{font-size:9.5px}
+  #v12roster{max-height:50px}
+  .v12p{font-size:10.5px;padding:2px 5px}
+  .v12p span{font-size:9px;padding:1px 5px}
+  #v12log{max-height:44px;gap:2px}
+  .v12msg{font-size:11px}
+  .v12empty{font-size:10px;padding:2px}
+  .v12foot{display:none}
+  .v12nm{font-size:9.5px;padding:1px 6px}
+  .v12bub{font-size:10.5px;max-width:140px}
+}
+
+</style>
 <canvas id="cv"></canvas>
 <div id="vign"></div>
 <div id="look"></div>
@@ -894,6 +1015,7 @@ textarea.v8input{min-height:64px;resize:vertical}
       <li><b>📱 튜브 · 바이브그램</b><span>실제 재생되는 영상·내 영상 업로드·좋아요/구독/댓글, 인스타 피드(필터)·스토리 뷰어·DM(입력 중→답장) — 폰 앱</span></li>
       <li><b>🛒 마트 · 편의점</b><span>진짜 구매(가방→먹기/사용) · 훔치기(직원·CCTV·수배·도망) — 📱 폰 「가방」 앱</span></li>
       <li><b>🎱 당구 · 🏋️ 헬스 · 🥊 복싱/MMA</b><span>물리 당구·오픈 대회, 헬스 STR/BULK/STA 성장(3D 몸집 반영), 코치 유료 레슨·챔피언십 토너먼트</span></li>
+      <li><b>👥 v12 멀티플레이 — 방 코드 · 초대 링크 · AI 친구 봇</b><span>우상단 「👥 멀티」 버튼(또는 「명령」 "멀티 열어줘" · "방 만들어" · "친구 봇 불러") — 6자리 방 코드 발급·원클릭 초대 링크 복사(?room= 자동 입장)·방 코드로 참가·닉네임/접속 인원/핑/연결 상태 배지·나가기 · 위치·방향·속도·거인 배율·탑승 상태 실시간 동기화 · 머리 위 이름표/채팅 말풍선 · 날씨/시간·건물 3단계 파괴/복구·폭발/포격/폭격/핵·BRT/기차/지하철/케이블카/항공기 파괴/복구·세력 난투극 동기화 · 3D·2D 아바타 렌더 · 인터넷 웹은 WebRTC P2P, 피클 앱/오프라인은 "오프라인/로컬 모드"(같은 기기 탭·로컬 2인 시뮬 봇)로 안전하게 동작</span></li>
       <li><b>🛫 v11 레오니다 에어베이스 · 🛡️ MBT-1 탱크 · ✈️ 바이퍼 제트 · 💣 썬더 윙 · ☢️ 오메가-X</b><span>도시 남동쪽 외곽 군사 기지(활주로·격납고·관제탑·헬기장·방호벽·경비 초소·경비병) — 탱크 주포 포격(건물 3단계 파괴), 전투기 기관포·유도 미사일(상공 헬기 록온 격추), 폭격기 연속 융단 폭격, 핵폭격기 게임용 SF 버섯구름(원클릭 도시 복구) · 「명령」 "군사기지 가서 탱크 타" 같은 복합 자연어 명령</span></li>
       <li><b>🥊 v10 언더그라운드 링 · 🎧 네온 펄스 클럽</b><span>뒷골목 비밀 계단 지하 격투장(쇠창살 링·관중·심판·1~5라운드 연승 토너먼트·상금/랭킹·경찰 급습 선택) · 상업지구 무알콜 나이트 클럽(DJ 합성 비트·레이저·댄스플로어·VIP·무알콜 드링크·경호원)</span></li>
       <li><b>🕵️ 신디케이트(블랙 크로우·네온 신디케이트) · 🐯 백호파 · 🃏 네온 잭</b><span>아지트 소탕·인질 구출·구역 해방, 조직 도발, 조폭 패싸움·세력 난투극(대치→도발→난투→경찰 출동), 미니맵 구역/이벤트 마커, 중화기·건물 파괴·거인 밟기 대응</span></li>
@@ -923,7 +1045,8 @@ textarea.v8input{min-height:64px;resize:vertical}
 <div id="load"><div><h1>NEON BAY</h1><p id="loadmsg">도시를 짓는 중…</p><div id="loadbar"><b></b></div></div></div>
 
 <script>window.__GTA6_ERR=[];(function(){window.addEventListener("error",function(e){try{window.__GTA6_ERR.push((e.message||"error")+" @@"+(e.filename||"").split("/").pop()+":"+(e.lineno||0));}catch(x){}});window.addEventListener("unhandledrejection",function(e){try{window.__GTA6_ERR.push("promise: "+(e.reason&&e.reason.message||e.reason));}catch(x){}});})();</script>
-<script src="js/vendor/three.min.js?v=20261221b"></script>
+<script src="js/vendor/three.min.js?v=20261221c"></script>
+<script src="js/vendor/peerjs.min.js?v=20261221c"></script>
 <script>
 (function(){"use strict";
 /* ================= core helpers (pure) ================= */
@@ -27833,6 +27956,1621 @@ function v11DesTick(dt) {
   try { v11DesGiantTick(dt); } catch (e) { try { window.__v11desErr = String(e && e.stack || e); } catch (x) { } }
   try { if (V11DES.pending.length) v11DesFlush(); } catch (e) { try { window.__v11desErr2 = String(e && e.stack || e); } catch (x) { } }
 }
+
+
+
+/* ===================== V12 멀티플레이 · 방 코드 · 실시간 동기화 (자동 삽입) ===================== */
+
+/* ---- v12_1_core.js ---- */
+/* =====================================================================
+   V12 ① 코어: 상태 저장(nb2_v12) · 공용 헬퍼 · 멀티 상태 객체 · 월드 이벤트 파이프라인
+   (👥 멀티플레이 — PeerJS/WebRTC 방 코드·초대 링크 + 오프라인/로컬 모드 + AI 친구 봇)
+   ※ 모든 내용은 가상 오픈월드 게임 픽션입니다. 접속한 방 참가자에게만 상태가 전달됩니다.
+   ===================================================================== */
+var V12KEY = 'nb2_v12';
+var V12TAG = '20261221c';
+var V12_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+var V12_PEER_PREFIX = 'vice6-v12-';
+var V12_BC_PREFIX = 'vice6-v12-bc-';
+
+function v12Defaults() {
+  return { ver: 1, nick: '', rooms: 0, joins: 0, chats: 0, events: 0, bots: 0, lastCode: '', lastMode: '' };
+}
+var V12S = v12Defaults();
+function v12Load() {
+  try {
+    var s = localStorage.getItem(V12KEY);
+    if (s) { var o = JSON.parse(s); if (o && o.ver === 1) v9DeepMerge(V12S, o); }
+  } catch (e) { }
+  return V12S;
+}
+function v12Save() { try { localStorage.setItem(V12KEY, JSON.stringify(V12S)); return true; } catch (e) { return false; } }
+var _v12saveT = 0;
+function v12SaveThrottled() { var n = (typeof v11Now === 'function') ? v11Now() : Date.now() / 1000; if (n - _v12saveT > 1.2) { _v12saveT = n; v12Save(); } }
+v12Load();
+
+function v12Clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function v12Esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function v12Pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+function v12R2(v) { return Math.round((+v || 0) * 100) / 100; }
+function v12R1(v) { return Math.round((+v || 0) * 10) / 10; }
+function v12R3(v) { return Math.round((+v || 0) * 1000) / 1000; }
+function v12Uid(p) { return (p || 'p') + Math.random().toString(36).slice(2, 7); }
+function v12Toast(msg) {
+  try { v10Toast(msg); } catch (e) { try { toast(msg); } catch (x) { } }
+}
+function v12SanitizeName(s) {
+  var t = String(s == null ? '' : s).replace(/[<>"'`\\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 12);
+  return t || '플레이어';
+}
+var V12_COLORS = ['#ffb454', '#52e5d1', '#ff5c8a', '#7fb2ff', '#b49cff', '#62e0a0', '#ffe26a', '#ff8a4a'];
+function v12ColorFor(id) {
+  var h = 0, s = String(id || 'x');
+  for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return V12_COLORS[h % V12_COLORS.length];
+}
+var V12_RIDE_ICO = { tank: '🛡️', jet: '✈️', bomber: '🛩️', nuke: '☢️', car: '🚗', bike: '🚲', train: '🚆', subway: '🚇', cable: '🚡', tram: '🚋', heli: '🚁', ski: '⛷️' };
+var V12_RIDE_NAME = { tank: '탱크', jet: '전투기', bomber: '폭격기', nuke: '핵폭격기', car: '차량', bike: '자전거', train: '기차', subway: '지하철', cable: '케이블카', tram: '트램', heli: '헬기', ski: '스키' };
+
+/* ---------- 멀티 상태 객체 (세부 동작은 v12_2_net.js) ---------- */
+var V12NET = {
+  active: false, ready: false, role: 'none', mode: 'offline', transport: 'none',
+  code: '', meId: '', nick: '', connected: false,
+  forceLocal: false, forceP2P: false,
+  peer: null, hostConn: null, conns: [], pendingConns: [], bc: null,
+  bcClient: 'c' + Math.random().toString(36).slice(2, 9),
+  peers: {},      /* host: id -> { id, name, conn, bc, ping, lastSeen, state, ready, joinedAt } */
+  players: {},    /* remote players (excluding self) incl. bots: id -> { id, name, bot, state, bubble, bubbleT, lastSeen, ping } */
+  bots: [], botSeq: 0,
+  roster: [],     /* [{id,name,role,ping,bot,mode,connected,scale,ride}] */
+  chats: [], chatSeq: 0,
+  events: [], evSeq: 0, forceFrom: null,
+  applying: 0, batch: 0,
+  ping: 0, snapT: 0, stT: 0, pingT: 0, uiT: 0, botT: 0,
+  statusText: '오프라인/로컬 모드', lastError: '',
+  startT: 0, connectTimer: null, bcFallTimer: null,
+  signaling: { hostOpened: false, guestOpened: false, hostConn: false, guestConn: false },
+  stats: { snapsSent: 0, snapsRecv: 0, evSent: 0, evRecv: 0, chatsSent: 0, chatsRecv: 0, joins: 0 }
+};
+
+/* ---------- 아바타 렌더 상태 ---------- */
+var V12AV = { built: false, labels: {}, selfLabel: null, meshes: {}, mode: '2d' };
+
+/* ---------- 내 플레이어 상태 샘플 (위치·방향·속도·애니·거인 배율·탑승) ---------- */
+function v12SampleSelf() {
+  try {
+    var h = P.h || 0, spd = 0, y = P.y || 0, rd = '', an = 'stand', hid = 0;
+    var air = (typeof V11AIR !== 'undefined') ? V11AIR.cur : null;
+    if (air && !air.gone) { h = air.h || 0; spd = air.v || 0; y = air.y || 0; rd = air.def.id; an = air.onGround ? 'ride' : 'fly'; }
+    else if (P.mode === 'tank' && P.tank) { h = P.tank.h || P.h; spd = Math.abs(P.tank.v || 0); y = P.tank.y || 0; rd = 'tank'; an = 'ride'; }
+    else if (P.mode === 'drive' && P.veh) { h = P.veh.h || P.h; spd = Math.abs(P.veh.v || 0); y = P.veh.y || 0; rd = 'car'; an = 'ride'; }
+    else if (P.mode === 'ride' || (typeof V9TR !== 'undefined' && V9TR.ride)) { h = P.h || 0; rd = 'train'; an = 'ride'; y = P.y || 0; spd = 12; }
+    else if (typeof V9CAB !== 'undefined' && V9CAB.ride) { h = P.h || 0; rd = 'cable'; an = 'ride'; y = P.y || 0; }
+    else if (P.mode === 'metro' || P.mode === 'tram') { h = P.h || 0; rd = P.mode === 'metro' ? 'subway' : 'tram'; an = 'ride'; y = 0; spd = 14; }
+    else if (typeof V9BIKE !== 'undefined' && V9BIKE.on) { h = P.h || 0; rd = 'bike'; an = 'ride'; spd = V9BIKE.speed || 0; y = P.y || 0; }
+    else if (typeof UG !== 'undefined' && UG.ride) { h = P.h || 0; rd = 'subway'; an = 'ride'; y = 0; spd = 15; }
+    else { h = P.h || 0; spd = Math.hypot(P.vx || 0, P.vz || 0); y = P.y || 0; an = spd > 4.3 ? 'run' : (spd > 0.35 ? 'walk' : 'stand'); }
+    if (P.inside || (typeof INT !== 'undefined' && INT.active) || (typeof WORLD !== 'undefined' && WORLD.cur && WORLD.cur !== 'city')) hid = 1;
+    if (typeof GOD !== 'undefined' && GOD.on) hid = 1;
+    return { x: v12R2(P.x), z: v12R2(P.z), y: v12R2(y), h: v12R3(h), v: v12R1(spd), sc: v12R2((P.look && P.look.scale) || 1), an: an, rd: rd, hid: hid, hp: Math.round(P.hp || 0) };
+  } catch (e) { return { x: 0, z: 0, y: 0, h: 0, v: 0, sc: 1, an: 'stand', rd: '', hid: 1, hp: 0 }; }
+}
+
+/* ---------- 채팅 로그 ---------- */
+function v12ChatAdd(from, name, text, opts) {
+  opts = opts || {};
+  var t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim().slice(0, 90);
+  if (!t) return null;
+  var m = { id: 'c' + (++V12NET.chatSeq), from: from || 'local', name: v12SanitizeName(name || '플레이어'), text: t, ts: Date.now(), self: !!opts.self, sys: !!opts.sys };
+  V12NET.chats.push(m);
+  if (V12NET.chats.length > 60) V12NET.chats.shift();
+  if (!opts.sys) { V12S.chats = (V12S.chats || 0) + 1; v12SaveThrottled(); }
+  try { if (typeof v12UiChatRefresh === 'function') v12UiChatRefresh(); } catch (e) { }
+  return m;
+}
+
+/* ---------- 월드 이벤트 브리프 ---------- */
+function v12EvBrief(ev) {
+  if (!ev) return '';
+  switch (ev.kind) {
+    case 'bld': return '건물#' + ev.i + ' hp ' + Math.round(ev.hp) + (ev.ru ? ' 붕괴' : ev.pa ? ' 외벽붕괴' : (ev.st ? ' 파손' + ev.st : ''));
+    case 'explode': return '폭발 (' + Math.round(ev.x) + ',' + Math.round(ev.z) + ') r' + ev.r;
+    case 'nuke': return '핵폭발 (' + Math.round(ev.x) + ',' + Math.round(ev.z) + ')';
+    case 'restore': return '도시 복구';
+    case 'weather': return '날씨 ' + ev.m;
+    case 'time': return '시간 ' + ev.h + '시';
+    case 'turf': return '세력 난투극 시작';
+    case 'des': return '교통수단 파괴 ' + ev.id;
+    case 'des_restore': return '교통수단 복구';
+    default: return String(ev.kind);
+  }
+}
+
+/* ---------- 월드 이벤트: 로컬 적용 후 전송 (호스트 권한 + 브로드캐스트) ---------- */
+function v12EventFrom() { return V12NET.forceFrom || (V12NET.role === 'guest' ? V12NET.meId : (V12NET.role === 'host' ? (V12NET.meId || 'host') : 'local')); }
+function v12EmitWorld(kind, payload) {
+  try {
+    if (V12NET.applying > 0) return null;
+    var ev = { id: v12EventFrom() + '-' + (++V12NET.evSeq), from: v12EventFrom(), kind: kind, ts: Date.now() };
+    if (payload) for (var k in payload) if (k !== 'id' && k !== 'from' && k !== 'kind' && k !== 'ts') ev[k] = payload[k];
+    V12NET.events.push({ id: ev.id, from: ev.from, kind: ev.kind, ts: ev.ts, brief: v12EvBrief(ev) });
+    if (V12NET.events.length > 80) V12NET.events.shift();
+    V12S.events = (V12S.events || 0) + 1; v12SaveThrottled();
+    try { v12NetDispatchEvent(ev); } catch (e) { }
+    return ev;
+  } catch (e) { return null; }
+}
+
+/* ---------- 원격 월드 이벤트 적용 (applying 가드로 재전송 차단) ---------- */
+function v12ApplyBld(ev) {
+  var i = ev.i | 0, l = null;
+  try { l = BLD.list[i]; } catch (e) { }
+  if (!l) return false;
+  try {
+    if (ev.ru) {
+      if (!l.ruined) {
+        var dmg = Math.max(1, l.hp) + Math.max(1, l.hpMax || 1);
+        damageBuilding(l, dmg, false, null, null, null);
+      }
+      if (l.ruined && (ev.keep || ev.st >= 3 && ev.keep)) l.rebuildAt = CLK.abs + 1e7;
+      return true;
+    }
+    var th = +ev.hp;
+    if (!isFinite(th)) return false;
+    if (th < l.hp - 0.3) damageBuilding(l, l.hp - th, false, null, null, null);
+    else if (th > l.hp) l.hp = Math.min(l.hpMax, th);
+    if (ev.st && (l.stage || 0) < ev.st) l.stage = ev.st;
+    if (ev.pa) l.partial = true;
+    return true;
+  } catch (e) { return false; }
+}
+function v12ApplyEvent(ev) {
+  if (!ev || !ev.kind) return false;
+  V12NET.applying++;
+  try {
+    switch (ev.kind) {
+      case 'bld': return v12ApplyBld(ev);
+      case 'explode': try { explode(+ev.x, +ev.y, +ev.z, +ev.r, +ev.dmg, null, false); } catch (e) { } return true;
+      case 'nuke': try { v11NukeDetonate(+ev.x, +ev.z); } catch (e) { } return true;
+      case 'restore': try { v11CityRestore(); } catch (e) { } return true;
+      case 'weather': try { v9WeatherSet(ev.m, true); } catch (e) { } return true;
+      case 'time': try { setHour(+ev.h); } catch (e) { } return true;
+      case 'turf': try { v10StartTurf(); } catch (e) { } return true;
+      case 'des': try { if (typeof v12ApplyDeadTransport === 'function') v12ApplyDeadTransport(ev.id, true); } catch (e) { } return true;
+      case 'des_restore': try { v11DesRestore(); } catch (e) { } return true;
+      default: return false;
+    }
+  } catch (e) {
+    try { if (NBCFG.errors && NBCFG.errors.length < 30) NBCFG.errors.push('v12Apply ' + (e && e.stack || e)); } catch (x) { }
+  } finally { V12NET.applying--; }
+  return false;
+}
+
+
+/* ---- v12_2_net.js ---- */
+/* =====================================================================
+   V12 ② 네트워크: PeerJS(WebRTC P2P) 방 코드·초대 링크 + BroadcastChannel 로컬 폴백
+   - 호스트가 방 코드(6자리)를 발급하고 접속 인원·로스터·월드 스냅샷의 기준이 된다(호스트 권한).
+   - 상태(위치·방향·속도·애니·거인 배율·탑승)는 10Hz 스냅샷으로 호스트가 브로드캐스트.
+   - 월드 이벤트(날씨/시간/건물 파괴/폭발/핵/교통수단 파괴·복구/세력 난투)는 호스트가 중계.
+   - 외부 통신이 막힌 피클 WebView/오프라인에서는 에러 없이 "오프라인/로컬 모드"로 전환.
+   ===================================================================== */
+
+function v12NowSec() { try { return (typeof tReal === 'number') ? tReal : Date.now() / 1000; } catch (e) { return Date.now() / 1000; } }
+function v12NormCode(c) { return String(c == null ? '' : c).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); }
+function v12GenCode() { var s = ''; for (var i = 0; i < 6; i++) s += V12_CODE_CHARS[Math.floor(Math.random() * V12_CODE_CHARS.length)]; return s; }
+function v12ReadRoomLink() { var m = (location.search || '').match(/[?&]room=([A-Za-z0-9]{4,8})/i); return m ? v12NormCode(m[1]) : ''; }
+function v12NetForcedLocal() {
+  if (V12NET.forceLocal) return true;
+  if (/[?&]net=local/i.test(location.search || '')) return true;
+  try { if (typeof navigator !== 'undefined' && navigator.onLine === false) return true; } catch (e) { }
+  var pr = ''; try { pr = location.protocol; } catch (e) { }
+  if (pr === 'file:' || pr === 'pickle:' || pr === 'pickle-app:') return true;
+  try { if (/pickle/i.test(navigator.userAgent || '')) return true; } catch (e) { }
+  return false;
+}
+function v12NetCanP2P() {
+  return (typeof window.Peer !== 'undefined') && (location.protocol === 'http:' || location.protocol === 'https:') && !v12NetForcedLocal();
+}
+function v12InviteLink() {
+  if (!V12NET.code) return '';
+  try { return location.origin + location.pathname + '?room=' + V12NET.code; } catch (e) { return '?room=' + V12NET.code; }
+}
+function v12CopyInvite() {
+  var link = v12InviteLink(); if (!link) return '';
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { try { var pr = navigator.clipboard.writeText(link); if (pr && pr.catch) pr.catch(function () { }); } catch (e) { } }
+  } catch (e) { }
+  try {
+    var ta = document.createElement('textarea'); ta.value = link; ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) { } ta.remove();
+  } catch (e) { }
+  return link;
+}
+function v12CurrentNick() {
+  try { var el = document.getElementById('v12nick'); if (el && el.value && el.value.trim()) return v12SanitizeName(el.value); } catch (e) { }
+  return v12SanitizeName(V12S.nick || V12NET.nick || '규민');
+}
+
+/* ---------- 상태 초기화 ---------- */
+function v12NetStop() {
+  if (V12NET.connectTimer) { clearTimeout(V12NET.connectTimer); V12NET.connectTimer = null; }
+  if (V12NET.bcFallTimer) { clearTimeout(V12NET.bcFallTimer); V12NET.bcFallTimer = null; }
+  try { if (V12NET.peer) V12NET.peer.destroy(); } catch (e) { }
+  try { if (V12NET.hostConn) V12NET.hostConn.close(); } catch (e) { }
+  (V12NET.conns || []).forEach(function (c) { try { if (c && c.close) c.close(); } catch (e) { } });
+  (V12NET.pendingConns || []).forEach(function (p) { try { if (p.conn) p.conn.close(); } catch (e) { } });
+  try { if (V12NET.bc) V12NET.bc.close(); } catch (e) { }
+  V12NET.peer = null; V12NET.hostConn = null; V12NET.conns = []; V12NET.pendingConns = []; V12NET.bc = null;
+  V12NET.peers = {}; V12NET.players = {}; V12NET.bots = []; V12NET.roster = [];
+  V12NET.role = 'none'; V12NET.mode = 'offline'; V12NET.transport = 'none'; V12NET.code = ''; V12NET.meId = '';
+  V12NET.active = false; V12NET.ready = false; V12NET.connected = false; V12NET.ping = 0; V12NET.lastError = '';
+  V12NET.statusText = '오프라인/로컬 모드';
+  V12NET.chats = []; V12NET.events = []; V12NET.forceFrom = null; V12NET.applying = 0; V12NET.batch = 0;
+  V12NET.snapT = 0; V12NET.stT = 0; V12NET.pingT = 0;
+  V12NET.signaling = { hostOpened: false, guestOpened: false, hostConn: false, guestConn: false, hostConnReq: false };
+  try { if (typeof v12NetClearAvatars === 'function') v12NetClearAvatars(); } catch (e) { }
+}
+
+/* ---------- BroadcastChannel 로컬 폴백 ---------- */
+function v12BcOpen(code, isHost) {
+  try {
+    if (V12NET.bc) { try { V12NET.bc.close(); } catch (e) { } V12NET.bc = null; }
+    if (typeof BroadcastChannel === 'undefined') return false;
+    V12NET.bc = new BroadcastChannel(V12_BC_PREFIX + code);
+    V12NET.bc.onmessage = function (ev) { try { v12BcOnMessage(ev.data); } catch (e) { } };
+    return true;
+  } catch (e) { V12NET.bc = null; return false; }
+}
+function v12BcPost(msg) {
+  if (!V12NET.bc) return;
+  try {
+    var m = {}; for (var k in msg) m[k] = msg[k];
+    m.__c = V12NET.bcClient; m.__h = (V12NET.role === 'host');
+    V12NET.bc.postMessage(m);
+  } catch (e) { }
+}
+function v12BcHostSend(peer, msg) {
+  if (!V12NET.bc) return;
+  try {
+    var m = {}; for (var k in msg) m[k] = msg[k];
+    m.__h = true; m.__to = peer.id; m.__c = V12NET.bcClient;
+    V12NET.bc.postMessage(m);
+  } catch (e) { }
+}
+function v12BcOnMessage(m) {
+  if (!m || m.__c === V12NET.bcClient) return;
+  if (V12NET.role === 'host') {
+    if (m.__h) return;
+    var id = m.__c;
+    var e = V12NET.peers[id];
+    if (!e) e = { id: id, name: '친구', conn: null, bc: true, ping: 0, lastSeen: Date.now(), state: null, ready: false, joinedAt: 0 };
+    v12HostOnGuestMessage(e, m);
+  } else if (V12NET.role === 'guest') {
+    if (!m.__h) return;
+    if (m.__to && m.__to !== V12NET.bcClient && m.__to !== V12NET.meId) return;
+    v12GuestOnHostMessage(m);
+  }
+}
+
+/* ---------- 호스트 → 게스트 전송 ---------- */
+function v12HostSend(peer, msg) {
+  try {
+    if (!peer) return;
+    if (peer.bc) { v12BcHostSend(peer, msg); return; }
+    if (peer.conn && peer.conn.open) peer.conn.send(msg);
+  } catch (e) { }
+}
+function v12HostBroadcast(msg, exceptId) {
+  for (var id in V12NET.peers) {
+    var p = V12NET.peers[id]; if (!p || !p.ready) continue;
+    if (exceptId && id === exceptId) continue;
+    v12HostSend(p, msg);
+  }
+}
+function v12RosterBuild() {
+  var out = [];
+  out.push({ id: V12NET.meId || 'host', name: V12NET.nick || '호스트', role: 'host', bot: false, ping: 0, mode: V12NET.mode, connected: true, host: true });
+  for (var id in V12NET.peers) {
+    var p = V12NET.peers[id]; if (!p || !p.ready) continue;
+    out.push({ id: id, name: p.name || '친구', role: 'guest', bot: false, ping: Math.round(p.ping || 0), mode: p.bc ? 'local' : V12NET.mode, connected: true });
+  }
+  for (var i = 0; i < V12NET.bots.length; i++) {
+    var b = V12NET.bots[i], bp = V12NET.players[b.id];
+    out.push({ id: b.id, name: b.name, role: 'bot', bot: true, ping: 0, mode: '봇', connected: true, local: true, scale: (bp && bp.state) ? bp.state.sc : 1, ride: (bp && bp.state) ? bp.state.rd : '' });
+  }
+  return out;
+}
+
+/* ---------- 원격 플레이어 상태 갱신 ---------- */
+function v12UpdateRemote(id, state, name, botFlag, ping) {
+  if (!id || !state) return;
+  if (V12NET.role !== 'host' && (id === V12NET.meId || id === V12NET.bcClient)) return;
+  if (V12NET.role === 'host' && (id === 'host' || id === V12NET.meId)) return;
+  var pl = V12NET.players[id];
+  if (!pl) { pl = V12NET.players[id] = { id: id, name: name || '친구', bot: false, state: state, lastSeen: Date.now(), ping: 0 }; }
+  pl.state = state; pl.lastSeen = Date.now();
+  if (name) pl.name = name;
+  if (botFlag != null) pl.bot = !!botFlag;
+  if (ping != null) pl.ping = +ping || 0;
+}
+function v12SetBubble(id, text) {
+  if (!text) return;
+  if (id === V12NET.meId || id === 'self') { V12AV.selfBubble = text; V12AV.selfBubbleT = v12NowSec(); return; }
+  var pl = V12NET.players[id];
+  if (pl) { pl.bubble = text; pl.bubbleT = v12NowSec(); }
+}
+
+/* ---------- 호스트: 방 열기 ---------- */
+function v12CreateRoom(nick) {
+  try { if (V12NET.role === 'guest' && V12NET.hostConn) { try { V12NET.hostConn.send({ t: 'bye' }); } catch (e) { } } } catch (e) { }
+  v12NetStop();
+  var n = v12SanitizeName(nick || v12CurrentNick());
+  V12NET.nick = n; V12S.nick = n; v12Save();
+  var code = v12GenCode();
+  V12NET.role = 'host'; V12NET.code = code; V12NET.meId = 'host'; V12NET.active = true; V12NET.connected = true;
+  V12NET.mode = 'connecting'; V12NET.transport = 'none'; V12NET.ready = false; V12NET.lastError = '';
+  V12NET.statusText = '방 여는 중…'; V12NET.startT = Date.now();
+  if (v12NetCanP2P()) v12HostStartPeer(code, 0); else v12HostLocalReady();
+  try { if (typeof v12UiRefresh === 'function') v12UiRefresh(true); } catch (e) { }
+  return { ok: true, code: V12NET.code, mode: V12NET.mode, role: 'host' };
+}
+function v12HostStartPeer(code, tries) {
+  try {
+    var peer = new Peer(V12_PEER_PREFIX + code + '-host', { debug: 0 });
+    V12NET.peer = peer;
+    var opened = false;
+    var timer = setTimeout(function () {
+      if (opened || V12NET.peer !== peer) return;
+      try { peer.destroy(); } catch (e) { }
+      V12NET.peer = null; opened = true;
+      v12HostLocalReady();
+    }, 4200);
+    peer.on('open', function () {
+      if (opened || V12NET.peer !== peer) return;
+      opened = true; clearTimeout(timer);
+      V12NET.signaling.hostOpened = true;
+      V12NET.mode = 'p2p'; V12NET.transport = 'p2p'; V12NET.ready = true;
+      V12NET.statusText = '온라인 P2P · 호스트 · 방 ' + V12NET.code;
+      v12HostOpenBC(); /* 같은 기기 탭은 로컬 채널로도 입장 가능(보조) */
+      v12HostReadyCommon();
+    });
+    peer.on('error', function (e) {
+      if (V12NET.peer !== peer) return;
+      var t = e && e.type;
+      if (!opened) {
+        opened = true; clearTimeout(timer);
+        try { peer.destroy(); } catch (x) { }
+        V12NET.peer = null;
+        if (t === 'unavailable-id' && tries < 2) { V12NET.code = v12GenCode(); V12NET.statusText = '방 코드 다시 발급 중…'; v12HostStartPeer(V12NET.code, tries + 1); return; }
+        V12NET.lastError = '네트워크 오류: ' + t; v12HostLocalReady();
+      } else { V12NET.lastError = '네트워크 오류: ' + t; }
+    });
+    peer.on('connection', function (conn) { V12NET.signaling.hostConnReq = true; v12HostAttachConn(conn); });
+  } catch (e) { v12HostLocalReady(); }
+}
+function v12HostOpenBC() {
+  if (!V12NET.code) return;
+  v12BcOpen(V12NET.code, true);
+}
+function v12HostLocalReady() {
+  if (V12NET.peer) { try { V12NET.peer.destroy(); } catch (e) { } V12NET.peer = null; }
+  V12NET.mode = 'local'; V12NET.transport = 'local'; V12NET.ready = true; V12NET.connected = true;
+  V12NET.statusText = '오프라인/로컬 모드 · 방 ' + V12NET.code;
+  v12HostOpenBC();
+  v12HostReadyCommon();
+}
+function v12HostReadyCommon() {
+  V12S.rooms = (V12S.rooms || 0) + 1; V12S.lastCode = V12NET.code; V12S.lastMode = V12NET.mode; v12Save();
+  v12ChatAdd('sys', '시스템', '👥 방 ' + V12NET.code + ' 이 열렸어요 · ' + (V12NET.mode === 'p2p' ? '온라인 P2P (초대 링크/방 코드로 친구 입장)' : '오프라인/로컬 모드 (같은 기기 탭 연결 · AI 친구 봇)'), { sys: true });
+  v12Toast('👥 방 ' + V12NET.code + ' 준비 완료! (' + (V12NET.mode === 'p2p' ? '온라인 P2P' : '오프라인/로컬 모드') + ')');
+  try { if (typeof v12UiRefresh === 'function') v12UiRefresh(true); } catch (e) { }
+}
+function v12HostAttachConn(conn) {
+  if (V12NET.role !== 'host') return;
+  var entry = { id: conn.peer, name: '친구', conn: conn, bc: false, ping: 0, lastSeen: Date.now(), state: null, ready: false, joinedAt: 0 };
+  V12NET.pendingConns.push(entry);
+  conn.on('open', function () { V12NET.signaling.hostConn = true; entry.lastSeen = Date.now(); });
+  conn.on('data', function (msg) { try { v12HostOnGuestMessage(entry, msg); } catch (e) { } });
+  conn.on('close', function () { try { v12HostDropPeer(entry.id); } catch (e) { } });
+  conn.on('error', function () { });
+  setTimeout(function () {
+    if (entry.ready) return;
+    try { conn.close(); } catch (e) { }
+    V12NET.pendingConns = (V12NET.pendingConns || []).filter(function (x) { return x !== entry; });
+  }, 15000);
+}
+function v12HostDropPeer(id) {
+  var p = V12NET.peers[id]; if (!p) return;
+  try { if (p.conn) p.conn.close(); } catch (e) { }
+  delete V12NET.peers[id];
+  if (V12NET.players[id] && !V12NET.players[id].bot) delete V12NET.players[id];
+  if (p.ready) v12ChatAdd('sys', '시스템', '👋 ' + (p.name || '친구') + ' 님이 나갔어요', { sys: true });
+  if (V12NET.role === 'host') v12HostBroadcast({ t: 'roster', r: v12RosterBuild() });
+  try { if (typeof v12UiRefresh === 'function') v12UiRefresh(true); } catch (e) { }
+}
+function v12HostAfterJoin(entry) {
+  V12NET.stats.joins++;
+  v12ChatAdd('sys', '시스템', '👥 ' + (entry.name || '친구') + ' 님이 입장했어요 (' + (entry.bc ? '로컬' : 'P2P') + ')', { sys: true });
+  v12Toast('👥 ' + (entry.name || '친구') + ' 님이 입장했습니다 (방 ' + V12NET.code + ')');
+  v12HostBroadcast({ t: 'roster', r: v12RosterBuild() });
+  try { if (typeof v12UiRefresh === 'function') v12UiRefresh(true); } catch (e) { }
+}
+function v12HostOnGuestMessage(entry, msg) {
+  if (!msg || !msg.t) return;
+  entry.lastSeen = Date.now();
+  switch (msg.t) {
+    case 'hello': {
+      if (entry.ready) break;
+      entry.name = v12SanitizeName(msg.name);
+      entry.ready = true; entry.joinedAt = Date.now();
+      V12NET.peers[entry.id] = entry;
+      V12NET.pendingConns = (V12NET.pendingConns || []).filter(function (x) { return x !== entry; });
+      v12HostSend(entry, { t: 'welcome', id: entry.id, code: V12NET.code, transport: entry.bc ? 'local' : 'p2p', roster: v12RosterBuild(), world: v12WorldSnapshot() });
+      v12HostAfterJoin(entry);
+      break;
+    }
+    case 'st': if (msg.s && entry.ready) { entry.state = msg.s; v12UpdateRemote(entry.id, msg.s, entry.name); } break;
+    case 'ev_req': {
+      var ev = msg.ev; if (!ev || !ev.kind) break;
+      if (!ev.from) ev.from = entry.id;
+      v12ApplyEvent(ev);
+      V12NET.events.push({ id: ev.id || ('g-' + Date.now()), from: ev.from, kind: ev.kind, ts: Date.now(), brief: v12EvBrief(ev) });
+      if (V12NET.events.length > 80) V12NET.events.shift();
+      V12NET.stats.evRecv++;
+      v12HostBroadcast({ t: 'ev', ev: ev }, entry.id);
+      break;
+    }
+    case 'chat': {
+      var text = String(msg.text == null ? '' : msg.text).replace(/\s+/g, ' ').trim().slice(0, 90); if (!text) break;
+      var fromId = entry.id, nm = entry.name || '친구';
+      v12ChatAdd(fromId, nm, text); v12SetBubble(fromId, text);
+      V12NET.stats.chatsRecv++;
+      v12HostBroadcast({ t: 'chat', from: fromId, name: nm, text: text, ts: Date.now() }, entry.id);
+      break;
+    }
+    case 'ping': v12HostSend(entry, { t: 'pong', ts: msg.ts }); break;
+    case 'pong': { var rtt = Date.now() - (+msg.ts || Date.now()); entry.ping = Math.max(0, rtt); break; }
+    case 'bye': v12HostDropPeer(entry.id); break;
+  }
+}
+
+/* ---------- 게스트: 방 참가 ---------- */
+function v12JoinRoom(code, nick) {
+  code = v12NormCode(code);
+  if (code.length < 4) { V12NET.lastError = '방 코드는 4~6자리예요'; try { if (typeof v12UiRefresh === 'function') v12UiRefresh(true); } catch (e) { } return { ok: false, error: V12NET.lastError }; }
+  v12NetStop();
+  var n = v12SanitizeName(nick || v12CurrentNick());
+  V12NET.nick = n; V12S.nick = n; v12Save();
+  V12NET.role = 'guest'; V12NET.code = code; V12NET.active = true; V12NET.connected = false; V12NET.ready = false;
+  V12NET.meId = 'guest-' + v12Uid('');
+  V12NET.mode = 'connecting'; V12NET.transport = 'none'; V12NET.statusText = '방 ' + code + ' 접속 중…'; V12NET.lastError = ''; V12NET.startT = Date.now();
+  if (v12NetCanP2P()) v12GuestStartPeer(code); else v12GuestStartBC(code, false);
+  try { if (typeof v12UiRefresh === 'function') v12UiRefresh(true); } catch (e) { }
+  return { ok: true, code: code, pending: true };
+}
+function v12GuestStartPeer(code) {
+  try {
+    var peer = new Peer(null, { debug: 0 });
+    V12NET.peer = peer;
+    var done = false;
+    function fallBC() {
+      if (done) return; done = true;
+      if (V12NET.connectTimer) { clearTimeout(V12NET.connectTimer); V12NET.connectTimer = null; }
+      if (V12NET.peer === peer) { try { peer.destroy(); } catch (e) { } V12NET.peer = null; }
+      v12GuestStartBC(code, true);
+    }
+    V12NET.connectTimer = setTimeout(fallBC, 5600);
+    peer.on('open', function (id) {
+      if (done || V12NET.peer !== peer) return;
+      V12NET.signaling.guestOpened = true;
+      V12NET.meId = id;
+      var conn;
+      try { conn = peer.connect(V12_PEER_PREFIX + code + '-host', { reliable: true }); } catch (e) { fallBC(); return; }
+      V12NET.hostConn = conn;
+      if (V12NET.connectTimer) clearTimeout(V12NET.connectTimer);
+      V12NET.connectTimer = setTimeout(fallBC, 5600);
+      conn.on('open', function () {
+        if (done) return; done = true;
+        if (V12NET.connectTimer) { clearTimeout(V12NET.connectTimer); V12NET.connectTimer = null; }
+        V12NET.signaling.guestConn = true;
+        V12NET.connected = true; V12NET.ready = false; V12NET.mode = 'p2p'; V12NET.transport = 'p2p';
+        V12NET.statusText = '연결됨 · 방 ' + code + ' 입장 정보 받는 중…';
+        try { conn.send({ t: 'hello', name: V12NET.nick }); } catch (e) { }
+        v12GuestSendState();
+      });
+      conn.on('data', function (msg) { try { v12GuestOnHostMessage(msg); } catch (e) { } });
+      conn.on('close', function () { if (V12NET.ready) v12GuestHostLost(); });
+      conn.on('error', function () { });
+    });
+    peer.on('error', function (e) {
+      if (done || V12NET.peer !== peer) return;
+      V12NET.lastError = '네트워크: ' + (e && e.type);
+      fallBC();
+    });
+  } catch (e) { v12GuestStartBC(code, true); }
+}
+function v12GuestStartBC(code, afterFallback) {
+  if (!V12NET.active) return;
+  var ok = v12BcOpen(code, false);
+  if (!ok) { v12GuestFail('이 환경에서는 로컬 채널을 열 수 없어요'); return; }
+  V12NET.mode = 'local'; V12NET.transport = 'pending';
+  V12NET.statusText = '오프라인/로컬 모드 · 방 ' + code + ' 확인 중…';
+  try { v12BcPost({ t: 'hello', name: V12NET.nick, __to: 'host' }); } catch (e) { }
+  if (V12NET.bcFallTimer) clearTimeout(V12NET.bcFallTimer);
+  V12NET.bcFallTimer = setTimeout(function () {
+    if (V12NET.ready || V12NET.role !== 'guest') return;
+    v12GuestFail(afterFallback ? '방을 찾을 수 없어요. 코드를 확인하거나 같은 기기에서 방이 열려 있어야 로컬 모드로 들어갈 수 있어요.' : '방을 찾을 수 없어요. 코드를 확인해 주세요.');
+  }, 2400);
+}
+function v12GuestFail(msg) {
+  V12NET.lastError = msg; V12NET.statusText = '연결 실패 — ' + msg;
+  try { if (V12NET.bc) { V12NET.bc.close(); V12NET.bc = null; } } catch (e) { }
+  try { if (V12NET.peer) { V12NET.peer.destroy(); } } catch (e) { }
+  V12NET.peer = null; V12NET.hostConn = null;
+  V12NET.active = false; V12NET.ready = false; V12NET.connected = false; V12NET.role = 'none'; V12NET.mode = 'offline'; V12NET.transport = 'none';
+  v12Toast('⚠️ ' + msg);
+  try { if (typeof v12UiRefresh === 'function') v12UiRefresh(true); } catch (e) { }
+}
+function v12GuestOnHostMessage(msg) {
+  if (!msg || !msg.t) return;
+  switch (msg.t) {
+    case 'welcome': {
+      V12NET.meId = msg.id || V12NET.meId; V12NET.connected = true;
+      V12NET.mode = (msg.transport === 'local') ? 'local' : 'p2p';
+      V12NET.transport = msg.transport || V12NET.mode;
+      if (V12NET.connectTimer) { clearTimeout(V12NET.connectTimer); V12NET.connectTimer = null; }
+      if (V12NET.bcFallTimer) { clearTimeout(V12NET.bcFallTimer); V12NET.bcFallTimer = null; }
+      if (msg.roster) V12NET.roster = msg.roster;
+      if (msg.world) { try { v12ApplyWorldSnapshot(msg.world); } catch (e) { } }
+      V12NET.ready = true; V12NET.active = true;
+      V12NET.statusText = (V12NET.mode === 'local' ? '오프라인/로컬 모드' : '온라인 P2P') + ' · 게스트 · 방 ' + V12NET.code;
+      V12S.joins = (V12S.joins || 0) + 1; V12S.lastCode = V12NET.code; V12S.lastMode = V12NET.mode; v12Save();
+      v12ChatAdd('sys', '시스템', '👥 방 ' + V12NET.code + ' 에 입장했어요 (' + (V12NET.mode === 'local' ? '오프라인/로컬 연결' : 'P2P 연결') + ')', { sys: true });
+      v12Toast('👥 방 ' + V12NET.code + ' 입장 완료!');
+      try { if (typeof v12UiRefresh === 'function') v12UiRefresh(true); } catch (e) { }
+      break;
+    }
+    case 'snap': {
+      V12NET.stats.snapsRecv++;
+      var r = msg.r || []; V12NET.roster = r;
+      var nmap = {}, bmap = {}, pmap = {};
+      r.forEach(function (x) { nmap[x.id] = x.name; bmap[x.id] = !!x.bot; pmap[x.id] = x.ping; });
+      if (msg.h) v12UpdateRemote('host', msg.h, nmap['host'] || '호스트', false, 0);
+      var p = msg.p || {};
+      for (var id in p) { if (id === V12NET.meId) continue; v12UpdateRemote(id, p[id], nmap[id], bmap[id], pmap[id]); }
+      for (var rid in V12NET.players) {
+        var pl = V12NET.players[rid];
+        if (pl.bot && pl.localBot) continue;
+        if (rid === 'host') continue;
+        if (!p[rid]) delete V12NET.players[rid];
+      }
+      break;
+    }
+    case 'roster': if (msg.r) V12NET.roster = msg.r; break;
+    case 'ev': {
+      if (msg.ev && msg.ev.kind) {
+        v12ApplyEvent(msg.ev);
+        V12NET.events.push({ id: msg.ev.id || ('h-' + Date.now()), from: msg.ev.from, kind: msg.ev.kind, ts: Date.now(), brief: v12EvBrief(msg.ev) });
+        if (V12NET.events.length > 80) V12NET.events.shift();
+        V12NET.stats.evRecv++;
+      }
+      break;
+    }
+    case 'chat': {
+      var text = String(msg.text == null ? '' : msg.text).replace(/\s+/g, ' ').trim().slice(0, 90); if (!text) break;
+      var fromId = msg.from || 'host';
+      if (fromId !== V12NET.meId && fromId !== 'host' && !V12NET.players[fromId]) V12NET.players[fromId] = { id: fromId, name: msg.name || '친구', bot: /^bot/.test(fromId), state: null, lastSeen: Date.now(), ping: 0 };
+      v12ChatAdd(fromId, msg.name || '친구', text); v12SetBubble(fromId, text);
+      V12NET.stats.chatsRecv++;
+      break;
+    }
+    case 'ping': v12GuestSendRaw({ t: 'pong', ts: msg.ts }); break;
+    case 'pong': { var rtt = Date.now() - (+msg.ts || Date.now()); V12NET.ping = Math.max(0, rtt); break; }
+    case 'closed': case 'bye': v12GuestHostLost(); break;
+  }
+}
+function v12GuestSendRaw(msg) {
+  if (V12NET.mode === 'local') v12BcPost(msg);
+  else if (V12NET.hostConn && V12NET.hostConn.open) { try { V12NET.hostConn.send(msg); } catch (e) { } }
+}
+function v12GuestHostLost() {
+  try { if (V12NET.hostConn) V12NET.hostConn.close(); } catch (e) { }
+  V12NET.hostConn = null; V12NET.connected = false; V12NET.ready = false;
+  for (var id in V12NET.players) { if (!V12NET.players[id].bot) delete V12NET.players[id]; }
+  V12NET.mode = 'offline'; V12NET.transport = 'offline';
+  V12NET.statusText = '호스트와의 연결이 끊겼어요 · 오프라인/로컬 모드';
+  v12Toast('⚠️ ' + V12NET.statusText);
+  try { if (typeof v12UiRefresh === 'function') v12UiRefresh(true); } catch (e) { }
+}
+function v12LeaveRoom() {
+  try {
+    if (V12NET.role === 'host') { V12NET.roster = []; v12HostBroadcast({ t: 'closed' }); }
+    else if (V12NET.role === 'guest') { v12GuestSendRaw({ t: 'bye' }); }
+  } catch (e) { }
+  var had = V12NET.active;
+  v12NetStop();
+  try { if (typeof v12UiRefresh === 'function') v12UiRefresh(true); } catch (e) { }
+  if (had) v12Toast('👥 멀티 방에서 나왔어요');
+  return true;
+}
+
+/* ---------- 월드 이벤트 전송 (호스트=브로드캐스트, 게스트=호스트에게 요청) ---------- */
+function v12NetDispatchEvent(ev) {
+  if (!V12NET.active) return;
+  if (V12NET.role === 'host') { v12HostBroadcast({ t: 'ev', ev: ev }); V12NET.stats.evSent++; }
+  else if (V12NET.role === 'guest' && V12NET.connected) {
+    if (V12NET.mode === 'local') v12BcPost({ t: 'ev_req', ev: ev, __to: 'host' });
+    else if (V12NET.hostConn && V12NET.hostConn.open) { try { V12NET.hostConn.send({ t: 'ev_req', ev: ev }); } catch (e) { } }
+    V12NET.stats.evSent++;
+  }
+}
+
+/* ---------- 채팅 보내기 ---------- */
+function v12SendChat(text) {
+  var t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim().slice(0, 90);
+  if (!t) return null;
+  var nm = V12NET.nick || v12CurrentNick();
+  var m = v12ChatAdd('self', nm, t, { self: true });
+  V12AV.selfBubble = t; V12AV.selfBubbleT = v12NowSec();
+  if (V12NET.active && (V12NET.role === 'host' || (V12NET.role === 'guest' && V12NET.connected))) {
+    var payload = { t: 'chat', from: V12NET.meId || 'self', name: nm, text: t, ts: Date.now() };
+    if (V12NET.role === 'host') v12HostBroadcast(payload);
+    else v12GuestSendRaw(payload);
+    V12NET.stats.chatsSent++;
+  }
+  return m;
+}
+
+/* ---------- 매 프레임 틱 ---------- */
+function v12GuestSendState() {
+  if (V12NET.role !== 'guest' || !V12NET.connected) return;
+  var s = v12SampleSelf();
+  v12GuestSendRaw({ t: 'st', s: s });
+}
+function v12HostTick(dt) {
+  V12NET.snapT += dt;
+  if (V12NET.snapT >= 0.1) {
+    V12NET.snapT = 0;
+    var hasPeers = false; for (var k in V12NET.peers) { if (V12NET.peers[k].ready) { hasPeers = true; break; } }
+    if (hasPeers || V12NET.bots.length) {
+      var h = v12SampleSelf();
+      var p = {};
+      for (var id in V12NET.peers) { var pr = V12NET.peers[id]; if (pr.ready && pr.state) p[id] = pr.state; }
+      for (var i = 0; i < V12NET.bots.length; i++) { var bp = V12NET.players[V12NET.bots[i].id]; if (bp && bp.state) p[V12NET.bots[i].id] = bp.state; }
+      var snap = { t: 'snap', h: h, p: p, r: v12RosterBuild() };
+      if (hasPeers) { v12HostBroadcast(snap); V12NET.stats.snapsSent++; }
+      V12NET.roster = snap.r;
+    }
+  }
+  V12NET.pingT += dt;
+  if (V12NET.pingT >= 2) {
+    V12NET.pingT = 0; var now = Date.now();
+    for (var id2 in V12NET.peers) { var p2 = V12NET.peers[id2]; if (p2.ready) v12HostSend(p2, { t: 'ping', ts: now }); }
+  }
+  /* 끊긴 피어 정리: 4.5초 넘게 상태가 없으면 제거 (탭 닫힘 등) */
+  V12NET.pruneT = (V12NET.pruneT || 0) + dt;
+  if (V12NET.pruneT >= 0.8) {
+    V12NET.pruneT = 0; var tn = Date.now();
+    for (var pid in V12NET.peers) {
+      var pp = V12NET.peers[pid]; if (!pp) continue;
+      if (pp.bc ? (tn - (pp.lastSeen || 0) > 4500) : (pp.conn && pp.conn.open === false && (tn - (pp.lastSeen || 0) > 4500))) v12HostDropPeer(pid);
+    }
+  }
+}
+function v12GuestTick(dt) {
+  if (!V12NET.connected) return;
+  V12NET.stT += dt;
+  if (V12NET.stT >= 0.1) { V12NET.stT = 0; v12GuestSendState(); }
+  V12NET.pingT += dt;
+  if (V12NET.pingT >= 2) { V12NET.pingT = 0; v12GuestSendRaw({ t: 'ping', ts: Date.now() }); }
+}
+function v12NetTick(dt) {
+  if (V12NET.role === 'host') { try { v12HostTick(dt); } catch (e) { } }
+  else if (V12NET.role === 'guest') { try { v12GuestTick(dt); } catch (e) { } }
+  try { if (typeof v12BotsTick === 'function') v12BotsTick(dt); } catch (e) { }
+}
+
+/* ---------- ?room=XXXXXX 자동 입장 ---------- */
+var V12_LINK_TRIED = false;
+function v12TryAutoLink() {
+  if (V12_LINK_TRIED) return;
+  V12_LINK_TRIED = true;
+  var code = v12ReadRoomLink();
+  if (!code) return;
+  try { if (typeof v12OpenModal === 'function') v12OpenModal(); } catch (e) { }
+  v12Toast('🔗 초대 링크로 방 ' + code + ' 에 접속합니다…');
+  v12JoinRoom(code);
+}
+
+
+/* ---- v12_3_bots.js ---- */
+/* =====================================================================
+   V12 ③ 로컬 2인 시뮬 — AI 친구 봇 (혼자서도 멀티 아바타/채팅/동기화 체험·검증)
+   - 봇은 원격 플레이어와 똑같은 players 파이프라인(스냅샷·아바타·말풍선)을 탄다.
+   - 호스트가 추가한 봇은 스냅샷/채팅으로 게스트 화면에도 그대로 나타난다.
+   - 봇 이벤트(건물 파괴·폭발·날씨 등)는 실제 월드 이벤트 파이프라인을 통해 동기화된다.
+   ===================================================================== */
+function v12NearestBuildingIdx(x, z) {
+  var best = -1, bd = 1e18;
+  try {
+    for (var i = 0; i < BLD.list.length; i++) {
+      var l = BLD.list[i]; if (l.ruined) continue;
+      var cx = (l.fp.x0 + l.fp.x1) / 2, cz = (l.fp.z0 + l.fp.z1) / 2, d = Math.hypot(cx - x, cz - z);
+      if (d < bd) { bd = d; best = i; }
+    }
+  } catch (e) { }
+  return best;
+}
+function v12BotFind(id) {
+  if (!id) return null;
+  for (var i = 0; i < V12NET.bots.length; i++) if (V12NET.bots[i].id === id) return V12NET.bots[i];
+  return V12NET.bots[0] || null;
+}
+function v12BotId(id) { var b = v12BotFind(id); return b ? b.id : null; }
+/* 게스트 화면에는 호스트 봇이 players(스냅샷)로만 존재하므로 players 도 함께 해석 */
+function v12BotPl(id) {
+  if (id && V12NET.players[id] && V12NET.players[id].state) return V12NET.players[id];
+  var b = v12BotFind(id);
+  if (b && V12NET.players[b.id]) return V12NET.players[b.id];
+  if (!id) { for (var k in V12NET.players) { if (/^bot/.test(k) && V12NET.players[k] && V12NET.players[k].state) return V12NET.players[k]; } for (var k2 in V12NET.players) { if (V12NET.players[k2] && V12NET.players[k2].state) return V12NET.players[k2]; } }
+  return null;
+}
+
+function v12AddBot(name) {
+  if (!V12NET.active) {
+    var was = V12NET.forceLocal; V12NET.forceLocal = true;
+    try { v12CreateRoom(V12NET.nick || v12CurrentNick()); } finally { V12NET.forceLocal = was; }
+  }
+  V12NET.botSeq++;
+  var id = 'bot' + V12NET.botSeq + '-' + Math.random().toString(36).slice(2, 5);
+  var nm = v12SanitizeName(name || ('친구 봇' + (V12NET.botSeq > 1 ? ' ' + V12NET.botSeq : '')));
+  var ang = Math.random() * Math.PI * 2, dist = 5 + Math.random() * 3;
+  var bx = v12R2(P.x + Math.cos(ang) * dist), bz = v12R2(P.z + Math.sin(ang) * dist);
+  var by = 0; try { by = floorAt(bx, bz); } catch (e) { }
+  var st = { x: bx, z: bz, y: by, h: v12R3(P.h || 0), v: 0, sc: 1, an: 'stand', rd: '', hid: 0, hp: 100 };
+  var pl = {
+    id: id, name: nm, bot: true, localBot: true, state: st, lastSeen: Date.now(), ping: 0,
+    bubble: '', bubbleT: 0, botTgtX: null, botTgtZ: null, nextT: 0, chatT: v12NowSec() + 10 + Math.random() * 8
+  };
+  V12NET.players[id] = pl;
+  V12NET.bots.push({ id: id, name: nm });
+  V12S.bots = (V12S.bots || 0) + 1; v12SaveThrottled();
+  v12ChatAdd('sys', '시스템', '🤖 ' + nm + ' 이(가) 합류했어요 (AI 친구 봇 · 로컬 2인 시뮬)', { sys: true });
+  if (V12NET.role === 'host') { try { V12NET.roster = v12RosterBuild(); v12HostBroadcast({ t: 'roster', r: V12NET.roster }); } catch (e) { } }
+  try { if (typeof v12UiRefresh === 'function') v12UiRefresh(true); } catch (e) { }
+  return id;
+}
+function v12RemoveBot(id) {
+  var b = v12BotFind(id); if (!b) return false;
+  V12NET.bots = V12NET.bots.filter(function (x) { return x.id !== b.id; });
+  delete V12NET.players[b.id];
+  if (V12NET.role === 'host') { V12NET.roster = v12RosterBuild(); try { v12HostBroadcast({ t: 'roster', r: V12NET.roster }); } catch (e) { } }
+  try { if (typeof v12UiRefresh === 'function') v12UiRefresh(true); } catch (e) { }
+  return true;
+}
+
+/* ---------- 봇 행동 (테스트/체험 API) ---------- */
+function v12BotChat(id, text) {
+  var pl = v12BotPl(id); if (!pl) return null;
+  id = pl.id;
+  var t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim().slice(0, 90);
+  if (!t) return null;
+  pl.bubble = t; pl.bubbleT = v12NowSec();
+  v12ChatAdd(id, pl.name, t);
+  if (V12NET.role === 'host') { v12HostBroadcast({ t: 'chat', from: id, name: pl.name, text: t, ts: Date.now() }); V12NET.stats.chatsSent++; }
+  else if (V12NET.role === 'guest' && V12NET.connected) { v12GuestSendRaw({ t: 'chat', from: V12NET.meId || 'guest', name: pl.name, text: t, ts: Date.now() }); V12NET.stats.chatsSent++; }
+  return t;
+}
+function v12BotGiant(id, scale) {
+  var pl = v12BotPl(id); if (!pl) return null;
+  pl.state.sc = v12R2(Math.max(1, Math.min(40, +scale || 1)));
+  return pl.state.sc;
+}
+function v12BotRide(id, kind) {
+  var pl = v12BotPl(id); if (!pl) return null;
+  kind = String(kind || '');
+  if (!V12_RIDE_ICO[kind]) kind = '';
+  pl.state.rd = kind; pl.state.an = kind ? 'ride' : 'stand'; pl.state.v = kind ? 10 : 0;
+  return pl.state.rd;
+}
+function v12BotMove(id, x, z, y, h) {
+  var pl = v12BotPl(id); if (!pl) return null;
+  pl.state.x = v12R2(x); pl.state.z = v12R2(z);
+  if (y != null) pl.state.y = v12R2(y); else { try { pl.state.y = v12R2(floorAt(pl.state.x, pl.state.z)); } catch (e) { } }
+  if (h != null) pl.state.h = v12R3(h);
+  pl.botTgtX = pl.state.x; pl.botTgtZ = pl.state.z; pl.nextT = v12NowSec() + 3;
+  return pl.state;
+}
+function v12BotEvent(id, kind, payload) {
+  var pl = v12BotPl(id); if (!pl) return null;
+  id = pl.id;
+  payload = payload || {};
+  var s = pl.state, out = null;
+  V12NET.forceFrom = id;
+  try {
+    if (kind === 'bld') {
+      var i = payload.i != null ? (payload.i | 0) : v12NearestBuildingIdx(s.x, s.z);
+      var l = BLD.list[i];
+      if (!l) { out = { err: 'no_building' }; }
+      else if (!l.ruined) {
+        var dmg = payload.dmg != null ? +payload.dmg : Math.max(1, l.hpMax * (payload.frac != null ? +payload.frac : 0.75));
+        damageBuilding(l, dmg, false, (l.fp.x0 + l.fp.x1) / 2, 5, (l.fp.z0 + l.fp.z1) / 2);
+        out = { i: i, hp: Math.round(l.hp), ru: l.ruined ? 1 : 0, pa: l.partial ? 1 : 0, st: l.stage || 0 };
+      } else out = { i: i, ru: 1 };
+    } else if (kind === 'explode') {
+      var x = payload.x != null ? +payload.x : s.x, z = payload.z != null ? +payload.z : s.z;
+      explode(x, payload.y != null ? +payload.y : 1.2, z, payload.r != null ? +payload.r : 9, payload.dmg != null ? +payload.dmg : 220, null, false);
+      out = { x: x, z: z };
+    } else if (kind === 'nuke') {
+      var nx = payload.x != null ? +payload.x : s.x, nz = payload.z != null ? +payload.z : s.z;
+      v11NukeDetonate(nx, nz); out = { x: nx, z: nz };
+    } else if (kind === 'restore') { v11CityRestore(); out = {}; }
+    else if (kind === 'weather') { v9WeatherSet(payload.m || 'rain'); out = { m: (typeof WX !== 'undefined' ? WX.mode : payload.m) }; }
+    else if (kind === 'time') { setHour(payload.h != null ? +payload.h : 22); out = { h: payload.h }; }
+    else if (kind === 'des') { var r = v11DesDestroyNearest(payload.type || 'any'); out = r || {}; }
+    else if (kind === 'des_restore') { v11DesRestore(); out = {}; }
+    else if (kind === 'turf') { v10StartTurf(payload.opts || {}); out = {}; }
+    else out = { err: 'unknown_kind' };
+  } catch (e) { out = { err: String(e && e.message || e) }; }
+  finally { V12NET.forceFrom = null; }
+  return out;
+}
+
+/* ---------- 봇 AI 틱 (호스트/로컬 기준으로 배회) ---------- */
+function v12BotsTick(dt) {
+  if (!V12NET.bots.length) return;
+  var now = v12NowSec();
+  for (var i = 0; i < V12NET.bots.length; i++) {
+    var b = V12NET.bots[i], pl = V12NET.players[b.id]; if (!pl || !pl.state) continue;
+    var s = pl.state;
+    if (s.rd !== 'jet' && s.rd !== 'bomber' && s.rd !== 'nuke' && s.rd !== 'train' && s.rd !== 'subway' && s.rd !== 'cable' && s.an !== 'fly') {
+      if (pl.botTgtX == null || now > pl.nextT || Math.hypot(pl.botTgtX - s.x, pl.botTgtZ - s.z) < 1.1) {
+        var a = Math.random() * Math.PI * 2, d = 4 + Math.random() * 10;
+        pl.botTgtX = v12Clamp((P.x || 0) + Math.cos(a) * d, -290, 290);
+        pl.botTgtZ = v12Clamp((P.z || 0) + Math.sin(a) * d, -290, 290);
+        pl.nextT = now + 3 + Math.random() * 3;
+      }
+      var dx = pl.botTgtX - s.x, dz = pl.botTgtZ - s.z, dl = Math.hypot(dx, dz);
+      if (dl > 0.6) {
+        var sp = (s.sc >= 2) ? 5.5 : 2.6;
+        s.x = v12R2(s.x + dx / dl * sp * dt); s.z = v12R2(s.z + dz / dl * sp * dt);
+        s.v = v12R1(sp); s.an = s.rd ? 'ride' : 'walk';
+        var th = Math.atan2(dx, dz), dh = th - s.h;
+        while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
+        s.h = v12R3(s.h + dh * Math.min(1, dt * 6));
+        try { s.y = v12R2(floorAt(s.x, s.z)); } catch (e) { }
+        s.hid = 0;
+      } else { s.v = 0; if (!s.rd) s.an = 'stand'; }
+    }
+    if (now > pl.chatT) {
+      pl.chatT = now + 14 + Math.random() * 12;
+      v12BotChat(b.id, v12Pick(['안녕! 같이 다니자 ㅋㅋ', '여기 경치 좋다!', '탱크 타고 싶다…', '어디 가는 거야?', '아까 폭발 봤어?! 대박', '나 따라와 봐!', '멀티 방 코드 공유해 줄래?']));
+    }
+    pl.lastSeen = Date.now();
+  }
+}
+
+
+/* ---- v12_4_avatar.js ---- */
+/* =====================================================================
+   V12 ④ 아바타 렌더 — 2D 폴백(캔버스 월드) + 3D(WebGL 메시) + 머리 위 이름표·말풍선(HTML 오버레이)
+   - 다른 플레이어: 위치·방향·거인 배율(scale)·탑승 아이콘·애니메이션 반영
+   - 채팅 말풍선: 보내면 상대 화면 머리 위 말풍선 + 채팅 로그에 동시 표시
+   ===================================================================== */
+var V12_BUB_SEC = 6.5;
+var _v12v3 = null;
+try { if (typeof THREE !== 'undefined') _v12v3 = new THREE.Vector3(); } catch (e) { }
+
+function v12AvDom() {
+  if (V12AV.domReady) return;
+  try {
+    var box = document.getElementById('v12labels');
+    if (!box) { box = document.createElement('div'); box.id = 'v12labels'; document.body.appendChild(box); }
+    V12AV.box = box; V12AV.domReady = true;
+  } catch (e) { }
+}
+function v12AvClearOne(el) { try { if (el && el.parentNode) el.parentNode.removeChild(el); } catch (e) { } }
+function v12NetClearAvatars() {
+  for (var id in V12AV.labels) { v12AvClearOne(V12AV.labels[id]); }
+  V12AV.labels = {};
+  for (var mid in V12AV.meshes) {
+    try { var m = V12AV.meshes[mid]; if (m && m.parent) m.parent.remove(m); } catch (e) { }
+  }
+  V12AV.meshes = {};
+  if (V12AV.selfLabel) { v12AvClearOne(V12AV.selfLabel); V12AV.selfLabel = null; }
+  V12AV.selfBubble = ''; V12AV.selfBubbleT = 0;
+}
+function v12AvLabel(id, name) {
+  v12AvDom(); if (!V12AV.box) return null;
+  var o = V12AV.labels[id];
+  if (!o) {
+    var el = document.createElement('div'); el.className = 'v12lab'; el.setAttribute('data-id', id);
+    el.innerHTML = '<div class="v12bub" hidden></div><div class="v12nm"><span class="v12ico"></span><b></b></div>';
+    V12AV.box.appendChild(el);
+    o = V12AV.labels[id] = { el: el, nm: el.querySelector('.v12nm'), ico: el.querySelector('.v12ico'), b: el.querySelector('b'), bub: el.querySelector('.v12bub'), shown: false, lastTxt: '', lastBub: '' };
+  }
+  var col = v12ColorFor(id);
+  try { o.nm.style.borderColor = col; o.b.style.color = col; } catch (e) { }
+  return o;
+}
+function v12AvMesh(id) {
+  if (typeof THREE === 'undefined' || typeof scene === 'undefined' || !scene || NB2D.on2D) return null;
+  var g = V12AV.meshes[id];
+  if (g) return g;
+  try {
+    var col = new THREE.Color(v12ColorFor(id));
+    g = new THREE.Group();
+    var matBody = new THREE.MeshLambertMaterial({ color: col });
+    var matSkin = new THREE.MeshLambertMaterial({ color: 0xf0c9a0 });
+    var matLeg = new THREE.MeshLambertMaterial({ color: 0x23283f });
+    var matVeh = new THREE.MeshLambertMaterial({ color: 0x3b4a66 });
+    var body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.86, 0.36), matBody); body.position.y = 1.02;
+    var head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), matSkin); head.position.y = 1.68;
+    var nose = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.22), matSkin); nose.position.set(0, 1.66, 0.3);
+    var legL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.26), matLeg); legL.position.set(-0.16, 0.31, 0);
+    var legR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.26), matLeg); legR.position.set(0.16, 0.31, 0);
+    var armL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.6, 0.2), matBody); armL.position.set(-0.42, 1.02, 0);
+    var armR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.6, 0.2), matBody); armR.position.set(0.42, 1.02, 0);
+    var ring = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.08, 6, 24), new THREE.MeshBasicMaterial({ color: col }));
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.08; ring.visible = false;
+    var veh = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.7, 2.7), matVeh); veh.position.y = 0.5; veh.visible = false;
+    var wing = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.16, 1.1), matVeh); wing.position.y = 1.2; wing.visible = false;
+    g.add(body); g.add(head); g.add(nose); g.add(legL); g.add(legR); g.add(armL); g.add(armR); g.add(ring); g.add(veh); g.add(wing);
+    g.userData = { body: body, head: head, legL: legL, legR: legR, armL: armL, armR: armR, ring: ring, veh: veh, wing: wing, matBody: matBody, matVeh: matVeh };
+    scene.add(g);
+    V12AV.meshes[id] = g;
+    return g;
+  } catch (e) { V12AV.lastErr = String(e && e.stack || e); return null; }
+}
+
+/* ---------- 2D 폴백: 월드 좌표계에 원격 아바타 그리기 ---------- */
+function v12DrawAvatars2D(ctx, cx, cz, yaw, ppm, nf) {
+  if (!V12NET.players) return;
+  var W = NB2D.W, H = NB2D.H, R = Math.hypot(W, H) / (2 * ppm) + 20;
+  var ids = Object.keys(V12NET.players); if (!ids.length) return;
+  NB2D.setWorldT(ctx, cx, cz, yaw, ppm);
+  for (var i = 0; i < ids.length; i++) {
+    var id = ids[i], pl = V12NET.players[id]; if (!pl || !pl.state) continue;
+    var s = pl.state; if (s.hid) continue;
+    if (Math.abs(s.x - cx) > R || Math.abs(s.z - cz) > R) continue;
+    var sc = v12Clamp(+s.sc || 1, 1, 40), col = v12ColorFor(id);
+    var r = 0.46 * Math.max(1, sc);
+    ctx.save(); ctx.translate(s.x, s.z);
+    /* 그림자 */
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.arc(0.12, 0.18, r * 1.06, 0, TAU); ctx.fill();
+    /* 탑승 표시 */
+    if (s.rd) {
+      var vw = s.rd === 'car' ? 1.6 : (s.rd === 'bike' ? 0.9 : (s.rd === 'train' || s.rd === 'subway' ? 2.0 : 1.9)), vl = s.rd === 'car' ? 3.2 : (s.rd === 'bike' ? 1.6 : (s.rd === 'jet' ? 4.2 : 4.4));
+      ctx.save(); ctx.rotate(-(s.h || 0));
+      ctx.fillStyle = s.rd === 'tank' ? '#6b7a45' : (s.rd === 'jet' ? '#8fb6ea' : (s.rd === 'bomber' ? '#d0d6df' : (s.rd === 'nuke' ? '#f2e36a' : (s.rd === 'bike' ? '#52e5d1' : '#b06a8a'))));
+      ctx.fillRect(-vw * sc / 2, -vl * sc / 2, vw * sc, vl * sc);
+      ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 0.16; ctx.strokeRect(-vw * sc / 2, -vl * sc / 2, vw * sc, vl * sc);
+      ctx.restore();
+    }
+    /* 방향 삼각형 + 몸통 */
+    ctx.rotate(-(s.h || 0));
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.moveTo(0, r * 1.5); ctx.lineTo(r * 0.9, -r * 0.65); ctx.lineTo(0, -r * 0.2); ctx.lineTo(-r * 0.9, -r * 0.65); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#160c2c'; ctx.lineWidth = Math.max(0.12, r * 0.12); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.52, 0, TAU); ctx.fillStyle = '#fff3e0'; ctx.fill();
+    ctx.restore();
+    /* 거인 배율 강조 링 */
+    if (sc >= 2) {
+      ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = Math.max(0.2, r * 0.08); ctx.beginPath(); ctx.arc(s.x, s.z, r * 1.25, 0, TAU); ctx.stroke(); ctx.restore();
+    }
+  }
+}
+
+/* ---------- 3D: 원격 아바타 메시 업데이트 ---------- */
+function v12Avatars3DTick(dt, t) {
+  if (typeof THREE === 'undefined' || typeof scene === 'undefined' || !scene || NB2D.on2D) return;
+  var city = !(typeof WORLD !== 'undefined' && WORLD.cur && WORLD.cur !== 'city') && !(typeof INT !== 'undefined' && INT.active);
+  var live = {};
+  for (var id in V12NET.players) {
+    var pl = V12NET.players[id]; if (!pl || !pl.state) continue;
+    var s = pl.state; live[id] = 1;
+    var g = v12AvMesh(id); if (!g) continue;
+    var sc = v12Clamp(+s.sc || 1, 1, 40);
+    var vis = city && !s.hid;
+    g.visible = vis;
+    if (!vis) continue;
+    g.position.set(s.x, s.y || 0, s.z);
+    g.rotation.set(0, s.h || 0, 0);
+    g.scale.setScalar(sc);
+    var u = g.userData;
+    var moving = (s.an === 'walk' || s.an === 'run');
+    var spd = s.an === 'run' ? 13 : (moving ? 8 : 0);
+    var sw = moving ? Math.sin(t * spd + (id.length * 1.7)) * 0.55 : 0;
+    if (u.legL) u.legL.rotation.x = sw; if (u.legR) u.legR.rotation.x = -sw;
+    if (u.armL) u.armL.rotation.x = -sw * 0.7; if (u.armR) u.armR.rotation.x = sw * 0.7;
+    if (u.body) u.body.position.y = 1.02 + (moving ? Math.abs(Math.sin(t * spd)) * 0.04 : 0);
+    if (u.head) u.head.position.y = 1.68 + (moving ? Math.abs(Math.sin(t * spd)) * 0.03 : 0);
+    if (u.ring) u.ring.visible = sc >= 2;
+    if (u.veh) { u.veh.visible = !!(s.rd && s.rd !== 'jet' && s.rd !== 'bomber' && s.rd !== 'nuke'); }
+    if (u.wing) { u.wing.visible = !!(s.rd === 'jet' || s.rd === 'bomber' || s.rd === 'nuke'); }
+    if (s.rd === 'jet' || s.rd === 'bomber' || s.rd === 'nuke') { g.rotation.x = -0.12; } else { g.rotation.x = 0; }
+  }
+  for (var mid in V12AV.meshes) {
+    if (!live[mid]) { try { var m = V12AV.meshes[mid]; if (m && m.parent) m.parent.remove(m); } catch (e) { } delete V12AV.meshes[mid]; }
+  }
+}
+
+/* ---------- 머리 위 이름표·말풍선(HTML 오버레이) ---------- */
+function v12AvatarLabels() {
+  v12AvDom(); if (!V12AV.box) return;
+  var W = window.innerWidth || 390, H = window.innerHeight || 700;
+  var twoD = !!NB2D.on2D, now = v12NowSec();
+  var city = !(typeof WORLD !== 'undefined' && WORLD.cur && WORLD.cur !== 'city') && !(typeof INT !== 'undefined' && INT.active);
+  var live = {};
+  for (var id in V12NET.players) {
+    var pl = V12NET.players[id]; if (!pl || !pl.state) continue;
+    var s = pl.state; live[id] = 1;
+    var o = v12AvLabel(id, pl.name); if (!o) continue;
+    var sc = v12Clamp(+s.sc || 1, 1, 40);
+    var topY = (s.y || 0) + (s.rd ? 3.0 : 2.1) * sc + 0.15;
+    var on = city && !s.hid, sx = 0, sy = 0;
+    if (on) {
+      if (twoD) { var p = NB2D.project(s.x, topY, s.z); sx = p[0]; sy = p[1]; }
+      else if (typeof camera !== 'undefined' && camera && _v12v3) {
+        _v12v3.set(s.x, topY, s.z).project(camera);
+        if (_v12v3.z > 1 || _v12v3.z < -1) on = false;
+        sx = (_v12v3.x * 0.5 + 0.5) * W; sy = (-_v12v3.y * 0.5 + 0.5) * H;
+      } else on = false;
+    }
+    if (on && (sx < -60 || sx > W + 60 || sy < -30 || sy > H + 60)) on = false;
+    if (!on) { if (o.shown) { o.el.style.display = 'none'; o.shown = false; } continue; }
+    o.el.style.display = 'block'; o.el.style.left = Math.round(sx) + 'px'; o.el.style.top = Math.round(sy) + 'px';
+    o.shown = true;
+    var ico = (s.rd && V12_RIDE_ICO[s.rd]) ? V12_RIDE_ICO[s.rd] + ' ' : (s.sc >= 2 ? '🗿 ' : '');
+    var txt = (pl.bot ? '🤖 ' : '') + (pl.name || '친구') + ' · ' + (s.sc >= 2 ? '×' + Math.round(s.sc) + ' ' : '') + ico;
+    if (o.lastTxt !== txt) { o.b.textContent = (pl.bot ? '🤖 ' : '') + (pl.name || '친구'); o.ico.textContent = (s.sc >= 2 ? '×' + Math.round(s.sc) + ' ' : '') + ico; o.lastTxt = txt; }
+    var bub = (pl.bubble && (now - (pl.bubbleT || 0)) < V12_BUB_SEC) ? pl.bubble : '';
+    if (bub) { if (o.lastBub !== bub) { o.bub.textContent = bub; o.lastBub = bub; } o.bub.hidden = false; }
+    else if (!o.bub.hidden) { o.bub.hidden = true; o.lastBub = ''; }
+  }
+  for (var lid in V12AV.labels) {
+    if (!live[lid]) { if (V12AV.labels[lid].shown) { V12AV.labels[lid].el.style.display = 'none'; V12AV.labels[lid].shown = false; } }
+  }
+  /* 내 말풍선 */
+  var selfBub = (V12AV.selfBubble && (now - (V12AV.selfBubbleT || 0)) < V12_BUB_SEC) ? V12AV.selfBubble : '';
+  if (selfBub) {
+    if (!V12AV.selfLabel) {
+      var el = document.createElement('div'); el.className = 'v12lab self'; el.innerHTML = '<div class="v12bub"></div><div class="v12nm"><b>나</b></div>';
+      V12AV.box.appendChild(el); V12AV.selfLabel = el;
+      V12AV.selfBub = el.querySelector('.v12bub'); V12AV.selfNm = el.querySelector('.v12nm');
+    }
+    var ssc = v12Clamp((P.look && P.look.scale) || 1, 1, 40);
+    var topY2 = (P.y || 0) + 2.1 * ssc + 0.15, on2 = city, sx2 = 0, sy2 = 0;
+    if (on2) {
+      if (twoD) { var p2 = NB2D.project(P.x, topY2, P.z); sx2 = p2[0]; sy2 = p2[1]; }
+      else if (typeof camera !== 'undefined' && camera && _v12v3) { _v12v3.set(P.x, topY2, P.z).project(camera); if (_v12v3.z > 1 || _v12v3.z < -1) on2 = false; sx2 = (_v12v3.x * 0.5 + 0.5) * W; sy2 = (-_v12v3.y * 0.5 + 0.5) * H; }
+      else on2 = false;
+    }
+    if (on2) { V12AV.selfLabel.style.display = 'block'; V12AV.selfLabel.style.left = Math.round(sx2) + 'px'; V12AV.selfLabel.style.top = Math.round(sy2) + 'px'; V12AV.selfBub.textContent = selfBub; V12AV.selfBub.hidden = false; }
+    else V12AV.selfLabel.style.display = 'none';
+  } else if (V12AV.selfLabel) V12AV.selfLabel.style.display = 'none';
+}
+
+/* ---------- 테스트/진단용 아바타 정보 ---------- */
+function v12AvatarInfo() {
+  var out = { mode: NB2D.on2D ? '2d' : '3d', count: 0, items: [] };
+  for (var id in V12NET.players) {
+    var pl = V12NET.players[id]; if (!pl || !pl.state) continue;
+    var s = pl.state, sc = v12Clamp(+s.sc || 1, 1, 40);
+    var o = V12AV.labels[id], m = V12AV.meshes[id];
+    var g = V12AV.meshes[id];
+    out.items.push({
+      id: id, name: pl.name, bot: !!pl.bot, x: s.x, z: s.z, y: s.y, h: s.h, scale: +s.sc, ride: s.rd || '', anim: s.an || 'stand',
+      bubble: (pl.bubble && (v12NowSec() - (pl.bubbleT || 0)) < V12_BUB_SEC) ? pl.bubble : '',
+      label: !!o, labelShown: !!(o && o.shown), labelText: o ? (o.b.textContent + ' ' + o.ico.textContent) : '',
+      bubbleShown: !!(o && o.bub && !o.bub.hidden), bubbleText: o ? o.bub.textContent : '',
+      mesh3d: !!m, meshVisible: !!(m && m.visible), meshScale: m ? +m.scale.x.toFixed(2) : 0, meshPos: m ? [+m.position.x.toFixed(1), +m.position.y.toFixed(1), +m.position.z.toFixed(1)] : null
+    });
+    out.count++;
+  }
+  out.selfBubble = (V12AV.selfBubble && (v12NowSec() - (V12AV.selfBubbleT || 0)) < V12_BUB_SEC) ? V12AV.selfBubble : '';
+  out.meshErr = V12AV.lastErr || '';
+  try { out.on2D = !!NB2D.on2D; out.world = (typeof WORLD !== 'undefined' ? WORLD.cur : null); out.cam = (typeof camera !== 'undefined' && camera) ? [Math.round(camera.position.x), Math.round(camera.position.y), Math.round(camera.position.z)] : null; } catch (e) { }
+  return out;
+}
+
+
+/* ---- v12_5_ui.js ---- */
+/* =====================================================================
+   V12 ⑤ 멀티 로비 UI — 👥 멀티 버튼 · 방 만들기/참가 · 초대 링크 복사 · 닉네임 ·
+   접속 인원/핑/연결 상태 배지 · 나가기 · 친구 봇 · 채팅 로그
+   ===================================================================== */
+var V12UI = { built: false, open: false, t: 0, lastBadge: '' };
+
+function v12UiInit() {
+  try {
+    if (!V12UI.built) {
+      V12UI.built = true;
+      var tr = document.getElementById('tr');
+      if (tr && !document.getElementById('v12multiBtn')) {
+        var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'hb'; btn.id = 'v12multiBtn'; btn.textContent = '👥 멀티';
+        btn.addEventListener('click', function (ev) { ev.preventDefault(); v12OpenModal(); });
+        var fp = document.getElementById('fpBtn');
+        if (fp && fp.parentNode === tr) fp.insertAdjacentElement('afterend', btn); else tr.appendChild(btn);
+      }
+      if (tr && !document.getElementById('v12hud')) {
+        var h = document.createElement('div'); h.id = 'v12hud'; h.className = 'pill'; h.hidden = true; tr.appendChild(h);
+      }
+      if (!document.getElementById('v12labels')) {
+        var lb = document.createElement('div'); lb.id = 'v12labels'; document.body.appendChild(lb);
+      }
+      if (!document.getElementById('v12ov')) {
+        var ov = document.createElement('div'); ov.id = 'v12ov'; ov.className = 'v12ov'; ov.hidden = true;
+        ov.innerHTML = '' +
+          '<div class="v12card" role="dialog" aria-label="멀티플레이">' +
+          '  <div class="v12top"><b>👥 멀티플레이</b><span id="v12badge">오프라인/로컬 모드</span><button type="button" id="v12x" aria-label="닫기">✕</button></div>' +
+          '  <div class="v12row"><label for="v12nick">닉네임</label><input id="v12nick" type="text" maxlength="12" placeholder="닉네임" autocomplete="off" autocapitalize="off"><button type="button" id="v12create" class="v12b pri">방 만들기</button></div>' +
+          '  <div id="v12roomBox" hidden>' +
+          '    <div class="v12code"><span>방 코드</span><b id="v12code">------</b><em id="v12mode">오프라인/로컬 모드</em></div>' +
+          '    <div class="v12row"><input id="v12link" type="text" readonly><button type="button" id="v12copy" class="v12b cyan">초대 링크 복사</button></div>' +
+          '    <div class="v12row"><button type="button" id="v12bot" class="v12b">🤖 친구 봇 추가</button><button type="button" id="v12leave" class="v12b ghost">나가기</button></div>' +
+          '  </div>' +
+          '  <div class="v12row" id="v12joinBox"><input id="v12codeIn" type="text" maxlength="6" placeholder="방 코드 6자리 (예: K7M2QX)" autocomplete="off" autocapitalize="characters"><button type="button" id="v12join" class="v12b">참가하기</button></div>' +
+          '  <div class="v12sec"><div class="v12sub"><b>접속 중</b><span id="v12count">0명</span></div><div id="v12roster"></div></div>' +
+          '  <div class="v12sec"><div class="v12sub"><b>채팅 · 말풍선</b><span id="v12chatst">오프라인/로컬 모드</span></div><div id="v12log"></div>' +
+          '    <div class="v12row"><input id="v12chIn" type="text" maxlength="90" placeholder="모두에게 보낼 메시지 (머리 위 말풍선 + 채팅 로그)" autocomplete="off"><button type="button" id="v12chSend" class="v12b pri">보내기</button></div></div>' +
+          '  <div class="v12foot">💡 인터넷 웹(GitHub Pages)에서는 <b>방 코드·초대 링크</b>로 친구와 WebRTC P2P 실시간 연결돼요. 피클 앱/오프라인에서는 <b>오프라인/로컬 모드</b>(같은 기기 탭 연결·AI 친구 봇)로 동작합니다.</div>' +
+          '</div>';
+        document.body.appendChild(ov);
+        var g = function (id) { return document.getElementById(id); };
+        g('v12x').addEventListener('click', v12CloseModal);
+        ov.addEventListener('click', function (e) { if (e.target === ov) v12CloseModal(); });
+        g('v12create').addEventListener('click', function () { var r = v12CreateRoom(g('v12nick').value); if (r && r.ok) { try { g('v12codeIn').value = ''; } catch (e) { } } });
+        g('v12join').addEventListener('click', function () { var c = v12NormCode(g('v12codeIn').value); if (c.length < 4) { V12NET.lastError = '방 코드는 4~6자리예요'; v12UiRefresh(true); return; } v12JoinRoom(c, g('v12nick').value); });
+        g('v12codeIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); g('v12join').click(); } });
+        g('v12codeIn').addEventListener('input', function () { g('v12codeIn').value = v12NormCode(g('v12codeIn').value); });
+        g('v12nick').addEventListener('change', function () { var n = v12SanitizeName(g('v12nick').value); g('v12nick').value = n; V12S.nick = n; V12NET.nick = V12NET.active ? V12NET.nick : n; v12Save(); });
+        g('v12copy').addEventListener('click', function () { var l = v12CopyInvite(); var b = g('v12copy'); if (b) { b.textContent = '복사됨 ✓'; setTimeout(function () { try { b.textContent = '초대 링크 복사'; } catch (e) { } }, 1600); } try { g('v12link').select(); } catch (e) { } });
+        g('v12link').addEventListener('click', function () { try { g('v12link').select(); } catch (e) { } });
+        g('v12bot').addEventListener('click', function () { v12AddBot(); });
+        g('v12leave').addEventListener('click', function () { v12LeaveRoom(); });
+        g('v12chSend').addEventListener('click', function () { var inp = g('v12chIn'); var t = inp.value; inp.value = ''; v12SendChat(t); });
+        g('v12chIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); g('v12chSend').click(); } });
+        try { g('v12nick').value = v12SanitizeName(V12S.nick || '규민'); } catch (e) { }
+      }
+      window.addEventListener('keydown', function (e) {
+        try { if (e.key === 'Escape' && V12UI.open) v12CloseModal(); } catch (x) { }
+      });
+      try {
+        window.addEventListener('pagehide', function () {
+          try {
+            if (V12NET.role === 'host') v12HostBroadcast({ t: 'closed' });
+            else if (V12NET.role === 'guest') v12GuestSendRaw({ t: 'bye' });
+          } catch (e) { }
+        });
+      } catch (e) { }
+    }
+    /* v11 원클릭 도시 복구 버튼: 원본 함수 참조 대신 래퍼(v11CityRestore)로 동작하도록 재연결 */
+    var rb = document.getElementById('v11restoreBtn');
+    if (rb && !rb._v12rb) {
+      var nb = rb.cloneNode(true); nb._v12rb = true;
+      try { rb.parentNode.replaceChild(nb, rb); } catch (e) { }
+      nb.addEventListener('click', function (ev) { ev.preventDefault(); try { v11CityRestore(); } catch (e) { } });
+    }
+  } catch (e) { try { if (NBCFG.errors && NBCFG.errors.length < 30) NBCFG.errors.push('v12UiInit ' + (e && e.stack || e)); } catch (x) { } }
+}
+function v12OpenModal() {
+  v12UiInit();
+  var ov = document.getElementById('v12ov'); if (!ov) return;
+  ov.hidden = false; V12UI.open = true;
+  try { var nk = document.getElementById('v12nick'); if (nk && !nk.value) nk.value = v12SanitizeName(V12S.nick || '규민'); } catch (e) { }
+  v12UiRefresh(true);
+}
+function v12CloseModal() {
+  var ov = document.getElementById('v12ov'); if (ov) ov.hidden = true;
+  V12UI.open = false;
+}
+function v12BadgeText() {
+  if (!V12NET.active) { return V12NET.lastError ? ('⚠️ ' + V12NET.lastError) : '오프라인/로컬 모드'; }
+  if (V12NET.mode === 'connecting') return V12NET.statusText || '연결 중…';
+  var m = V12NET.mode === 'p2p' ? '🟢 온라인 P2P' : '🟡 오프라인/로컬 모드';
+  if (V12NET.role === 'host') return m + ' · 호스트 · 방 ' + V12NET.code;
+  if (V12NET.role === 'guest') return m + ' · 게스트' + (V12NET.ping ? ' · 핑 ' + Math.round(V12NET.ping) + 'ms' : '') + ' · 방 ' + V12NET.code;
+  return V12NET.statusText || '오프라인/로컬 모드';
+}
+function v12RosterList() {
+  if (V12NET.role === 'host') { V12NET.roster = v12RosterBuild(); return V12NET.roster; }
+  return V12NET.roster || [];
+}
+function v12UiRenderRoster() {
+  var box = document.getElementById('v12roster'); if (!box) return;
+  var r = v12RosterList(), html = '', me = V12NET.meId;
+  for (var i = 0; i < r.length; i++) {
+    var x = r[i], isMe = (x.id === me) || (V12NET.role === 'host' && x.host);
+    var role = x.bot ? '🤖 봇' : (x.role === 'host' ? '👑 호스트' : '🎮 게스트');
+    var conn = x.bot ? '로컬' : (V12NET.mode === 'p2p' ? '온라인' : '로컬');
+    var ping = x.bot ? '—' : (x.ping ? x.ping + 'ms' : (isMe && V12NET.ping ? Math.round(V12NET.ping) + 'ms' : '측정 중'));
+    var col = v12ColorFor(x.id);
+    html += '<div class="v12p' + (isMe ? ' me' : '') + '"><i style="background:' + col + '"></i><b>' + v12Esc(x.name || '플레이어') + (isMe ? ' <small>(나)</small>' : '') + '</b>' +
+      '<span>' + role + '</span><span class="v12pg">핑 ' + ping + '</span><span class="v12st">' + conn + '</span></div>';
+  }
+  if (!html) html = '<div class="v12empty">아직 접속한 사람이 없어요 — 방을 만들고 초대 링크를 보내 보세요. 혼자면 🤖 친구 봇을 추가!</div>';
+  box.innerHTML = html;
+  var c = document.getElementById('v12count'); if (c) c.textContent = r.length + '명 접속';
+}
+function v12UiRenderChat() {
+  var log = document.getElementById('v12log'); if (!log) return;
+  var arr = V12NET.chats.slice(-30), html = '';
+  for (var i = 0; i < arr.length; i++) {
+    var m = arr[i];
+    if (m.sys) { html += '<div class="v12msg sys">' + v12Esc(m.text) + '</div>'; continue; }
+    var col = m.self ? 'var(--cyan)' : v12ColorFor(m.from);
+    html += '<div class="v12msg' + (m.self ? ' me' : '') + '"><i style="color:' + col + '">' + v12Esc(m.name) + '</i> ' + v12Esc(m.text) + '</div>';
+  }
+  if (!html) html = '<div class="v12empty">아직 채팅이 없어요. 메시지를 보내면 상대 화면 머리 위 말풍선과 여기 로그에 함께 표시돼요.</div>';
+  log.innerHTML = html;
+  try { log.scrollTop = log.scrollHeight; } catch (e) { }
+}
+function v12UiChatRefresh() { try { if (V12UI.open) v12UiRenderChat(); } catch (e) { } }
+
+function v12UiRefresh(force) {
+  try {
+    var btn = document.getElementById('v12multiBtn');
+    if (btn) {
+      var inRoom = !!(V12NET.active && V12NET.ready);
+      btn.classList.toggle('on', inRoom);
+      btn.title = inRoom ? ('멀티 방 ' + V12NET.code + ' · ' + v12BadgeText()) : '👥 멀티플레이 (방 만들기 · 방 코드 입장 · 친구 봇)';
+    }
+    var hud = document.getElementById('v12hud');
+    if (hud) {
+      if (V12NET.active && V12NET.ready) {
+        var n = v12RosterList().length || 1;
+        var modeTxt = V12NET.mode === 'p2p' ? '온라인' : '로컬';
+        var ptxt = V12NET.role === 'guest' ? (V12NET.ping ? ' · 핑 ' + Math.round(V12NET.ping) + 'ms' : '') : (V12NET.role === 'host' ? ' · 호스트' : '');
+        var t = '👥 방 ' + V12NET.code + ' · ' + n + '명 · ' + modeTxt + ptxt;
+        if (hud.textContent !== t) hud.textContent = t;
+        hud.hidden = false;
+      } else if (!hud.hidden) hud.hidden = true;
+    }
+    if (!V12UI.open) return;
+    var badge = document.getElementById('v12badge'), roomBox = document.getElementById('v12roomBox'), joinBox = document.getElementById('v12joinBox');
+    var btxt = v12BadgeText(); if (badge && badge.textContent !== btxt) badge.textContent = btxt;
+    if (badge) badge.className = V12NET.active ? (V12NET.mode === 'p2p' ? 'on' : 'loc') : '';
+    if (roomBox) roomBox.hidden = !V12NET.active;
+    if (joinBox) joinBox.hidden = !!V12NET.active;
+    var codeEl = document.getElementById('v12code'); if (codeEl && V12NET.code) codeEl.textContent = V12NET.code;
+    var modeEl = document.getElementById('v12mode'); if (modeEl) modeEl.textContent = V12NET.active ? (V12NET.mode === 'p2p' ? '🟢 온라인 P2P' : (V12NET.mode === 'connecting' ? '연결 중…' : '🟡 오프라인/로컬 모드')) : '';
+    var link = document.getElementById('v12link'); if (link && document.activeElement !== link) { var lv = V12NET.active ? v12InviteLink() : ''; if (link.value !== lv) link.value = lv; }
+    var cs = document.getElementById('v12chatst'); if (cs) cs.textContent = V12NET.active ? (V12NET.mode === 'p2p' ? '온라인 P2P' : '오프라인/로컬 모드') + (V12NET.role === 'guest' && V12NET.ping ? ' · 핑 ' + Math.round(V12NET.ping) + 'ms' : '') : '오프라인/로컬 모드';
+    v12UiRenderRoster(); v12UiRenderChat();
+  } catch (e) { }
+}
+function v12UiTick(dt) {
+  V12UI.t += dt;
+  if (V12UI.t < 0.35) return;
+  V12UI.t = 0;
+  try { v12UiRefresh(false); } catch (e) { }
+  /* 채팅 로그만 더 자주 갱신(모달 열림 시) */
+  try { if (V12UI.open) v12UiRenderChat(); } catch (e) { }
+}
+
+
+/* ---- v12_6_hooks.js ---- */
+/* =====================================================================
+   V12 ⑥ 통합 훅: 월드 스냅샷 · 게임 이벤트 → 멀티 이벤트 브리지(건물 3단계 파괴/복구 ·
+   폭발/포격/폭격/핵 · 날씨/시간 · 교통수단 파괴/복구 · 세력 난투극) ·
+   stepFrame/2D 렌더/bindUI 훅 · 자연어 명령(멀티 열어줘/방 만들어/친구 봇 불러) · V12X 테스트 API
+   ===================================================================== */
+
+/* ---------- 월드 스냅샷: 새로 들어온 게스트에게 호스트의 현재 월드 상태 전달 ---------- */
+function v12DeadTransportIds() {
+  var ids = [];
+  try { SL.lines.forEach(function (L) { (L.veh || []).forEach(function (V) { if (V.v11dead) ids.push('sl_' + L.id + '_' + V.id); }); }); } catch (e) { }
+  try { V9TR.trains.forEach(function (tr) { if (tr.v11dead) ids.push('v9tr_' + tr.uid); }); } catch (e) { }
+  try { V9CAB.cabs.forEach(function (c, i) { if (c.v11dead) ids.push('cab_' + i); }); } catch (e) { }
+  try { if (HELI.active && HELI.dead) ids.push('heli'); } catch (e) { }
+  try { V11AIR.list.forEach(function (a) { if (a.gone) ids.push('air_' + a.kind + (a.isBase ? 'b' : 'e')); }); } catch (e) { }
+  try { V11DES.airliners.forEach(function (al) { if (al.gone || al.crashed) ids.push(al.id); }); } catch (e) { }
+  try { Object.keys(V11DES.kiosks).forEach(function (k) { ids.push('ugk_' + k.slice(1)); }); } catch (e) { }
+  return ids;
+}
+function v12ApplyDeadTransport(id, rev) {
+  if (!id) return false;
+  try {
+    var list = v11DesTargets();
+    var t = list.filter(function (q) { return q.id === id; })[0];
+    if (t) { v11DesDestroy(t, 'sync'); return true; }
+  } catch (e) { }
+  return false;
+}
+function v12WorldSnapshot() {
+  var w = { hr: 12, wx: 'clear', bld: [], des: [], turf: 0 };
+  try { w.hr = Math.round(CLK.hour * 100) / 100; } catch (e) { }
+  try { w.wx = (typeof WX !== 'undefined' && WX.mode) || 'clear'; } catch (e) { }
+  try {
+    for (var i = 0; i < BLD.list.length; i++) {
+      var l = BLD.list[i];
+      if (l.ruined || l.partial || (l.stage || 0) > 0 || l.hp < l.hpMax - 0.5) w.bld.push({ i: i, hp: Math.round(l.hp * 10) / 10, ru: l.ruined ? 1 : 0, pa: l.partial ? 1 : 0, st: l.stage || 0, keep: (l.rebuildAt > CLK.abs + 100) ? 1 : 0 });
+    }
+  } catch (e) { }
+  try { w.des = v12DeadTransportIds(); } catch (e) { }
+  try { w.turf = (typeof V10TURF !== 'undefined' && V10TURF.cur && V10TURF.cur.phase !== 'done') ? 1 : 0; } catch (e) { }
+  return w;
+}
+function v12ApplyWorldSnapshot(w) {
+  if (!w) return;
+  V12NET.applying++;
+  try {
+    if (w.wx) { try { v9WeatherSet(w.wx, true); } catch (e) { } }
+    if (w.hr != null) { try { setHour(+w.hr); } catch (e) { } }
+    if (w.bld) for (var i = 0; i < w.bld.length; i++) { try { v12ApplyBld(w.bld[i]); } catch (e) { } }
+    if (w.des) for (var j = 0; j < w.des.length; j++) { try { v12ApplyDeadTransport(w.des[j]); } catch (e) { } }
+    if (w.turf) { try { v10StartTurf(); } catch (e) { } }
+  } finally { V12NET.applying--; }
+}
+
+/* ---------- 게임 이벤트 → 멀티 월드 이벤트 브리지 ---------- */
+/* 건물 3단계 파괴/복구 (damageBuilding: 파손 stage1 → 외벽 붕괴 stage2/partial → 완전 붕괴 ruined) */
+var _v12damageBuilding = damageBuilding;
+damageBuilding = function (l, dmg, byPlayer, hx, hy, hz) {
+  var hp0 = l ? l.hp : 0, ru0 = l ? !!l.ruined : false, pa0 = l ? !!l.partial : false;
+  var res = _v12damageBuilding.apply(this, arguments);
+  try {
+    if (l && V12NET.applying === 0 && V12NET.batch === 0 && (l.hp !== hp0 || !!l.ruined !== ru0 || !!l.partial !== pa0)) {
+      var i = BLD.list.indexOf(l);
+      if (i >= 0) v12EmitWorld('bld', { i: i, hp: Math.round(l.hp * 10) / 10, ru: l.ruined ? 1 : 0, pa: l.partial ? 1 : 0, st: l.stage || 0, keep: (l.rebuildAt > CLK.abs + 100) ? 1 : 0 });
+    }
+  } catch (e) { }
+  return res;
+};
+/* 중화기·탱크 주포·폭격·미사일 — 모든 폭발(explode) */
+var _v12explode = explode;
+explode = function (x, y, z, r, dmg, owner, interior) {
+  V12NET.batch++;
+  var res;
+  try { res = _v12explode.apply(this, arguments); }
+  finally { V12NET.batch--; }
+  try {
+    if (!interior && V12NET.applying === 0 && V12NET.batch === 0 && r >= 1.5) {
+      v12EmitWorld('explode', { x: v12R2(x), y: v12R2(y), z: v12R2(z), r: v12R2(r), dmg: Math.round(+dmg || 0) });
+    }
+  } catch (e) { }
+  return res;
+};
+/* 오메가-X 핵폭발 (버섯구름 + 대규모 붕괴) */
+var _v12nukeDet = v11NukeDetonate;
+v11NukeDetonate = function (x, z) {
+  V12NET.batch++;
+  var res;
+  try { res = _v12nukeDet.apply(this, arguments); }
+  finally { V12NET.batch--; }
+  try { if (V12NET.applying === 0 && V12NET.batch === 0) v12EmitWorld('nuke', { x: v12R2(x), z: v12R2(z) }); } catch (e) { }
+  return res;
+};
+/* 도시 복구 (건물·프롭·교통수단·기지 장비 일괄 복원) */
+var _v12restore = v11CityRestore;
+v11CityRestore = function () {
+  V12NET.batch++;
+  var res;
+  try { res = _v12restore.apply(this, arguments); }
+  finally { V12NET.batch--; }
+  try { if (V12NET.applying === 0 && V12NET.batch === 0) v12EmitWorld('restore', {}); } catch (e) { }
+  return res;
+};
+/* BRT·기차·지하철·케이블카·항공기 파괴/복구 */
+var _v12desDestroy = v11DesDestroy;
+v11DesDestroy = function (t, cause) {
+  var res = _v12desDestroy.apply(this, arguments);
+  try { if (res && t && t.id && V12NET.applying === 0 && V12NET.batch === 0) v12EmitWorld('des', { id: t.id, typ: t.type }); } catch (e) { }
+  return res;
+};
+var _v12desRestore = v11DesRestore;
+v11DesRestore = function () {
+  var res = _v12desRestore.apply(this, arguments);
+  try { if (V12NET.applying === 0 && V12NET.batch === 0) v12EmitWorld('des_restore', {}); } catch (e) { }
+  return res;
+};
+/* 날씨 변경 */
+var _v12wx = v9WeatherSet;
+v9WeatherSet = function (m, silent) {
+  var before = ''; try { before = WX.mode; } catch (e) { }
+  var res = _v12wx.apply(this, arguments);
+  try { if (!silent && V12NET.applying === 0 && (typeof WX === 'undefined' || WX.mode !== before)) v12EmitWorld('weather', { m: (typeof WX !== 'undefined' ? WX.mode : m) }); } catch (e) { }
+  return res;
+};
+/* 시간 변경 */
+var _v12setHour = setHour;
+setHour = function (h) {
+  var res = _v12setHour.apply(this, arguments);
+  try { if (V12NET.applying === 0 && started) v12EmitWorld('time', { h: Math.round(CLK.hour * 100) / 100 }); } catch (e) { }
+  return res;
+};
+/* 세력 난투극 시작 */
+var _v12turf = v10StartTurf;
+v10StartTurf = function (opt) {
+  var was = null; try { was = V10TURF.cur; } catch (e) { }
+  var res = _v12turf.apply(this, arguments);
+  try { if (res && res.ok !== false && V12NET.applying === 0 && V12NET.batch === 0 && typeof V10TURF !== 'undefined' && V10TURF.cur && V10TURF.cur !== was) v12EmitWorld('turf', {}); } catch (e) { }
+  return res;
+};
+/* v11/V10X 가 원본 함수 참조를 붙잡고 있던 API 들을 래퍼로 갱신 */
+try { if (window.V11X) { V11X.restore = v11CityRestore; if (V11X.nuke) V11X.nuke.restore = v11CityRestore; if (V11X.des) V11X.des.restore = v11DesRestore; } } catch (e) { }
+try { if (window.V10X && V10X.turf) V10X.turf.start = v10StartTurf; } catch (e) { }
+try { if (window.__NB) __NB.setHour = setHour; } catch (e) { }
+try { if (window.__NB2) __NB2.explode = explode; } catch (e) { }
+
+/* ---------- 프레임/렌더/UI 훅 ---------- */
+function v12Tick(dt) {
+  try { v12UiInit(); } catch (e) { }
+  if (!started) return;
+  try { if (!V12_LINK_TRIED) v12TryAutoLink(); } catch (e) { }
+  try { v12NetTick(dt); } catch (e) { }
+  try { v12UiTick(dt); } catch (e) { }
+  try {
+    var hasP = false; for (var k in V12NET.players) { hasP = true; break; }
+    if (hasP || V12AV.selfBubble) {
+      try { v12Avatars3DTick(dt, tReal); } catch (e) { V12AV.tickErr = String(e && e.stack || e); }
+      try { v12AvatarLabels(); } catch (e) { }
+    }
+  } catch (e) { }
+}
+var _v12stepFrame = stepFrame;
+stepFrame = function (dt, raw) {
+  var r = _v12stepFrame.apply(this, arguments);
+  try { v12Tick(dt); } catch (e) { try { if (NBCFG.errors.length < 30) NBCFG.errors.push('v12Tick ' + (e && e.stack || e)); } catch (x) { } }
+  return r;
+};
+/* 2D 폴백: 원격 아바타를 월드 좌표에 그리기 (v11 2D 래퍼 뒤) */
+var _v12drawCity = v6DrawCityWorld;
+v6DrawCityWorld = function (ctx, cx, cz, yaw, ppm, nf) {
+  var r = _v12drawCity.apply(this, arguments);
+  try {
+    if (!(INT.active || (typeof V9LIBS !== 'undefined' && V9LIBS.inside) || (typeof V10RING !== 'undefined' && V10RING.inside) || (typeof V10CLUB !== 'undefined' && V10CLUB.inside))) {
+      v12DrawAvatars2D(ctx, cx, cz, yaw, ppm, nf);
+    }
+  } catch (e) { }
+  return r;
+};
+/* bindUI: v11UIInit 뒤에 멀티 UI 초기화 */
+var _v12bindUI = bindUI;
+bindUI = function () {
+  var r = _v12bindUI.apply(this, arguments);
+  try { v12UiInit(); } catch (e) { try { NBCFG.errors.push('v12UiInit ' + (e && e.stack || e)); } catch (x) { } }
+  return r;
+};
+
+/* ---------- 자연어 명령: "멀티 열어줘" · "방 만들어" · "친구 봇 불러" ---------- */
+function v12NlExtract(c, ctx, A) {
+  ctx = ctx || {};
+  var s = String(c || '');
+  function add(type, o) { var a = o || {}; a.type = type; A.push(a); }
+  var before = A.length;
+  if (/(방\s*(을|를|) ?(만들|생성|열어|파|개설)|방\s*만들|새\s*방|방\s*개설)/.test(s)) add('v12_room_create', {});
+  else if (/(멀티|멀티플레이|멀티\s*모드|multiplayer|온라인\s*방)/.test(s)) {
+    if (/(열어|켜|시작|보여|하기|할래|플레이|로비|들어|접속)/.test(s)) add('v12_multi_open', {});
+  }
+  if (/(방\s*참가|참가하기|방\s*입장|방에\s*들어|코드로\s*입장|초대\s*(링크|코드).*(입장|참가|들어))/.test(s) && !/방\s*만들/.test(s)) {
+    var m = s.match(/(?:코드|room)\s*[:=]?\s*([A-Za-z0-9]{4,8})/i) || s.match(/\b([A-Za-z0-9]{6})\b/);
+    add('v12_room_join', { code: m ? v12NormCode(m[1]) : null });
+  }
+  if (/(친구\s*봇|봇\s*(불러|추가|소환|데려|만들)|AI\s*친구|친구\s*봇\s*(불러|추가))/.test(s)) add('v12_bot_add', {});
+  if (A.length > before) ctx.v12 = true;
+  return A;
+}
+function v12NlClean(A) {
+  var hasV12 = false, i;
+  for (i = 0; i < A.length; i++) if (A[i] && A[i].type && A[i].type.indexOf('v12_') === 0) hasV12 = true;
+  if (!hasV12) return A;
+  for (i = A.length - 1; i >= 0; i--) {
+    var ty = A[i].type;
+    if (ty.indexOf('v12_') === 0) continue;
+    if (ty === 'summon' || ty === 'travel' || ty === 'brawl' || ty === 'rampage' || ty === 'hour' || ty === 'v9_weather' || ty === 'v9_ruin' ||
+      ty === 'v11_base_go' || ty === 'v11_tank_take' || ty === 'v11_jet_take' || ty === 'v11_bomber_take' || ty === 'v11_nuke_take' || ty === 'v11_restore' || ty === 'rebuild' || ty === 'v11_giant') A.splice(i, 1);
+  }
+  return A;
+}
+var _v12parse = v9NlParseClause;
+v9NlParseClause = function (c, ctx) {
+  var A = _v12parse.apply(this, arguments) || [];
+  try { v12NlExtract(c, ctx, A); v12NlClean(A); } catch (e) { }
+  return A;
+};
+function v12CmdDo(a) {
+  var out = '';
+  try {
+    switch (a.type) {
+      case 'v12_multi_open': {
+        v12OpenModal();
+        out = '👥 멀티플레이 로비를 열었어요! 방 만들기·방 코드 참가·초대 링크 복사·🤖 친구 봇을 고를 수 있어요';
+        break;
+      }
+      case 'v12_room_create': {
+        v12OpenModal();
+        var r = v12CreateRoom();
+        out = '👥 방을 만들었어요! 방 코드 ' + ((r && r.code) || V12NET.code) + ' — 초대 링크를 복사해 친구에게 보내거나 🤖 친구 봇으로 먼저 체험해 보세요';
+        break;
+      }
+      case 'v12_room_join': {
+        v12OpenModal();
+        if (a.code) { v12JoinRoom(a.code); out = '👥 방 ' + v12NormCode(a.code) + ' 에 참가하는 중…'; }
+        else out = '👥 로비에서 방 코드를 입력해 주세요!';
+        break;
+      }
+      case 'v12_bot_add': {
+        var id = v12AddBot();
+        out = id ? '🤖 AI 친구 봇을 불러왔어요! 친구 봇이 옆을 돌아다니고, 거인·탑승·채팅·파괴 이벤트도 함께 동기화돼요' : '⚠️ 친구 봇을 추가하지 못했어요';
+        break;
+      }
+      default: out = '';
+    }
+  } catch (e) { out = '⚠️ 멀티 명령 실행 중 문제가 생겼어요'; }
+  return out;
+}
+var _v12cmdDo = v9CmdDo;
+v9CmdDo = function (a) {
+  if (a && a.type && a.type.indexOf('v12_') === 0) return v12CmdDo(a);
+  return _v12cmdDo.apply(this, arguments);
+};
+try {
+  if (typeof V9_CMD_SUG !== 'undefined') V9_CMD_SUG.unshift(['멀티', '예) "멀티 열어줘" · "방 만들어" · "친구 봇 불러"']);
+} catch (e) { }
+
+/* ---------- 테스트/진단 API ---------- */
+function v12NetStatus() {
+  var peers = 0; for (var id in V12NET.peers) { if (V12NET.peers[id] && V12NET.peers[id].ready) peers++; }
+  return {
+    active: !!V12NET.active, ready: !!V12NET.ready, role: V12NET.role, mode: V12NET.mode, transport: V12NET.transport,
+    code: V12NET.code, meId: V12NET.meId, nick: V12NET.nick, connected: !!V12NET.connected, peers: peers,
+    ping: Math.round(V12NET.ping || 0), badge: v12BadgeText(), statusText: V12NET.statusText, lastError: V12NET.lastError || '',
+    botCount: V12NET.bots.length, remoteCount: Object.keys(V12NET.players).length,
+    signaling: Object.assign({}, V12NET.signaling), stats: Object.assign({}, V12NET.stats)
+  };
+}
+function v12RemotePub() {
+  var out = [];
+  for (var id in V12NET.players) {
+    var pl = V12NET.players[id]; if (!pl || !pl.state) continue;
+    var s = pl.state;
+    out.push({
+      id: id, name: pl.name, bot: !!pl.bot, x: s.x, z: s.z, y: s.y, h: s.h, v: s.v, sc: s.sc, an: s.an, rd: s.rd, hid: !!s.hid, ping: pl.ping || 0,
+      bubble: (pl.bubble && (v12NowSec() - (pl.bubbleT || 0)) < V12_BUB_SEC) ? pl.bubble : ''
+    });
+  }
+  return out;
+}
+window.V12X = {
+  get tag() { return V12TAG; },
+  get state() { return V12S; },
+  save: v12Save,
+  badge: v12BadgeText,
+  net: {
+    open: v12OpenModal, close: v12CloseModal, isOpen: function () { return !!V12UI.open; },
+    readLink: v12ReadRoomLink,
+    createRoom: v12CreateRoom, joinRoom: v12JoinRoom, leave: v12LeaveRoom,
+    invite: v12InviteLink, copyInvite: v12CopyInvite,
+    sendChat: v12SendChat,
+    chats: function () { return V12NET.chats.slice(-30); },
+    events: function () { return V12NET.events.slice(-30); },
+    addBot: v12AddBot, removeBot: v12RemoveBot,
+    bots: function () {
+      return V12NET.bots.map(function (b) {
+        var pl = V12NET.players[b.id];
+        return { id: b.id, name: b.name, state: pl ? JSON.parse(JSON.stringify(pl.state)) : null, bubble: (pl && pl.bubble && (v12NowSec() - (pl.bubbleT || 0)) < V12_BUB_SEC) ? pl.bubble : '' };
+      });
+    },
+    botChat: v12BotChat, botGiant: v12BotGiant, botRide: v12BotRide, botMove: v12BotMove, botEvent: v12BotEvent,
+    status: v12NetStatus,
+    roster: function () { return v12RosterList().map(function (x) { return Object.assign({}, x); }); },
+    remote: v12RemotePub,
+    me: function () { return v12SampleSelf(); },
+    forceLocal: function (v) { V12NET.forceLocal = !!v; return V12NET.forceLocal; },
+    code: function () { return V12NET.code; },
+    transport: function () { return V12NET.mode; },
+    signaling: function () { return Object.assign({}, V12NET.signaling); },
+    stats: function () { return Object.assign({}, V12NET.stats); },
+    worldEvent: function (kind, payload) { return v12EmitWorld(kind, payload || {}); }
+  },
+  render: { avatarInfo: v12AvatarInfo, labelCount: function () { return Object.keys(V12AV.labels).length; }, env: function () { var o = { three: (typeof THREE), scene: (typeof scene), sceneOk: false, meshes: Object.keys(V12AV.meshes).length, tickErr: V12AV.tickErr || '', lastErr: V12AV.lastErr || '' }; try { o.sceneOk = !!(typeof scene !== 'undefined' && scene); } catch (e) { } return o; } },
+  cmd: function (t) { return V9X.cmd(t); },
+  world: { snapshot: v12WorldSnapshot, deadTransports: v12DeadTransportIds },
+  bots: { add: v12AddBot, chat: v12BotChat, giant: v12BotGiant, ride: v12BotRide, move: v12BotMove, event: v12BotEvent, remove: v12RemoveBot }
+};
 
 
 
