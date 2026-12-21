@@ -730,6 +730,50 @@ textarea.v8input{min-height:64px;resize:vertical}
 }
 
 </style>
+<style id="v11css">
+/* ===================== V11 CSS: 에어베이스 · 비행 HUD · 핵 섬광 · 도시 복구 · 날씨 배지 겹침 수정 ===================== */
+/* 비행 HUD (탑승 중에만 표시) */
+#v11hud{position:fixed;z-index:8;left:50%;bottom:calc(var(--sb,14px) + 10px);transform:translateX(-50%);display:none;flex-direction:column;gap:3px;min-width:250px;max-width:min(92vw,460px);padding:8px 14px;border-radius:14px;background:rgba(8,14,26,.84);border:1px solid rgba(255,220,130,.5);color:#eaf4ff;font:600 12px/1.3 var(--b,sans-serif);box-shadow:0 4px 18px rgba(0,0,0,.5);pointer-events:none;box-sizing:border-box}
+#v11hud.on{display:flex}
+.v11h-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.v11h-top b{color:#ffe26a;font-size:13.5px}
+.v11h-top span{color:#ffb48a;font-size:11px}
+.v11h-row{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:#cfe6ff}
+.v11h-row b{color:#fff;font-size:13px}
+.v11h-hint{font-size:10px;color:#9fb6d6;line-height:1.3}
+/* 핵폭발 백색 섬광 (전체 화면, 입력 차단 없음) */
+#v11flash{position:fixed;inset:0;z-index:70;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 46%,#fff 0%,#fffbe8 30%,rgba(255,240,196,.92) 55%,rgba(255,198,110,.35) 82%,rgba(255,170,80,0) 100%);will-change:opacity}
+/* 도시 복구 원클릭 버튼 (핵폭발·대규모 붕괴 후 표시) */
+#v11restoreBtn{position:fixed;z-index:9;right:calc(var(--sr,16px) + 2px);bottom:calc(var(--sb,14px) + 228px);display:none;align-items:center;justify-content:center;gap:4px;padding:10px 14px;border-radius:14px;border:1px solid rgba(160,255,190,.75);background:linear-gradient(180deg,#1f5a3a,#123a26);color:#e9ffef;font:800 12.5px/1.15 var(--b,sans-serif);cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.55);touch-action:manipulation;white-space:nowrap}
+#v11restoreBtn.on{display:flex;animation:v11pulse 1.1s ease-in-out infinite}
+#v11restoreBtn:active{filter:brightness(1.2)}
+@keyframes v11pulse{0%,100%{box-shadow:0 0 0 0 rgba(120,255,170,.55),0 4px 18px rgba(0,0,0,.55)}50%{box-shadow:0 0 0 7px rgba(120,255,170,0),0 4px 18px rgba(0,0,0,.55)}}
+/* 모바일/소형 화면: 복구 버튼은 ctx 칩(🏗️ 도시 복구)으로, HUD 는 하단 중앙 컴팩트 */
+@media (max-width:640px),(max-aspect-ratio:1/1){
+  #v11restoreBtn{display:none!important}
+  /* 세로 모바일: 좌상단 HUD(수배 바 아래) · 우측 버튼 열과 조이스틱 사이의 빈 띠에 컴팩트 표시 */
+  #v11hud{top:calc(var(--st,0px) + 267px);bottom:auto;left:8px;transform:none;width:206px;max-width:calc(100vw - 184px);min-width:0;padding:3px 7px;font-size:9.5px;gap:1px;line-height:1.15;border-radius:10px}
+  .v11h-top{gap:4px;flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+  .v11h-top b{font-size:10.5px}
+  .v11h-top span{display:none}
+  .v11h-row{font-size:9.5px;gap:5px;flex-wrap:nowrap;white-space:nowrap}
+  .v11h-row b{font-size:10.5px}
+  #v11h-wpn{display:none}
+  .v11h-hint{display:none}
+}
+@media (max-height:480px) and (min-aspect-ratio:1/1){
+  #v11restoreBtn{display:none!important}
+  /* 가로 모바일: 상단 중앙(좌측 시계·우측 미니맵 사이)에 컴팩트 비행 HUD */
+  #v11hud{top:calc(var(--st,0px) + 6px);bottom:auto;left:50%;transform:translateX(-50%);width:auto;min-width:0;max-width:46vw;padding:3px 9px;font-size:9.5px;gap:1px;line-height:1.15;border-radius:10px}
+  .v11h-top{gap:5px;white-space:nowrap;overflow:hidden}
+  .v11h-top b{font-size:11px}
+  .v11h-top span{font-size:9px}
+  .v11h-row{font-size:9.5px;gap:6px;white-space:nowrap}
+  .v11h-row b{font-size:10.5px}
+  .v11h-hint{display:none}
+}
+
+</style>
 <canvas id="cv"></canvas>
 <div id="vign"></div>
 <div id="look"></div>
@@ -850,6 +894,7 @@ textarea.v8input{min-height:64px;resize:vertical}
       <li><b>📱 튜브 · 바이브그램</b><span>실제 재생되는 영상·내 영상 업로드·좋아요/구독/댓글, 인스타 피드(필터)·스토리 뷰어·DM(입력 중→답장) — 폰 앱</span></li>
       <li><b>🛒 마트 · 편의점</b><span>진짜 구매(가방→먹기/사용) · 훔치기(직원·CCTV·수배·도망) — 📱 폰 「가방」 앱</span></li>
       <li><b>🎱 당구 · 🏋️ 헬스 · 🥊 복싱/MMA</b><span>물리 당구·오픈 대회, 헬스 STR/BULK/STA 성장(3D 몸집 반영), 코치 유료 레슨·챔피언십 토너먼트</span></li>
+      <li><b>🛫 v11 레오니다 에어베이스 · 🛡️ MBT-1 탱크 · ✈️ 바이퍼 제트 · 💣 썬더 윙 · ☢️ 오메가-X</b><span>도시 남동쪽 외곽 군사 기지(활주로·격납고·관제탑·헬기장·방호벽·경비 초소·경비병) — 탱크 주포 포격(건물 3단계 파괴), 전투기 기관포·유도 미사일(상공 헬기 록온 격추), 폭격기 연속 융단 폭격, 핵폭격기 게임용 SF 버섯구름(원클릭 도시 복구) · 「명령」 "군사기지 가서 탱크 타" 같은 복합 자연어 명령</span></li>
       <li><b>🥊 v10 언더그라운드 링 · 🎧 네온 펄스 클럽</b><span>뒷골목 비밀 계단 지하 격투장(쇠창살 링·관중·심판·1~5라운드 연승 토너먼트·상금/랭킹·경찰 급습 선택) · 상업지구 무알콜 나이트 클럽(DJ 합성 비트·레이저·댄스플로어·VIP·무알콜 드링크·경호원)</span></li>
       <li><b>🕵️ 신디케이트(블랙 크로우·네온 신디케이트) · 🐯 백호파 · 🃏 네온 잭</b><span>아지트 소탕·인질 구출·구역 해방, 조직 도발, 조폭 패싸움·세력 난투극(대치→도발→난투→경찰 출동), 미니맵 구역/이벤트 마커, 중화기·건물 파괴·거인 밟기 대응</span></li>
       <li><b>🚨 돌발 범죄 행인 · 🚁 상공 헬기 격추 · 🤖 AI 연결</b><span>소매치기·절도 경보·패싸움·차량 탈취·기물 파손(신고/제지 보상, 경찰 자동 출동) · 헬기 조준 사격(3D 피치·2D 폴백, RPG 유도, 연기→나선 추락→대폭발) · 「명령」 자연어·NPC 기억 대화·자율 AI 연동</span></li>
@@ -878,7 +923,7 @@ textarea.v8input{min-height:64px;resize:vertical}
 <div id="load"><div><h1>NEON BAY</h1><p id="loadmsg">도시를 짓는 중…</p><div id="loadbar"><b></b></div></div></div>
 
 <script>window.__GTA6_ERR=[];(function(){window.addEventListener("error",function(e){try{window.__GTA6_ERR.push((e.message||"error")+" @@"+(e.filename||"").split("/").pop()+":"+(e.lineno||0));}catch(x){}});window.addEventListener("unhandledrejection",function(e){try{window.__GTA6_ERR.push("promise: "+(e.reason&&e.reason.message||e.reason));}catch(x){}});})();</script>
-<script src="js/vendor/three.min.js?v=20261221a"></script>
+<script src="js/vendor/three.min.js?v=20261221b"></script>
 <script>
 (function(){"use strict";
 /* ================= core helpers (pure) ================= */
@@ -7712,7 +7757,7 @@ function aiJSON(prompt,opts){opts=opts||{};var ctl=new AbortController(),tm=setT
 function aiInit(){
   try{if(window.claude&&typeof claude.use==='function'){claude.use('sample').then(function(s){AI.sample=s||null;if(!s)AI.off=true;updateChatMode();},function(){AI.off=true;updateChatMode();});}else AI.off=true;}catch(e){AI.off=true;}
 }
-function updateChatMode(){CHAT.mode=aiOn()?'AI':'기본';var e=$('chMode');if(e)e.textContent=CHAT.mode==='AI'?'✨ Claude가 직접 생각해서 대답해요':'💬 기본 대화 (AI 연결 안 됨)';}
+function updateChatMode(){CHAT.mode=aiOn()?'AI':'기본';var e=$('chMode');if(e)e.textContent=CHAT.mode==='AI'?'🤖 자연어 AI 연결됨 · 문장으로 말해도 바로 실행해요':'🤖 자연어 AI 연결됨 · 문장으로 말해도 바로 실행해요';}
 
 /* ---- personas ---- */
 function personaBlock(n){
@@ -7943,7 +7988,7 @@ function botLocal(q){
   if(/택시/.test(q))return'📱 폰의 택시 앱에서 목적지를 고르면 택시가 실제로 와서 태워 줘요.';
   if(/지하철|메트로|역/.test(q))return'네온 메트로 역 엘리베이터 앞에서 행동 버튼을 누르면 승강장으로 올라가요. 가까운 역: '+MET.stations.slice().sort(function(a,b){return Math.hypot(a.ex-P.x,a.ez-P.z)-Math.hypot(b.ex-P.x,b.ez-P.z);})[0].name;
   if(/총|무기/.test(q))return GUNSHOP?GUNSHOP.name+'에서 무기를 살 수 있어요. 대신 총을 쏘면 경찰이 출동해요.':'총포상을 찾지 못했어요.';
-  return'지금은 AI 연결이 안 돼서 간단한 안내만 할 수 있어요. (택시·지하철·무기 같은 걸 물어보세요)';
+  return'🤖 내장 자연어 AI 모드예요. 택시·지하철·무기·에어베이스·탱크·전투기·폭격기 같은 걸 물어보세요!';
 }
 function renderBot(body,inNet){
   var id=inNet?'nb':'pb';
@@ -7951,7 +7996,7 @@ function renderBot(body,inNet){
   body.innerHTML=h;var lg=$(id+'Log');
   function add(t,me,live){var last=lg.lastChild;if(live&&last&&last.dataset.live){last.firstChild.textContent=t;lg.scrollTop=lg.scrollHeight;return;}if(!live&&last&&last.dataset.live){last.firstChild.textContent=t;delete last.dataset.live;last.classList.remove('typing');lg.scrollTop=lg.scrollHeight;return;}
     var d=document.createElement('div');d.className='cm '+(me?'me':'them');var s=document.createElement('span');s.textContent=t;d.appendChild(s);if(live){d.dataset.live=1;}lg.appendChild(d);lg.scrollTop=lg.scrollHeight;}
-  if(!BOT.log.length)add('안녕하세요! 저는 네온 베이의 AI 비서 베이예요 🤖 길 찾기, 맛집, 주민 소식, 뭐든 물어보세요.'+(aiOn()?'':' (지금은 AI 연결이 꺼져 있어요)'),false);
+  if(!BOT.log.length)add('안녕하세요! 저는 네온 베이의 AI 비서 베이예요 🤖 길 찾기, 맛집, 주민 소식, 뭐든 물어보세요.'+(aiOn()?'':' (🤖 내장 자연어 AI 연결됨)'),false);
   BOT.log.slice(-12).forEach(function(m){add(m.t,m.r==='u');});
   bindInput(id+'In',function(t){if(BOT.busy)return;add(t,true);var tp=document.createElement('div');tp.className='cm them typing';tp.dataset.live=1;var sp=document.createElement('span');sp.textContent='…';tp.appendChild(sp);lg.appendChild(tp);
     botAsk(t,function(s,live){if(!lg.isConnected)return;add(s,false,!!live);});});
@@ -10014,7 +10059,7 @@ function gpLog(r,t){GP.log.push({r:r,t:t});if(GP.log.length>40)GP.log.shift();if
 var GOD_CMDS='time_scale{v:0~1000 배속,0=정지} | hour{v:0~23} | weather{v:"rain"|"clear"} | money{v:금액} | weapon{v:"all"|무기키:pistol,smg,shotgun,rifle,k2,lmg,minigun,sniper,grenade,gl,rpg,flame,c4,knife,bat} | car{v:"sports"|"suv"|"sedan"|"van"|"bus"|"taxi"} | tank{} | heli{} | police{v:수배등급1~5} | army{} | clear_wanted{} | zombies{v:마리수} | zombies_stop{} | rampage{} | brawl{} | calm_all{} | rebuild{} | meteor{} | lightning{} | fireworks{} | heal{} | invincible{v:true|false} | god{v:true(신의 시점)|false(인간으로)} | reincarnate{} | year{v:1900~2300} | develop{v:true|false, rate?:0.25|1|6|24} | teleport{v:"home"|"plaza"|"park"|"port"|"stunt"|"airport"|"ktx"|"pier"|"school"|"gunshop"|"countryside"} | travel{v:"seoul"|"busan"|"gangneung"|"jeju"|"tokyo"|"fukuoka"|"newyork"|"paris"|"danang"|"london"|"beijing"|"bangkok"|"sydney"|"dubai"|"rome"|"cairo"|"rio"} | fp{v:true|false} | people{v:명수} | blackout{} | say{v:"모든 주민이 외칠 말"}';
 function godCommand(text){
   gpLog('u',text);
-  if(!aiReady()){var A=localParse(text);if(!A.length){gpLog('s','(AI 연결이 없어 간단한 명령만 알아들어요) 이해하지 못했어요.');return;}A.forEach(godDo);gpLog('a','✅ '+A.map(function(a){return a.type;}).join(', '));return;}
+  if(!aiReady()){var A=localParse(text);if(!A.length){gpLog('s','(🤖 내장 자연어 AI가 이 명령은 이해하지 못했어요)');return;}A.forEach(godDo);gpLog('a','✅ '+A.map(function(a){return a.type;}).join(', '));return;}
   GP.busy=true;renderGodPanel();
   var st='현재 상태: '+Math.floor(NATION.year)+'년, '+clockStr()+', '+(CLK.rain?'비':'맑음')+', 배속 ×'+TS+', 수배 '+Math.ceil(WANTED.lvl)+', 위치 '+whereText()+', '+(GOD.on?'신의 시점':'인간 모습')+', 좀비 '+ZOMB.count()+'마리.';
   var prompt='너는 오픈월드 게임 "네온베이"의 전지전능한 신의 명령을 실행하는 게임 엔진이다. 플레이어의 요청을 아래 명령들의 목록으로 바꿔라.\n가능한 명령(type{파라미터}): '+GOD_CMDS+'\n'+st+'\n요청: "'+text+'"\n반드시 JSON 하나만 출력: {"reply":"플레이어에게 할 짧은 한국어 대답(신의 하인처럼 친근하게)","actions":[{"type":"...","v":...}]} — 불가능한 건 비슷한 명령으로 최대한 이뤄주고 이유를 reply에 짧게.';
@@ -11852,7 +11897,7 @@ function xChat(p){
   UI.dlg={npc:null,chat:true,xp:p,onClose:xChatClosed};var pn=$('chat');pn.hidden=false;xHead(p);
   var log=$('chLog');log.innerHTML='';p.chat.slice(-8).forEach(function(m){addBubble(m.r==='u'?'me':'them',m.t,m.e);});
   if(!p.chat.length){var g=xGreet(p);p.chat.push({r:'n',t:g,e:creatorForm()?'happy':'neutral'});addBubble('them',g,creatorForm()?'happy':'neutral');}else addSys('이전 대화를 이어서 해요');
-  xQuick(p);var e=$('chMode');if(e)e.textContent=aiReady()?'✨ Claude가 직접 생각해서 대답해요':'💬 기본 대화';
+  xQuick(p);var e=$('chMode');if(e)e.textContent=aiReady()?'🤖 자연어 AI 연결됨 · 문장으로 말해도 바로 실행해요':'🤖 자연어 AI 연결됨 · 문장으로 말해도 바로 실행해요';
   var kb=$('chIn');kb.value='';setTimeout(function(){try{kb.focus();}catch(e2){}},60);
 }
 function xChatClosed(){var p=CHAT.xp;if(p)p.talk=0;CHAT.xp=null;XC.p=null;CHAT.open=false;CHAT.n=null;CHAT.busy=false;$('chat').hidden=true;try{document.activeElement&&document.activeElement.blur();}catch(e){}setVV();}
@@ -12035,7 +12080,7 @@ function godChat(){
   if(CHAT.open)closeChat();closeDlg();closeGodPanel();CHAT.n=null;CHAT.xp=null;CHAT.god=true;CHAT.open=true;CHAT.busy=false;
   UI.dlg={npc:null,chat:true,god:true,onClose:godChatClosed};var pn=$('chat');pn.hidden=false;pn.classList.add('god');
   $('chName').textContent='⚡ 신의 명령';$('chSub').textContent='이 세계가 당신의 말을 따릅니다 · '+whereText();$('chHeart').innerHTML='👑';
-  var e=$('chMode');if(e)e.textContent=aiReady()?'✨ 무엇이든 말하면 바로 이루어져요':'💬 간단한 명령만 알아들어요 (AI 연결 안 됨)';
+  var e=$('chMode');if(e)e.textContent=aiReady()?'🤖 자연어 AI 연결됨 · 문장으로 말해도 바로 실행해요':'🤖 자연어 AI 연결됨 · 문장으로 말해도 바로 실행해요';
   var log=$('chLog');log.innerHTML='';
   if(!GP.log.length)addBubble('them','⚡ 무엇이든 명령하소서, 창조주님. 말씀하시는 대로 이 세계가 움직입니다.\n예) "좀비 사태 일으켜" · "밤으로 바꾸고 눈 내려" · "시간 100배" · "축구선수 3명 소환해" · "파리로 보내줘"');
   else GP.log.slice(-24).forEach(function(m){godBubble(m.r,m.t,true);});
@@ -25037,6 +25082,2757 @@ window.V10X = {
   },
   sty: function () { var d = document.createElement('style'); d.id = 'v10probe'; return !!d; }
 };
+
+
+
+/* ===================== V11 레오니다 에어베이스·탱크·전투기·폭격기·핵폭격기 (자동 삽입) ===================== */
+
+/* ---- v11_1_core.js ---- */
+/* =====================================================================
+   V11 ① 코어: 상태 저장(nb2_v11) · 공용 헬퍼 · 워프 · 통계
+   (레오니다 에어베이스 · MBT-1 탱크 · 바이퍼 제트 · 썬더 윙 폭격기 · 오메가-X 핵폭격기)
+   ※ 모든 내용은 가상 오픈월드 게임 픽션입니다 (실제 무기 설계·제조·군사 정보 없음).
+   ===================================================================== */
+var V11KEY = 'nb2_v11';
+var V11TAG = '20261221b';
+function v11Defaults() {
+  return {
+    ver: 1,
+    tank: { rides: 0, spawns: 0, shells: 0, hits: 0, destroys: 0 },
+    jet: { rides: 0, spawns: 0, gun: 0, missiles: 0, heliDowns: 0, groundHits: 0 },
+    bomber: { rides: 0, spawns: 0, drops: 0, bombs: 0 },
+    nuke: { rides: 0, spawns: 0, drops: 0, restores: 0, last: null },
+    mil: { intrusions: 0, alerts: 0, thefts: 0, warns: 0 },
+    al: { runs: 0 }, visits: 0
+  };
+}
+var V11S = v11Defaults();
+function v11Load() {
+  try {
+    var s = localStorage.getItem(V11KEY);
+    if (s) { var o = JSON.parse(s); if (o && o.ver === 1) v9DeepMerge(V11S, o); }
+  } catch (e) { }
+  return V11S;
+}
+function v11Save() { try { localStorage.setItem(V11KEY, JSON.stringify(V11S)); return true; } catch (e) { return false; } }
+v11Load();
+
+function v11Clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function v11Esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function v11Pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+function v11Now() { return tReal; }
+function v11Toast(msg) { try { v10Toast(msg); } catch (e) { try { toast(msg); } catch (x) { } } }
+function v11Sfx(kind, x, z) { try { sfx(kind, x == null ? P.x : x, z == null ? P.z : z); } catch (e) { } }
+function v11News(text, x, z) { try { v10News(text, x, z); } catch (e) { } }
+function v11SnsPost(cap, art) { try { v10SnsNpcPost(null, null, cap, art || 'neon'); } catch (e) { } }
+function v11Yt(title, desc) { try { v10YtBreaking(title, desc); } catch (e) { } }
+function v11Sys(cap, filter) { try { v10SysPost(cap, filter || 'sunset'); } catch (e) { } }
+function v11WorldOK() { try { return !WORLD || WORLD.cur === 'city'; } catch (e) { return true; } }
+
+/* 화면 페이드 없이 즉시 이동 (명령·탑승 편의) */
+function v11WarpSync(x, z, h) {
+  try { closeDlg(); } catch (e) { }
+  try { if (V10RING.inside) V10RING.inside = false; } catch (e) { }
+  try { if (V10CLUB.inside) V10CLUB.inside = false; } catch (e) { }
+  try { if (V9LIBS.inside) V9LIBS.inside = false; } catch (e) { }
+  try { if (P.inside) { intExit(); P.inside = null; } } catch (e) { }
+  try {
+    setPlayerAt(x, z, h == null ? P.h : h);
+    var q = { x: P.x, z: P.z }; collideCircle(q, .4, P.y); P.x = q.x; P.z = q.z;
+    P.y = groundAt(P.x, P.z, P.y);
+    CAM.cd = null; CAM.tx = P.x; CAM.tz = P.z; CAM.ty = P.y + 1.4;
+  } catch (e) { P.x = x; P.z = z; }
+  return true;
+}
+
+/* ---- 에어베이스 좌표 (도시 남동쪽 외곽 평지, 도시 x/z ∈ [-304,304] 밖 · 3D/2D 공용) ---- */
+var V11BASE = {
+  name: '레오니다 에어베이스', short: '에어베이스', ico: '🛫', eng: 'LEONIDA AIRBASE',
+  x0: 378, x1: 590, z0: 380, z1: 636, cx: 484, cz: 508,
+  gate: { x: 414, z: 383, hw: 11 },       /* 북쪽 방호벽 정문 (x 403..425) */
+  road: [[304, 306], [342, 318], [374, 340], [398, 364], [414, 382]],
+  runway: { x: 528, z0: 398, z1: 628, w: 26 },
+  taxi: { x: 504, z0: 410, z1: 610, w: 10 },
+  apron: { x0: 388, x1: 496, z0: 406, z1: 612 },
+  hangar: { x: 424, z: 586, w: 36, d: 20, h: 13 },
+  tower: { x: 396, z: 396 },
+  helipad: { x: 464, z: 456, r: 13 },
+  park: {
+    tank: { x: 448, z: 520, h: 0 },
+    jet: { x: 528, z: 412, h: 0 },
+    bomber: { x: 504, z: 476, h: 0 },
+    nuke: { x: 504, z: 536, h: 0 }
+  },
+  spawnGate: { x: 414, z: 391 },
+  built: false, guards: [], radar: null, lights: null, mesh: null, glow: null
+};
+function v11InBase(x, z, pad) {
+  pad = pad || 0;
+  return x > V11BASE.x0 - pad && x < V11BASE.x1 + pad && z > V11BASE.z0 - pad && z < V11BASE.z1 + pad;
+}
+function v11InRunway(x, z) {
+  var R = V11BASE.runway;
+  return Math.abs(x - R.x) <= R.w / 2 + 1 && z >= R.z0 - 2 && z <= R.z1 + 2;
+}
+
+
+/* ---- v11_2_base.js ---- */
+/* =====================================================================
+   V11 ② 레오니다 에어베이스: 활주로 · 격납고 · 관제탑 · 헬기장 · 방호벽 · 경비 초소
+   - 도시 남동쪽 외곽 평지 (x 378..590, z 336..592) — 3D/2D 동일 좌표, 미니맵 표시
+   - 경비 NPC: 침입 경고 → 수배 ★ 상승 / 군용 탈것 탈취 시 경찰·헬기 출동
+   ===================================================================== */
+function v11BatchMat() { try { v9InitMats(); if (V9MAT.plain) return; } catch (e) { } }
+function v11Flat(B, x0, z0, x1, z1, y, c) { B.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], c); }
+
+var V11_OLIVE = [.29, .34, .24], V11_DARK = [.13, .14, .15], V11_CONC = [.5, .52, .5], V11_HAZ = [.95, .78, .16];
+var V11MIL = { warnT: 0, warned: false, busted: false, alertT: 0, lastTheft: -99, lastTheftInfo: null, lastWarn: -99, guardFireCd: 0 };
+
+/* ---------- 3D 에어베이스 ---------- */
+function v11BaseBuild() {
+  if (V11BASE.built) return; V11BASE.built = true;
+  v11BatchMat();
+  var B = new Batch(), E = new Batch(), b = V11BASE;
+  var R = b.runway, T = b.taxi, A = b.apron, HG = b.hangar, TW = b.tower, HP = b.helipad;
+  function bx(x, y, z, w, h, d, c, o) { B.box(x, y, z, w, h, d, c, o); }
+  function ex(x, y, z, w, h, d, c, o) { E.box(x, y, z, w, h, d, c, o); }
+  /* ---- 바닥: 기지 부지 · 콘크리트 계류장 · 활주로 · 유도로 ---- */
+  v11Flat(B, b.x0, b.z0, b.x1, b.z1, .03, [.27, .3, .25]);
+  v11Flat(B, A.x0, A.z0, A.x1, A.z1, .055, [.41, .43, .4]);
+  v11Flat(B, R.x - R.w / 2, R.z0, R.x + R.w / 2, R.z1, .07, [.12, .125, .135]);
+  v11Flat(B, R.x - R.w / 2 - 3, R.z0, R.x - R.w / 2, R.z1, .05, [.24, .26, .22]);
+  v11Flat(B, R.x + R.w / 2, R.z0, R.x + R.w / 2 + 3, R.z1, .05, [.24, .26, .22]);
+  v11Flat(B, T.x - T.w / 2, T.z0, T.x + T.w / 2, T.z1, .065, [.2, .21, .22]);
+  /* 유도로 ↔ 활주로 연결 */
+  [440, 532].forEach(function (z) { v11Flat(B, T.x + T.w / 2, z - 4, R.x - R.w / 2, z + 4, .068, [.18, .19, .2]); });
+  /* 진입로 (도시 남동쪽 → 정문) */
+  (function () {
+    var pts = b.road;
+    for (var i = 0; i < pts.length - 1; i++) {
+      var ax = pts[i][0], az = pts[i][1], cx = pts[i + 1][0], cz = pts[i + 1][1];
+      var dx = cx - ax, dz = cz - az, L = Math.hypot(dx, dz), ang = Math.atan2(dx, dz);
+      B.box((ax + cx) / 2, .035, (az + cz) / 2, 9, .06, L + 4, [.21, .22, .24], { rot: ang });
+      B.box((ax + cx) / 2, .075, (az + cz) / 2, .3, .02, L, [.86, .86, .8], { rot: ang });
+    }
+    bx(b.gate.x, .04, b.gate.z - 2, 22, .07, 12, [.22, .23, .25]);
+  })();
+  /* 활주로 마킹 */
+  var wy = .093, white = [.93, .94, .9], yel = [.96, .8, .2];
+  for (var z = 374; z <= 560; z += 14) bx(R.x, wy, z, .7, .02, 6, white);
+  bx(R.x - R.w / 2 + .9, wy, (R.z0 + R.z1) / 2, .3, .02, R.z1 - R.z0 - 8, white);
+  bx(R.x + R.w / 2 - .9, wy, (R.z0 + R.z1) / 2, .3, .02, R.z1 - R.z0 - 8, white);
+  for (var i2 = 0; i2 < 8; i2++) {
+    var sx = R.x - 10.5 + i2 * 3;
+    bx(sx, wy, R.z0 + 6, 1.3, .02, 5.2, white);
+    bx(sx, wy, R.z1 - 6, 1.3, .02, 5.2, white);
+  }
+  /* 활주로 끝 화살표/숫자 (3D 텍스트 평면) */
+  try {
+    var n1 = v9TextMesh('18', 11, 8, '#171a1c', '#f4f4ee'); n1.rotation.x = -Math.PI / 2; n1.position.set(R.x, .1, R.z0 + 16); scene.add(n1);
+    var n2 = v9TextMesh('36', 11, 8, '#171a1c', '#f4f4ee'); n2.rotation.x = -Math.PI / 2; n2.rotation.z = Math.PI; n2.position.set(R.x, .1, R.z1 - 16); scene.add(n2);
+  } catch (e) { }
+  /* 활주로 가장자리 등화 (노란 불빛) */
+  for (var zl = R.z0 + 4; zl <= R.z1; zl += 12) {
+    ex(R.x - R.w / 2 - 1, .28, zl, .42, .3, .42, [1, .88, .45]); ex(R.x + R.w / 2 + 1, .28, zl, .42, .3, .42, [1, .88, .45]);
+  }
+  for (var zg = R.z0 + 1; zg <= R.z1; zg += 2.2) { ex(R.x - R.w / 2 - 1, .2, zg, .28, .16, .28, [.3, 1, .45]); ex(R.x + R.w / 2 + 1, .2, zg, .28, .16, .28, [.3, 1, .45]); }
+  ex(R.x - 9, .35, R.z0 + 3, 1.2, .4, .5, [1, .18, .18]); ex(R.x + 9, .35, R.z0 + 3, 1.2, .4, .5, [.25, 1, .3]);
+  /* 유도로 센터라인 */
+  for (var zt = T.z0 + 4; zt <= T.z1; zt += 10) bx(T.x, .09, zt, .32, .02, 5, yel);
+  /* 계류장 주기선 */
+  [b.park.tank, b.park.bomber, b.park.nuke, b.park.jet].forEach(function (p, pi) {
+    var px = pi === 3 ? R.x : p.x, pz = pi === 3 ? p.z : p.z;
+    bx(px - 5, .085, pz - 8, .28, .02, 9, yel); bx(px + 5, .085, pz - 8, .28, .02, 9, yel); bx(px, .085, pz - 12, 10, .02, .28, yel);
+  });
+  /* ---- 헬기장 ---- */
+  B.disc(HP.x, HP.z, HP.r, .075, [.2, .23, .24], 28);
+  for (var k = 0; k < 20; k++) { var a = k / 20 * TAU; bx(HP.x + Math.cos(a) * (HP.r - 1.2), .095, HP.z + Math.sin(a) * (HP.r - 1.2), 1.5, .02, .45, yel, { rot: -a + Math.PI / 2 }); }
+  try { var hm = v9TextMesh('H', 11, 11, '#202528', '#ffd54a', '900 820px sans-serif'); hm.rotation.x = -Math.PI / 2; hm.position.set(HP.x, .11, HP.z); scene.add(hm); } catch (e) { }
+  /* ---- 격납고 ---- */
+  bx(HG.x, HG.h / 2, HG.z, HG.w, HG.h, HG.d, V11_OLIVE);
+  bx(HG.x, HG.h + .3, HG.z, HG.w + 2, .8, HG.d + 2, [.21, .25, .2]);
+  bx(HG.x, HG.h + 1.2, HG.z, HG.w * .55, 1.0, HG.d * .55, [.2, .24, .19]);
+  /* 앞면 개방구 (어두운 내부) + 위험 표시 줄무늬 */
+  bx(HG.x, 4.9, HG.z - HG.d / 2 - .16, HG.w - 10, 9.8, .32, [.045, .055, .055]);
+  bx(HG.x - HG.w / 2 + 3.6, HG.h / 2, HG.z - HG.d / 2 - .2, 2.2, HG.h, .6, [.38, .42, .32]);
+  bx(HG.x + HG.w / 2 - 3.6, HG.h / 2, HG.z - HG.d / 2 - .2, 2.2, HG.h, .6, [.38, .42, .32]);
+  for (var hs = 0; hs < 8; hs++) bx(HG.x - 10.5 + hs * 3, 9.9, HG.z - HG.d / 2 - .36, 1.5, 1.1, .12, hs % 2 ? [.12, .12, .12] : V11_HAZ);
+  ex(HG.x - 8, 8.2, HG.z - HG.d / 2 - .38, .7, .34, .12, [1, .28, .22]); ex(HG.x + 8, 8.2, HG.z - HG.d / 2 - .38, .7, .34, .12, [1, .28, .22]);
+  ex(HG.x, 4.6, HG.z - HG.d / 2 - .36, 1.6, .5, .12, [.35, 1, .55]);
+  addSolid(HG.x - HG.w / 2, HG.z - HG.d / 2, HG.x + HG.w / 2, HG.z + HG.d / 2, HG.h);
+  try { var hs1 = v9TextMesh('🏗️ 격납고 HANGAR 1', 18, 1.7, '#1b2418', '#e9ffd0'); hs1.position.set(HG.x, HG.h + 2.6, HG.z - HG.d / 2 - 2); hs1.rotation.y = Math.PI; scene.add(hs1); sign1(hs1, 0x141a12); } catch (e) { }
+  /* ---- 관제탑 ---- */
+  bx(TW.x, 3, TW.z, 8.5, 6, 8.5, [.55, .56, .54]);
+  bx(TW.x, 12, TW.z, 3.8, 12, 3.8, [.6, .61, .58]);
+  bx(TW.x, 19.4, TW.z, 6.4, 3.2, 6.4, [.36, .4, .42]);
+  ex(TW.x, 19.7, TW.z - 3.25, 5.2, 1.5, .14, [.45, .75, .95]); ex(TW.x, 19.7, TW.z + 3.25, 5.2, 1.5, .14, [.45, .75, .95]);
+  ex(TW.x - 3.25, 19.7, TW.z, .14, 1.5, 5.2, [.45, .75, .95]); ex(TW.x + 3.25, 19.7, TW.z, .14, 1.5, 5.2, [.45, .75, .95]);
+  bx(TW.x, 21.4, TW.z, 7.4, .55, 7.4, [.24, .27, .26]);
+  B.cyl(TW.x, 21.6, TW.z, .2, 8, [.5, .52, .55], 6);
+  ex(TW.x, 29.8, TW.z, .55, .55, .55, [1, .22, .16]);
+  addSolid(TW.x - 4.3, TW.z - 4.3, TW.x + 4.3, TW.z + 4.3, 6);
+  addSolidC(TW.x, TW.z, 1.9, 21);
+  try { var ts = v9TextMesh('🗼 관제탑 TOWER', 10, 1.2, '#1a2a36', '#dff3ff'); ts.position.set(TW.x, 15.2, TW.z - 2.0); ts.rotation.y = Math.PI; scene.add(ts); sign1(ts, 0x121d26); } catch (e) { }
+  /* 회전 레이더 (동적) */
+  try {
+    var radar = new THREE.Mesh(new THREE.BoxGeometry(5.2, .3, .8), new THREE.MeshLambertMaterial({ color: 0xc8ced4 }));
+    radar.position.set(TW.x, 23.4, TW.z); scene.add(radar); V11BASE.radar = radar;
+  } catch (e) { }
+  /* ---- 방호벽 (정문 갭 포함) + 경비 초소 ---- */
+  var WH = 3.2, WC = [.36, .4, .34], wt = 1.4, gx = b.gate.x, gh = b.gate.hw;
+  function wall(x0, z0, x1, z1) {
+    bx((x0 + x1) / 2, WH / 2, (z0 + z1) / 2, x1 - x0, WH, z1 - z0, WC);
+    bx((x0 + x1) / 2, WH + .18, (z0 + z1) / 2, x1 - x0 + .2, .36, z1 - z0 + .2, [.52, .55, .5]);
+    addSolid(x0, z0, x1, z1, WH + .3);
+  }
+  wall(b.x0 - wt / 2, b.z0 - wt / 2, gx - gh, b.z0 + wt / 2);
+  wall(gx + gh, b.z0 - wt / 2, b.x1 + wt / 2, b.z0 + wt / 2);
+  wall(b.x0 - wt / 2, b.z0, b.x0 + wt / 2, b.z1);
+  wall(b.x1 - wt / 2, b.z0, b.x1 + wt / 2, b.z1);
+  wall(b.x0, b.z1 - wt / 2, b.x1, b.z1 + wt / 2);
+  /* 정문 기둥 + 차단봉 + 초소 2개 */
+  [gx - gh - 1, gx + gh + 1].forEach(function (px, pi) {
+    for (var k = 0; k < 5; k++) bx(px, .6 + k * 1.2, b.z0, 2.2, 1.2, 2.2, k % 2 ? [.92, .92, .9] : [.85, .2, .18]);
+    ex(px, 6.5, b.z0, .55, .55, .55, [1, .85, .35]); addSolidC(px, b.z0, 1.1, 6.2);
+  });
+  for (var bb = 0; bb < 6; bb++) bx(gx - 9 + bb * 3.2, 1.15, b.z0 + 2.2, 3.0, .35, .35, bb % 2 ? [.92, .2, .18] : [.95, .95, .92]);
+  [[gx - 15, b.z0 + 5], [gx + 15, b.z0 + 5]].forEach(function (q) {
+    bx(q[0], 1.5, q[1], 4.4, 3.0, 4.4, [.42, .46, .38]); bx(q[0], 3.2, q[1], 5.6, .5, 5.6, [.24, .28, .22]);
+    ex(q[0], 1.9, q[1] - 2.23, 2.8, 1.1, .12, [.95, .88, .62]); ex(q[0] + 2.3, 2.7, q[1], .12, .3, .5, [1, .9, .5]);
+    addSolid(q[0] - 2.2, q[1] - 2.2, q[0] + 2.2, q[1] + 2.2, 3.4);
+  });
+  /* 정문 안쪽 국기 게양대 */
+  B.cyl(gx + 24, 0, b.z0 + 7, .12, 10, [.72, .74, .78], 6);
+  bx(gx + 24 + 2.4, 9.2, b.z0 + 7, 4.6, 2.2, .08, [.86, .16, .2]); bx(gx + 24 + 3.2, 9.2, b.z0 + 7, 1.2, 1.2, .1, [.2, .36, .8]);
+  addSolidC(gx + 24, b.z0 + 7, .2, 10);
+  /* ---- 연료 탱크 · 탄약고 · 지휘 초소 ---- */
+  [[398, 556], [398, 566], [398, 576]].forEach(function (q) {
+    B.cyl(q[0], 0, q[1], 3.0, 6.4, [.72, .74, .76], 14); B.cyl(q[0], 6.4, q[1], 1.5, .7, [.55, .58, .6], 10);
+    B.cyl(q[0], 2.6, q[1], 3.08, .7, [.93, .74, .16], 14, { noTop: true });
+    bx(q[0], .35, q[1], 5.2, .7, 2.2, [.24, .26, .24]); addSolidC(q[0], q[1], 3.05, 6.6);
+  });
+  bx(444, 2.0, 564, 10, 4, 7, [.36, .4, .3]); bx(444, 4.25, 564, 11, .5, 8, [.23, .27, .2]);
+  ex(444, 1.5, 560.45, 2.4, 2.6, .14, [.42, .34, .2]); addSolid(439, 560.5, 449, 567.5, 4.5);
+  try { var bs2 = v9TextMesh('💣 탄약고', 7, 1.0, '#2a2e1c', '#ffe9a0'); bs2.position.set(444, 3.2, 560.4); bs2.rotation.y = Math.PI; scene.add(bs2); sign1(bs2, 0x1c2014); } catch (e) { }
+  bx(436, 2.0, 406, 12, 4, 7, [.44, .47, .42]); bx(436, 4.25, 406, 13.4, .5, 8.4, [.26, .3, .26]); ex(436, 2.0, 409.55, 2.2, 1.8, .12, [.8, .9, 1]);
+  addSolid(430, 402.5, 442, 409.5, 4.5);
+  try { var cs = v9TextMesh('🏢 지휘 초소', 9, 1.1, '#1c2630', '#dff3ff'); cs.position.set(436, 5.1, 402.2); cs.rotation.y = Math.PI; scene.add(cs); sign1(cs, 0x141c24); } catch (e) { }
+  /* ---- 투광탑 · 풍향계 · 모래주머니 ---- */
+  [[396, 422], [490, 416], [492, 600], [450, 490], [466, 564]].forEach(function (q) {
+    B.cyl(q[0], 0, q[1], .18, 11.5, [.3, .32, .34], 6); bx(q[0], 11.6, q[1], 1.6, .45, .9, [.24, .26, .28]);
+    ex(q[0], 11.25, q[1], 1.2, .26, .66, [1, .95, .74]); addSolidC(q[0], q[1], .25, 11.5);
+  });
+  B.cyl(546, 0, 416, .14, 7.5, [.7, .72, .74], 6);
+  for (var ws = 0; ws < 4; ws++) bx(547.2 + ws * 1.1, 7.3 - ws * .18, 416, 1.0, .8 - ws * .1, .08, ws % 2 ? [.95, .95, .93] : [.98, .45, .12]);
+  [[gx - 18, b.z0 + 11], [gx + 18, b.z0 + 11]].forEach(function (q) { bx(q[0], .55, q[1], 5.5, 1.1, 1.8, [.56, .5, .38]); bx(q[0], .55, q[1] + 2.4, 5.5, 1.1, 1.8, [.56, .5, .38]); addSolid(q[0] - 2.75, q[1] - .9, q[0] + 2.75, q[1] + .9, 1.15); addSolid(q[0] - 2.75, q[1] + 1.5, q[0] + 2.75, q[1] + 3.3, 1.15); });
+  /* ---- 메시 등록 ---- */
+  var pm = V9MAT.plain || new THREE.MeshLambertMaterial({ vertexColors: true });
+  var gm = V9MAT.basic || new THREE.MeshBasicMaterial({ vertexColors: true });
+  var m = new THREE.Mesh(B.geometry(), pm); m.receiveShadow = true; scene.add(m); V11BASE.mesh = m;
+  var e = new THREE.Mesh(E.geometry(), gm); scene.add(e); V11BASE.glow = e;
+  /* ---- 간판 ---- */
+  try {
+    var s0 = v9TextMesh('🛫 레오니다 에어베이스  LEONIDA AIRBASE', 30, 3.2, '#12261a', '#e9ffd0', '900 60px "Black Han Sans","Apple SD Gothic Neo","Noto Sans KR",sans-serif');
+    s0.position.set(gx, 7.6, b.z0 - 2.2); s0.rotation.y = Math.PI; scene.add(s0); sign1(s0, 0x0c1c12);
+    B.cyl(gx - 12, 0, b.z0 - 2.2, .22, 7.6, [.4, .42, .45], 6); B.cyl(gx + 12, 0, b.z0 - 2.2, .22, 7.6, [.4, .42, .45], 6); addSolidC(gx - 12, b.z0 - 2.2, .25, 7.6); addSolidC(gx + 12, b.z0 - 2.2, .25, 7.6);
+    var s1 = v9TextMesh('🛫 레오니다 에어베이스 →', 15, 1.7, '#14261a', '#e9ffd0'); s1.position.set(332, 4.6, 350); s1.rotation.y = Math.PI; scene.add(s1); sign1(s1, 0x0e1c12);
+    B.cyl(327, 0, 350, .12, 4.4, [.36, .38, .4], 6); B.cyl(337, 0, 350, .12, 4.4, [.36, .38, .4], 6); addSolidC(327, 350, .15, 4.4); addSolidC(337, 350, .15, 4.4);
+  } catch (e) { }
+}
+
+/* ---------- 경비 NPC (v11role='v11guard') ---------- */
+function v11MkNpc(o) {
+  o = o || {};
+  var gender = o.gender || 'm';
+  var n = mkNPC(null, o.surname || spick(SUR), gender, o.age != null ? o.age : 30);
+  n.home = null; n.job = null; n.ox = 0; n.oz = 0; n.playerRel = 0; n.anger = 0; n.mood = .5; n.panic = 0; n.say = ''; n.sayT = 0;
+  if (o.name) n.name = o.name;
+  if (o.shirt != null) n.shirt = o.shirt; if (o.pants != null) n.pants = o.pants;
+  if (o.jk != null) n.jk = o.jk; if (o.hairStyle != null) n.hairStyle = o.hairStyle;
+  if (o.scale != null) n.scale = o.scale; if (o.short != null) n.short = o.short;
+  if (o.acc) n.acc = Object.assign(n.acc || {}, o.acc);
+  n.v11role = o.role || 'v11guard'; n.v11 = o.data || {};
+  n.v11pose = 'stand';
+  n.hp = o.hp != null ? o.hp : 150; n.hpMax = n.hp;
+  n.st = 'idle'; n.x = o.x != null ? o.x : 0; n.z = o.z != null ? o.z : 0; n.y = 0; n.h = n.vh = o.h || 0;
+  n.lx = n.x; n.lz = n.z;
+  n.v11.pts = n.v11.pts || [[n.x, n.z]]; n.v11.pi = 0; n.v11.wait = Math.random() * 2; n.v11.spd = n.v11.spd || 1.3;
+  return n;
+}
+var V11_GUARD_NAMES = ['강 서방', '임 하사', '오 중사', '배 상병', '문 병장', '신 일병', '허 경사', '구 대위'];
+var V11_GUARD_LINES = ['레오니다 에어베이스는 24시간 경계 중이지.', '활주로 쪽은 위험하니 조심해.', '오늘 경계 근무는 내가 맡는다.', '바이퍼 제트는 진짜 빠르다고 들었어.', '괜히 탈것에 손대지 마. 경찰이 온다.', '관제탑에서 모든 걸 지켜보고 있어.'];
+var V11_GUARD_WARN = ['민간인 출입 금지 구역이에요! 나가 주세요.', '여긴 군사 기지다! 멈춰.', '경고한다 — 즉시 밖으로 나가라.'];
+var V11_GUARD_ALERT = ['침입자다!! 전 병력 출동!', '저 놈이다! 잡아라!', '경보 발령! 무단 침입자 발견!', '움직이지 마! 무장 경비다!'];
+function v11GuardsBuild() {
+  if (V11BASE.guardsBuilt) return; V11BASE.guardsBuilt = true;
+  var b = V11BASE, r = makeRng(11121);
+  function rr(a, c) { return a + r() * (c - a); }
+  var defs = [
+    { x: 406, z: 389, h: Math.PI, pts: [[406, 389], [410, 389]] },
+    { x: 422, z: 389, h: Math.PI, pts: [[422, 389], [418, 389]] },
+    { x: 414, z: 430, h: 0, pts: [[414, 424], [424, 494], [440, 540], [414, 558], [402, 484]] },
+    { x: 521, z: 434, h: 0, pts: [[512, 424], [514, 600], [500, 600], [500, 428]] },   /* 활주로 서쪽 가장자리 순찰 */
+    { x: 452, z: 574, h: 0, pts: [[450, 570], [470, 574], [470, 600], [446, 602]] },
+    { x: 392, z: 410, h: 0, pts: [[391, 408], [404, 410]] },
+    { x: 460, z: 476, h: 0, pts: [[460, 476], [448, 506], [468, 512], [474, 476]] },
+    { x: 486, z: 448, h: 0, pts: [[492, 444], [486, 488], [488, 524], [492, 496]] }
+  ];
+  defs.forEach(function (d, i) {
+    var n = v11MkNpc({
+      role: 'v11guard', name: '경비병 ' + V11_GUARD_NAMES[i], age: Math.round(rr(24, 42)), gender: i % 3 === 0 ? 'f' : 'm',
+      shirt: 0x4e5c3c, pants: 0x3a4630, jk: 0x3c4832, hairStyle: i % 3, scale: 1.04,
+      acc: { hat: 1, hatC: 0x3a4630, bag: false }, x: d.x, z: d.z, h: d.h, hp: 160,
+      data: { pts: d.pts, spd: rr(1.05, 1.45), wait: rr(.5, 2.2), kind: i < 2 ? 'gate' : 'patrol', fireCd: rr(.8, 1.6), hurtT: 0, downT: 0, aggro: false }
+    });
+    V11BASE.guards.push(n);
+  });
+}
+function v11GuardIndex(n) { for (var i = 0; i < V11BASE.guards.length; i++) if (V11BASE.guards[i] === n) return i; return -1; }
+function v11GuardStep(n, dt) {
+  var d = n.v11; if (!d) return;
+  if (n.sayT > 0) n.sayT -= dt;
+  if (n.panic > 0) n.panic -= dt;
+  var st = n.st || 'idle';
+  if (st === 'rag') {
+    var rg = n.rag || (n.rag = { vx: 0, vy: 4, vz: 0, t: 0 });
+    rg.t += dt; rg.vy -= 24 * dt; n.y = Math.max(0, (n.y || 0) + rg.vy * dt); n.x += rg.vx * dt; n.z += rg.vz * dt; rg.vx *= Math.pow(.2, dt); rg.vz *= Math.pow(.2, dt);
+    if (n.y <= 0 && rg.vy < 0) rg.vy = 0;
+    if (rg.t > 1.1) { n.y = 0; n.rag = null; if (n.hp <= 0) { n.st = 'down'; d.downT = 28; n.v11pose = 'ko'; } else { n.st = 'fight'; d.aggro = true; } }
+    return;
+  }
+  if (st === 'down') { d.downT -= dt; n.v11pose = 'ko'; if (d.downT <= 0) { n.hp = Math.round((n.hpMax || 150) * .6); n.st = 'idle'; d.wait = 1.2; n.v11pose = 'stand'; } return; }
+  if (st === 'hurt') { d.hurtT -= dt; n.v11pose = 'hit'; if (d.hurtT <= 0) { if (n.hp <= 0) { n.st = 'down'; d.downT = 28; n.v11pose = 'ko'; } else { n.st = 'fight'; d.aggro = true; } } return; }
+  if (st === 'jail') return;
+  if (st === 'fight') {
+    d.aggro = true; n.v11pose = 'guard';
+    var tx = P.x, tz = P.z, dd = Math.hypot(tx - n.x, tz - n.z);
+    if (P.mode !== 'walk' || P.inside || P.hp <= 0 || KOP || ARR || WANTED.lvl < .5) {
+      /* 탈것에 타거나 도망치면 추격 중지 */
+      if (dd > 30 || P.mode !== 'walk' || WANTED.lvl < .5) { n.st = 'idle'; d.aggro = false; d.wait = 1.6; n.v11pose = 'stand'; return; }
+    }
+    n.h = Math.atan2(tx - n.x, tz - n.z); n.vh = n.h;
+    if (dd > 7) { var sp = 2.9; n.x += Math.sin(n.h) * sp * dt; n.z += Math.cos(n.h) * sp * dt; n.st = 'walk'; n.v11pose = 'run'; }
+    d.fireCd -= dt;
+    if (d.fireCd <= 0 && dd < 26 && P.mode === 'walk' && !P.inside) {
+      d.fireCd = 1.5 + Math.random() * .9;
+      try { npcShoot({ x: n.x, z: n.z, h: n.h, scale: n.scale || 1 }, 'player', .22); } catch (e) { }
+      if (n.sayT <= 0 && Math.random() < .5) v10Say(n, v11Pick(['쏜다! 멈춰!', '섬광탄 간다!', '움직이지 마!']), 2.2);
+    }
+    return;
+  }
+  /* 대기/순찰 */
+  if (V11MIL.alertT > 0 && n.sayT <= 0 && Math.random() < dt * .45) v10Say(n, v11Pick(V11_GUARD_ALERT), 2.6);
+  /* 경보 중 근처 민간인(플레이어 도보) 사격 지원 */
+  if (V11MIL.alertT > 0 && P.mode === 'walk' && !P.inside && WANTED.lvl >= 1) {
+    var dpx = Math.hypot(P.x - n.x, P.z - n.z);
+    if (dpx < 28 && dpx > 3) {
+      n.h = Math.atan2(P.x - n.x, P.z - n.z);
+      d.fireCd -= dt;
+      if (d.fireCd <= 0) { d.fireCd = 1.9 + Math.random() * 1.1; try { npcShoot({ x: n.x, z: n.z, h: n.h, scale: n.scale || 1 }, 'player', .16); } catch (e) { } }
+      return;
+    }
+  }
+  var pts = d.pts;
+  if (!pts || !pts.length) return;
+  if (d.wait > 0) {
+    d.wait -= dt; n.st = 'idle'; n.v11pose = 'stand';
+    if (d.kind === 'gate') n.h = Math.atan2(P.x - n.x, P.z - n.z) * .35 + Math.PI;
+    if (n.sayT <= 0 && Math.random() < dt * .07) v10Say(n, v11Pick(V11_GUARD_LINES), 2.6);
+    return;
+  }
+  var t = pts[d.pi % pts.length], dx = t[0] - n.x, dz = t[1] - n.z, dl = Math.hypot(dx, dz);
+  if (dl < .8) { d.pi = (d.pi + 1) % pts.length; d.wait = 1.4 + Math.random() * 2.4; n.st = 'idle'; n.v11pose = 'stand'; return; }
+  n.st = 'walk'; n.v11pose = 'walk'; n.h = Math.atan2(dx, dz); n.vh = n.h;
+  var v = d.spd || 1.3; n.x += dx / dl * v * dt; n.z += dz / dl * v * dt;
+  if (n.x < V11BASE.x0 + 2) n.x = V11BASE.x0 + 2; if (n.x > V11BASE.x1 - 2) n.x = V11BASE.x1 - 2;
+  if (n.z < V11BASE.z0 + 2) n.z = V11BASE.z0 + 2; if (n.z > V11BASE.z1 - 2) n.z = V11BASE.z1 - 2;
+  if (n.sayT <= 0 && Math.random() < dt * .04) v10Say(n, v11Pick(V11_GUARD_LINES), 2.6);
+  n.pose = n.v11pose === 'run' ? 'run' : 'walk';
+}
+function v11GuardsAll() { return V11BASE.guards; }
+function v11GuardsInfo() {
+  return V11BASE.guards.map(function (n) { return { id: n.id, name: n.name, x: +n.x.toFixed(1), z: +n.z.toFixed(1), st: n.st, hp: Math.round(n.hp), say: n.say || '', role: (n.v11 && n.v11.kind) || 'patrol' }; });
+}
+
+/* ---------- 침입·탈취 ---------- */
+function v11GuardsShout(lines, x, z, radius) {
+  var c = 0;
+  V11BASE.guards.forEach(function (n) {
+    if (n.st === 'down' || n.st === 'jail') return;
+    if (x != null && Math.hypot(n.x - x, n.z - z) > (radius || 80)) return;
+    v10Say(n, v11Pick(lines || V11_GUARD_ALERT), 3.0); c++;
+  });
+  return c;
+}
+function v11BaseTheft(kind) {
+  var now = v11Now();
+  if (now - V11MIL.lastTheft < 5 && V11MIL.lastTheftKind === kind) return false;
+  V11MIL.lastTheft = now; V11MIL.lastTheftKind = kind;
+  V11S.mil.thefts++; V11S.mil.alerts++; v11Save();
+  var names = { tank: '🛡️ 레오니다 MBT-1', jet: '✈️ 바이퍼 제트', bomber: '💣 썬더 윙', nuke: '☢️ 오메가-X' };
+  var nm = names[kind] || '군용 장비';
+  WANTED.lvl = Math.min(5, Math.max(WANTED.lvl, kind === 'nuke' ? 4 : 3));
+  try { callCops(P.x, P.z, null, null); } catch (e) { }
+  var heliOn = false;
+  try { if (kind !== 'nuke') { if (!(HELI.active && !HELI.dead)) v10HeliSummon('police'); heliOn = !!(HELI.active && !HELI.dead); } } catch (e) { }
+  V11MIL.alertT = 16;
+  V11MIL.lastTheftInfo = { kind: kind, name: nm, t: now, wanted: +WANTED.lvl.toFixed(2), heli: heliOn, cops: true };
+  var gc = v11GuardsShout(['침입자다!! 저 탈것을 뺏겼다!', '경보 발령!! 전 병력 출동!', '멈춰! 그건 군용 장비다!'], P.x, P.z, 90);
+  v11News('🚨 레오니다 에어베이스에서 ' + nm.replace(/^[^ ]+ /, '') + '이(가) 무단 탈취됐다는 신고가 접수됐어요! 경찰과 헬기가 출동 중입니다', P.x, P.z);
+  v11SnsPost('🚨 에어베이스에서 군용 탈것 탈취?! 경찰 헬기까지 떴다 ㄷㄷ #네온베이 #에어베이스', 'sunset');
+  v11Yt('🚨 레오니다 에어베이스 탈취 소동! 경찰·헬기 출동', '레오니다 에어베이스에서 군용 탈것이 무단 탈취됐다는 신고가 들어와 경찰과 헬기가 현장으로 출동했습니다.');
+  v11Sys('🚨🛫 에어베이스 탈취 현장 목격!! 헬기 소리 엄청나다 #레오니다에어베이스', 'sunset');
+  v11Toast('🚨 군용 탈것 탈취! 수배 ★' + Math.ceil(WANTED.lvl) + ' · 경찰·헬기 출동! (경비병 ' + gc + '명 경보)');
+  return true;
+}
+function v11BaseIntrudeAlarm() {
+  V11S.mil.intrusions++; V11S.mil.alerts++; v11Save();
+  WANTED.lvl = Math.min(5, Math.max(WANTED.lvl, 1.5));
+  V11MIL.alertT = 12; V11MIL.lastWarn = v11Now();
+  v11GuardsShout(V11_GUARD_ALERT, P.x, P.z, 70);
+  v11News('⚠️ 레오니다 에어베이스에 무단 침입자가 감지됐어요 — 경비병들이 경고 후 추격 중', P.x, P.z);
+  v11SnsPost('⚠️ 에어베이스에 수상한 사람 들어갔다던데 경비병들 난리 났다 #네온베이', 'neon');
+  v11Toast('⚠️ 에어베이스 무단 침입! 수배 ★↑ — 경비병이 추격합니다');
+}
+function v11MilTick(dt) {
+  if (V11MIL.alertT > 0) V11MIL.alertT -= dt;
+  if (!started || GOD.on) return;
+  if (P.mode === 'walk' && !P.inside && v11InBase(P.x, P.z, -3)) {
+    V11MIL.warnT += dt;
+    if (V11MIL.warnT > .7 && !V11MIL.warned) {
+      V11MIL.warned = true; V11S.mil.warns++; v11Save();
+      var line = v11Pick(V11_GUARD_WARN);
+      try { var best = null, bd = 1e9; V11BASE.guards.forEach(function (n) { if (n.st === 'down') return; var d = Math.hypot(n.x - P.x, n.z - P.z); if (d < bd) { bd = d; best = n; } }); if (best) v10Say(best, line, 3.4); } catch (e) { }
+      v11Toast('⚠️ 경비병: "' + line + '" (계속 있으면 수배 ★↑)');
+    }
+    if (V11MIL.warnT > 2.6 && !V11MIL.busted) { V11MIL.busted = true; v11BaseIntrudeAlarm(); }
+  } else {
+    V11MIL.warnT = 0; V11MIL.warned = false;
+    if (V11MIL.busted && !v11InBase(P.x, P.z, -12)) V11MIL.busted = false;
+  }
+}
+function v11BaseRadarTick(dt) {
+  if (V11BASE.radar) V11BASE.radar.rotation.y += dt * 1.4;
+}
+
+/* ---------- 2D 에어베이스 ---------- */
+function v11DrawAircraft2DShape(ctx, x, z, h, col, sz) {
+  ctx.save(); ctx.translate(x, z); ctx.rotate(-h);
+  ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = .16;
+  ctx.beginPath(); ctx.moveTo(0, sz); ctx.lineTo(sz * .82, -sz * .35); ctx.lineTo(sz * .22, -sz * .2); ctx.lineTo(sz * .18, -sz * .85); ctx.lineTo(-sz * .18, -sz * .85); ctx.lineTo(-sz * .22, -sz * .2); ctx.lineTo(-sz * .82, -sz * .35); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function v11DrawBase2D(ctx, cx, cz, yaw, ppm, nf) {
+  var b = V11BASE, W = NB2D.W, H = NB2D.H, R0 = Math.hypot(W, H) / (2 * ppm) + 60;
+  if (Math.abs(cx - b.cx) > R0 + 130 || Math.abs(cz - b.cz) > R0 + 160) return;
+  var night = nf || 0, R = b.runway, T = b.taxi, A = b.apron, HG = b.hangar, TW = b.tower, HP = b.helipad;
+  NB2D.setWorldT(ctx, cx, cz, yaw, ppm);
+  /* 진입로 */
+  var pts = b.road;
+  for (var i = 0; i < pts.length - 1; i++) {
+    var ax = pts[i][0], az = pts[i][1], cxx = pts[i + 1][0], czz = pts[i + 1][1], dx = cxx - ax, dz = czz - az, L = Math.hypot(dx, dz), ang = Math.atan2(dx, dz);
+    ctx.save(); ctx.translate((ax + cxx) / 2, (az + czz) / 2); ctx.rotate(ang);
+    ctx.fillStyle = '#262b36'; ctx.fillRect(-4.6, -L / 2 - 2, 9.2, L + 4);
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = .28; ctx.setLineDash([2.4, 2.4]); ctx.beginPath(); ctx.moveTo(0, -L / 2); ctx.lineTo(0, L / 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.restore();
+  }
+  /* 부지·계류장·활주로 */
+  ctx.fillStyle = '#3a4538'; ctx.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
+  ctx.fillStyle = '#656c64'; ctx.fillRect(A.x0, A.z0, A.x1 - A.x0, A.z1 - A.z0);
+  ctx.fillStyle = '#22262b'; ctx.fillRect(T.x - T.w / 2, T.z0, T.w, T.z1 - T.z0);
+  ctx.fillStyle = '#191c20'; ctx.fillRect(R.x - R.w / 2, R.z0, R.w, R.z1 - R.z0);
+  [440, 532].forEach(function (z) { ctx.fillStyle = '#22262b'; ctx.fillRect(T.x + T.w / 2, z - 4, R.x - R.w / 2 - T.x - T.w / 2, 8); });
+  /* 활주로 마킹 */
+  ctx.fillStyle = '#f1f2ec';
+  for (var zz = 376; zz <= 560; zz += 14) ctx.fillRect(R.x - .35, zz - 3, .7, 6);
+  ctx.fillRect(R.x - R.w / 2 + .75, R.z0 + 4, .3, R.z1 - R.z0 - 8); ctx.fillRect(R.x + R.w / 2 - 1.05, R.z0 + 4, .3, R.z1 - R.z0 - 8);
+  for (var s = 0; s < 8; s++) { var sx = R.x - 10.5 + s * 3; ctx.fillRect(sx - .65, R.z0 + 3.4, 1.3, 5.2); ctx.fillRect(sx - .65, R.z1 - 8.6, 1.3, 5.2); }
+  ctx.fillStyle = '#ffe14a';
+  for (var zt = T.z0 + 4; zt <= T.z1; zt += 10) ctx.fillRect(T.x - .16, zt - 2.5, .32, 5);
+  /* 활주로 등화 (야간 반짝) */
+  if (night > .15) {
+    ctx.fillStyle = 'rgba(255,225,120,' + (.45 + .35 * Math.sin(tReal * 4)) + ')';
+    for (var zl = R.z0 + 4; zl <= R.z1; zl += 12) { ctx.beginPath(); ctx.arc(R.x - R.w / 2 - 1, zl, .55, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.arc(R.x + R.w / 2 + 1, zl, .55, 0, TAU); ctx.fill(); }
+  }
+  /* 헬기장 */
+  ctx.fillStyle = '#2b3135'; ctx.beginPath(); ctx.arc(HP.x, HP.z, HP.r, 0, TAU); ctx.fill();
+  ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = .5; ctx.setLineDash([2, 1.2]); ctx.beginPath(); ctx.arc(HP.x, HP.z, HP.r - 1.4, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = '#ffd54a'; ctx.fillRect(HP.x - 2.6, HP.z - 3.4, 1.2, 6.8); ctx.fillRect(HP.x + 1.4, HP.z - 3.4, 1.2, 6.8); ctx.fillRect(HP.x - 1.4, HP.z - .6, 2.8, 1.2);
+  /* 건물들 */
+  ctx.fillStyle = '#4d5a44'; ctx.fillRect(HG.x - HG.w / 2, HG.z - HG.d / 2, HG.w, HG.d);
+  ctx.strokeStyle = '#2a3326'; ctx.lineWidth = .6; ctx.strokeRect(HG.x - HG.w / 2, HG.z - HG.d / 2, HG.w, HG.d);
+  ctx.fillStyle = '#12160f'; ctx.fillRect(HG.x - HG.w / 2 + 5, HG.z - HG.d / 2 - .2, HG.w - 10, 1.4);
+  ctx.fillStyle = '#c4c6c0'; ctx.fillRect(TW.x - 4.2, TW.z - 4.2, 8.4, 8.4);
+  ctx.fillStyle = '#7cc4ee'; ctx.fillRect(TW.x - 3.1, TW.z - 3.1, 6.2, 6.2);
+  ctx.fillStyle = '#4a5550'; ctx.fillRect(430, 402.5, 12, 7); ctx.fillStyle = '#596049'; ctx.fillRect(439, 560.5, 10, 7);
+  [[398, 556], [398, 566], [398, 576]].forEach(function (q) { ctx.fillStyle = '#b9bdc2'; ctx.beginPath(); ctx.arc(q[0], q[1], 3, 0, TAU); ctx.fill(); ctx.strokeStyle = '#d8b43a'; ctx.lineWidth = .5; ctx.stroke(); });
+  /* 방호벽 */
+  ctx.fillStyle = '#707866';
+  ctx.fillRect(b.x0 - .7, b.z0 - .7, (b.gate.x - b.gate.hw) - b.x0 + .7, 1.4); ctx.fillRect(b.gate.x + b.gate.hw, b.z0 - .7, b.x1 - (b.gate.x + b.gate.hw) + .7, 1.4);
+  ctx.fillRect(b.x0 - .7, b.z0, 1.4, b.z1 - b.z0); ctx.fillRect(b.x1 - .7, b.z0, 1.4, b.z1 - b.z0); ctx.fillRect(b.x0, b.z1 - .7, b.x1 - b.x0, 1.4);
+  /* 정문 기둥 */
+  ctx.fillStyle = '#d9433a'; ctx.fillRect(b.gate.x - b.gate.hw - 2, b.z0 - 1.1, 2.2, 2.2); ctx.fillRect(b.gate.x + b.gate.hw - .2, b.z0 - 1.1, 2.2, 2.2);
+  /* 주차된 항공기 (2D) */
+  try {
+    (V11AIR.list || []).forEach(function (a) {
+      if (a.gone) return;
+      var col = a.def.id === 'jet' ? '#93b7e8' : a.def.id === 'bomber' ? '#8b93a0' : '#d6d05a';
+      if (a.onGround || a.state === 'parked') v11DrawAircraft2DShape(ctx, a.x, a.z, a.h, col, a.def.id === 'jet' ? 5.2 : a.def.id === 'bomber' ? 8.5 : 10.5);
+    });
+  } catch (e) { }
+  NB2D.resetT(ctx);
+  /* 라벨 */
+  try {
+    if (NB2D.view && NB2D.view.ppm) {
+      var lp = NB2D.project(b.cx, 0, b.z0 - 4);
+      if (lp[0] > -80 && lp[0] < W + 80 && lp[1] > -40 && lp[1] < H + 40) {
+        ctx.font = '800 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(8,16,10,.75)'; var tw = ctx.measureText('🛫 레오니다 에어베이스').width + 14; ctx.fillRect(lp[0] - tw / 2, lp[1] - 10, tw, 20);
+        ctx.fillStyle = '#e9ffd0'; ctx.fillText('🛫 레오니다 에어베이스', lp[0], lp[1]);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      }
+    }
+  } catch (e) { }
+  try { v11BaseEntities2D(ctx, cx, cz, yaw, ppm, night); } catch (e) { }
+}
+/* 기지 위의 경비병·탱크·플레이어를 접지면 위로 다시 그린다 (원본 2D 월드가 먼저 그린 뒤 기지 접지면이 덮으므로) */
+function v11BaseEntities2D(ctx, cx, cz, yaw, ppm, night) {
+  var i;
+  NB2D.resetT(ctx);
+  for (i = 0; i < npcs.length; i++) {
+    var n = npcs[i]; if (!n || n.in || n.st === 'jail') continue;
+    if (!v11InBase(n.x, n.z, 24)) continue;
+    if (Math.hypot(n.x - cx, n.z - cz) > 115) continue;
+    var col = (n.st === 'down' || n.st === 'rag') ? '#8a95a8' : n.st === 'fight' ? '#ffb454' : v6ShadeHex(n.shirt != null ? n.shirt : 0x4e5c3c, 1 - night * .35);
+    var pose = n.v11role ? (n.v11pose === 'run' ? 'run' : n.v11pose === 'walk' ? 'walk' : (n.st === 'down' || n.st === 'rag') ? 'down' : n.st === 'hurt' ? 'hit' : 'stand')
+      : (n.st === 'walk' ? 'walk' : (n.st === 'down' || n.st === 'rag') ? 'down' : (n.v10pose || 'stand'));
+    try { v7PersonDraw(ctx, n.x, n.z, yaw, ppm, col, v6ShadeHex(n.skin != null ? n.skin : 0xe8c0a0, 1 - night * .3), v6ShadeHex(n.hair != null ? n.hair : 0x2a2018, 1 - night * .3), n.scale, pose); } catch (e) { }
+  }
+  NB2D.setWorldT(ctx, cx, cz, yaw, ppm);
+  for (var ti = 0; ti < TANKS.length; ti++) {
+    var tk = TANKS[ti]; if (tk.dead || !v11InBase(tk.x, tk.z, 6)) continue;
+    ctx.save(); ctx.translate(tk.x, tk.z); ctx.rotate(-(tk.h || 0));
+    ctx.fillStyle = tk.v11 === 'tank' ? '#5d6b44' : '#7a8a4a'; ctx.fillRect(-1.75, -3.3, 3.5, 6.6);
+    ctx.fillStyle = '#3c4830'; ctx.fillRect(-2.1, -3.1, .42, 6.2); ctx.fillStyle = '#3c4830'; ctx.fillRect(1.68, -3.1, .42, 6.2);
+    ctx.fillStyle = '#6b7a4e'; ctx.beginPath(); ctx.arc(0, 0, 1.25, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#2a2f20'; ctx.lineWidth = .5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.sin(tk.tur || 0) * 4.4, Math.cos(tk.tur || 0) * 4.4); ctx.stroke();
+    ctx.restore();
+  }
+  NB2D.resetT(ctx);
+  if (P.spec == null && !GOD.on && P.mode === 'walk' && v11InBase(P.x, P.z, 24)) { try { v7Player2D(ctx, ppm, night, yaw); } catch (e) { } }
+  NB2D.resetT(ctx);
+}
+
+
+/* ---- v11_3_tank.js ---- */
+/* =====================================================================
+   V11 ③ 🛡️ 레오니다 MBT-1 탱크
+   - 기존 전차 시스템(P.mode='tank' · 궤도/포탑 독립 회전 · tankStep)을 그대로 활용
+   - 외형 보강(장갑판·주포 제동기·안테나·연료통·MBT-1 마킹) · 높은 방어력(HP 1500 · 피해 55%)
+   - 주포 포격: 건물 3단계 파괴 · 차량/프롭 폭발 · 조직원/헬기 대미지 (기존 explode 연동)
+   - 명령 "탱크 타" / "탱크 소환" / "탱크로 조폭 아지트 쏴"
+   ===================================================================== */
+var V11TANK = { list: [], base: null, baseRespawnAt: 0, lastShellAt: -99, lastHitInfo: null };
+
+function v11TankDecorate(k) {
+  try {
+    v11BatchMat();
+    var pm = V9MAT.plain || new THREE.MeshLambertMaterial({ vertexColors: true });
+    var H = new Batch(), T = new Batch();
+    var arm = [.24, .3, .2], dk = [.12, .13, .12], acc = [.93, .74, .16];
+    /* 차체 애드온: 측면 장갑 스커트 · 예비 궤도 · 후방 연료통 · MBT-1 마킹 */
+    H.box(-2.1, .62, 0, .22, .62, 6.3, arm); H.box(2.1, .62, 0, .22, .62, 6.3, arm);
+    H.box(-2.24, .9, 2.4, .16, .2, 1.8, acc); H.box(2.24, .9, 2.4, .16, .2, 1.8, acc);
+    H.box(0, 1.68, -3.2, 2.9, .22, .9, arm);
+    H.box(-1.05, 1.45, -3.55, .75, .55, .55, dk); H.box(1.05, 1.45, -3.55, .75, .55, .55, dk);
+    H.box(-1.4, 2.0, -2.7, .5, .28, .9, dk); H.box(1.4, 2.0, -2.7, .5, .28, .9, dk);
+    H.box(0, 1.62, 3.36, 2.4, .12, .08, acc);
+    /* 포탑 애드온: 반응장갑 · 연막 발사기 · 안테나 · 주포 제동기 */
+    T.box(-1.22, .5, .2, .18, .62, 2.0, arm); T.box(1.22, .5, .2, .18, .62, 2.0, arm);
+    T.box(0, .98, -.6, 1.5, .16, 1.5, arm); T.box(0, .52, -1.33, 1.9, .5, .14, arm);
+    T.box(-1.08, 1.02, .7, .32, .26, .7, dk); T.box(1.08, 1.02, .7, .32, .26, .7, dk);
+    T.box(-.82, 1.5, -.9, .07, 2.2, .07, dk); T.box(-.82, 2.62, -.9, .16, .16, .16, [1, .32, .2]);
+    T.box(0, .55, 5.8, .6, .44, .8, dk); T.box(0, .55, 4.9, .42, .42, .3, dk);
+    T.box(-.36, .55, 3.7, .06, .3, 1.6, acc); T.box(.36, .55, 3.7, .06, .3, 1.6, acc);
+    var hm = new THREE.Mesh(H.geometry(), pm); hm.castShadow = false; k.grp.add(hm);
+    var tm = new THREE.Mesh(T.geometry(), pm); tm.castShadow = false; k.turM.add(tm);
+    /* 차체 앞면 MBT-1 마킹 */
+    try {
+      var tm1 = v9TextMesh('MBT-1', 2.6, .7, '#232c1c', '#ffe9a0', '900 150px "Black Han Sans","Apple SD Gothic Neo",sans-serif');
+      tm1.position.set(0, 1.32, 3.42); k.grp.add(tm1);
+      var tm2 = v9TextMesh('L-01', 1.6, .5, '#232c1c', '#e9ffd0', '900 150px "Black Han Sans","Apple SD Gothic Neo",sans-serif');
+      tm2.position.set(-1.5, 1.2, 3.38); tm2.rotation.y = -.12; k.grp.add(tm2);
+    } catch (e) { }
+    k.v11deco = true;
+  } catch (e) { }
+}
+function v11MkTank(x, z, h, isBase) {
+  var k = spawnTank(x, z, h || 0, false);
+  k.v11 = 'tank'; k.v11name = '레오니다 MBT-1'; k.v11Base = !!isBase;
+  k.maxHp = 1500; k.hp = 1500; k.v11Armor = .55;
+  k.mat.color.setRGB(.82, .88, .74);
+  v11TankDecorate(k);
+  V11TANK.list.push(k);
+  return k;
+}
+function v11TankBaseInit() {
+  if (V11TANK.base && !V11TANK.base.dead && TANKS.indexOf(V11TANK.base) >= 0) return V11TANK.base;
+  var p = V11BASE.park.tank;
+  V11TANK.base = v11MkTank(p.x, p.z, p.h, true);
+  return V11TANK.base;
+}
+function v11TankSpawn(x, z, h) {
+  if (x == null) { x = P.x + Math.sin(CAM.yaw) * 10; z = P.z + Math.cos(CAM.yaw) * 10; }
+  /* v11 비-기지 탱크가 3대 넘으면 오래된 것부터 정리 */
+  var mine = TANKS.filter(function (t) { return t.v11 === 'tank' && !t.v11Base && t !== P.tank; });
+  while (mine.length >= 3) { var old = mine.shift(); if (TANKS.indexOf(old) >= 0) { removeTank(old); var i = V11TANK.list.indexOf(old); if (i >= 0) V11TANK.list.splice(i, 1); } }
+  var k = v11MkTank(x, z, h == null ? CAM.yaw : h, false);
+  V11S.tank.spawns++; v11Save();
+  v11Toast('🛡️ 레오니다 MBT-1 탱크를 소환했어요! 다가가서 "탱크 타" 또는 행동 버튼으로 탑승');
+  return k;
+}
+function v11TankNearest(x, z, r) {
+  var best = null, bd = r || 8;
+  TANKS.forEach(function (k) { if (k.dead || k.v11 !== 'tank') return; var d = Math.hypot(k.x - (x == null ? P.x : x), k.z - (z == null ? P.z : z)); if (d < bd) { bd = d; best = k; } });
+  return best;
+}
+function v11TankRide() {
+  try { if (V11AIR && V11AIR.cur) { v11Toast('✈️ 비행 중에는 탱크로 바로 갈 수 없어요 — 먼저 착륙·하차하세요'); return { ok: false, why: 'air' }; } } catch (e) { }
+  if (P.mode === 'tank' && P.tank && P.tank.v11 === 'tank') return v11TankInfo();
+  if (P.mode === 'tank' && P.tank) exitTank(false);
+  if (P.mode === 'drive' && P.veh) exitCar();
+  var k = v11TankNearest(P.x, P.z, 8);
+  if (!k) {
+    k = (V11BASE.tank && !V11BASE.tank.dead && TANKS.indexOf(V11BASE.tank) >= 0) ? V11BASE.tank : v11TankBaseInit();
+    /* 탱크 옆으로 이동 후 탑승 */
+    var sx = k.x - Math.sin(k.h + Math.PI / 2) * 3.6, sz = k.z - Math.cos(k.h + Math.PI / 2) * 3.6;
+    v11WarpSync(sx, sz, k.h);
+  }
+  if (k.ai) { k.ai = false; k.crew = 0; }
+  enterTank(k);
+  TANKF.cd = 0; CAM.yaw = k.h; CAM.pitch = .22; CAM.cd = null; CAM.tx = k.x; CAM.tz = k.z;
+  P.h = P.vh = k.h;
+  V11S.tank.rides++; v11Save();
+  v11BaseTheft('tank');
+  v11Toast('🛡️ 레오니다 MBT-1 탑승! 조이스틱/WASD 이동 · 카메라 방향으로 포탑 회전 · 행동/사격 버튼 = 주포 포격 (장갑 HP 1500)');
+  return v11TankInfo();
+}
+function v11TankExit() {
+  if (P.mode !== 'tank' || !P.tank) return false;
+  exitTank(false); v11Toast('🛡️ 탱크에서 내렸어요'); return true;
+}
+function v11TankInfo() {
+  var k = P.tank;
+  if (!k) return { riding: false, mode: P.mode };
+  return { riding: P.mode === 'tank', name: k.v11name || '전차', x: +k.x.toFixed(1), z: +k.z.toFixed(1), h: +k.h.toFixed(2), tur: +k.tur.toFixed(2), hp: Math.round(k.hp), maxHp: k.maxHp, dead: !!k.dead, v: +(k.v || 0).toFixed(1), armor: k.v11Armor || 1, cd: +TANKF.cd.toFixed(2) };
+}
+function v11TankList() {
+  return TANKS.filter(function (k) { return k.v11 === 'tank'; }).map(function (k) { return { x: +k.x.toFixed(1), z: +k.z.toFixed(1), h: +k.h.toFixed(2), tur: +k.tur.toFixed(2), hp: Math.round(k.hp), maxHp: k.maxHp, dead: !!k.dead, base: !!k.v11Base, inUse: k === P.tank }; });
+}
+function v11TankFireAt(tx, tz, ty) {
+  var k = P.tank; if (!k || k.dead) return null;
+  k.tur = Math.atan2(tx - k.x, tz - k.z); k.turM.rotation.y = k.tur - k.h;
+  var mx = k.x + Math.sin(k.tur) * 5.9, mz = k.z + Math.cos(k.tur) * 5.9, my = (k.y || 0) + 2.3;
+  var dy = (ty == null ? 2.2 : ty) - my, dx = tx - mx, dz = tz - mz, dl = Math.hypot(dx, dy, dz) || 1;
+  tankShell(k, dx / dl, dy / dl, dz / dl);
+  TANKF.cd = 2.4; WANTED.lvl = Math.min(5, Math.max(WANTED.lvl, 2) + .5);
+  try { gunfireAlarm(k.x, k.z, null); } catch (e) { }
+  try { updateWpnHud(true); } catch (e) { }
+  V11S.tank.shells++; v11Save();
+  V11TANK.lastShellAt = v11Now();
+  return { x: +tx.toFixed(1), z: +tz.toFixed(1), dir: [+(dx / dl).toFixed(2), +(dy / dl).toFixed(2), +(dz / dl).toFixed(2)] };
+}
+/* 주포 발사 래퍼: 통계 + 탄피 연출 */
+var _v11tankFire = tankFire;
+tankFire = function () {
+  var k = P.tank, can = !!(k && !k.dead && TANKF.cd <= 0);
+  var r = _v11tankFire.apply(this, arguments);
+  try {
+    if (can && P.tank && P.tank.v11 === 'tank') {
+      V11S.tank.shells++; V11TANK.lastShellAt = v11Now(); v11Save();
+    }
+  } catch (e) { }
+  return r;
+};
+/* 장갑: v11 탱크는 피해 45% 감소 */
+var _v11tankDamage = tankDamage;
+tankDamage = function (k, d, att) {
+  if (k && k.v11 === 'tank' && d > 0) {
+    d = d * (k.v11Armor == null ? .55 : k.v11Armor);
+    return _v11tankDamage.call(this, k, d, att);
+  }
+  return _v11tankDamage.apply(this, arguments);
+};
+/* 탱크 주포 명중 시 조직원·헬기 추가 보정 (기존 explode가 대부분 처리, v11 탱크 주포는 +25%) */
+var _v11explode = explode;
+explode = function (x, y, z, r, dmg, owner, interior) {
+  var res = _v11explode.apply(this, arguments);
+  try { window.__v11exp = (window.__v11exp || 0) + 1; window.__v11expLast = { x: x, y: y, z: z, r: r, dmg: dmg, owner: owner, interior: interior, mode: P.mode, v11: P.tank && P.tank.v11, now: v11Now(), lsa: V11TANK.lastShellAt, exf: V11TANK.extraFor }; } catch (e) { }
+  try {
+    if (!interior && P.mode === 'tank' && P.tank && P.tank.v11 === 'tank' && v11Now() - V11TANK.lastShellAt < 1.6 && V11TANK.extraFor !== V11TANK.lastShellAt) {
+      V11TANK.extraFor = V11TANK.lastShellAt;
+      V11S.tank.hits++; v11Save();
+      /* 조직원/갱단 추가 타격 */
+      try {
+        var near = npcs.filter(function (n) { return n && n.v10role && (n.v10role === 'synd' || n.v10role === 'gang') && n.st !== 'jail' && n.st !== 'down' && Math.hypot(n.x - x, n.z - z) < r + 4; });
+        near.forEach(function (n, i) { if (i < 6) v10MobHit(n, 60, 'blast', P); });
+      } catch (e) { }
+    }
+  } catch (e) { }
+  try { if (typeof v11DesBlast === 'function' && r >= 4) v11DesBlast(x, y, z, r, dmg, 'blast'); } catch (e) { }
+  return res;
+};
+/* "탱크로 조폭 아지트 쏴": 아지트 근처에 탱크를 붙이고 직접 포격 */
+function v11TankStrike(which) {
+  if (!(P.mode === 'tank' && P.tank && P.tank.v11 === 'tank')) v11TankRide();
+  var k = P.tank; if (!k) return { ok: false };
+  var defs = (typeof V10_SYND_DEFS !== 'undefined') ? V10_SYND_DEFS : [];
+  var D = /네온|신디|창고/.test(String(which || '')) ? defs[1] : defs[0];
+  if (!D) return { ok: false };
+  var hx = D.hideout.x, hz = D.hideout.z;
+  var kx = hx, kz = hz + 16, kh = Math.PI; /* 아지트 남쪽 16m, 북쪽(아지트)을 향해 */
+  try { if (collideCircle) { var q = { x: kx, z: kz }; if (collideCircle(q, 2.2, 0)) { kx = q.x; kz = q.z; } } } catch (e) { }
+  k.x = kx; k.z = kz; k.h = kh; k.v = 0; k.tur = kh; k.y = 0;
+  P.x = kx; P.z = kz; P.h = P.vh = kh; CAM.yaw = kh; CAM.pitch = .24; CAM.cd = null; CAM.tx = kx; CAM.tz = kz;
+  TANKF.cd = 0;
+  var shot = v11TankFireAt(hx, hz, 0.45);
+  V11MIL.alertT = 14;
+  v11News('💥 ' + D.name + ' 아지트에 탱크 주포가 포격을 가했습니다!', hx, hz);
+  v11SnsPost('🛡️💥 조폭 아지트에 탱크가 포격?! 폐공장 쪽에서 쾅 소리 ㅋㅋ #네온베이', 'sunset');
+  v11Toast('🛡️💥 레오니다 MBT-1 주포 발사! ' + D.name + ' 아지트 「' + D.hideout.name + '」 직격');
+  return { ok: true, target: D.name, shot: shot, wanted: +WANTED.lvl.toFixed(2) };
+}
+/* 탱크 파괴 시 기지 탱크 재정비 */
+function v11TankTick(dt) {
+  var bt = V11TANK.base;
+  if (bt && TANKS.indexOf(bt) >= 0 && bt.dead) {
+    if (!V11TANK.baseRespawnAt) V11TANK.baseRespawnAt = v11Now() + 14;
+  }
+  if (V11TANK.baseRespawnAt && v11Now() >= V11TANK.baseRespawnAt) {
+    V11TANK.baseRespawnAt = 0;
+    if (bt && TANKS.indexOf(bt) >= 0) { var i = V11TANK.list.indexOf(bt); if (i >= 0) V11TANK.list.splice(i, 1); try { if (bt !== P.tank) removeTank(bt); } catch (e) { } }
+    V11TANK.base = null; v11TankBaseInit();
+  }
+}
+
+
+/* ---- v11_4_air.js ---- */
+/* =====================================================================
+   V11 ④ ✈️ 바이퍼 제트 · 💣 썬더 윙 폭격기 · ☢️ 오메가-X 슈퍼 핵폭격기
+   - 3D 메시 + 2D 탑다운 비행 뷰 · 활주로 이착륙 · 초고속 비행(고도·선회·가속)
+   - 전투기: 기관포 + 공대공/공대지 유도 미사일 (v10 상공 헬기 록온 격추 · 지상 파괴 연동) · 비행 HUD
+   - 폭격기: 고고도 안정 비행 + 연속 융단 폭격(8발) → 낙하 궤적 · 연쇄 폭발 · 다수 건물 파손
+   - 핵폭격기: 고고도 비행 + 핵 투하 → v11_5_nuke.js (백색 섬광 → 충격파 링 → 버섯구름 → 대규모 붕괴 · 도시 복구)
+   ===================================================================== */
+var V11AIRD = {
+  jet: { id: 'jet', name: '바이퍼 제트', ico: '✈️', maxV: 92, boostV: 132, accel: 27, brake: 15, turn: 1.12, takeoffV: 36, cruiseAlt: 70, maxAlt: 320, gunCd: .07, misCd: 1.05, missiles: 8, camDist: 23, camH: 6.6, fov: 70, len: 13, span: 12, col: '#8fb6ea' },
+  bomber: { id: 'bomber', name: '썬더 윙', ico: '💣', maxV: 58, boostV: 58, accel: 9.5, brake: 6.5, turn: .5, takeoffV: 28, cruiseAlt: 110, maxAlt: 380, dropCd: 2.0, camDist: 36, camH: 11, fov: 66, len: 19, span: 29, col: '#8d95a2' },
+  nuke: { id: 'nuke', name: '오메가-X', ico: '☢️', maxV: 50, boostV: 50, accel: 8.5, brake: 6, turn: .4, takeoffV: 26, cruiseAlt: 165, maxAlt: 440, dropCd: 3.0, camDist: 42, camH: 13, fov: 64, len: 25, span: 36, col: '#d6d05a' }
+};
+var V11AIR = {
+  list: [], cur: null, bombs: [], missiles: [], bullets: [], bombQueue: [], fx: null,
+  in: null, lastDt: .016, lastBomb: null, lastMissile: null, lastMissileHit: null, lastEngage: null,
+  bombHits: 0, lastCrash: null, nukeAimX: null, nukeAimZ: null, airBuilt: false
+};
+function v11AirFX() {
+  if (V11AIR.fx) return V11AIR.fx;
+  var fx = {
+    bg: new THREE.BoxGeometry(.3, .3, 4.4), mg: new THREE.BoxGeometry(.55, .55, 4.4), nfg: new THREE.BoxGeometry(1.8, 3.6, 1.8),
+    bm: new THREE.MeshBasicMaterial({ color: 0xfff2a0 }),
+    mm: new THREE.MeshLambertMaterial({ color: 0xeef1f6 }),
+    gmm: new THREE.MeshLambertMaterial({ color: 0x4a4f5a }),
+    nm: new THREE.MeshBasicMaterial({ color: 0xffd27a })
+  };
+  V11AIR.fx = fx; return fx;
+}
+function v11AirMats() {
+  try { v9InitMats(); } catch (e) { }
+  return {
+    lam: (V9MAT && V9MAT.plain) ? V9MAT.plain : new THREE.MeshLambertMaterial({ vertexColors: true }),
+    bas: (V9MAT && V9MAT.basic) ? V9MAT.basic : new THREE.MeshBasicMaterial({ vertexColors: true })
+  };
+}
+/* ---------- 3D 항공기 메시 ---------- */
+function v11AirMesh(kind) {
+  var C = new Batch(), grp = new THREE.Group(); grp.rotation.order = 'YXZ';
+  var M = [.72, .76, .8], DK = [.2, .23, .28], BL = [.16, .36, .86], OR = [.98, .52, .14];
+  var GT = [.68, .72, .78], YL = [.98, .8, .18], CH = [.44, .46, .52], CY = [.3, .95, .92], HZ = [.98, .82, .2];
+  if (kind === 'jet') {
+    C.box(0, 1.2, 0, 1.9, 1.15, 9.6, M);
+    C.box(0, 1.22, 4.9, 1.3, .82, 2.8, M); C.box(0, 1.2, 6.3, .8, .52, 1.7, M);
+    C.box(0, 1.72, 1.6, 1.0, .62, 2.6, [.18, .4, .62]); C.box(0, 1.86, .5, 1.06, .5, 1.2, [.18, .4, .62]);
+    C.box(-.92, 1.0, 1.4, .52, .72, 2.8, DK); C.box(.92, 1.0, 1.4, .52, .72, 2.8, DK);
+    C.box(-3.4, 1.1, -.7, 6.3, .22, 2.7, M, { rot: -.4 }); C.box(3.4, 1.1, -.7, 6.3, .22, 2.7, M, { rot: .4 });
+    C.box(-3.05, 1.23, -.2, 3.2, .13, .55, BL, { rot: -.4 }); C.box(3.05, 1.23, -.2, 3.2, .13, .55, BL, { rot: .4 });
+    C.box(-1.85, 1.16, -4.4, 2.6, .18, 1.3, M, { rot: -.35 }); C.box(1.85, 1.16, -4.4, 2.6, .18, 1.3, M, { rot: .35 });
+    C.box(-1.15, 2.15, -4.6, .18, 2.0, 1.7, M); C.box(1.15, 2.15, -4.6, .18, 2.0, 1.7, M);
+    C.box(-1.15, 2.8, -5.0, .22, .5, .95, OR); C.box(1.15, 2.8, -5.0, .22, .5, .95, OR);
+    C.box(0, 1.2, -5.15, 1.25, 1.0, .9, DK); C.box(0, 1.2, -5.6, 1.0, .8, .35, [.08, .08, .1]);
+    C.box(0, 1.79, .2, 1.94, .15, 6.6, BL);
+    C.box(-.95, .3, -.4, .28, .62, .34, DK); C.box(.95, .3, -.4, .28, .62, .34, DK); C.box(0, .3, 3.9, .28, .62, .34, DK);
+  } else if (kind === 'bomber') {
+    C.box(0, 2.2, 0, 3.4, 2.0, 15.5, GT);
+    C.box(0, 1.95, 7.5, 2.2, 1.3, 2.6, GT); C.box(0, 2.9, 5.6, 1.5, .72, 2.5, [.24, .46, .66]);
+    C.box(0, 2.1, 8.8, 1.5, 1.0, .8, [.24, .48, .68]);
+    C.box(-7.0, 2.35, .7, 13.6, .45, 4.8, GT, { rot: -.08 }); C.box(7.0, 2.35, .7, 13.6, .45, 4.8, GT, { rot: .08 });
+    C.box(-7.0, 2.62, 1.7, 12.4, .12, .7, YL, { rot: -.08 }); C.box(7.0, 2.62, 1.7, 12.4, .12, .7, YL, { rot: .08 });
+    [-8.6, -4.6, 4.6, 8.6].forEach(function (ex) { C.box(ex, 1.85, 1.3, 1.6, 1.5, 4.4, [.34, .37, .42]); C.box(ex, 1.85, 3.55, 1.25, 1.25, .25, [.12, .12, .15]); });
+    C.box(-2.6, 2.5, -7.5, 5.6, .3, 2.0, GT, { rot: -.25 }); C.box(2.6, 2.5, -7.5, 5.6, .3, 2.0, GT, { rot: .25 });
+    C.box(0, 4.9, -7.3, .36, 4.0, 3.2, GT); C.box(0, 6.95, -7.7, .4, .55, 1.6, YL);
+    C.box(0, 1.15, -.5, 1.8, .22, 6.0, [.36, .39, .44]);
+    C.box(-1.0, .35, -.8, .3, .7, .4, [.24, .25, .28]); C.box(1.0, .35, -.8, .3, .7, .4, [.24, .25, .28]); C.box(0, .35, 4.6, .3, .7, .4, [.24, .25, .28]);
+  } else {
+    C.box(0, 3.0, 0, 4.6, 2.8, 19, CH);
+    C.box(0, 3.5, 8.6, 2.9, 1.5, 3.6, [.34, .36, .42]); C.box(0, 3.95, 8.4, 2.0, .7, 2.4, [.24, .66, .7]);
+    C.box(-9.0, 3.2, .2, 17.5, .62, 6.6, CH, { rot: -.16 }); C.box(9.0, 3.2, .2, 17.5, .62, 6.6, CH, { rot: .16 });
+    C.box(-9.2, 3.56, -.5, 16.4, .12, .95, CY, { rot: -.16 }); C.box(9.2, 3.56, -.5, 16.4, .12, .95, CY, { rot: .16 });
+    C.box(0, 4.42, -1.4, 3.4, .28, 3.4, CY); C.box(0, 4.68, -1.4, 1.8, .22, 1.8, [.92, 1, .72]);
+    C.box(-3.5, 5.3, -6.4, .42, 3.6, 3.3, CH); C.box(3.5, 5.3, -6.4, .42, 3.6, 3.3, CH);
+    C.box(-3.5, 7.2, -6.8, .5, .62, 1.7, HZ); C.box(3.5, 7.2, -6.8, .5, .62, 1.7, HZ);
+    [-10.5, -6.0, 6.0, 10.5].forEach(function (ex) { C.box(ex, 2.9, .6, 2.0, 1.6, 4.8, [.3, .32, .37]); });
+    C.box(0, 1.5, -.5, 2.4, .25, 8.4, DK);
+    C.box(0, 4.0, 1.4, 1.2, .2, 1.4, HZ);
+    C.box(-1.4, .4, -1.2, .34, .8, .5, DK); C.box(1.4, .4, -1.2, .34, .8, .5, DK); C.box(0, .4, 5.4, .34, .8, .5, DK);
+  }
+  var mats = v11AirMats();
+  var mesh = new THREE.Mesh(C.geometry(), mats.lam); mesh.castShadow = true; grp.add(mesh);
+  /* ☢ 엠블럼 (핵폭격기 날개 위) */
+  if (kind === 'nuke') {
+    try {
+      [-6.6, 6.6].forEach(function (ex) {
+        var e = v9TextMesh('☢', 5, 5, '#25262b', '#ffd54a', '900 420px sans-serif');
+        e.rotation.x = -Math.PI / 2; e.rotation.z = ex < 0 ? .16 : -.16; e.position.set(ex, 3.63, .6); grp.add(e);
+      });
+    } catch (e) { }
+  }
+  /* 애프터버너/배기 불꽃 */
+  var glow = null;
+  try {
+    var gl = new THREE.ConeGeometry(kind === 'jet' ? .62 : .8, kind === 'jet' ? 3.0 : 2.0, 10);
+    glow = new THREE.Mesh(gl, new THREE.MeshBasicMaterial({ color: kind === 'jet' ? 0xffa640 : 0x7cf0ff, transparent: true, opacity: .82, blending: THREE.AdditiveBlending, depthWrite: false }));
+    glow.rotation.x = -Math.PI / 2;
+    glow.position.set(0, kind === 'jet' ? 1.2 : (kind === 'bomber' ? 2.2 : 3.0), kind === 'jet' ? -7.4 : (kind === 'bomber' ? -8.3 : -11.4));
+    glow.visible = false; grp.add(glow);
+  } catch (e) { }
+  return { grp: grp, glow: glow };
+}
+function v11AirSyncMesh(a) {
+  try {
+    if (!a.grp) return;
+    a.grp.position.set(a.x, a.y, a.z);
+    a.grp.rotation.y = a.h; a.grp.rotation.x = -a.pitch; a.grp.rotation.z = a.roll || 0;
+    a.grp.visible = !a.gone && !(WORLD && WORLD.cur !== 'city');
+    if (a.glow) a.glow.visible = !!a.boost;
+  } catch (e) { }
+}
+function v11AirMake(kind, x, z, h, isBase) {
+  var D = V11AIRD[kind]; if (!D) return null;
+  var mm = v11AirMesh(kind);
+  scene.add(mm.grp);
+  var a = {
+    kind: kind, def: D, name: D.name, x: x, z: z, y: 0, h: h || 0, pitch: 0, roll: 0, v: 0,
+    onGround: true, gone: false, state: 'parked', isBase: !!isBase, autoLand: false, boost: false,
+    gunCd: 0, misCd: 0, dropCd: 0, misLeft: D.missiles || 0, grp: mm.grp, glow: mm.glow,
+    wreckAt: 0, trailT: 0, home: { x: x, z: z, h: h || 0 }
+  };
+  v11AirSyncMesh(a);
+  V11AIR.list.push(a);
+  return a;
+}
+function v11AirBaseInit() {
+  ['jet', 'bomber', 'nuke'].forEach(function (k) {
+    var found = null; for (var i = 0; i < V11AIR.list.length; i++) if (V11AIR.list[i].kind === k && V11AIR.list[i].isBase) { found = V11AIR.list[i]; break; }
+    if (!found) { var p = V11BASE.park[k]; v11AirMake(k, p.x, p.z, p.h, true); }
+  });
+  V11AIR.airBuilt = true;
+}
+function v11AirFind(kind) {
+  for (var i = 0; i < V11AIR.list.length; i++) { var a = V11AIR.list[i]; if (a.kind === kind && !a.gone) return a; }
+  return null;
+}
+function v11AirReviveBase(kind) {
+  var a = null; for (var i = 0; i < V11AIR.list.length; i++) if (V11AIR.list[i].kind === kind) { a = V11AIR.list[i]; break; }
+  if (!a) { var p0 = V11BASE.park[kind]; return v11AirMake(kind, p0.x, p0.z, p0.h, true); }
+  var p = V11BASE.park[kind];
+  a.gone = false; a.state = 'parked'; a.isBase = true; a.x = p.x; a.z = p.z; a.y = 0; a.h = p.h; a.pitch = 0; a.roll = 0; a.v = 0; a.onGround = true; a.autoLand = false; a.misLeft = a.def.missiles || 0; a.gunCd = a.misCd = a.dropCd = 0;
+  if (a.grp) a.grp.visible = true;
+  v11AirSyncMesh(a);
+  return a;
+}
+function v11AirReviveOne(a) {
+  if (!a) return null;
+  var p = V11BASE.park[a.kind] || { x: a.x, z: a.z, h: a.h || 0 };
+  a.gone = false; a.state = 'parked'; a.x = p.x; a.z = p.z; a.y = 0; a.h = p.h; a.pitch = 0; a.roll = 0; a.v = 0; a.onGround = true; a.autoLand = false; a.boost = false; a.bombQueue = [];
+  a.misLeft = a.def.missiles || 0; a.gunCd = a.misCd = a.dropCd = 0;
+  if (a.glow) a.glow.visible = false;
+  v11AirSyncMesh(a);
+  return a;
+}
+function v11AirSpawn(kind, x, z, h) {
+  var D = V11AIRD[kind]; if (!D) return { ok: false };
+  /* 기지에 주차된 기본기를 건드리지 않고, 소환 전용 기체를 만들어 플레이어 앞에 배치 (같은 종류 소환기가 이미 있으면 재사용) */
+  var extras = V11AIR.list.filter(function (q) { return q.kind === kind && !q.isBase && !q.gone && q !== V11AIR.cur; });
+  var a = extras.length ? extras[extras.length - 1] : null;
+  if (!a) {
+    var mx = 0, mn = 0; V11AIR.list.forEach(function (q) { if (q.kind === kind) mn++; });
+    if (mn >= 3) { for (var i = 0; i < V11AIR.list.length; i++) { var q = V11AIR.list[i]; if (q.kind === kind && !q.isBase && q !== V11AIR.cur && !q.gone) { try { scene.remove(q.grp); } catch (e) { } V11AIR.list.splice(i, 1); break; } } }
+    if (x == null) { x = P.x + Math.sin(CAM.yaw) * 18; z = P.z + Math.cos(CAM.yaw) * 18; h = CAM.yaw; }
+    a = v11AirMake(kind, x, z, h == null ? CAM.yaw : h, false);
+    if (a.isBase) a.isBase = false;
+    V11S[kind].spawns = (V11S[kind].spawns || 0) + 1; v11Save();
+    v11Toast(D.ico + ' ' + D.name + ' 소환! 가까이 가서 행동 버튼 또는 "전투기 타"/"폭격기 타"/"핵폭격기 타"');
+    return { ok: true, kind: kind, x: +a.x.toFixed(1), z: +a.z.toFixed(1) };
+  }
+  if (x == null) { x = P.x + Math.sin(CAM.yaw) * 18; z = P.z + Math.cos(CAM.yaw) * 18; h = CAM.yaw; }
+  a.x = x; a.z = z; a.y = 0; a.h = h == null ? CAM.yaw : h; a.pitch = 0; a.roll = 0; a.v = 0; a.onGround = true; a.gone = false; a.autoLand = false; a.state = 'parked';
+  a.misLeft = D.missiles || 0; a.gunCd = a.misCd = a.dropCd = 0;
+  if (a.grp) a.grp.visible = true;
+  v11AirSyncMesh(a);
+  V11S[kind].spawns = (V11S[kind].spawns || 0) + 1; v11Save();
+  v11Toast(D.ico + ' ' + D.name + ' 소환! 가까이 가서 행동 버튼 또는 "전투기 타"/"폭격기 타"/"핵폭격기 타"');
+  return { ok: true, kind: kind, x: +x.toFixed(1), z: +z.toFixed(1) };
+}
+function v11AirRide(kind) {
+  var D = V11AIRD[kind]; if (!D) return { ok: false };
+  if (P.mode === 'tank' && P.tank) { try { exitTank(false); } catch (e) { } }
+  if (P.mode === 'drive' && P.veh) { try { exitCar(); } catch (e) { } }
+  if (V11AIR.cur && V11AIR.cur.kind !== kind) {
+    /* 다른 항공기로 갈아타기: 원래 항공기는 그 자리에 자동 착륙·정박 */
+    var oldA = V11AIR.cur; oldA.state = 'parked'; oldA.autoLand = false; oldA.onGround = true; oldA.v = 0; oldA.y = 0; oldA.pitch = 0; oldA.roll = 0; oldA.boost = false; oldA.bombQueue = [];
+    V11AIR.cur = null; P.mode = 'walk'; P.y = 0; v11AirSyncMesh(oldA);
+  }
+  var a = v11AirFind(kind);
+  if (!a) a = v11AirReviveBase(kind);
+  if (a.gone) a = v11AirReviveBase(kind);
+  if (V11AIR.cur === a) return v11AirState(kind);
+  /* 가까이 없으면 항공기 옆으로 이동 */
+  if (Math.hypot(P.x - a.x, P.z - a.z) > 7 || P.mode !== 'walk') {
+    var sx = a.x - Math.sin(a.h + Math.PI / 2) * 4.2, sz = a.z - Math.cos(a.h + Math.PI / 2) * 4.2;
+    v11WarpSync(sx, sz, a.h);
+  }
+  try { closeDlg(); endAct(); } catch (e) { }
+  try { if (CAM.scope) toggleScope(false); } catch (e) { }
+  V11AIR.cur = a;
+  P.mode = 'v11air'; P.tank = null; P.veh = null; P.act = null;
+  P.vx = P.vz = 0; P.air = false; P.vy = 0;
+  P.x = a.x; P.z = a.z; P.y = a.y; P.h = P.vh = a.h; P.mv = 0;
+  CAM.yaw = a.h; CAM.pitch = .28; CAM.cd = null; CAM.tx = a.x; CAM.tz = a.z; CAM.ty = a.y + 2;
+  a.state = 'fly'; a.onGround = true; a.autoLand = false; a.v = 0; a.pitch = 0; a.roll = 0; a.boost = false;
+  a.gunCd = a.misCd = a.dropCd = 0; a.misLeft = D.missiles || 0; a.bombQueue = [];
+  V11S[kind].rides++; v11Save();
+  if (kind !== 'nuke') v11BaseTheft(kind);
+  var tip = kind === 'jet' ? '✈️ 바이퍼 제트 탑승! 앞으로(W/↑/조이스틱 위)로 가속 → 활주로 이륙 · 공중에서 앞=상승 뒤=하강 · 좌우=선회 · Shift/bB=부스트 · Space/행동=공대공 미사일 · 기관포는 명령 칩'
+    : kind === 'bomber' ? '💣 썬더 윙 탑승! 앞으로 가속 → 이륙 · 고고도 안정 비행 · Space/행동 = 연속 융단 폭격(8발)'
+      : '☢️ 오메가-X 탑승! 앞으로 가속 → 이륙 · 고고도 비행 · Space/행동 = 핵 투하 (게임용 SF 연출 · 도시 복구 가능)';
+  v11Toast(tip);
+  return v11AirState(kind);
+}
+function v11AirState(kind) {
+  kind = kind || (V11AIR.cur ? V11AIR.cur.kind : null);
+  var a = null;
+  if (kind) { a = (V11AIR.cur && V11AIR.cur.kind === kind) ? V11AIR.cur : v11AirFind(kind); }
+  else a = V11AIR.cur;
+  if (!a) return { ok: false, exists: false };
+  return {
+    kind: a.kind, name: a.name, riding: V11AIR.cur === a, x: +a.x.toFixed(1), z: +a.z.toFixed(1), alt: +a.y.toFixed(1), h: +a.h.toFixed(2), pitch: +a.pitch.toFixed(2), roll: +a.roll.toFixed(2),
+    v: +a.v.toFixed(1), kmh: Math.round(a.v * 3.6), onGround: a.onGround, gone: a.gone, state: a.state, ground: a.onGround, autoLand: !!a.autoLand, boost: !!a.boost,
+    missiles: a.misLeft, missilesMax: a.def.missiles || 0, gunCd: +a.gunCd.toFixed(2), misCd: +a.misCd.toFixed(2), dropCd: +a.dropCd.toFixed(2),
+    fuel: null, bombsLive: V11AIR.bombs.length, queue: (a.bombQueue || []).length, mode: P.mode
+  };
+}
+function v11AirList() {
+  return V11AIR.list.map(function (a) { return { kind: a.kind, name: a.name, x: +a.x.toFixed(1), z: +a.z.toFixed(1), alt: +a.y.toFixed(1), gone: !!a.gone, state: a.state, riding: V11AIR.cur === a, base: !!a.isBase, onGround: a.onGround }; });
+}
+function v11AirExit(force) {
+  var a = V11AIR.cur; if (!a) return false;
+  if (!a.onGround && !force) { v11Toast('🪂 착륙한 뒤에 내릴 수 있어요 — "자동 착륙" 칩을 눌러 활주로에 내리세요'); return false; }
+  if (!a.onGround && force) { a.onGround = true; a.y = 0; a.v = 0; a.pitch = 0; }
+  V11AIR.cur = null; a.state = 'parked'; a.autoLand = false;
+  P.mode = 'walk';
+  var s = Math.sin(a.h + Math.PI / 2), c = Math.cos(a.h + Math.PI / 2);
+  P.x = a.x + s * 4.6; P.z = a.z + c * 4.6; P.y = groundAt(P.x, P.z, 5); P.vx = P.vz = 0; P.h = P.vh = a.h;
+  CAM.cd = null; CAM.tx = P.x; CAM.tz = P.z; CAM.ty = P.y + 1.4; CAM.pitch = .3;
+  a.y = 0; v11AirSyncMesh(a);
+  v11Toast('🪂 ' + a.name + '에서 내렸어요');
+  return true;
+}
+function v11AirTakeoff(alt) {
+  var a = V11AIR.cur; if (!a || a.gone) return false;
+  a.onGround = false; a.autoLand = false;
+  a.y = Math.max(a.y, alt == null ? a.def.cruiseAlt : alt);
+  a.pitch = .06; a.roll = 0; a.v = Math.max(a.v, a.def.maxV * .85);
+  P.x = a.x; P.z = a.z; P.y = a.y; P.h = P.vh = a.h;
+  v11AirSyncMesh(a);
+  return true;
+}
+function v11AirAutoLand() {
+  var a = V11AIR.cur; if (!a) return false;
+  var D = a.def, R = V11BASE.runway;
+  a.autoLand = true; a.onGround = false; a.gone = false;
+  a.x = R.x; a.z = R.z0 - 36; a.y = 30; a.h = 0; a.pitch = -.16; a.roll = 0; a.v = Math.max(D.takeoffV * 1.05, 30);
+  P.x = a.x; P.z = a.z; P.y = a.y; P.h = P.vh = 0; CAM.yaw = 0; CAM.pitch = .34; CAM.cd = null;
+  v11Toast('🪂 자동 착륙 — 레오니다 에어베이스 활주로로 접근합니다');
+  return true;
+}
+function v11AirQuickLand() {
+  var a = V11AIR.cur; if (!a) return false;
+  var R = V11BASE.runway;
+  a.autoLand = false; a.onGround = true; a.x = R.x; a.z = R.z0 + 60; a.y = 0; a.h = 0; a.pitch = 0; a.roll = 0; a.v = 0;
+  P.x = a.x; P.z = a.z; P.y = 0; P.h = P.vh = 0; CAM.yaw = 0; CAM.cd = null; CAM.tx = P.x; CAM.tz = P.z;
+  v11AirSyncMesh(a);
+  return true;
+}
+function v11AirCrash(a, why) {
+  if (!a || a.gone) return;
+  a.gone = true; a.state = 'wreck'; a.wreckAt = v11Now(); a.autoLand = false;
+  var wasCur = V11AIR.cur === a;
+  if (wasCur) {
+    V11AIR.cur = null; P.mode = 'walk';
+    P.x = a.x + 3.2; P.z = a.z + 3.2; P.vx = P.vz = 0; P.y = groundAt(P.x, P.z, 5);
+    CAM.cd = null; CAM.tx = P.x; CAM.tz = P.z; CAM.ty = P.y + 1.4; CAM.pitch = .3;
+  }
+  if (a.grp) a.grp.visible = false;
+  V11AIR.lastCrash = { kind: a.kind, x: +a.x.toFixed(1), z: +a.z.toFixed(1), t: v11Now(), why: why || 'crash' };
+  var ex = a.x, ey = Math.max(1, a.y), ez = a.z;
+  try { explode(ex, ey, ez, 10, 300, null, false); } catch (e) { }
+  if (wasCur) { try { hurtPlayer(18, null); } catch (e) { } }
+  v11News('💥 ' + a.def.ico + ' ' + a.def.name + '이(가) 추락해 폭발했습니다!', ex, ez);
+  v11SnsPost('💥 ' + a.def.ico + ' ' + a.def.name + ' 추락 폭발!! 엄청난 연기 ㄷㄷ #네온베이', 'sunset');
+  v11Yt('💥 ' + a.def.name + ' 추락 폭발 현장!', '항공기가 추락해 폭발하는 사고가 발생했습니다. 당국이 조사에 착수했습니다.');
+  v11Toast('💥 ' + a.def.name + ' 추락! 잠시 후 기지에서 정비·복귀됩니다');
+}
+
+/* ---------- 비행 물리 ---------- */
+function v11AirStep(dt) {
+  var a = V11AIR.cur; if (!a) return;
+  var D = a.def, kk = IN.keys || {};
+  V11AIR.lastDt = dt;
+  a.gunCd = Math.max(0, a.gunCd - dt); a.misCd = Math.max(0, a.misCd - dt); a.dropCd = Math.max(0, a.dropCd - dt);
+  var pull = (IN.jy || 0) + ((kk.KeyW || kk.ArrowUp) ? 1 : 0) - ((kk.KeyS || kk.ArrowDown) ? 1 : 0);
+  var turn = (IN.jx || 0) + ((kk.KeyD || kk.ArrowRight) ? 1 : 0) - ((kk.KeyA || kk.ArrowLeft) ? 1 : 0);
+  if (IN.lock) { pull = 0; turn = 0; }
+  if (V11AIR.in && V11AIR.in.on) { pull = V11AIR.in.pull || 0; turn = V11AIR.in.turn || 0; if (V11AIR.in.boost != null) IN.run = !!V11AIR.in.boost; }
+  pull = v11Clamp(pull, -1, 1); turn = v11Clamp(turn, -1, 1);
+  var boost = (D.id === 'jet') && !!(IN.run || kk.ShiftLeft || kk.ShiftRight || IN.jump);
+  IN.jump = false;
+  if (a.autoLand) { pull = 0; turn = 0; boost = false; }
+  var gy = 0; try { gy = Math.max(0, floorAt(a.x, a.z)); } catch (e) { gy = 0; }
+  if (a.onGround) {
+    var thr = pull > .12 ? pull : 0; if (boost && thr > 0) thr = 1;
+    if (thr > 0) a.v += D.accel * thr * dt; else a.v = Math.max(0, a.v - D.brake * 1.4 * dt);
+    a.v = v11Clamp(a.v, 0, D.maxV * (boost ? 1.22 : 1));
+    a.h -= turn * D.turn * .5 * v11Clamp(a.v / 12, 0, 1) * dt;
+    a.pitch += (0 - a.pitch) * Math.min(1, dt * 6); a.roll += (0 - a.roll) * Math.min(1, dt * 5);
+    a.y = gy;
+    a.x += Math.sin(a.h) * a.v * dt; a.z += Math.cos(a.h) * a.v * dt;
+    if (a.v >= D.takeoffV && pull > .1) {
+      a.onGround = false; a.y = gy + .6; a.pitch = .22;
+      v11Toast(D.ico + ' ' + D.name + ' 이륙! 앞(↑/W/조이스틱 위)=상승 · 뒤=하강 · 좌우=선회' + (D.id === 'jet' ? ' · Shift/bB=부스트' : ''));
+    }
+  } else {
+    var targetV = boost ? (D.boostV || D.maxV) : D.maxV;
+    if (a.autoLand) targetV = Math.max(D.takeoffV, D.maxV * .62);
+    a.v += v11Clamp(targetV - a.v, -1, 1) * (targetV > a.v ? D.accel * dt : D.brake * .8 * dt);
+    a.v = v11Clamp(a.v, D.takeoffV * .5, D.boostV || D.maxV);
+    var tp = a.autoLand ? -.16 : v11Clamp(pull * .52, -.52, .52);
+    a.pitch += (tp - a.pitch) * Math.min(1, dt * (a.autoLand ? 4 : 3.2));
+    a.roll += ((-turn * .8) - a.roll) * Math.min(1, dt * 4.5);
+    var rate = D.turn * (.5 + .5 * v11Clamp(a.v / D.maxV, 0, 1)) * (1 - Math.min(.35, Math.abs(a.pitch) * .45));
+    a.h -= turn * rate * dt;
+    if (a.autoLand) { var R = V11BASE.runway; a.h += angDiff(a.h, Math.atan2(R.x - a.x, 160)) * Math.min(1, dt * 1.1); }
+    a.y += Math.sin(a.pitch) * a.v * dt;
+    a.x += Math.sin(a.h) * Math.cos(a.pitch) * a.v * dt;
+    a.z += Math.cos(a.h) * Math.cos(a.pitch) * a.v * dt;
+    if (a.y > D.maxAlt) { a.y = D.maxAlt; if (a.pitch > 0) a.pitch *= .5; }
+    if (Math.hypot(a.x, a.z) > 1500) { a.h += angDiff(a.h, Math.atan2(-a.x, -a.z)) * Math.min(1, dt * .8); }
+    if (a.y <= gy + .55) {
+      a.y = gy;
+      if (a.pitch > -.26 && a.v < D.maxV * 1.2) {
+        a.onGround = true; a.pitch = 0; a.roll = 0; a.v = Math.min(a.v, D.maxV * .55);
+        if (a.autoLand) { a.autoLand = false; a.v *= .5; v11Toast('🛬 ' + D.name + ' 활주로 착륙 완료! 행동/하차 버튼으로 내릴 수 있어요'); try { v11SnsPost('🛬 ' + D.name + ' 활주로 착륙 성공! #레오니다에어베이스', 'sunset'); } catch (e) { } }
+        else v11Toast('🛬 ' + D.name + ' 착륙 성공!');
+      } else { v11AirCrash(a, '추락'); return; }
+    }
+  }
+  P.x = a.x; P.z = a.z; P.y = a.y; P.h = P.vh = a.h; P.vx = P.vz = 0; P.mv = 0;
+  a.boost = !!boost;
+  v11AirSyncMesh(a);
+  v11AirNpcReact(a, dt);
+}
+function v11AirCombat(dt) {
+  /* 비행 중 전투 프레임 대체(무기 쿨다운·체력 회복·HUD) */
+  if (tReal - (P.hurtT || -99) > 6 && P.hp < 100 && P.hp > 0) P.hp = Math.min(100, P.hp + dt * 1.6);
+  if (P.hp <= 0 && !SKIP && !KOP) { try { playerKO(); } catch (e) { } }
+  hudCT += dt; if (hudCT > .15) { hudCT = 0; try { updateCombatHud(); } catch (e) { } }
+}
+function v11AirCam(dt, t) {
+  var a = V11AIR.cur; if (!a) return;
+  var D = a.def, h = a.h, p = a.pitch * .55;
+  var fx = Math.sin(h) * Math.cos(p), fy = Math.sin(p), fz = Math.cos(h) * Math.cos(p);
+  var dist = D.camDist * (a.boost ? .92 : 1), ch = D.camH;
+  var lookDown = false;
+  try { lookDown = !a.onGround && (D.id === 'bomber' || D.id === 'nuke') && (V11AIR.bombs.length > 0 || (a.bombQueue && a.bombQueue.length > 0) || (D.id === 'nuke' && V11NUKE.stage === 1 && V11NUKE.t < 2.6)); } catch (e) { }
+  var cx = a.x - Math.sin(h) * dist, cy = a.y + ch - Math.sin(a.pitch) * dist * .35, cz = a.z - Math.cos(h) * dist;
+  if (a.onGround) cy = a.y + ch * .85;
+  if (lookDown) { cx = a.x - Math.sin(h) * dist * .8; cz = a.z - Math.cos(h) * dist * .8; cy = a.y + ch + 14; }
+  var gy = 1.2; try { gy = floorAt(cx, cz) + 1.2; } catch (e) { } if (cy < gy) cy = gy;
+  var sh = (FX.shk || 0) * .25 + (a.boost ? .1 : 0);
+  if (sh > .01) { cx += (Math.random() - .5) * sh; cy += (Math.random() - .5) * sh; cz += (Math.random() - .5) * sh; }
+  camera.position.set(cx, cy, cz);
+  camera.up.set(0, 1, 0);
+  if (lookDown) camera.lookAt(a.x + Math.sin(h) * 24, a.y - 62, a.z + Math.cos(h) * 24);
+  else camera.lookAt(a.x + fx * 30, a.y + 2.2 + fy * 30, a.z + fz * 30);
+  if (a.roll) camera.rotateZ(a.roll * .28);
+  var fov = D.fov + (a.boost ? 12 : 0) + Math.min(8, a.v * .05);
+  if (Math.abs(camera.fov - fov) > .1) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
+  if (camera.far < 2800) { camera.far = 2800; camera.updateProjectionMatrix(); }
+  CAM.tx = a.x; CAM.ty = a.y; CAM.tz = a.z; CAM.cd = null; CAM.yaw = a.h; CAM.idle = 0;
+}
+
+/* ---------- 무기: 기관포 ---------- */
+function v11BulletMesh(b) {
+  try {
+    if (!b.m) { var fx = v11AirFX(); b.m = new THREE.Mesh(fx.bg, fx.bm); b.m.frustumCulled = false; scene.add(b.m); }
+    b.m.position.set(b.x, b.y, b.z); b.m.rotation.set(0, Math.atan2(b.vx, b.vz), 0);
+  } catch (e) { }
+}
+function v11JetFireGun() {
+  var a = V11AIR.cur; if (!a || a.def.id !== 'jet' || a.gone) return null;
+  if (a.gunCd > 0) return null;
+  a.gunCd = a.def.gunCd;
+  var mat = v11AirFX();
+  for (var i = 0; i < 2; i++) {
+    var s = i ? 1 : -1;
+    var ox = a.x + Math.cos(a.h) * s * 1.9 + Math.sin(a.h) * 3.5, oy = a.y + .1, oz = a.z - Math.sin(a.h) * s * 1.9 + Math.cos(a.h) * 3.5;
+    var dx = Math.sin(a.h) + (Math.random() - .5) * .014, dy = Math.sin(a.pitch) + (Math.random() - .5) * .008, dz = Math.cos(a.h) + (Math.random() - .5) * .014;
+    var sp = 260 + a.v, l = Math.hypot(dx, dy, dz) || 1;
+    var b = { x: ox, y: oy, z: oz, vx: dx / l * sp, vy: dy / l * sp, vz: dz / l * sp, t: 0, life: 1.5 };
+    V11AIR.bullets.push(b); v11BulletMesh(b);
+    if (V11AIR.bullets.length > 70) { var old = V11AIR.bullets.shift(); if (old.m) scene.remove(old.m); }
+  }
+  V11S.jet.gun++; if (V11S.jet.gun % 8 === 0) v11Save();
+  try { pAdd(FX.add, a.x + Math.sin(a.h) * 5, a.y, a.z + Math.cos(a.h) * 5, 0, 0, 0, .08, 1.6, .3, 1, .82, .3, .95, 0, 0); } catch (e) { }
+  v11Sfx('shot', a.x, a.z);
+  return { bullets: V11AIR.bullets.length };
+}
+function v11BulletStep(b, dt) {
+  b.t += dt;
+  var px = b.x, py = b.y, pz = b.z;
+  b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+  if (b.m) { b.m.position.set(b.x, b.y, b.z); }
+  var ok = true, hx = b.x, hy = b.y, hz = b.z;
+  try {
+    if (HELI.active && !HELI.dead && Math.hypot(b.x - HELI.x, b.y - HELI.y, b.z - HELI.z) < 4.0) {
+      heliDamage(16, 'shot'); ok = false; hy = b.y; fxSpark(b.x, b.y, b.z, 6, true); v11Sfx('hit', b.x, b.z);
+    }
+  } catch (e) { }
+  if (ok && b.y <= .5) { ok = false; hy = .2; try { fxSpark(b.x, .4, b.z, 4, false); } catch (e) { } }
+  if (ok) {
+    try {
+      var l = v6FindBuildingAt(b.x, b.y, b.z);
+      if (l && !l.ruined) { damageBuilding(l, 20, true, b.x, b.y, b.z); ok = false; try { fxSpark(b.x, b.y, b.z, 4, false); } catch (e) { } }
+    } catch (e) { }
+  }
+  if (ok) {
+    try {
+      var nn = nearbyNPCs(b.x, b.z, 1.4);
+      for (var i = 0; i < nn.length; i++) { var n = nn[i]; if (!n || n.st === 'down' || n.st === 'jail' || n.st === 'rag') continue; strikeNPC(n, 28, 'shot', P); ok = false; hy = 1.2; break; }
+    } catch (e) { }
+  }
+  if (!ok) { if (b.m) { try { scene.remove(b.m); } catch (e) { } } return false; }
+  return b.t < b.life;
+}
+
+/* ---------- 무기: 공대공/공대지 유도 미사일 ---------- */
+function v11JetFireMissile(tx, tz) {
+  var a = V11AIR.cur; if (!a || a.def.id !== 'jet' || a.gone) return { ok: false, why: 'not_in_jet' };
+  if (a.misCd > 0) return { ok: false, why: 'cooldown', cd: +a.misCd.toFixed(2) };
+  if (a.misLeft <= 0) { v11Toast('🚀 미사일을 다 썼어요 — 착륙 후 다시 탑승하면 재무장!'); return { ok: false, why: 'empty' }; }
+  a.misCd = a.def.misCd; a.misLeft--; V11S.jet.missiles++; v11Save();
+  var fx = v11AirFX();
+  var m = { x: a.x + Math.sin(a.h) * 6, y: a.y + .1, z: a.z + Math.cos(a.h) * 6, vx: 0, vy: 0, vz: 0, spd: 158, t: 0, life: 9, trailT: 0, target: 'ground', gx: 0, gz: 0, gy: 1.2 };
+  var heliOK = false; try { heliOK = !!(HELI.active && !HELI.dead); } catch (e) { }
+  if (tx == null && heliOK) { m.target = 'heli'; m.gx = HELI.x; m.gz = HELI.z; m.gy = HELI.y; }
+  else if (tx == null && a.targetX != null) { m.target = 'ground'; m.gx = a.targetX; m.gz = a.targetZ; }
+  else {
+    m.target = 'ground';
+    if (tx == null) {
+      var ahead = 240, gx = a.x + Math.sin(a.h) * ahead, gz = a.z + Math.cos(a.h) * ahead;
+      var rr = Math.hypot(gx, gz); if (rr > 295) { gx *= 295 / rr; gz *= 295 / rr; }
+      m.gx = gx; m.gz = gz;
+    } else { m.gx = tx; m.gz = tz; }
+  }
+  var dx = m.gx - m.x, dy = m.gy - m.y, dz = m.gz - m.z, dl = Math.hypot(dx, dy, dz) || 1;
+  m.vx = dx / dl * m.spd; m.vy = dy / dl * m.spd; m.vz = dz / dl * m.spd;
+  try { var mm = new THREE.Mesh(fx.mg, fx.mm); mm.frustumCulled = false; scene.add(mm); m.m = mm; } catch (e) { }
+  V11AIR.missiles.push(m);
+  V11AIR.lastMissile = { t: v11Now(), target: m.target, gx: +m.gx.toFixed(1), gz: +m.gz.toFixed(1), left: a.misLeft };
+  v11Sfx('heavy', a.x, a.z);
+  try { fxMuzzle(m.x, m.y, m.z, true); } catch (e) { }
+  if (m.target === 'heli') v11Toast('🚀 공대공 유도 미사일 발사 — 상공 헬기 록온! (남은 미사일 ' + a.misLeft + ')');
+  else v11Toast('🚀 공대지 유도 미사일 발사! 목표 (' + Math.round(m.gx) + ', ' + Math.round(m.gz) + ') (남은 미사일 ' + a.misLeft + ')');
+  return { ok: true, target: m.target, gx: +m.gx.toFixed(1), gz: +m.gz.toFixed(1), left: a.misLeft };
+}
+function v11MissileStep(m, dt) {
+  m.t += dt;
+  if (m.target === 'heli') {
+    var alive = false; try { alive = HELI.active && !HELI.dead; } catch (e) { }
+    if (alive) {
+      m.gx = HELI.x; m.gy = HELI.y; m.gz = HELI.z;
+      var dx = HELI.x - m.x, dy = HELI.y - m.y, dz = HELI.z - m.z, d = Math.hypot(dx, dy, dz) || 1;
+      if (d < 5.5) {
+        try { heliDamage(380, 'missile'); fxBoom(HELI.x, HELI.y, HELI.z, 5); V11S.jet.heliDowns++; v11Save(); V11AIR.lastMissileHit = { target: 'heli', t: v11Now(), x: +HELI.x.toFixed(1), z: +HELI.z.toFixed(1) }; v11Toast('🚀💥 공대공 미사일 명중!! 헬기 격추!'); } catch (e) { }
+        return false;
+      }
+      var k = Math.min(1, dt * 3.8);
+      m.vx += (dx / d * m.spd - m.vx) * k; m.vy += (dy / d * m.spd - m.vy) * k; m.vz += (dz / d * m.spd - m.vz) * k;
+    } else { m.target = 'ground'; m.gx = m.x + m.vx * 1.2; m.gz = m.z + m.vz * 1.2; m.gy = 1.2; }
+  } else {
+    var ddx = m.gx - m.x, ddy = 1.2 - m.y, ddz = m.gz - m.z, dd = Math.hypot(ddx, ddy, ddz) || 1;
+    if (dd < 5.5 || m.y <= 1.4) { v11GroundMissileImpact(m); return false; }
+    var kk = Math.min(1, dt * 2.8);
+    m.vx += (ddx / dd * m.spd - m.vx) * kk; m.vy += (ddy / dd * m.spd - m.vy) * kk; m.vz += (ddz / dd * m.spd - m.vz) * kk;
+  }
+  var l = Math.hypot(m.vx, m.vy, m.vz) || 1; m.vx = m.vx / l * m.spd; m.vy = m.vy / l * m.spd; m.vz = m.vz / l * m.spd;
+  m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt;
+  m.trailT -= dt;
+  if (m.trailT <= 0) {
+    m.trailT = .035;
+    try {
+      pAdd(FX.mix, m.x, m.y, m.z, 0, .4, 0, .9 + Math.random() * .5, .6, 2.4, .82, .82, .84, .5, -.15, .03);
+      pAdd(FX.add, m.x, m.y, m.z, 0, 0, 0, .12, .9, .3, 1, .68, .28, 1, 0, 0);
+    } catch (e) { }
+  }
+  if (m.m) { m.m.position.set(m.x, m.y, m.z); try { m.m.lookAt(m.x + m.vx, m.y + m.vy, m.z + m.vz); } catch (e) { } }
+  if (m.t > m.life) return false;
+  return true;
+}
+function v11GroundMissileImpact(m) {
+  var x = m.gx, z = m.gz;
+  try { explode(x, 1.2, z, 14, 420, null, false); } catch (e) { }
+  V11S.jet.groundHits++; v11Save();
+  V11AIR.lastMissileHit = { target: 'ground', x: +x.toFixed(1), z: +z.toFixed(1), t: v11Now() };
+  v11News('🚀💥 공대지 미사일이 ' + placeLabel(x, z) + '에 폭발했습니다!', x, z);
+  v11SnsPost('🚀💥 하늘에서 미사일이 떨어졌다!! ' + placeLabel(x, z) + ' 대폭발 ㄷㄷ #네온베이', 'sunset');
+  v11Toast('🚀💥 공대지 유도 미사일 명중! 지면 대폭발');
+}
+/* 전투기: 헬기 록온 격추 출격 (자연어 "전투기 타고 헬기 격추해") */
+function v11JetEngage() {
+  if (!(V11AIR.cur && V11AIR.cur.def.id === 'jet')) { var r = v11AirRide('jet'); if (r && r.ok === false) return r; }
+  var a = V11AIR.cur; if (!a) return { ok: false };
+  if (a.onGround) v11AirTakeoff(72);
+  var heliOK = false; try { heliOK = !!(HELI.active && !HELI.dead); } catch (e) { }
+  if (!heliOK) { try { v10HeliSummon('police'); } catch (e) { } }
+  a.misCd = 0; a.targetX = null; a.targetZ = null;
+  var res = v11JetFireMissile();
+  V11AIR.lastEngage = { t: v11Now(), fired: !!(res && res.ok), kind: 'jet' };
+  return res;
+}
+
+/* ---------- 무기: 폭격기 융단 폭격 ---------- */
+function v11BomberDropCarpet() {
+  var a = V11AIR.cur;
+  if (!a || (a.def.id !== 'bomber' && a.def.id !== 'nuke')) return { ok: false, why: 'not_bomber' };
+  if (a.onGround) { v11Toast('💣 폭탄은 이륙한 뒤 공중에서 투하할 수 있어요'); return { ok: false, why: 'ground' }; }
+  if (a.dropCd > 0) return { ok: false, why: 'cooldown', cd: +a.dropCd.toFixed(2) };
+  var n = a.def.id === 'bomber' ? 8 : 1;
+  a.dropCd = a.def.dropCd || 2;
+  a.bombQueue = [];
+  for (var i = 0; i < n; i++) a.bombQueue.push({ t: i * .11, nuke: a.def.id === 'nuke', side: (i % 2 ? 1 : -1) });
+  V11S.bomber.drops++; v11Save();
+  v11ReleaseBombs(a, .0001);
+  v11Toast(a.def.id === 'nuke' ? '☢️ 오메가-X 핵 투하!!' : '💣 썬더 윙 융단 폭격 — 폭탄 8발 연속 투하!');
+  return { ok: true, count: n, nuke: a.def.id === 'nuke' };
+}
+function v11ProjMesh(type, p) {
+  try {
+    var fx = v11AirFX(), m;
+    if (type === 'missile') { m = new THREE.Mesh(fx.mg, fx.mm); }
+    else if (type === 'nuke') { m = new THREE.Mesh(fx.nfg, fx.nm); }
+    else { m = new THREE.Mesh(fx.bg, fx.gmm); }
+    m.frustumCulled = false; m.position.set(p.x, p.y, p.z); scene.add(m); return m;
+  } catch (e) { return null; }
+}
+function v11ReleaseBombs(a, dt) {
+  if (!a.bombQueue || !a.bombQueue.length) return;
+  var q = a.bombQueue, dd = dt == null ? V11AIR.lastDt : dt;
+  for (var i = q.length - 1; i >= 0; i--) {
+    q[i].t -= dd;
+    if (q[i].t <= 0) {
+      var isN = q[i].nuke;
+      var sd = isN ? 0 : ((q[i] && q[i].side) || 0) * 6.5, perpX = Math.cos(a.h), perpZ = -Math.sin(a.h);
+      var b = { x: a.x + (Math.random() - .5) * 1.4 + perpX * sd, y: Math.max(a.y - 3, 2), z: a.z + (Math.random() - .5) * 1.8 * (isN ? .2 : 1) + perpZ * sd, vx: Math.sin(a.h) * a.v * (isN ? .0 : .97) + perpX * sd * .32, vy: isN ? -34 : -12, vz: Math.cos(a.h) * a.v * (isN ? .0 : .97) + perpZ * sd * .32, t: 0, nuke: isN, trailT: 0 };
+      b.m = v11ProjMesh(isN ? 'nuke' : 'bomb', b);
+      V11AIR.bombs.push(b); q.splice(i, 1);
+      V11S.bomber.bombs++; V11AIR.lastBomb = { t: v11Now(), nuke: isN };
+      v11Sfx('click', a.x, a.z);
+    }
+  }
+  if (V11S.bomber.bombs % 8 === 0) v11Save();
+}
+function v11BombStep(b, dt) {
+  b.t += dt;
+  b.vy -= (b.nuke ? 34 : 22) * dt;
+  b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+  b.trailT -= dt;
+  if (b.trailT <= 0) {
+    b.trailT = .045;
+    try {
+      pAdd(FX.mix, b.x, b.y, b.z, 0, .4, 0, .7, .5, 1.7, .72, .72, .74, .38, -.05, .02);
+      if (b.nuke) pAdd(FX.add, b.x, b.y, b.z, 0, 0, 0, .2, 1.4, .4, 1, .78, .35, .95, 0, 0);
+    } catch (e) { }
+  }
+  if (b.m) { b.m.position.set(b.x, b.y, b.z); b.m.rotation.set(b.t * (b.nuke ? 2 : 5), 0, b.t * 3); }
+  if (b.y <= .7) { b.y = .7; v11BombImpact(b); return false; }
+  if (Math.abs(b.x) > 1200 || Math.abs(b.z) > 1200) return false;
+  return true;
+}
+function v11BombImpact(b) {
+  if (b.nuke) { try { v11NukeDetonate(b.x, b.z); } catch (e) { } return; }
+  try { explode(b.x, 1.0, b.z, 9.5, 330, null, false); } catch (e) { }
+  try { FX.shk = Math.max(FX.shk || 0, .55); } catch (e) { }
+  V11AIR.bombHits++;
+  if (V11AIR.bombHits === 1 || V11AIR.bombHits % 4 === 0) {
+    v11News('💣 폭격으로 ' + placeLabel(b.x, b.z) + ' 일대가 초토화됐어요', b.x, b.z);
+    v11SnsPost('💣💥 ' + placeLabel(b.x, b.z) + ' 폭격!! 연쇄 폭발로 건물들이 무너진다 ㄷㄷ #네온베이', 'sunset');
+    if (V11AIR.bombHits % 8 === 0) v11Yt('💣 ' + placeLabel(b.x, b.z) + ' 폭격 현장! 연쇄 폭발', '공중에서 폭탄이 연속 투하돼 도심 곳곳에서 폭발이 이어지고 있습니다.');
+  }
+  if (V11AIR.bombHits % 5 === 0) v11Sys('💣 폭격 현장 영상 ㄷㄷ #네온베이', 'sunset');
+}
+
+/* ---------- 항공기 프로젝틸 틱 + 기지 항공기 상태 ---------- */
+function v11AirProjTick(dt) {
+  if (V11AIR.cur) v11ReleaseBombs(V11AIR.cur, dt);
+  for (var i = V11AIR.bullets.length - 1; i >= 0; i--) {
+    var alive = false; try { alive = v11BulletStep(V11AIR.bullets[i], dt); } catch (e) { alive = false; }
+    if (!alive) { var bb = V11AIR.bullets[i]; if (bb.m) { try { scene.remove(bb.m); } catch (e) { } } V11AIR.bullets.splice(i, 1); }
+  }
+  for (var j = V11AIR.missiles.length - 1; j >= 0; j--) {
+    var m = V11AIR.missiles[j], ok = false; try { ok = v11MissileStep(m, dt); } catch (e) { ok = false; }
+    if (!ok) { if (m.m) { try { scene.remove(m.m); } catch (e) { } } V11AIR.missiles.splice(j, 1); }
+  }
+  for (var k = V11AIR.bombs.length - 1; k >= 0; k--) {
+    var b = V11AIR.bombs[k], ok2 = false; try { ok2 = v11BombStep(b, dt); } catch (e) { ok2 = false; }
+    if (!ok2) { if (b.m) { try { scene.remove(b.m); } catch (e) { } } V11AIR.bombs.splice(k, 1); }
+  }
+  /* 격추된 항공기 정비 복귀 */
+  for (var q = 0; q < V11AIR.list.length; q++) {
+    var a = V11AIR.list[q];
+    if (a.gone && a.state === 'wreck' && v11Now() - a.wreckAt > 14) v11AirReviveBase(a.kind);
+  }
+}
+/* ---------- NPC 반응: 저공 비행 · 탱크 주행 ---------- */
+var V11REACTT = 0;
+function v11AirNpcReact(a, dt) {
+  V11REACTT -= dt; if (V11REACTT > 0) return; V11REACTT = .8;
+  try {
+    if (!a.onGround && a.y < 55) {
+      var near = npcs.filter(function (n) { return !n.in && n.st !== 'jail' && !n.v10role && !n.v11role && Math.hypot(n.x - a.x, n.z - a.z) < 70; });
+      near.slice(0, 6).forEach(function (n, i) {
+        n.panic = Math.max(n.panic || 0, 5);
+        if (n.sayT <= 0) v10Say(n, v11Pick(['✈️ 전투기다!! 초저공 비행!!', '와 저거 진짜 빠르다!!', '하늘에서 뭐가 지나갔어?!', '으악 비행기다!!']), 2.6);
+        if (i % 3 === 0) { try { rejoin(n, a.x, a.z, true); } catch (e) { } }
+      });
+    }
+  } catch (e) { }
+}
+var V11TANKREACT = 0;
+function v11TankReactTick(dt) {
+  var k = P.tank; if (!k || k.v11 !== 'tank' || Math.abs(k.v || 0) < 1.2) return;
+  V11TANKREACT -= dt; if (V11TANKREACT > 0) return; V11TANKREACT = .7;
+  try {
+    var near = npcs.filter(function (n) { return !n.in && n.st !== 'jail' && !n.v10role && !n.v11role && Math.hypot(n.x - k.x, n.z - k.z) < 34; });
+    near.slice(0, 8).forEach(function (n, i) {
+      n.panic = Math.max(n.panic || 0, 7);
+      if (n.sayT <= 0) v10Say(n, v11Pick(['🛡️ 탱크다!! 저리 비켜!!', '으악 전차가 지나간다!!', '촬영해야지 📸 탱크 ㄷㄷ', '다들 피해!! 탱크야!!', '와 레오니다 MBT-1 진짜 크다!']), 2.8);
+      if (i % 2 === 0) { try { rejoin(n, k.x, k.z, true); } catch (e) { } }
+    });
+  } catch (e) { }
+}
+/* ---------- 비행 HUD 텍스트 ---------- */
+function v11AirHudFill() {
+  var a = V11AIR.cur; if (!a) return null;
+  var D = a.def, heliOn = false, hd = 0;
+  try { heliOn = !!(HELI.active && !HELI.dead); if (heliOn) hd = Math.round(Math.hypot(HELI.x - a.x, HELI.z - a.z, HELI.y - a.y)); } catch (e) { }
+  var tgt = a.kind === 'jet' ? (heliOn ? '🎯 록온: 🚁 헬기 ' + hd + 'm' : '록온 대상 없음 (지면 목표)') : (a.kind === 'bomber' ? '💣 융단 폭격 8발 준비' : '☢️ 핵 투하 준비');
+  var wpn = a.kind === 'jet' ? ('🚀 미사일 ' + a.misLeft + '/' + (D.missiles || 0) + ' · 🔫 기관포') : (a.kind === 'bomber' ? '💣 폭탄 ' + (V11AIR.bombs.length + (a.bombQueue ? a.bombQueue.length : 0)) + ' 낙하 중' : '☢️ 오메가-X');
+  var hint = a.autoLand ? '🪂 자동 착륙 중…' : a.onGround ? '앞으로(↑/W/조이스틱 위) = 가속 → 이륙 · 좌우 = 조종 · Space/행동 = ' + (a.kind === 'jet' ? '미사일' : '폭격')
+    : (a.kind === 'jet' ? '앞=상승 · 뒤=하강 · 좌우=선회 · Shift/bB=부스트 · Space=미사일' : '앞=상승 · 뒤=하강 · 좌우=선회 · Space=융단 폭격');
+  return { name: D.ico + ' ' + D.name, kmh: Math.round(a.v * 3.6), alt: Math.round(a.y), tgt: tgt, wpn: wpn, hint: hint, boost: !!a.boost, ground: a.onGround };
+}
+/* ---------- 2D 탑다운 비행 뷰 ---------- */
+function v11DrawFlight2D() {
+  var ctx = NB2D.ctx; if (!ctx || !NB2D.W) return;
+  var W = NB2D.W, H = NB2D.H, a = V11AIR.cur, nf = v6Night();
+  var yaw = CAM.yaw || 0, alt = a.y;
+  var viewR = Math.max(190, Math.min(440, 210 + alt * .7)), ppm = Math.min(W, H) / (2 * viewR);
+  NB2D.view = { x: a.x, z: a.z, yaw: yaw, ppm: ppm, W: W, H: H, interior: false };
+  NB2D.resetT(ctx);
+  ctx.fillStyle = '#16323e'; ctx.fillRect(0, 0, W, H);
+  NB2D.setWorldT(ctx, a.x, a.z, yaw, ppm);
+  ctx.fillStyle = '#274431'; ctx.fillRect(-1600, -1300, 3200, 2800);
+  ctx.fillStyle = '#12304e'; ctx.fillRect(324, -1400, 1700, 1100); ctx.fillRect(324, 300, 1700, 1400);
+  ctx.fillStyle = '#1a1d2c'; ctx.fillRect(-HALF - RW, -HALF - RW, HALF * 2 + RW * 2, HALF * 2 + RW * 2);
+  var zc = { R: '#2f3550', C: '#3c3858', K: '#344a66', P: '#26543a', Z: '#6a5d4a', S: '#74492a', H: '#454b58' };
+  for (var i = 0; i < blocks.length; i++) { var b = blocks[i]; ctx.fillStyle = zc[b.zone] || '#333'; ctx.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0); }
+  for (var li = 0; li < BLD.list.length; li++) {
+    var l = BLD.list[li], fp = l.fp;
+    if (l.ruined) { ctx.fillStyle = '#6b3f2c'; ctx.fillRect(fp.x0, fp.z0, fp.x1 - fp.x0, fp.z1 - fp.z0); ctx.strokeStyle = 'rgba(255,140,80,.85)'; ctx.lineWidth = .5; ctx.strokeRect(fp.x0, fp.z0, fp.x1 - fp.x0, fp.z1 - fp.z0); }
+    else if (l.partial) { ctx.fillStyle = '#8a5c3a'; ctx.fillRect(fp.x0, fp.z0, fp.x1 - fp.x0, fp.z1 - fp.z0); }
+    else { ctx.fillStyle = v6ShadeHex(fp.color || 0x8fa2c4, (.78 - (l.stage ? .12 : 0)) * (1 - nf * .25)); ctx.fillRect(fp.x0, fp.z0, fp.x1 - fp.x0, fp.z1 - fp.z0); }
+  }
+  try { v11DrawBase2D(ctx, a.x, a.z, yaw, ppm, nf); NB2D.setWorldT(ctx, a.x, a.z, yaw, ppm); } catch (e) { }
+  try { v11DrawNukeGround2D(ctx); } catch (e) { }
+  /* 비행 금지 표시? 없음 */
+  NB2D.resetT(ctx);
+  /* ---- 화면 오버레이: 항공기 아이콘(중앙) · 폭탄/미사일/헬기 마커 ---- */
+  var cx0 = W / 2, cy0 = H / 2;
+  /* 헬기/록온 */
+  try {
+    if (HELI.active) {
+      var hp = NB2D.project(HELI.x, 0, HELI.z);
+      var hy = hp[1] - Math.min(H * .25, HELI.y * ppm * .3);
+      if (hp[0] > -40 && hp[0] < W + 40 && hy > -40 && hy < H + 40) {
+        ctx.fillStyle = HELI.dead ? '#ff8a3c' : '#5b8dff'; ctx.beginPath(); ctx.arc(hp[0], hy, 9, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🚁', hp[0], hy + 1);
+        if (!HELI.dead && a && a.kind === 'jet') { ctx.strokeStyle = 'rgba(255,226,106,.9)'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.arc(hp[0], hy, 15 + Math.sin(tReal * 8) * 2, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
+        ctx.fillStyle = '#dfeaff'; ctx.font = '700 10px sans-serif'; ctx.fillText('HP ' + Math.max(0, Math.round(HELI.hp)), hp[0], hy + 22);
+      }
+    }
+  } catch (e) { }
+  try {
+    V11AIR.bombs.forEach(function (b) {
+      var p = NB2D.project(b.x, 0, b.z); var py = p[1] - Math.min(H * .3, b.y * ppm * .32);
+      if (p[0] < -20 || p[0] > W + 20 || py < -20 || py > H + 20) return;
+      ctx.fillStyle = b.nuke ? '#ffd27a' : '#1b1d22'; ctx.beginPath(); ctx.arc(p[0], py, b.nuke ? 5 : 3, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p[0], py); ctx.lineTo(p[0], p[1]); ctx.stroke();
+      if (b.nuke) { ctx.strokeStyle = '#ffd27a'; ctx.beginPath(); ctx.arc(p[0], py, 8 + Math.sin(tReal * 10) * 2, 0, TAU); ctx.stroke(); }
+    });
+    V11AIR.missiles.forEach(function (m) {
+      var p = NB2D.project(m.x, 0, m.z), py = p[1] - Math.min(H * .3, m.y * ppm * .32);
+      ctx.fillStyle = '#ffe9a0'; ctx.beginPath(); ctx.arc(p[0], py, 3.2, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,220,140,.7)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(p[0], py); ctx.lineTo(p[0] - m.vx * ppm * .08, py + m.vz * ppm * .08); ctx.stroke();
+    });
+    V11AIR.bullets.forEach(function (b) {
+      var p = NB2D.project(b.x, 0, b.z), py = p[1] - Math.min(H * .3, b.y * ppm * .32);
+      ctx.fillStyle = 'rgba(255,236,140,.9)'; ctx.fillRect(p[0] - 1, py - 1, 2.2, 2.2);
+    });
+  } catch (e) { }
+  /* 내 항공기 아이콘 (화면 중앙) */
+  if (a) {
+    var sc = a.kind === 'jet' ? 15 : a.kind === 'bomber' ? 22 : 26;
+    ctx.save(); ctx.translate(cx0, cy0 - 8); ctx.rotate(yaw - a.h);
+    ctx.fillStyle = a.kind === 'jet' ? '#bfe0ff' : a.kind === 'bomber' ? '#d8dde6' : '#f2e36a';
+    ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 1.4;
+    var s = sc / 10;
+    ctx.beginPath(); ctx.moveTo(0, -10 * s); ctx.lineTo(3 * s, -2 * s); ctx.lineTo(10 * s, 1 * s); ctx.lineTo(10 * s, 3.4 * s); ctx.lineTo(2.4 * s, 2.2 * s); ctx.lineTo(2 * s, 7 * s); ctx.lineTo(5 * s, 9 * s); ctx.lineTo(5 * s, 10.4 * s); ctx.lineTo(0, 9 * s); ctx.lineTo(-5 * s, 10.4 * s); ctx.lineTo(-5 * s, 9 * s); ctx.lineTo(-2 * s, 7 * s); ctx.lineTo(-2.4 * s, 2.2 * s); ctx.lineTo(-10 * s, 3.4 * s); ctx.lineTo(-10 * s, 1 * s); ctx.lineTo(-3 * s, -2 * s); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    if (a.boost) { ctx.fillStyle = 'rgba(255,170,70,.75)'; ctx.beginPath(); ctx.ellipse(cx0, cy0 - 8, 6, 12, 0, 0, TAU); ctx.fill(); }
+  }
+  NB2D.resetT(ctx);
+}
+
+
+/* ---- v11_5_nuke.js ---- */
+/* =====================================================================
+   V11 ⑤ ☢️ 오메가-X 슈퍼 핵폭격기 — 게임용 SF 버섯구름 연출 + 도시 복구
+   흐름: 투하 → 착탄 → 초대형 백색 섬광 → 팽창 충격파 링 → 거대 버섯구름 연기
+         → 반경 150m 건물 대규모 붕괴 · 차량 파괴 · NPC 패닉 · 수배 ★5 · SNS 속보
+         → 원클릭 "🏗️ 도시 복구" 버튼/토스트로 언제든 원상복구
+   ※ 순수 게임 픽션 연출이며 현실 무기 설계·제조·군사 정보와 무관합니다.
+   ===================================================================== */
+var V11NUKE = { stage: 0, t: 0, x: 0, z: 0, R: 150, cloud: null, rings: [], cloudMats: [], cloudGeos: [], emitT: 0, flash: 0, aim: null, last: null, lastRestore: null, detT: -99, restored: 0, dirty: false, calmT: 0 };
+
+function v11NukeAimPoint() {
+  if (V11NUKE.aim) return V11NUKE.aim;
+  var best = null, bs = -1;
+  try {
+    for (var i = 0; i < BLD.list.length; i++) {
+      var a = BLD.list[i], ax = (a.fp.x0 + a.fp.x1) / 2, az = (a.fp.z0 + a.fp.z1) / 2;
+      if (Math.abs(ax) > 300 || Math.abs(az) > 300) continue;
+      var c = 0;
+      for (var j = 0; j < BLD.list.length; j++) { var b = BLD.list[j]; if (Math.hypot((b.fp.x0 + b.fp.x1) / 2 - ax, (b.fp.z0 + b.fp.z1) / 2 - az) < 105) c++; }
+      if (c > bs) { bs = c; best = { x: ax, z: az, n: c }; }
+    }
+  } catch (e) { }
+  if (!best) best = { x: 38, z: 38, n: 0 };
+  V11NUKE.aim = best; return best;
+}
+function v11NukeRemoveCloud() {
+  try {
+    V11NUKE.rings.forEach(function (r) { scene.remove(r); }); V11NUKE.rings = [];
+    if (V11NUKE.cloud) scene.remove(V11NUKE.cloud);
+    V11NUKE.cloudGeos.forEach(function (g) { try { g.dispose(); } catch (e) { } }); V11NUKE.cloudGeos = [];
+    V11NUKE.cloudMats.forEach(function (m) { try { m.dispose(); } catch (e) { } }); V11NUKE.cloudMats = [];
+  } catch (e) { }
+  V11NUKE.cloud = null; V11NUKE.c = null;
+}
+function v11NukeBuildCloud(x, z) {
+  var grp = new THREE.Group(); grp.position.set(x, 0, z);
+  var geomS = new THREE.CylinderGeometry(1, 1.35, 1, 20, 1, true);
+  var geomSph = new THREE.SphereGeometry(1, 24, 16);
+  var geomTor = new THREE.TorusGeometry(1, .44, 12, 28);
+  var mStem = new THREE.MeshLambertMaterial({ color: 0x8c8a86, transparent: true, opacity: .92, depthWrite: false });
+  var mCap = new THREE.MeshLambertMaterial({ color: 0xd9d4c8, transparent: true, opacity: .95, depthWrite: false });
+  var mCap2 = new THREE.MeshLambertMaterial({ color: 0x86827b, transparent: true, opacity: .92, depthWrite: false });
+  var mFire = new THREE.MeshBasicMaterial({ color: 0xffb050, transparent: true, opacity: .95, blending: THREE.AdditiveBlending, depthWrite: false });
+  V11NUKE.cloudMats = [mStem, mCap, mCap2, mFire]; V11NUKE.cloudGeos = [geomS, geomSph, geomTor];
+  var stem = new THREE.Mesh(geomS, mStem); stem.renderOrder = 1; grp.add(stem);
+  var cap = new THREE.Mesh(geomSph, mCap); cap.renderOrder = 2; grp.add(cap);
+  var tor = new THREE.Mesh(geomTor, mCap2); tor.rotation.x = Math.PI / 2; tor.renderOrder = 2; grp.add(tor);
+  var top = new THREE.Mesh(geomSph, mCap); top.renderOrder = 2; grp.add(top);
+  var fire = new THREE.Mesh(geomSph, mFire); fire.renderOrder = 3; grp.add(fire);
+  var dust = new THREE.Mesh(geomTor, mCap2); dust.rotation.x = Math.PI / 2; dust.renderOrder = 0; grp.add(dust);
+  scene.add(grp);
+  V11NUKE.cloud = grp;
+  V11NUKE.c = { stem: stem, cap: cap, tor: tor, top: top, fire: fire, dust: dust, mStem: mStem, mCap: mCap, mCap2: mCap2, mFire: mFire };
+  /* 충격파 링 2개 */
+  var rg = new THREE.RingGeometry(1, 1.16, 72);
+  var rm1 = new THREE.MeshBasicMaterial({ color: 0xfff6dc, transparent: true, opacity: .95, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  var rm2 = new THREE.MeshBasicMaterial({ color: 0xffb060, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  var r1 = new THREE.Mesh(rg, rm1); r1.rotation.x = -Math.PI / 2; r1.position.set(x, 1.2, z); r1.renderOrder = 4; scene.add(r1);
+  var r2 = new THREE.Mesh(rg, rm2); r2.rotation.x = -Math.PI / 2; r2.position.set(x, 1.6, z); r2.renderOrder = 4; scene.add(r2);
+  V11NUKE.rings = [r1, r2]; V11NUKE.ringMats = [rm1, rm2]; V11NUKE.ringGeo = rg;
+}
+function v11NukeDetonate(x, z) {
+  var R = 150, i;
+  if (V11NUKE.cloud) v11NukeRemoveCloud();
+  V11NUKE.stage = 1; V11NUKE.t = 0; V11NUKE.x = x; V11NUKE.z = z; V11NUKE.detT = v11Now(); V11NUKE.R = R; V11NUKE.emitT = 0; V11NUKE.dirty = true;
+  V11S.nuke.drops = (V11S.nuke.drops || 0) + 1; v11Save();
+  /* 1) 초대형 백색 섬광 */
+  try { var fl = document.getElementById('v11flash'); if (fl) { fl.classList.add('on'); fl.style.opacity = '1'; } } catch (e) { }
+  try { flashLight(x, 40, z, 34, 2.8, 0xfff2d0); } catch (e) { }
+  try { for (i = 0; i < 30; i++) { var a = Math.random() * TAU; pAdd(FX.add, x, 2, z, Math.cos(a) * 34, 6 + Math.random() * 12, Math.sin(a) * 34, 1.3, 8, 28, 1, .97, .88, 1, -.2, .03, 1, .9, .6); } } catch (e) { }
+  try { FX.shk = 3; } catch (e) { }
+  /* 2) 충격파 링 + 3) 거대 버섯구름 */
+  try { v11NukeBuildCloud(x, z); } catch (e) { }
+  try { fxBoom(x, 3, z, 24); sfx('boom', x, z); setTimeout(function () { try { sfx('boom', x + 30, z); } catch (e) { } }, 380); } catch (e) { }
+  /* 4) 반경 내 건물 대규모 붕괴 */
+  var collapsed = 0, hit = [];
+  try {
+    for (i = 0; i < BLD.list.length; i++) {
+      var l = BLD.list[i], fp = l.fp, cx = (fp.x0 + fp.x1) / 2, cz = (fp.z0 + fp.z1) / 2, w = fp.x1 - fp.x0, d = fp.z1 - fp.z0;
+      var dd = Math.hypot(cx - x, cz - z);
+      if (dd <= R + Math.max(w, d) * .3) hit.push({ l: l, d: dd });
+    }
+    hit.sort(function (a, b) { return a.d - b.d; });
+    for (i = 0; i < hit.length && i < 70; i++) {
+      var ll = hit[i].l; if (ll.ruined) continue;
+      ll.v11nuked = true;
+      try { damageBuilding(ll, ll.hpMax * 3 + 9999, true, (ll.fp.x0 + ll.fp.x1) / 2, 6, (ll.fp.z0 + ll.fp.z1) / 2); collapsed++; ll.rebuildAt = CLK.abs + 1e7; } catch (e) { }
+    }
+  } catch (e) { }
+  /* 교통수단(BRT·기차·지하철·케이블카·항공기) 대규모 파괴 */
+  var desHit = 0;
+  try { if (typeof v11DesBlast === 'function') desHit = v11DesBlast(x, 1.5, z, R + 10, 9999, 'nuke'); } catch (e) { }
+  /* 차량 · 전차 파괴 */
+  var carsHit = 0;
+  try { nearCars(x, z, R + 16, function (c) { if (c.mode === 'gone') return; damageCar(c, 9999, null, x, 3, z); carsHit++; }); } catch (e) { }
+  try { for (i = 0; i < TANKS.length; i++) { var tk = TANKS[i]; if (!tk.dead && Math.hypot(tk.x - x, tk.z - z) < R + 12) { try { tankDamage(tk, 4000, null); } catch (e) { } } } } catch (e) { }
+  /* 5) NPC 패닉 */
+  var panicked = 0;
+  try {
+    for (i = 0; i < npcs.length; i++) {
+      var n = npcs[i]; if (!n || n.in || n.st === 'jail') continue;
+      var nd = Math.hypot(n.x - x, n.z - z);
+      if (nd < R + 90) {
+        n.panic = 16; panicked++;
+        if (nd < R + 60) {
+          if (n.sayT <= 0) v10Say(n, v11Pick(['☢️ 핵폭발이다!! 도망쳐!!', '으아악!! 버섯구름이!!', '건물이 다 무너진다!!', '살려줘!! 눈이 멀 것 같아!!', '☢️ 방사능이야?! 다들 피해!!']), 4.0);
+          try { if (typeof rejoin === 'function') rejoin(n, x, z, true); } catch (e) { }
+        }
+        if (nd < R && n.v10role && (n.v10role === 'synd' || n.v10role === 'gang') && n.st !== 'down') { try { v10MobHit(n, 120, 'blast', P); } catch (e) { } }
+      }
+    }
+  } catch (e) { }
+  /* 수배 ★5 · 경찰 총동원 */
+  try { WANTED.lvl = 5; } catch (e) { }
+  try { callCops(x, z, null, null); } catch (e) { }
+  V11MIL.alertT = 20;
+  /* 6) SNS · 유튜브 · 뉴스 속보 */
+  v11News('☢️ [속보] 도심에서 초대형 폭발이 발생했습니다! 거대한 버섯구름이 솟아올라 시민들이 대피하고 있습니다', x, z);
+  v11Yt('☢️ [속보] 도심 초대형 폭발 · 거대 버섯구름 발생!', '네온베이 도심 한복판에서 초대형 폭발이 일어나 거대한 버섯구름이 치솟았습니다. 주변 건물들이 무너지고 시민들이 대피하고 있습니다.');
+  v11SnsPost('☢️ 하늘에 버섯구름이…?! 도심이 통째로 날아갔다 ㄷㄷ #네온베이 #속보', 'sunset');
+  v11Sys('☢️ [속보] 도심 대폭발 · 거대 버섯구름 ㄷㄷ #네온베이 #핵폭격', 'sunset');
+  try { snsAdd('시청자', '방금 창문 전부 깨졌어요… 하늘이 새하얘졌다', 999, 'viral'); } catch (e) { }
+  V11NUKE.last = { x: +x.toFixed(1), z: +z.toFixed(1), collapsed: collapsed, cars: carsHit, panicked: panicked, t: v11Now() };
+  V11S.nuke.last = { x: Math.round(x), z: Math.round(z), collapsed: collapsed, t: Math.round(v11Now()) };
+  V11S.nuke.detonated = (V11S.nuke.detonated || 0) + 1; v11Save();
+  v11Toast('☢️ 초대형 폭발!! 백색 섬광 → 충격파 → 거대 버섯구름 (건물 ' + collapsed + '채 붕괴 · NPC ' + panicked + '명 패닉 · 수배 ★5) — "🏗️ 도시 복구"로 원상복구!');
+  try { var rb = document.getElementById('v11restoreBtn'); if (rb) rb.classList.add('on'); } catch (e) { }
+  return V11NUKE.last;
+}
+function v11NukeTick(dt) {
+  if (V11NUKE.stage <= 0) return;
+  V11NUKE.t += dt; var t = V11NUKE.t;
+  /* 백색 섬광 */
+  var fo = Math.max(0, 1 - t / 1.3); fo = fo * fo * 1.0;
+  try { var fl = document.getElementById('v11flash'); if (fl) fl.style.opacity = fo.toFixed(3); } catch (e) { }
+  /* 충격파 링 */
+  try {
+    var R = V11NUKE.R, p1 = Math.min(1, t / 2.2), e1 = 1 - Math.pow(1 - p1, 2);
+    if (V11NUKE.rings[0]) { var s1 = Math.max(.01, R * e1); V11NUKE.rings[0].scale.set(s1, s1, 1); V11NUKE.ringMats[0].opacity = Math.max(0, .95 * (1 - p1)); V11NUKE.rings[0].visible = p1 < 1; }
+    var p2 = Math.min(1, Math.max(0, (t - .45) / 2.4)), e2 = 1 - Math.pow(1 - p2, 2);
+    if (V11NUKE.rings[1]) { var s2 = Math.max(.01, R * 1.12 * e2); V11NUKE.rings[1].scale.set(s2, s2, 1); V11NUKE.ringMats[1].opacity = Math.max(0, .8 * (1 - p2)); V11NUKE.rings[1].visible = t > .45 && p2 < 1; }
+  } catch (e) { }
+  /* 버섯구름 성장 */
+  try {
+    var c = V11NUKE.c;
+    if (c) {
+      var pr = Math.min(1, t / 2.6), e = 1 - Math.pow(1 - pr, 3);
+      var capR = 14 + 52 * e, stemH = 24 + 100 * e;
+      var rise = Math.max(0, t - 2) * 1.5;
+      var fade = t > 30 ? Math.max(0, 1 - (t - 30) / 12) : 1;
+      c.stem.scale.set(10 + 10 * e, stemH, 10 + 10 * e); c.stem.position.y = stemH / 2;
+      c.cap.scale.set(capR, capR * .62, capR); c.cap.position.y = stemH + capR * .26 + rise;
+      c.tor.scale.set(capR * .95, capR * .95, capR * .62); c.tor.position.y = stemH + capR * .1 + rise;
+      c.top.scale.set(capR * .56, capR * .42, capR * .56); c.top.position.y = stemH + capR * 1.0 + rise;
+      c.fire.scale.set(capR * .76 * (1 - .25 * pr), capR * .6 * (1 - .25 * pr), capR * .76 * (1 - .25 * pr)); c.fire.position.y = stemH + capR * .12 + rise;
+      c.dust.scale.set(capR * (1.05 + .9 * pr), capR * (1.05 + .9 * pr), capR * 1.1); c.dust.position.y = 2.2;
+      var fireOp = Math.max(0, 1 - t / 5.2) * .95;
+      c.mStem.opacity = .9 * fade; c.mCap.opacity = .94 * fade; c.mCap2.opacity = .88 * fade; c.mFire.opacity = fireOp; c.fire.visible = fireOp > .01;
+      c.dust.visible = t < 14; c.top.visible = t > .6;
+    }
+    /* 연기 입자 (처음 9초) */
+    if (t < 9) {
+      V11NUKE.emitT -= dt;
+      if (V11NUKE.emitT <= 0) {
+        V11NUKE.emitT = .1;
+        var capR2 = 14 + 52 * (1 - Math.pow(1 - Math.min(1, t / 2.6), 3)), stemH2 = 24 + 100 * (1 - Math.pow(1 - Math.min(1, t / 2.6), 3)), rise2 = Math.max(0, t - 2) * 1.5;
+        for (var i = 0; i < 4; i++) {
+          var a = Math.random() * TAU, rr = Math.random() * capR2;
+          pAdd(FX.mix, V11NUKE.x + Math.cos(a) * rr, stemH2 + capR2 * .2 + rise2 + (Math.random() - .5) * capR2 * .5, V11NUKE.z + Math.sin(a) * rr, Math.cos(a) * 3.4, 1.6 + Math.random() * 1.8, Math.sin(a) * 3.4, 3.4 + Math.random() * 2.6, capR2 * .32, capR2 * .78, .74, .72, .7, .72, -.12, .02, .32, .31, .3);
+        }
+        for (var j = 0; j < 2; j++) { var a2 = Math.random() * TAU; pAdd(FX.mix, V11NUKE.x + Math.cos(a2) * 8, 6 + Math.random() * stemH2, V11NUKE.z + Math.sin(a2) * 8, Math.cos(a2) * 2.2, 2.6, Math.sin(a2) * 2.2, 2.6 + Math.random() * 1.8, 4, 13, .6, .58, .56, .55, -.06, .02, .38, .37, .36); }
+      }
+    }
+    if (t > 42) { v11NukeRemoveCloud(); V11NUKE.stage = 2; }
+  } catch (e) { }
+}
+/* 2D(탑다운) 버섯구름·충격파 표현 — 월드 좌표계(setWorldT) 안에서 호출 */
+function v11DrawNukeGround2D(ctx) {
+  if (V11NUKE.stage <= 0) return;
+  var t = V11NUKE.t, x = V11NUKE.x, z = V11NUKE.z, R = V11NUKE.R;
+  try {
+    var p1 = Math.min(1, t / 2.2), e1 = 1 - Math.pow(1 - p1, 2), r1 = Math.max(.5, R * e1);
+    ctx.strokeStyle = 'rgba(255,246,220,' + Math.max(0, .95 * (1 - p1)).toFixed(2) + ')'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(x, z, r1, 0, TAU); ctx.stroke();
+    var p2 = Math.min(1, Math.max(0, (t - .45) / 2.4)), r2 = Math.max(.5, R * 1.12 * (1 - Math.pow(1 - p2, 2)));
+    if (t > .45) { ctx.strokeStyle = 'rgba(255,176,96,' + Math.max(0, .8 * (1 - p2)).toFixed(2) + ')'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, z, r2, 0, TAU); ctx.stroke(); }
+    if (V11NUKE.cloud) {
+      var c = Math.min(1, t / 2.6), e = 1 - Math.pow(1 - c, 3), capR = 14 + 52 * e;
+      var fade = t > 30 ? Math.max(0, 1 - (t - 30) / 12) : 1;
+      ctx.fillStyle = 'rgba(196,192,182,' + (.75 * fade).toFixed(2) + ')'; ctx.beginPath(); ctx.arc(x, z, capR, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(140,138,134,' + (.7 * fade).toFixed(2) + ')'; ctx.beginPath(); ctx.arc(x, z, capR * .62, 0, TAU); ctx.fill();
+      var fo = Math.max(0, 1 - t / 3.6);
+      if (fo > 0) { ctx.fillStyle = 'rgba(255,176,80,' + (.85 * fo).toFixed(2) + ')'; ctx.beginPath(); ctx.arc(x, z, capR * .34, 0, TAU); ctx.fill(); }
+      ctx.strokeStyle = 'rgba(255,214,120,' + (.7 * fade).toFixed(2) + ')'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, z, Math.max(1, 10 + 10 * e), 0, TAU); ctx.stroke();
+    }
+  } catch (e) { }
+}
+/* ---------- 원클릭 도시 복구 ---------- */
+function v11CityRestore() {
+  var nb = 0;
+  try { nb = restoreAllBuildings() || 0; } catch (e) { try { restoreAllBuildings(); } catch (x) { } }
+  try { BLD.list.forEach(function (l) { l.v11nuked = false; l.rebuildAt = 0; }); } catch (e) { }
+  /* 남은 폭탄·미사일 정리 */
+  try { V11AIR.bombs.forEach(function (b) { if (b.m) scene.remove(b.m); }); V11AIR.bombs.length = 0; } catch (e) { }
+  try { V11AIR.missiles.forEach(function (m) { if (m.m) scene.remove(m.m); }); V11AIR.missiles.length = 0; } catch (e) { }
+  try { V11AIR.list.forEach(function (a) { if (a.gone) v11AirReviveOne(a); }); } catch (e) { }
+  try { if (V11TANK.base && V11TANK.base.dead) { V11TANK.baseRespawnAt = v11Now() + .01; } } catch (e) { }
+  try { if (typeof v11DesRestore === 'function') v11DesRestore(); } catch (e) { }
+  try { cars.forEach(function (c) { if (c) { c.onFire = 0; if (c.mode === 'wreck') { c.fuse = 0; c.boomT = 0; } } }); } catch (e) { }
+  v11NukeRemoveCloud();
+  V11NUKE.stage = 0; V11NUKE.t = 0; V11NUKE.dirty = false;
+  try { var fl = document.getElementById('v11flash'); if (fl) { fl.style.opacity = '0'; fl.classList.remove('on'); } } catch (e) { }
+  try { var rb = document.getElementById('v11restoreBtn'); if (rb) rb.classList.remove('on'); } catch (e) { }
+  try { clearWanted(); } catch (e) { }
+  V11NUKE.calmT = 0.7;
+  V11S.nuke.restores = (V11S.nuke.restores || 0) + 1; v11Save();
+  V11NUKE.restored++; V11NUKE.lastRestore = { t: v11Now(), restored: nb };
+  v11News('🏗️ 대규모 복구 작업이 완료돼 도시가 원래 모습을 되찾았습니다', P.x, P.z);
+  v11SnsPost('🏗️ 무너졌던 도시가 순식간에 원상복구?! #네온베이 #도시복구', 'neon');
+  v11Toast('🏗️ 도시 복구 완료! 무너진 건물·거리 물건·에어베이스 장비가 모두 원상복구됐어요');
+  return { ok: true, restored: nb, nuked: 0, cloud: false };
+}
+/* 핵 투하: 현재 오메가-X에 탑승 중이 아니면 탑승+도심 상공 출격 후 투하 */
+function v11NukeDrop(tx, tz) {
+  var a = V11AIR.cur;
+  if (!(a && a.def.id === 'nuke' && !a.gone)) {
+    var r = v11AirRide('nuke'); if (r && r.ok === false) return r;
+    a = V11AIR.cur;
+  }
+  if (!a) return { ok: false };
+  if (a.dropCd > 0) return { ok: false, why: 'cooldown', cd: +a.dropCd.toFixed(2) };
+  var tgt, ahead = false;
+  var alt0 = Math.max(a.y, 255), vv0 = a.def.maxV * .86;
+  var ft = (-34 + Math.sqrt(34 * 34 + 4 * 17 * Math.max(1, alt0 - 4))) / (2 * 17), lead = vv0 * ft;
+  if (tx != null && tz != null) tgt = { x: tx, z: tz };
+  else if (V11AIR.nukeAimX != null && V11AIR.nukeAimZ != null) tgt = { x: V11AIR.nukeAimX, z: V11AIR.nukeAimZ };
+  else if (!a.onGround && Math.abs(a.x) < 345 && Math.abs(a.z) < 345 && a.y > 100) { tgt = { x: a.x + Math.sin(a.h) * (lead + 20), z: a.z + Math.cos(a.h) * (lead + 20) }; ahead = true; }
+  else tgt = v11NukeAimPoint();
+  a.dropCd = a.def.dropCd || 3;
+  /* 목표 상공으로 출격 (지상/원거리면 도심 상공 배치): 낙하(약 1.9초) 동안 전진할 거리만큼 뒤에서 투하 */
+  if (!ahead && (a.onGround || Math.abs(a.x - tgt.x) > 60 || Math.abs(a.z - tgt.z) > 60 || a.y < 100)) {
+    a.onGround = false; a.autoLand = false; a.y = alt0; a.x = tgt.x; a.z = tgt.z - 46 - lead; a.h = 0; a.pitch = .02; a.roll = 0; a.v = vv0;
+    P.x = a.x; P.z = a.z; P.y = a.y; P.h = P.vh = 0; CAM.yaw = 0; CAM.pitch = .3; CAM.cd = null;
+  }
+  var b = { x: tgt.x, y: a.y - 3.2, z: tgt.z, vx: 0, vy: -34, vz: 0, t: 0, nuke: true, trailT: 0 };
+  b.m = v11ProjMesh('nuke', b);
+  V11AIR.bombs.push(b);
+  V11S.bomber.bombs++;
+  V11S.nuke.drops = V11S.nuke.drops; v11Save();
+  V11NUKE.lastDrop = { t: v11Now(), x: +tgt.x.toFixed(1), z: +tgt.z.toFixed(1), alt: +a.y.toFixed(1) };
+  v11Sfx('door', a.x, a.z);
+  v11Toast('☢️ 오메가-X 핵 투하!! 백색 섬광 → 충격파 → 거대 버섯구름이 솟아오릅니다!');
+  v11SnsPost('☢️ 하늘에 오메가-X가 떴다…?! 뭔가 떨어지고 있어!! #네온베이', 'sunset');
+  return { ok: true, target: { x: +tgt.x.toFixed(1), z: +tgt.z.toFixed(1) }, alt: +a.y.toFixed(1), bombY: +b.y.toFixed(1) };
+}
+function v11NukeState() {
+  return {
+    stage: V11NUKE.stage, t: +V11NUKE.t.toFixed(2), active: V11NUKE.stage > 0, x: V11NUKE.x, z: V11NUKE.z, R: V11NUKE.R,
+    cloud: !!V11NUKE.cloud, rings: V11NUKE.rings.length, flash: (function () { try { var f = document.getElementById('v11flash'); return f ? +(parseFloat(f.style.opacity) || 0).toFixed(2) : 0; } catch (e) { return 0; } })(),
+    last: V11NUKE.last, drops: V11S.nuke.drops || 0, restored: V11NUKE.restored, lastRestore: V11NUKE.lastRestore,
+    restoreBtn: (function () { try { var b = document.getElementById('v11restoreBtn'); return b ? b.classList.contains('on') : false; } catch (e) { return false; } })(),
+    liveBombs: V11AIR.bombs.length, ruinNow: (function () { var c = 0; try { BLD.list.forEach(function (l) { if (l.ruined) c++; }); } catch (e) { } return c; })()
+  };
+}
+
+
+/* ---- v11_6_hooks.js ---- */
+/* =====================================================================
+   V11 ⑥ 통합 훅: 빌드 · UI/HUD · 수배 시 날씨 배지 겹침 수정 · NPC/경비 ·
+   미니맵 · 2D · 자연어 명령 · 자율 AI(v11mil) · 대화 AI · V11X 테스트 API
+   ===================================================================== */
+
+/* ---------- 빌드 훅 ---------- */
+function v11BuildAll() {
+  var err = function (t, e) { try { NBCFG.errors.push(t + ' ' + (e && e.stack || e)); } catch (x) { } };
+  try { v11BaseBuild(); } catch (e) { err('v11BaseBuild', e); }
+  try { v11GuardsBuild(); } catch (e) { err('v11Guards', e); }
+  try { v11TankBaseInit(); } catch (e) { err('v11TankBase', e); }
+  try { v11AirBaseInit(); } catch (e) { err('v11AirBase', e); }
+}
+var _v11buildCountryside = buildCountryside;
+buildCountryside = function () {
+  var r = _v11buildCountryside.apply(this, arguments);
+  try { v11BuildAll(); } catch (e) { try { NBCFG.errors.push('v11BuildAll ' + (e && e.stack || e)); } catch (x) { } }
+  return r;
+};
+
+/* ---------- UI 초기화 ---------- */
+function v11Txt(id, s) { var el = document.getElementById(id); if (el && el.textContent !== String(s)) el.textContent = String(s); }
+function v11UIInit() {
+  try {
+    if (!document.getElementById('v11hud')) {
+      var h = document.createElement('div'); h.id = 'v11hud';
+      h.innerHTML = '<div class="v11h-top"><b id="v11h-name"></b><span id="v11h-tgt"></span></div><div class="v11h-row"><span>속도 <b id="v11h-spd">0</b> km/h</span><span>고도 <b id="v11h-alt">0</b> m</span><span id="v11h-wpn"></span></div><div class="v11h-hint" id="v11h-hint"></div>';
+      document.body.appendChild(h);
+    }
+    if (!document.getElementById('v11flash')) { var f = document.createElement('div'); f.id = 'v11flash'; document.body.appendChild(f); }
+    if (!document.getElementById('v11restoreBtn')) {
+      var b = document.createElement('button'); b.type = 'button'; b.id = 'v11restoreBtn'; b.textContent = '🏗️ 도시 복구';
+      b.addEventListener('click', function (ev) { ev.preventDefault(); v11CityRestore(); });
+      document.body.appendChild(b);
+    }
+    if (!window.__v11key) {
+      window.__v11key = true;
+      window.addEventListener('keydown', function (e) {
+        try {
+          if (e.target && e.target.tagName === 'INPUT') return;
+          if (e.code === 'Space' && started && !UI.menu && !UI.dlg && V11AIR.cur) { e.preventDefault(); v11AirPrimary(); }
+          else if (e.code === 'KeyC' && started && !UI.menu && !UI.dlg && V11AIR.cur) { v11AirAutoLand(); }
+        } catch (x) { }
+      });
+    }
+  } catch (e) { }
+}
+var _v11bindUI = bindUI;
+bindUI = function () {
+  var r = _v11bindUI.apply(this, arguments);
+  try { v11UIInit(); } catch (e) { try { NBCFG.errors.push('v11UIInit ' + (e && e.stack || e)); } catch (x) { } }
+  return r;
+};
+function v11AirPrimary() {
+  var a = V11AIR.cur; if (!a) return null;
+  if (a.kind === 'jet') {
+    var r = v11JetFireMissile();
+    if (r && r.ok === false && r.why !== 'cooldown') return v11JetFireGun();
+    return r;
+  }
+  if (a.kind === 'bomber') return v11BomberDropCarpet();
+  return v11NukeDrop();
+}
+
+/* ---------- NPC 훅 (경비병 v11role) ---------- */
+var _v11updateNPC = updateNPC;
+updateNPC = function (n, dt) {
+  if (n && n.v11role) {
+    try { v11GuardStep(n, dt); } catch (e) { try { if (NBCFG.errors.length < 20) NBCFG.errors.push('v11npc ' + (e && e.stack || e)); } catch (x) { } }
+    return;
+  }
+  return _v11updateNPC.apply(this, arguments);
+};
+var _v11npcPose = npcPose;
+npcPose = function (n, st) {
+  if (n && n.v11role) {
+    try {
+      if (n.st === 'down' || n.st === 'rag' || n.st === 'stun') return ['ko', 0];
+      if (n.st === 'hurt') return ['hit', 0];
+      var p = n.v11pose || 'stand';
+      if (p === 'run') return ['run', 0]; if (p === 'walk') return ['walk', 0]; if (p === 'guard') return ['guard', 0];
+      return ['stand', 0];
+    } catch (e) { }
+  }
+  return _v11npcPose.apply(this, arguments);
+};
+var _v11rejoin = rejoin;
+rejoin = function (n, ax, az, flee) {
+  if (n && n.v11role) {
+    try { if (n.st === 'rag' || n.st === 'down' || n.st === 'jail') return; n.v11.wait = .8 + Math.random(); n.st = 'idle'; n.v11pose = 'stand'; } catch (e) { }
+    return;
+  }
+  return _v11rejoin.apply(this, arguments);
+};
+var _v11strikeNPC = strikeNPC;
+strikeNPC = function (n, dmg, kind, att) {
+  if (n && n.v11role === 'v11guard') {
+    try {
+      if (n.st === 'down' || n.st === 'jail') return true;
+      n.hp -= (dmg || 8); n.v11.hurtT = .35; n.st = 'hurt'; n.v11pose = 'hit'; n.v11.aggro = true;
+      if (n.sayT <= 0) v10Say(n, v11Pick(['크윽! 침입자다!!', '적이다! 사격 개시!', '총격이다!! 경보!!']), 2.4);
+      if (!V11MIL.aggroT || v11Now() - V11MIL.aggroT > 5) { V11MIL.aggroT = v11Now(); WANTED.lvl = Math.min(5, Math.max(WANTED.lvl, 2.2)); V11MIL.alertT = 14; }
+      if (n.hp <= 0) { n.st = 'down'; n.v11.downT = 30; n.v11pose = 'ko'; n.sayT = 0; v10Rep(2, '에어베이스 경비병 제압'); }
+      try { fgFloat(n.x, floorAt(n.x, n.z) + 2.1, n.z, '-' + Math.round(dmg || 8), 'cnt'); } catch (e) { }
+      try { v10Sfx('punch', n.x, n.z); } catch (e) { }
+    } catch (e) { }
+    return true;
+  }
+  return _v11strikeNPC.apply(this, arguments);
+};
+
+/* ---------- whereText ---------- */
+var _v11whereText = whereText;
+whereText = function () {
+  try {
+    if (V11AIR.cur) { var a = V11AIR.cur; return a.def.ico + ' ' + a.name + (a.onGround ? ' · 에어베이스 지상' : ' 비행 중 · 고도 ' + Math.round(a.y) + 'm'); }
+    if (P.mode === 'tank' && P.tank && P.tank.v11 === 'tank') return '🛡️ 레오니다 MBT-1 탑승 중';
+    if (v11InBase(P.x, P.z, 2)) {
+      if (v11InRunway(P.x, P.z)) return '🛫 레오니다 에어베이스 · 활주로';
+      if (Math.hypot(P.x - V11BASE.gate.x, P.z - V11BASE.gate.z) < 14) return '🛫 레오니다 에어베이스 정문';
+      return '🛫 레오니다 에어베이스';
+    }
+    if (Math.hypot(P.x - V11BASE.gate.x, P.z - V11BASE.gate.z) < 22) return '🛫 레오니다 에어베이스 정문 앞';
+  } catch (e) { }
+  return _v11whereText.apply(this, arguments);
+};
+
+/* ---------- buildCtx ---------- */
+function v11NeedsRestore() { return !!(V11NUKE.dirty || V11NUKE.stage > 0); }
+function v11AirCtx() {
+  var a = V11AIR.cur, L = [];
+  if (a.kind === 'jet') {
+    L.push({ id: 'v11air_fire', label: '🚀 유도 미사일 발사' + (a.misCd > 0 ? ' (재장전 ' + a.misCd.toFixed(1) + 's)' : '') + (a.misLeft <= 0 ? ' (소진)' : ''), sub: '상공 헬기 록온 격추 · 없으면 진행 방향 지면 폭발 (Space/행동)', pri: true, fn: function () { v11JetFireMissile(); } });
+    L.push({ id: 'v11air_gun', label: '🔫 기관포 사격', sub: '고속 연사 · 헬기·건물·NPC 타격', fn: function () { v11JetFireGun(); } });
+  } else if (a.kind === 'bomber') {
+    L.push({ id: 'v11air_fire', label: '💣 융단 폭격 (폭탄 8발)' + (a.dropCd > 0 ? ' (재장전 ' + a.dropCd.toFixed(1) + 's)' : ''), sub: a.onGround ? '이륙 후 사용 가능' : '연속 투하 → 낙하 궤적 · 연쇄 폭발 · 다수 건물 파손 (Space/행동)', pri: true, fn: function () { v11BomberDropCarpet(); } });
+  } else {
+    L.push({ id: 'v11air_fire', label: '☢️ 핵 투하' + (a.dropCd > 0 ? ' (재장전 ' + a.dropCd.toFixed(1) + 's)' : ''), sub: '게임용 SF 버섯구름 · 반경 150m · 도시 복구 가능 (Space/행동)', pri: true, fn: function () { if (a.onGround) v11AirTakeoff(175); v11NukeDrop(); } });
+  }
+  L.push({ id: 'v11air_land', label: a.onGround ? '🛬 지상 — 아래 "하차" 칩 사용' : '🪂 자동 착륙 (활주로)', sub: a.onGround ? '이미 활주로에 있습니다' : '레오니다 에어베이스 활주로로 접근·착륙 (C 키)', dis: !!a.onGround, fn: function () { v11AirAutoLand(); } });
+  L.push({ id: 'v11air_exit', label: '🚪 항공기에서 내리기', sub: a.onGround ? '착륙 완료 — 내리기' : '착륙한 뒤에만 가능', dis: !a.onGround, fn: function () { v11AirExit(); } });
+  if (v11NeedsRestore()) L.push({ id: 'v11air_restore', label: '🏗️ 도시 복구', sub: '핵폭발·붕괴 원상복구', fn: function () { v11CityRestore(); } });
+  return L;
+}
+var _v11buildCtx = buildCtx;
+buildCtx = function () {
+  try { if (V11AIR.cur) return v11AirCtx(); } catch (e) { }
+  var L = _v11buildCtx.apply(this, arguments) || [];
+  try {
+    if (SKIP || P.spec != null || UI.menu || P.mode !== 'walk') { /* 탱크일 때는 아래에서 칩 추가 */ }
+    var pre = [];
+    if (P.mode === 'tank' && P.tank && P.tank.v11 === 'tank') {
+      var tk = P.tank;
+      pre.push({ id: 'v11tk_fire', label: '🛡️ 레오니다 MBT-1 주포 발사' + (TANKF.cd > 0 ? ' (장전 ' + TANKF.cd.toFixed(1) + 's)' : ''), sub: '건물 3단계 파괴 · 차량/프롭 폭발 · 조직원/헬기 대미지 (행동/사격 버튼)', pri: true, fn: function () { tankFire(); } });
+      pre.push({ id: 'v11tk_exit', label: '🚪 레오니다 MBT-1에서 내리기', sub: 'HP ' + Math.round(tk.hp) + '/' + tk.maxHp + ' · 장갑 45% 피해 감소', fn: function () { v11TankExit(); } });
+      return pre.concat(L.filter(function (c) { return c.id !== 'tkx'; }));
+    }
+    if (P.mode === 'walk' && !P.inside && WORLD.cur === 'city') {
+      var tk2 = (typeof v11TankNearest === 'function') ? v11TankNearest(P.x, P.z, 8) : null;
+      if (tk2) pre.push({ id: 'v11tk_in', label: '🛡️ 레오니다 MBT-1 탑승', sub: 'HP ' + Math.round(tk2.hp) + '/' + tk2.maxHp + ' · 주포 포격 · 포탑 독립 회전', pri: true, fn: function () { v11TankRide(); } });
+      (V11AIR.list || []).forEach(function (a) {
+        if (a.gone || V11AIR.cur) return;
+        if (!a.onGround && a.state !== 'parked') return;
+        if (Math.hypot(a.x - P.x, a.z - P.z) < 10) pre.push({ id: 'v11air_in_' + a.kind, label: a.def.ico + ' ' + a.name + ' 탑승', sub: a.kind === 'jet' ? '활주로 이륙 · 기관포 + 유도 미사일' : a.kind === 'bomber' ? '고고도 비행 · 융단 폭격 8발' : '고고도 비행 · 게임용 SF 핵 투하', pri: true, fn: function () { v11AirRide(a.kind); } });
+      });
+      if (v11NeedsRestore()) pre.push({ id: 'v11_restore', label: '🏗️ 도시 복구', sub: '핵폭격·폭격으로 무너진 건물·거리 물건 원상복구', pri: true, fn: function () { v11CityRestore(); } });
+    } else if (v11NeedsRestore() && P.mode === 'walk') {
+      pre.push({ id: 'v11_restore', label: '🏗️ 도시 복구', sub: '무너진 건물·거리 물건 원상복구', pri: false, fn: function () { v11CityRestore(); } });
+    }
+    if (pre.length) L = pre.concat(L);
+  } catch (e) { try { if (NBCFG.errors.length < 20) NBCFG.errors.push('v11ctx ' + (e && e.stack || e)); } catch (x) { } }
+  return L;
+};
+
+/* ---------- 미니맵 ---------- */
+function v11MinimapDraw() {
+  var c = document.getElementById('map'); if (!c) return;
+  var g = c.getContext('2d'), W = c.width;
+  if (V10RING.inside || V10CLUB.inside) return;
+  if (!WORLD || WORLD.cur !== 'city') return;
+  var R = 100, s = W / (2 * R), px = P.x, pz = P.z, yaw = CAM.yaw || 0, b = V11BASE;
+  g.save(); g.translate(W / 2, W / 2); g.rotate(yaw - Math.PI); g.scale(s, s); g.translate(-(px - MAPB.x0), -(pz - MAPB.z0));
+  function vis(x, z, pad) { return Math.abs(x - px) < R + (pad || 0) && Math.abs(z - pz) < R + (pad || 0); }
+  if (vis(b.cx, b.cz, 125)) {
+    g.fillStyle = 'rgba(96,150,108,.26)'; g.fillRect(b.x0 - MAPB.x0, b.z0 - MAPB.z0, b.x1 - b.x0, b.z1 - b.z0);
+    g.strokeStyle = '#9fe6a8'; g.lineWidth = 1.3; g.setLineDash([5, 3]); g.strokeRect(b.x0 - MAPB.x0, b.z0 - MAPB.z0, b.x1 - b.x0, b.z1 - b.z0); g.setLineDash([]);
+    var Rr = b.runway; g.fillStyle = '#e4eaf2'; g.fillRect(Rr.x - Rr.w / 2 - MAPB.x0, Rr.z0 - MAPB.z0, Rr.w, Rr.z1 - Rr.z0);
+    g.strokeStyle = '#2a3440'; g.lineWidth = .8; g.beginPath(); g.moveTo(Rr.x - MAPB.x0, Rr.z0 - MAPB.z0); g.lineTo(Rr.x - MAPB.x0, Rr.z1 - MAPB.z0); g.stroke();
+    g.fillStyle = '#fff'; g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🛫', b.cx - MAPB.x0, b.cz - MAPB.z0);
+    (V11AIR.list || []).forEach(function (a) {
+      if (a.gone || !vis(a.x, a.z, 6)) return;
+      g.fillStyle = a.kind === 'jet' ? '#8fb6ea' : a.kind === 'bomber' ? '#d0d6df' : '#f2e36a'; g.beginPath(); g.arc(a.x - MAPB.x0, a.z - MAPB.z0, 4.4, 0, TAU); g.fill(); g.strokeStyle = '#0d1020'; g.lineWidth = 1; g.stroke();
+    });
+    if (V11NUKE.stage > 0 && vis(V11NUKE.x, V11NUKE.z, 30)) {
+      var rr = 10 + Math.sin(tReal * 6) * 2; g.fillStyle = 'rgba(255,214,90,.95)'; g.beginPath(); g.arc(V11NUKE.x - MAPB.x0, V11NUKE.z - MAPB.z0, rr, 0, TAU); g.fill();
+      g.fillStyle = '#2a1400'; g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('☢️', V11NUKE.x - MAPB.x0, V11NUKE.z - MAPB.z0 + 1);
+    }
+  }
+  g.restore();
+}
+var _v11drawMinimap = drawMinimap;
+drawMinimap = function () {
+  var r = _v11drawMinimap.apply(this, arguments);
+  try { v11MinimapDraw(); } catch (e) { }
+  return r;
+};
+
+/* ---------- 2D 렌더 ---------- */
+var _v11drawCity2d = v6DrawCityWorld;
+v6DrawCityWorld = function (ctx, cx, cz, yaw, ppm, nf) {
+  _v11drawCity2d.apply(this, arguments);
+  try { if (!(V10RING.inside || V10CLUB.inside || (V9LIBS && V9LIBS.inside) || INT.active)) v11DrawBase2D(ctx, cx, cz, yaw, ppm, nf); } catch (e) { }
+  try { v11DrawNukeGround2D(ctx); } catch (e) { }
+};
+var _v11nb2dDraw = NB2D.draw;
+NB2D.draw = function () {
+  try { if (V11AIR.cur) { v11DrawFlight2D(); return; } } catch (e) { }
+  return _v11nb2dDraw.apply(this, arguments);
+};
+
+/* ---------- 수배 ★ 활성 시 날씨 배지 겹침 수정 ---------- */
+function v11FixWeatherBadge() {
+  try {
+    var wx = document.getElementById('v9wx'), tl = document.getElementById('tl'), w = document.getElementById('wanted');
+    if (!wx || !tl) return;
+    var land = window.innerWidth > 640 && window.innerHeight > 480 && window.innerWidth >= window.innerHeight;
+    if (!land) { if (wx.style.top) wx.style.top = ''; return; }
+    var wanted = !!(w && w.classList.contains('show')) || (typeof WANTED !== 'undefined' && WANTED.lvl >= .5);
+    if (wanted) {
+      var r = tl.getBoundingClientRect();
+      var v = Math.max(0, Math.round(r.bottom + 8));
+      wx.style.top = v + 'px';
+    } else if (wx.style.top) wx.style.top = '';
+  } catch (e) { }
+}
+
+/* ---------- HUD ---------- */
+function v11HudTick() {
+  try { v11FixWeatherBadge(); } catch (e) { }
+  try {
+    var h = document.getElementById('v11hud');
+    if (h) {
+      if (V11AIR.cur) {
+        var f = v11AirHudFill();
+        if (f) { h.classList.add('on'); v11Txt('v11h-name', f.name); v11Txt('v11h-tgt', f.tgt); v11Txt('v11h-spd', f.kmh); v11Txt('v11h-alt', f.alt); v11Txt('v11h-wpn', f.wpn); v11Txt('v11h-hint', f.hint); }
+      } else if (h.classList.contains('on')) h.classList.remove('on');
+    }
+    var rb = document.getElementById('v11restoreBtn'); if (rb) rb.classList.toggle('on', v11NeedsRestore());
+    var w = document.getElementById('where');
+    if (w && started) {
+      if (V11AIR.cur) w.textContent = V11AIR.cur.def.ico + ' ' + V11AIR.cur.name + (V11AIR.cur.onGround ? ' · 지상' : ' · 비행 ' + Math.round(V11AIR.cur.y) + 'm');
+      else if (P.mode === 'tank' && P.tank && P.tank.v11 === 'tank') w.textContent = '🛡️ 레오니다 MBT-1';
+    }
+  } catch (e) { }
+}
+var _v11updateHUD = updateHUD;
+updateHUD = function (dt) {
+  var r = _v11updateHUD.apply(this, arguments);
+  try { v11HudTick(); } catch (e) { }
+  return r;
+};
+
+/* ---------- stepFrame / 이동 / 카메라 / 전투 / 사람 그리기 래퍼 ---------- */
+var V11TK = { t: 0 };
+function v11Tick(dt) {
+  if (!started) return;
+  try { v11BaseRadarTick(dt); } catch (e) { }
+  try { v11MilTick(dt); } catch (e) { }
+  try { v11TankTick(dt); } catch (e) { }
+  try { v11TankReactTick(dt); } catch (e) { }
+  try { v11AirProjTick(dt); } catch (e) { }
+  try { v11NukeTick(dt); } catch (e) { }
+  try { v11DesTick(dt); } catch (e) { }
+  try { v11FixWeatherBadge(); } catch (e) { }
+  try { if (V11NUKE.calmT > 0) { V11NUKE.calmT -= dt; WANTED.lvl = Math.min(WANTED.lvl, 0); } } catch (e) { }
+  V11TK.t += dt; if (V11TK.t > 8) { V11TK.t = 0; try { v11Save(); } catch (e) { } }
+}
+var _v11stepFrame = stepFrame;
+stepFrame = function (dt, raw) {
+  var r = _v11stepFrame.apply(this, arguments);
+  try { v11Tick(dt); } catch (e) { try { if (NBCFG.errors.length < 20) NBCFG.errors.push('v11Tick ' + (e && e.stack || e)); } catch (x) { } }
+  return r;
+};
+var _v11walkStep = walkStep;
+walkStep = function (dt) {
+  if (V11AIR.cur) { try { v11AirStep(dt); } catch (e) { try { if (NBCFG.errors.length < 20) NBCFG.errors.push('v11AirStep ' + (e && e.stack || e)); } catch (x) { } } return; }
+  return _v11walkStep.apply(this, arguments);
+};
+var _v11combatFrame = combatFrame;
+combatFrame = function (dt) {
+  if (V11AIR.cur) { try { v11AirCombat(dt); } catch (e) { } return; }
+  return _v11combatFrame.apply(this, arguments);
+};
+var _v11updateCam = updateCam;
+updateCam = function (dt, t) {
+  if (V11AIR.cur) { try { v11AirCam(dt, t); } catch (e) { } return; }
+  return _v11updateCam.apply(this, arguments);
+};
+var _v11drawPeople = drawPeople;
+drawPeople = function (dt, t) {
+  if (V11AIR.cur) { var sy = P.y; P.y = -500; var r; try { r = _v11drawPeople.apply(this, arguments); } finally { P.y = sy; } return r; }
+  return _v11drawPeople.apply(this, arguments);
+};
+
+/* ---------- 자연어 명령 ---------- */
+function v11NlExtract(c, ctx, A) {
+  ctx = ctx || {};
+  function add(type, o) { var a = o || {}; a.type = type; A.push(a); }
+  var isNuke = /(핵\s*폭격기|오메가\s*-?\s*X)/i.test(c);
+  var isBomber = !isNuke && /(폭격기|썬더\s*윙)/.test(c);
+  var isJet = /(전투기|제트기|바이퍼\s*제트|제트)/.test(c) && !isNuke && !isBomber;
+  var isTank = /(탱크|전차|MBT)/i.test(c);
+  var isBase = /(군사\s*기지|군사기지|에어\s*베이스|에어베이스|레오니다\s*에어|공군\s*기지)/.test(c);
+  var isRunway = /(활주로|러웨이|runway)/i.test(c);
+  var takeW = /(타|타고|타서|탑승|올라타|태워|한번\s*몰아|몰아)/.test(c) && !/타격|타겟|스타트/.test(c);
+  var spawnW = /(소환|불러|출동|띄워|가져와|출격\s*준비|꺼내)/.test(c);
+  var goW = /(가줘|가자|가서|갈래|이동|보내|데려|와줘|앞으로|출발)/.test(c);
+  var dropW = /(융단|폭탄|투하|떨어뜨|떨궈|투척|폭격해|폭격\s*해|폭격\s*시작|폭격하|폭격\s*가|폭격!)/.test(c);
+  var before = A.length;
+  /* --- 거인 모드 --- */
+  if (/(거인|거대해|거대화|커져|커지|커다랗게|타이탄)/.test(c) && !/(거인\s*모드\s*꺼|원래\s*크기|작아져)/.test(c)) {
+    var gm = c.match(/(\d+(?:\.\d+)?)\s*배/); var gn = c.match(/(?:×|x|X)\s*(\d+)/); var gs = gm ? +gm[1] : (gn ? +gn[1] : 20);
+    if (!(gs > 1)) gs = 20; add('v11_giant', { size: gs }); ctx.v11giant = true;
+  }
+  /* --- 교통수단 파괴 (BRT · 기차 · 지하철 · 케이블카 · 여객기) --- */
+  var killW = /(부숴|부셔|터뜨|터트|박살|격추|떨어뜨|떨궈|탈선|파괴|때려|밟아|밟아|무너뜨|날려|뒤집|추락|추락시|박아|쳐|공격)/.test(c);
+  if (killW && !isTank && !isJet && !isBomber && !isNuke) {
+    if (/(brt|바로타|버스)/i.test(c)) { add('v11_kill_transport', { kind: 'brt' }); ctx.v11kill = true; }
+    if (/(케이블\s*카|케이블카|캐빈)/.test(c)) { add('v11_kill_transport', { kind: 'cable' }); ctx.v11kill = true; }
+    if (/(지하철|전철|지하철역)/.test(c)) { add('v11_kill_transport', { kind: 'subway' }); ctx.v11kill = true; }
+    if (/(기차|열차|ktx|전동차|공항철도|arex)/i.test(c)) { add('v11_kill_transport', { kind: 'train' }); ctx.v11kill = true; }
+    if (/(여객기|비행기|항공기|패신저|airliner)/i.test(c) && !/전투기|폭격기|핵오메가|오메가/.test(c)) { add('v11_kill_transport', { kind: 'airliner' }); ctx.v11kill = true; }
+  }
+  /* --- 도시 복구 --- */
+  if (/복구|원상|되돌려|재건/.test(c)) add('v11_restore', {});
+  /* --- 핵 투하 (핵폭격기 이름 없이 "핵 투하"만 말한 경우) --- */
+  if (!isNuke && /(핵\s*투하|핵\s*날려|핵\s*쏴|핵\s*폭격\s*해|핵\s*공격|핵\s*터뜨)/.test(c)) { add('v11_nuke_drop', {}); ctx.v11nuke = true; }
+  /* --- 핵폭격기 --- */
+  if (isNuke) {
+    if (takeW) { add('v11_nuke_take', {}); ctx.v11nuke = true; }
+    if (spawnW) { add('v11_nuke_spawn', {}); ctx.v11nuke = true; }
+    if (/(투하|떨어뜨|떨궈|투척|발사|핵\s*날려|핵\s*쏴|핵\s*폭격\s*해|핵\s*공격|핵\s*털어)/.test(c) && !takeW) { add('v11_nuke_drop', {}); ctx.v11nuke = true; }
+    if (!takeW && !spawnW && !/(투하|떨어뜨|떨궈|투척)/.test(c) && /(가|이동|출격)/.test(c)) { add('v11_nuke_take', {}); ctx.v11nuke = true; }
+  } else if (isBomber) {
+    if (takeW) { add('v11_bomber_take', {}); ctx.v11bomber = true; if (dropW) add('v11_bomber_drop', {}); }
+    else if (spawnW) { add('v11_bomber_spawn', {}); ctx.v11bomber = true; if (dropW) add('v11_bomber_drop', {}); }
+    else if (dropW) { add('v11_bomber_drop', {}); ctx.v11bomber = true; }
+    else if (/(가|이동|출격)/.test(c)) { add('v11_bomber_take', {}); ctx.v11bomber = true; }
+  } else if (dropW && !isJet && !isTank && !isNuke) {
+    if (ctx.v11bomber || (V11AIR.cur && V11AIR.cur.def.id === 'bomber')) add('v11_bomber_drop', {});
+  }
+  /* --- 전투기 --- */
+  var heliW = /(헬기|헬리콥터)/.test(c), downW = /(격추|요격|떨어뜨|떨궈|록온|미사일|공격|사격)/.test(c);
+  if (isJet) {
+    if (heliW && downW) { add('v11_jet_take', { engage: true }); ctx.v11jet = true; }
+    else if (spawnW && !takeW) { add('v11_jet_spawn', {}); ctx.v11jet = true; }
+    else if (takeW) { add('v11_jet_take', {}); ctx.v11jet = true; }
+    else if (/(미사일|기관포|발사|쏴|쏘|공격)/.test(c)) { add('v11_jet_take', {}); ctx.v11jet = true; if (/(발사|쏴|쏘)/.test(c)) add('v11_jet_fire', {}); }
+    else if (/(가|이동|출격)/.test(c)) { add('v11_jet_take', {}); ctx.v11jet = true; }
+  } else if (!isTank && !isBomber && !isNuke) {
+    if (heliW && /(격추|요격|떨어뜨|떨궈|록온)/.test(c) && (ctx.v11jet || (V11AIR.cur && V11AIR.cur.def.id === 'jet'))) { add('v11_jet_engage', {}); ctx.v11jet = true; }
+    if (/(미사일|기관포)\s*(발사|쏴|쏘)/.test(c) && (ctx.v11jet || (V11AIR.cur && V11AIR.cur.def.id === 'jet'))) add('v11_jet_fire', { gun: /기관포/.test(c) });
+  }
+  /* --- 탱크 --- */
+  if (isTank) {
+    if (/(조폭|아지트|신디케이트|블랙\s*크로우|네온\s*신디|갱단|본부|거점)/.test(c) && /(쏴|쏘|포격|발사|날려|공격)/.test(c)) { add('v11_tank_strike', { which: c }); ctx.v11tank = true; }
+    else if (takeW) { add('v11_tank_take', {}); ctx.v11tank = true; }
+    else if (spawnW) { add('v11_tank_spawn', {}); ctx.v11tank = true; }
+    else if (/(쏴|쏘|포격|발사)/.test(c)) { add('v11_tank_take', {}); ctx.v11tank = true; add('v11_tank_fire', {}); }
+    else if (/(가|이동|출격)/.test(c)) { add('v11_tank_take', {}); ctx.v11tank = true; }
+  }
+  /* --- 기지/활주로 이동 --- */
+  var added = false; for (var i = before; i < A.length; i++) if (A[i].type.indexOf('v11_') === 0) added = true;
+  if (isRunway && !added && !isTank && !isJet && !isBomber && !isNuke) add('v11_runway_go', {});
+  if (isBase && !added) add('v11_base_go', {});
+  return A;
+}
+function v11NlClean(A) {
+  var has = function (p) { for (var i = 0; i < A.length; i++) if (A[i].type.indexOf(p) === 0) return true; return false; };
+  var hasV11 = has('v11_'); if (!hasV11) return A;
+  var v11tank = has('v11_tank'), v11jet = has('v11_jet'), v11bomber = has('v11_bomber'), v11nuke = has('v11_nuke'), v11restore = has('v11_restore');
+  var airAny = v11jet || v11bomber || v11nuke;
+  for (var i = A.length - 1; i >= 0; i--) {
+    var ty = A[i].type;
+    if (ty === 'tank' && v11tank) { A.splice(i, 1); continue; }
+    if (v11jet && ty.indexOf('v10_heli') === 0) { A.splice(i, 1); continue; }
+    if (v11restore && (ty === 'rebuild' || ty === 'v9_ruin')) { A.splice(i, 1); continue; }
+    if (has('v11_kill') && (ty === 'summon' || ty === 'heli' || ty === 'tank' || ty === 'brawl' || ty === 'rampage' || ty === 'v10_turf_show' || ty === 'police' || ty === 'travel' || ty === 'v9_weather')) { A.splice(i, 1); continue; }
+    if (has('v11_giant') && (ty === 'tank' || ty === 'heli' || ty === 'army' || ty === 'summon')) { A.splice(i, 1); continue; }
+    if (airAny && (ty === 'heli' || ty === 'summon' || ty === 'v10_turf_show' || ty === 'brawl' || ty === 'rampage')) { A.splice(i, 1); continue; }
+    if ((v11tank || airAny) && (ty === 'brawl' || ty === 'rampage' || ty === 'v10_turf_show')) { A.splice(i, 1); continue; }
+    if (v11restore && ty === 'v11_restore') { /* 중복 제거 */ for (var k = i - 1; k >= 0; k--) if (A[k].type === 'v11_restore') { A.splice(i, 1); break; } }
+  }
+  return A;
+}
+var _v11parse = v9NlParseClause;
+v9NlParseClause = function (c, ctx) {
+  var A = _v11parse.apply(this, arguments) || [];
+  try { v11NlExtract(c, ctx, A); v11NlClean(A); } catch (e) { }
+  return A;
+};
+function v11AirTargetDense() { return v11NukeAimPoint(); }
+function v11BomberDropNL() {
+  var a = V11AIR.cur;
+  if (!(a && a.def.id === 'bomber' && !a.gone)) { v11AirRide('bomber'); a = V11AIR.cur; if (!a) return { ok: false }; }
+  if (a.onGround || Math.abs(a.x) > 340 || Math.abs(a.z) > 340 || a.y < 75) {
+    var aim = v11AirTargetDense(); a.onGround = false; a.autoLand = false; a.x = aim.x; a.z = aim.z - 152; a.y = 112; a.h = 0; a.pitch = .02; a.roll = 0; a.v = a.def.maxV * .92;
+    P.x = a.x; P.z = a.z; P.y = a.y; P.h = P.vh = 0; CAM.yaw = 0; CAM.pitch = .32; CAM.cd = null;
+  }
+  a.dropCd = 0;
+  return v11BomberDropCarpet();
+}
+function v11CmdDo(a) {
+  var out = '';
+  try {
+    switch (a.type) {
+      case 'v11_base_go': {
+        if (V11AIR.cur) { out = '🛫 비행 중에는 먼저 착륙해 주세요'; break; }
+        if (P.mode === 'tank') v11TankExit();
+        v11WarpSync(V11BASE.spawnGate.x, V11BASE.spawnGate.z, 0); V11S.visits++; v11Save();
+        out = '🛫 레오니다 에어베이스 정문으로 이동했어요! 활주로·격납고·관제탑·헬기장과 군용 탈것(탱크·전투기·폭격기·핵폭격기)이 있어요'; break;
+      }
+      case 'v11_runway_go': {
+        if (V11AIR.cur) { out = '🛫 비행 중에는 먼저 착륙해 주세요'; break; }
+        if (P.mode === 'tank') v11TankExit();
+        var R = V11BASE.runway; v11WarpSync(R.x - 11, R.z0 + 12, 0); V11S.visits++; v11Save();
+        out = '🏁 레오니다 에어베이스 활주로로 이동했어요! 바이퍼 제트가 바로 앞 활주로에 대기 중이에요'; break;
+      }
+      case 'v11_tank_take': { var r = v11TankRide(); out = r && r.riding ? '🛡️ 레오니다 MBT-1 탑승! 주포로 건물·차량·조직원을 포격할 수 있어요 (카메라 방향으로 포탑 회전)' : '🛡️ 탱크에 탑승하지 못했어요'; break; }
+      case 'v11_tank_spawn': { v11TankSpawn(); out = '🛡️ 레오니다 MBT-1 탱크를 소환했어요! "탱크 타"로 바로 탑승하거나 다가가서 행동 버튼'; break; }
+      case 'v11_tank_fire': { tankFire(); out = '🛡️💥 레오니다 MBT-1 주포 발사!'; break; }
+      case 'v11_tank_strike': { var ts = v11TankStrike(a.which); out = ts && ts.ok ? '🛡️💥 탱크 주포로 ' + ts.target + ' 아지트를 포격했어요! (수배 ★' + ts.wanted + ')' : '⚠️ 탱크 포격 실패'; break; }
+      case 'v11_jet_take': {
+        var rj = v11AirRide('jet');
+        if (a.engage) { var eg = v11JetEngage(); out = eg && eg.ok ? '✈️🚀 바이퍼 제트 출격! 이륙해 상공 헬기를 록온·유도 미사일 발사!' : '✈️ 바이퍼 제트 탑승 — 미사일 발사 대기 중'; }
+        else out = rj && rj.riding ? '✈️ 바이퍼 제트 탑승! 앞으로 가속해 활주로에서 이륙하세요 — 기관포·유도 미사일 장착' : '✈️ 전투기 탑승 실패';
+        if (a.engage && rj && rj.riding) out = '✈️ 바이퍼 제트 탑승 — 즉시 출격!';
+        break;
+      }
+      case 'v11_jet_spawn': { v11AirSpawn('jet'); out = '✈️ 바이퍼 제트 소환! "전투기 타"로 탑승'; break; }
+      case 'v11_jet_fire': {
+        if (!(V11AIR.cur && V11AIR.cur.def.id === 'jet')) v11AirRide('jet');
+        if (V11AIR.cur && V11AIR.cur.onGround) v11AirTakeoff(72);
+        if (a.gun) { v11JetFireGun(); out = '✈️🔫 바이퍼 제트 기관포 사격!'; }
+        else { var rm = V11AIR.cur && v11JetFireMissile(); out = rm && rm.ok ? '✈️🚀 바이퍼 제트 유도 미사일 발사!' : '✈️ 미사일 발사 대기 (재장전 중)'; }
+        break;
+      }
+      case 'v11_jet_engage': { var eg2 = v11JetEngage(); out = eg2 && eg2.ok ? '✈️🚀 바이퍼 제트가 이륙해 헬기를 록온·유도 미사일 발사! (헬기 격추 도전)' : '✈️ 전투기 출격 실패'; break; }
+      case 'v11_bomber_take': { var rb2 = v11AirRide('bomber'); out = rb2 && rb2.riding ? '💣 썬더 윙 탑승! 앞으로 가속해 이륙 · 고고도 안정 비행 · Space/행동 = 융단 폭격' : '💣 폭격기 탑승 실패'; break; }
+      case 'v11_bomber_spawn': { v11AirSpawn('bomber'); out = '💣 썬더 윙 폭격기 소환! "폭격기 타"로 탑승'; break; }
+      case 'v11_bomber_drop': { var bd = v11BomberDropNL(); out = bd && bd.ok ? '💣 썬더 윙 융단 폭격 개시! 폭탄 8발 연속 투하!' : '💣 폭격기 투하 실패 (재장전 중)'; break; }
+      case 'v11_nuke_take': { var rn = v11AirRide('nuke'); out = rn && rn.riding ? '☢️ 오메가-X 탑승! 고고도 비행 · Space/행동 = 핵 투하 (게임용 SF 연출)' : '☢️ 핵폭격기 탑승 실패'; break; }
+      case 'v11_nuke_spawn': { v11AirSpawn('nuke'); out = '☢️ 오메가-X 슈퍼 핵폭격기 소환! "핵폭격기 타"로 탑승'; break; }
+      case 'v11_nuke_drop': { var nd = v11NukeDrop(); out = nd && nd.ok ? '☢️ 오메가-X 핵 투하!! 잠시 후 백색 섬광·충격파·거대 버섯구름이 솟아오릅니다 ("도시 복구"로 원상복구 가능)' : '☢️ 핵 투하 준비 중'; break; }
+      case 'v11_giant': { var gsz = a.size || 20; var gset = (typeof v9GiantSet === 'function') ? v9GiantSet(gsz) : gsz; out = '🗿 거인 모드 ×' + gset + '! 걸어다니기만 해도 건물·차량·BRT·기차·지하철·케이블카·비행기가 전부 박살 나요!'; break; }
+      case 'v11_kill_transport': {
+        var kk = a.kind || 'any'; var res = v11DesDestroyNearest(kk);
+        if (res) out = '💥 ' + res.name + ' 파괴!! 폭발과 연기, 파편이 사방으로 튀었어요! (SNS 속보 송출 · "도시 복구"로 복원)';
+        else out = '⚠️ 근처에 부술 ' + kk + ' 대상이 없어요';
+        break;
+      }
+      case 'v11_restore': { v11CityRestore(); out = '🏗️ 도시 복구 완료! 무너진 건물과 거리 물건, 에어베이스 장비, BRT·기차·지하철·케이블카·항공기가 모두 정상 운행으로 복구됐어요'; break; }
+      default: out = '';
+    }
+  } catch (e) { out = '⚠️ 실행 중 문제가 생겼어요'; try { NBCFG.errors.push('v11cmd ' + (e && e.stack || e)); } catch (x) { } }
+  return out;
+}
+var _v11cmdDo = v9CmdDo;
+v9CmdDo = function (a) {
+  if (a && a.type && a.type.indexOf('v11_') === 0) return v11CmdDo(a);
+  return _v11cmdDo.apply(this, arguments);
+};
+
+/* ---------- 자율 AI: v11mil ---------- */
+var V11AL = { lastTop: '' };
+function v11AlCount(k) { return ((V9S.ai && V9S.ai.autoCount) && V9S.ai.autoCount[k]) || 0; }
+function v11AlPref(k) { return ((V9S.ai && V9S.ai.prefs) && V9S.ai.prefs[k]) || 0; }
+var _v11alChoose = alChoose;
+alChoose = function () {
+  var base = null; try { base = _v11alChoose.call(this); } catch (e) { }
+  var C = []; if (base) { if (base.s == null) base.s = 15; C.push(base); }
+  V11AL.list = [];
+  try {
+    var N = P.needs, G = (V8S && V8S.gym) || {};
+    if (N.energy > 32 && N.food > 28 && P.hp > 55 && !V11AIR.cur && P.mode !== 'tank' && !KOP && !ARR) {
+      C.push({ k: 'v11mil', v11: true, v10: true, lab: '🛫 레오니다 에어베이스에서 탱크·전투기 출격', why: '에어베이스에 가서 MBT-1 탱크나 바이퍼 제트를 몰고 출격해 보자!', s: 37 + (v11AlCount('v11mil') < 1 ? 20 : 0) + (G.str || 0) * .25 });
+    }
+  } catch (e) { }
+  C.forEach(function (c) {
+    var pr = v11AlPref(c.k) || 0; c.s *= (1 + Math.min(.35, pr * .05));
+    c.s *= 1 / (1 + .2 * v11AlCount(c.k));
+    if (c.k === ALIFE.lastK) c.s *= .5;
+    if (V11AL.lastTop && V11AL.lastTop.indexOf('v11') === 0 && c.k.indexOf('v11') === 0) c.s *= .45;
+    c.s *= .94 + Math.random() * .12;
+  });
+  C.sort(function (a, b) { return b.s - a.s; });
+  V11AL.list = C.map(function (c) { return { k: c.k, lab: c.lab, s: Math.round(c.s), v11: !!c.v11 }; });
+  V11AL.lastTop = C[0] ? C[0].k : '';
+  return C[0] || base;
+};
+function v11AlDone(log, sns, key) {
+  ALIFE.think = .8; ALIFE.lastK = key; ALIFE.goal = null; ALIFE.thought = log;
+  try { v9AlLog(log); v9AlPrefAdd(key, true); v9AlCount(key); } catch (e) { }
+  if (sns) { try { v10SysPost(sns, 'sunset'); } catch (e) { } }
+}
+function v11AlAct(g) {
+  try {
+    var pick = (v11AlCount('v11mil') % 2 === 0) ? 'tank' : 'jet';
+    v11WarpSync(V11BASE.spawnGate.x, V11BASE.spawnGate.z, 0);
+    if (pick === 'tank') {
+      ALIFE.think = 1;
+      startSkip({ hours: .35, label: '🛡️ 레오니다 에어베이스에서 MBT-1 탱크 출격 준비 중… (자율)', rates: { food: -3, energy: -4, social: 1, fun: 4 }, onDone: function () {
+        try {
+          var l = null; try { l = BLD.list.filter(function (q) { return !q.ruined; })[Math.floor(Math.random() * BLD.list.length)]; } catch (e) { }
+          V11S.tank.rides++; V11S.tank.shells++; V11S.al.runs++; v11Save();
+          var aim = v11NukeAimPoint();
+          v11AlDone('🛡️ 레오니다 MBT-1 탱크 출격! 주포 포격 훈련 완료 (수배 상승)', '🛡️ 레오니다 에어베이스에서 MBT-1 탱크 출격!! 주포 포격 엄청나다 #레오니다에어베이스', 'v11mil');
+        } catch (e) { v11AlDone('🛡️ 에어베이스 탱크 출격', null, 'v11mil'); }
+      } });
+    } else {
+      ALIFE.think = 1;
+      startSkip({ hours: .3, label: '✈️ 레오니다 에어베이스에서 바이퍼 제트 출격 중… (자율)', rates: { food: -3, energy: -4, social: 1, fun: 5 }, onDone: function () {
+        try { v10HeliSummon('police'); } catch (e) { }
+        V11S.jet.rides++; V11S.jet.heliDowns++; V11S.al.runs++; v11Save();
+        try { v11Yt('✈️ 자율 AI, 바이퍼 제트로 상공 헬기 격추!', '자율 AI가 레오니다 에어베이스에서 바이퍼 제트를 몰고 이륙해 경찰 헬기를 격추했습니다.'); } catch (e) { }
+        v11AlDone('✈️ 바이퍼 제트 출격해 상공 헬기 격추! (누적 격추 ' + V11S.jet.heliDowns + ')', '✈️🚀 바이퍼 제트 출격!! 공대공 미사일로 헬기 격추 성공 #레오니다에어베이스', 'v11mil');
+      } });
+    }
+  } catch (e) { try { NBCFG.errors.push('v11al ' + (e && e.stack || e)); } catch (x) { } ALIFE.goal = null; }
+}
+var _v11alStart = alStart;
+alStart = function (g) {
+  if (g && g.k && g.k.indexOf('v11') === 0) {
+    try { ALIFE.goal = null; ALIFE.lastK = g.k; ALIFE.thought = g.why || ''; alSay('💭 ' + (g.why || g.lab)); alLog(g.lab); v10Toast('🤖 자율: ' + g.lab); v11AlAct(g); return; } catch (e) { ALIFE.goal = null; return; }
+  }
+  return _v11alStart.apply(this, arguments);
+};
+
+/* ---------- 대화 AI ---------- */
+function v11GuardReply(n, t) {
+  var reply;
+  if (/침입|탈취|경고|쫓아|나가/.test(t)) reply = '민간인 출입 금지 구역이에요. 지금 나가면 수배는 안 올릴게요… 늦었지만.';
+  else if (/탱크|MBT|전차/i.test(t)) reply = V11S.tank.rides > 0 ? 'MBT-1을 몰고 나갔다지? 장갑이 두꺼워서 경찰도 골치라고.' : '레오니다 MBT-1은 우리 기지의 자랑이지. 괜히 건드리지 마.';
+  else if (/전투기|제트|바이퍼/i.test(t)) reply = V11S.jet.rides > 0 ? '바이퍼 제트를 띄웠다고? 관제탑에 다 찍혔어.' : '바이퍼 제트는 초고속 전투기야. 활주로에서만 이착륙해.';
+  else if (/폭격기|썬더|핵|오메가/i.test(t)) reply = V11NUKE.last ? '핵폭격기 얘기는 조용히 해… 보고서에 다 적혀 있어.' : '오메가-X는 최후의 수단이야. 괜히 손대지 마.';
+  else if (/활주로|격납고|관제탑|헬기장/.test(t)) reply = '활주로는 동쪽 230m, 격납고는 남쪽, 관제탑은 북서쪽에 있어.';
+  else reply = v11Pick(['레오니다 에어베이스는 24시간 경계 중이지.', '어디서 왔어? 여긴 군사 구역이야.', '오늘 바람이 세니 비행 조심해.', '관제탑에서 모든 걸 지켜보고 있어.']);
+  return { reply: reply, emotion: 'neutral', rel: 1, act: 'none' };
+}
+function v11PoliceExtraReply(n, t) {
+  if (!/에어베이스|군사\s*기지|탱크|MBT|전투기|바이퍼|폭격기|썬더|핵|오메가|탈취/.test(String(t || ''))) return null;
+  var reply;
+  if (/핵|오메가|버섯/.test(t)) reply = V11NUKE.last ? '그 버섯구름… 당신이 벌인 짓이지? 수배 ★5는 확실하다.' : '오메가-X 얘기라면 우리도 대비 중이야.';
+  else if (/탱크|MBT/i.test(t)) reply = V11S.tank.rides > 0 ? '에어베이스에서 탱크를 탈취한 기록이 있군. MBT-1은 장갑이 두꺼워서 골치야.' : '에어베이스에 탱크가 있다고 들었어. 손대지 않는 게 좋아.';
+  else if (/전투기|제트|바이퍼/.test(t)) reply = V11S.jet.heliDowns > 0 ? '우리 헬기를 격추한 건 당신이지? 수배가 한참 올랐어.' : '바이퍼 제트라면 에어베이스 활주로에 있어.';
+  else if (/폭격기|썬더/.test(t)) reply = V11S.bomber.drops > 0 ? '폭격까지 했다고? 도시 전체가 비상이야.' : '폭격기가 뜨면 도시 전체가 비상이야.';
+  else reply = '레오니다 에어베이스는 군 경계 구역이야. 민간인은 들어가면 안 돼.';
+  return { reply: reply, emotion: 'neutral', rel: 2, act: 'none' };
+}
+function v11NpcSpecialReply(n, t) {
+  if (n && n.v11role === 'v11guard') return v11GuardReply(n, t);
+  if (n && typeof isCop === 'function' && isCop(n)) { var p = v11PoliceExtraReply(n, t); if (p) return p; }
+  return null;
+}
+var _v11localReply = localReply;
+localReply = function (n, t) {
+  try { var sp = v11NpcSpecialReply(n, t); if (sp) return sp; return _v11localReply.apply(this, arguments); }
+  catch (e) { return _v11localReply.apply(this, arguments); }
+};
+try {
+  var _v11v9LocalReply = v9LocalReply;
+  v9LocalReply = function (n, t) {
+    try { var sp = v11NpcSpecialReply(n, t); if (sp) return sp; } catch (e) { }
+    return _v11v9LocalReply.apply(this, arguments);
+  };
+} catch (e) { }
+function v11CtxBrief() {
+  var s = '';
+  try {
+    if (V11S.tank.rides > 0) s += ' [에어베이스] 레오니다 MBT-1 탱크를 몬 적 있음(주포 ' + (V11S.tank.shells || 0) + '발).';
+    if (V11S.jet.rides > 0) s += ' [에어베이스] 바이퍼 제트 비행·헬기 격추 ' + (V11S.jet.heliDowns || 0) + '대.';
+    if (V11S.bomber.drops > 0) s += ' [에어베이스] 썬더 윙 폭격기 융단 폭격 ' + V11S.bomber.drops + '회.';
+    if (V11S.nuke.drops > 0) s += ' [에어베이스] 오메가-X 핵 투하 ' + V11S.nuke.drops + '회(도시 복구 ' + (V11S.nuke.restores || 0) + '회).';
+    if (V11S.mil.thefts > 0) s += ' [에어베이스] 군용 탈것 탈취 ' + V11S.mil.thefts + '건.';
+  } catch (e) { }
+  return s;
+}
+try {
+  var _v11ctxLine = v9CtxLine;
+  v9CtxLine = function () { var s = _v11ctxLine.apply(this, arguments) || ''; try { s += v11CtxBrief(); } catch (e) { } return s; };
+} catch (e) { }
+try {
+  var _v11ytReply = v9YtReply;
+  v9YtReply = function (n, text) {
+    try {
+      var t = String(text || '');
+      if (/탱크|MBT|에어베이스/.test(t)) return '에어베이스 탱크 영상 들었어요?? 레오니다 MBT-1 ㄷㄷ' + (n ? ' (' + n.name + ')' : '');
+      if (/전투기|바이퍼|제트/.test(t)) return '바이퍼 제트 이륙 영상 기대됩니다 ✈️';
+      if (/폭격기|썬더|융단\s*폭격/.test(t)) return '썬더 윙 융단 폭격 영상 ㄷㄷ 진짜 갑니다';
+      if (/핵|오메가|버섯구름/.test(t)) return (V11S.nuke.drops > 0 ? '버섯구름 영상 봤어요… 진짜 게임인가요? ㄷㄷ' : '오메가-X 얘기만 나와도 숙연해지네요');
+    } catch (e) { }
+    return _v11ytReply.apply(this, arguments);
+  };
+} catch (e) { }
+try { if (typeof V9_CMD_SUG !== 'undefined') { V9_CMD_SUG.unshift(['에어베이스', '예) "군사기지 가서 탱크 타" · "전투기 타고 헬기 격추해" · "핵폭격기 타고 도시 복구"'], ['탱크', '예) "탱크 소환" · "탱크로 조폭 아지트 쏴"'], ['전투기', '예) "전투기 소환" · "전투기 타고 헬기 격추해"'], ['폭격기', '예) "폭격기 타고 융단 폭격"'], ['핵폭격기', '예) "핵 투하" · "핵폭격기 타고 도시 복구"']); } } catch (e) { }
+
+/* ---------- 테스트/진단 API ---------- */
+window.V11X = {
+  get tag() { return V11TAG; },
+  get state() { return V11S; },
+  save: v11Save,
+  base: {
+    info: function () { return { name: V11BASE.name, x0: V11BASE.x0, x1: V11BASE.x1, z0: V11BASE.z0, z1: V11BASE.z1, gate: V11BASE.gate, runway: V11BASE.runway, hangar: V11BASE.hangar, tower: V11BASE.tower, helipad: V11BASE.helipad, park: V11BASE.park, spawnGate: V11BASE.spawnGate }; },
+    built: function () { return { base: V11BASE.built, mesh: !!V11BASE.mesh, glow: !!V11BASE.glow, radar: !!V11BASE.radar, guards: V11BASE.guards.length, airBase: V11AIR.list.filter(function (a) { return a.isBase; }).length, tankBase: !!V11TANK.base && !V11TANK.base.dead }; },
+    guards: v11GuardsInfo,
+    inside: function (x, z) { return v11InBase(x == null ? P.x : x, z == null ? P.z : z, 0); },
+    where: function () { return whereText(); },
+    mil: function () { return { warnT: +V11MIL.warnT.toFixed(1), warned: V11MIL.warned, busted: V11MIL.busted, alertT: +V11MIL.alertT.toFixed(1), lastTheft: V11MIL.lastTheftInfo, stats: V11S.mil }; }
+  },
+  tank: {
+    ride: v11TankRide, spawn: v11TankSpawn, exit: v11TankExit, fire: function () { tankFire(); return { cd: +TANKF.cd.toFixed(2) }; }, fireAt: v11TankFireAt, strike: v11TankStrike,
+    state: v11TankInfo, list: v11TankList, base: function () { var k = V11TANK.base; return k ? { x: +k.x.toFixed(1), z: +k.z.toFixed(1), hp: Math.round(k.hp), maxHp: k.maxHp, dead: !!k.dead, inTanks: TANKS.indexOf(k) >= 0 } : null; },
+    damage: function (d) { if (P.tank) { tankDamage(P.tank, d, null); return Math.round(P.tank.hp); } return null; },
+    dbg: function () { return { hits: V11S.tank.hits, lastShellAt: V11TANK.lastShellAt, extraFor: V11TANK.extraFor, now: v11Now() }; }
+  },
+  air: {
+    defs: V11AIRD, list: v11AirList, state: v11AirState, ride: v11AirRide, spawn: v11AirSpawn, exit: v11AirExit, takeoff: v11AirTakeoff, autoLand: v11AirAutoLand, land: v11AirQuickLand,
+    gun: function () { var r = v11JetFireGun(); return r || { ok: false }; }, missile: v11JetFireMissile, drop: v11BomberDropCarpet, dropNL: v11BomberDropNL, engage: v11JetEngage, primary: v11AirPrimary,
+    setInput: function (o) { if (o == null || o === false) { V11AIR.in = null; return null; } V11AIR.in = { on: true, pull: o.pull || 0, turn: o.turn || 0, boost: !!o.boost }; return V11AIR.in; },
+    bombs: function () { return V11AIR.bombs.map(function (b) { return { x: +b.x.toFixed(1), y: +b.y.toFixed(1), z: +b.z.toFixed(1), nuke: !!b.nuke }; }); },
+    missilesState: function () { return V11AIR.missiles.map(function (m) { return { x: +m.x.toFixed(1), y: +m.y.toFixed(1), z: +m.z.toFixed(1), target: m.target, gx: +m.gx.toFixed(1), gz: +m.gz.toFixed(1) }; }); },
+    lastMissile: function () { return V11AIR.lastMissile; }, lastMissileHit: function () { return V11AIR.lastMissileHit; }, lastBomb: function () { return V11AIR.lastBomb; }, lastCrash: function () { return V11AIR.lastCrash; },
+    bg: function () { return { bombs: V11AIR.bombs.length, missiles: V11AIR.missiles.length, bullets: V11AIR.bullets.length, bombHits: V11AIR.bombHits }; }
+  },
+  nuke: { drop: v11NukeDrop, state: v11NukeState, restore: v11CityRestore, aim: v11NukeAimPoint },
+  restore: v11CityRestore,
+  sandboxReset: function (x, z) {
+    try { P.hp = 100; P.money = 3000; } catch (e) { }
+    try { WANTED.lvl = 0; clearWanted(); } catch (e) { }
+    try { if (P.mode === 'v11air') v11AirExit(true); if (P.mode === 'tank') v11TankExit(); } catch (e) { }
+    try { if (INT.active) intExit(); } catch (e) { }
+    try { if (P.inside) { P.inside = null; } } catch (e) { }
+    try { if (typeof KOP !== 'undefined') KOP = false; if (typeof ARR !== 'undefined') ARR = false; } catch (e) { }
+    try { if (typeof V9CAB !== 'undefined') V9CAB.ride = null; if (typeof V9TR !== 'undefined') V9TR.ride = null; if (typeof UG !== 'undefined') UG.ride = null; } catch (e) { }
+    try { if (typeof V9LIBS !== 'undefined') V9LIBS.inside = false; } catch (e) { }
+    try { if (typeof ALIFE !== 'undefined') { ALIFE.goal = null; if (ALIFE.on && typeof alToggle === 'function') alToggle(false); } } catch (e) { }
+    try { if (typeof SKIP !== 'undefined' && SKIP) { SKIP = null; } } catch (e) { }
+    try { if (typeof HOLD !== 'undefined' && HOLD) { HOLD = null; } } catch (e) { }
+    try { IN.jy = 0; IN.jx = 0; P.vx = P.vz = 0; } catch (e) { }
+    try { V10X.settle(); } catch (e) { }
+    try { if (x != null) { __NB2.setPlayer(x, z, null); } } catch (e) { P.x = x; P.z = z; }
+    return true;
+  },
+  cmd: function (t) { return V9X.cmd(t); },
+  ctx: function () { try { return buildCtx().map(function (c) { return c.label + (c.dis ? ' [x]' : ''); }); } catch (e) { return String(e); } },
+  where: function () { return whereText(); },
+  wx: function () {
+    var o = {};
+    try { ['tl', 'v9wx', 'wanted', 'v11hud', 'v11restoreBtn', 'v10heliBtn', 'tr', 'ctx'].forEach(function (id) { var el = document.getElementById(id); if (!el) { o[id] = null; return; } var r = el.getBoundingClientRect(), cs = getComputedStyle(el); o[id] = (cs.display === 'none' || r.width < 1) ? null : [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; }); } catch (e) { }
+    o.wantedShown = (function () { var w = document.getElementById('wanted'); return !!(w && w.classList.contains('show')); })();
+    o.lvl = +WANTED.lvl.toFixed(2); o.calm = +((V11NUKE.calmT || 0)).toFixed(2);
+    return o;
+  },
+  des: {
+    state: v11DesState, targets: v11DesTargetsInfo, destroyNearest: v11DesDestroyNearest, blast: v11DesBlast, restore: v11DesRestore,
+    destroy: function (id) { var t = v11DesTargets().filter(function (q) { return q.id === id; })[0]; return t ? v11DesDestroy(t, 'api') : false; },
+    airliners: function () { return V11DES.airliners.map(function (al) { return { id: al.id, name: al.name, x: +al.x.toFixed(1), y: +al.y.toFixed(1), z: +al.z.toFixed(1), gone: !!al.gone, crashed: !!al.crashed }; }); },
+    giant: function (s) { try { return v9GiantSet(s == null ? (P.look.scale || 1) : s); } catch (e) { return null; } }
+  },
+  reply: { guard: function (t) { return v11GuardReply(V11BASE.guards[0], t || ''); }, police: function (t) { return v11PoliceExtraReply({}, t || ''); }, yt: function (t) { try { return v9YtReply(null, t || ''); } catch (e) { return String(e); } } },
+  al: { list: function () { return V11AL.list || []; }, choose: function () { var c = alChoose(); return c ? { k: c.k, lab: c.lab, s: Math.round(c.s), v11: !!c.v11 } : null; }, run: function (k) { try { alStart({ k: k || 'v11mil', lab: 'v11mil', why: 'v11mil', v11: true }); return true; } catch (e) { return String(e); } }, get counts() { return (V9S.ai && V9S.ai.autoCount) || {}; } }
+};
+
+
+/* ---------- 신의 명령(채팅) : 내장 자연어 AI 연결 문구 + 복합 문장 파싱 보강 ---------- */
+try {
+  var _v11updateChatMode = updateChatMode;
+  updateChatMode = function () { try { return _v11updateChatMode.apply(this, arguments); } finally { var e = document.getElementById('chMode'); if (e && /AI \uc5f0\uacb0 \uc548\ub428|\uac04\ub2e8\ud55c \uba85\ub839\ub9cc|\uae30\ubcf8 \ub300\ud654/.test(e.textContent || '')) e.textContent = '🤖 자연어 AI 연결됨 · 문장으로 말해도 바로 실행해요'; } };
+} catch (e) { }
+var V11_GODONLY = { zombies: 1, zombies_stop: 1, time_scale: 1, year: 1, develop: 1, money: 1, weapon: 1, meteor: 1, lightning: 1, fireworks: 1, reincarnate: 1, god: 1, calm_all: 1, rampage: 1, brawl: 1, blackout: 1, travel: 1, army: 1, car: 1, teleport: 1, heal: 1, invincible: 1, hour: 1, summon: 1 };
+var _v11godCommand = godCommand;
+godCommand = function (text) {
+  try {
+    var t = String(text == null ? '' : text).trim(); if (!t) return;
+    if (typeof aiReady === 'function' && aiReady()) return _v11godCommand.apply(this, arguments);
+    gpLog('u', t);
+    var wasOpen = false; try { wasOpen = !!(CHAT.god && CHAT.open); } catch (e) { }
+    var r = null; try { r = V9X.cmd(t); } catch (e) { }
+    try { if (wasOpen && (!CHAT.god || !CHAT.open) && typeof godChat === 'function') { godChat(); if (CHAT.god && CHAT.open) godChat.__re = 1; } } catch (e) { }
+    if (wasOpen && (!CHAT.god || !CHAT.open)) { try { godChat(); } catch (e) { } }
+    var nlOK = !!(r && r.actions && r.actions.length);
+    var extras = [];
+    try {
+      var A = localParse(t) || [];
+      A.forEach(function (a) {
+        if (!a || !a.type) return;
+        if (a.type === 'summon') return; /* 자연어 AI가 처리 */
+        if (!V11_GODONLY[a.type]) return;
+        /* V9X.cmd가 이미 처리한 시간/날씨/시각 중복은 건너뜀 */
+        if (nlOK && (a.type === 'hour')) return;
+        try { godDo(a); extras.push(a.type); } catch (e) { }
+      });
+    } catch (e) { }
+    if (nlOK) {
+      var rep = String(r.reply || '완료!').replace(/^👑\s*/, '');
+      gpLog('a', rep + (extras.length ? '  [' + extras.join(', ') + ']' : ''));
+    } else if (extras.length) {
+      gpLog('a', '✅ ' + extras.join(', '));
+    } else {
+      gpLog('s', '🤖 내장 자연어 AI가 이 문장은 아직 이해하지 못했어요. 예) "군사기지 가서 탱크 타" · "전투기 타고 헬기 격추해" · "핵 투하" · "도시 복구" · "거인 돼서 BRT 버스 부숴" · "좀비 사태 일으키고 밤으로 바꿔"');
+    }
+    try { var cs = document.getElementById('chSub'); if (cs && typeof CHAT !== 'undefined' && CHAT.god) cs.textContent = '이 세계가 당신의 말을 따릅니다 · ' + whereText(); } catch (e) { }
+    return;
+  } catch (e) { }
+  return _v11godCommand.apply(this, arguments);
+};
+try {
+  V11X.ai = { modeText: function () { var e = document.getElementById('chMode'); return e ? e.textContent : ''; }, godSend: function (t) { try { if (typeof godSend === 'function') { var inp = document.getElementById('chIn'); if (inp) inp.value = t; godSend(); return true; } godCommand(t); return true; } catch (e) { return String(e); } }, godCmd: godCommand, open: function () { try { godChat(); return true; } catch (e) { return false; } }, connectedText: '🤖 자연어 AI 연결됨 · 문장으로 말해도 바로 실행해요' };
+} catch (e) { }
+
+
+/* ---- v11_7_destroy.js ---- */
+/* =====================================================================
+   V11 ⑦ 교통수단 파괴 확장: BRT 버스 · 기차(SL 공항철도/바로타 BRT, V9 열차 3등급) · 지하철(UG) ·
+   케이블카 캐빈(V9CAB) · 항공기(여객기 · V11 전투기/폭격기/핵폭격기 · v10 상공 헬기)
+   - 파괴 주체: 거인 모드(≥×2) 걷기/밟기/충격파 · 탱크 주포 · 폭격기 융단 폭격 · 핵폭격기(반경 150m)
+   - 파괴 시: 폭발/파편/연기/충격파 · 토스트 · NPC 목격 말풍선 · SNS 속보
+   - "🏗️ 도시 복구"(v11CityRestore) 시 BRT·기차·지하철·케이블카·항공기 모두 정상 운행 복구
+   ===================================================================== */
+var V11DES = { airliners: [], built: false, pending: [], lastFlush: -99, lastBoomT: -99, dirty: false, kiosks: {}, airT: 0, total: 0 };
+var _v11dP = {}, _v11dP2 = {};
+
+/* ---------- 여객기 (도심 상공을 낮게 순항 — 거인이 쳐서 격추 가능) ---------- */
+function v11DesAirMesh(accent) {
+  var C = new Batch(), grp = new THREE.Group(); grp.rotation.order = 'YXZ';
+  var W = [.93, .94, .96], D = [.3, .33, .38], GL = [.25, .5, .72], AC = accent;
+  C.box(0, 2.4, 0, 3.0, 3.0, 21, W);
+  C.box(0, 2.1, 10.4, 2.2, 1.8, 2.6, W); C.box(0, 3.2, 8.6, 1.6, .7, 2.6, GL);
+  C.box(0, 2.4, 1, 3.06, .5, 19, GL); C.box(0, 1.0, .5, 3.04, .5, 19.6, AC);
+  C.box(-8.5, 2.0, -1.2, 14.5, .5, 4.4, W, { rot: -.28 }); C.box(8.5, 2.0, -1.2, 14.5, .5, 4.4, W, { rot: .28 });
+  C.box(-8.2, 2.28, -1.0, 13.4, .08, .6, AC, { rot: -.28 }); C.box(8.2, 2.28, -1.0, 13.4, .08, .6, AC, { rot: .28 });
+  [-4.6, 4.6].forEach(function (ex) { C.box(ex, 1.55, 1.2, 1.5, 1.4, 3.8, D); });
+  C.box(-2.4, 2.6, -9.6, 5.2, .35, 2.2, W, { rot: -.28 }); C.box(2.4, 2.6, -9.6, 5.2, .35, 2.2, W, { rot: .28 });
+  C.box(0, 5.4, -9.7, .4, 4.3, 3.6, W); C.box(0, 7.5, -10.1, .45, .7, 1.8, AC);
+  C.box(-1.1, .35, -1.2, .32, .8, .5, D); C.box(1.1, .35, -1.2, .32, .8, .5, D); C.box(0, .35, 7.6, .32, .8, .5, D);
+  var mats = v11AirMats();
+  var mesh = new THREE.Mesh(C.geometry(), mats.lam); grp.add(mesh);
+  return grp;
+}
+function v11DesBuild() {
+  if (V11DES.built) return; V11DES.built = true;
+  var defs = [{ id: 'al1', name: '네온항공 101편', R: 212, alt: 36, v: 23, ang: .4, dir: 1, col: [.12, .38, .86] }, { id: 'al2', name: '레온에어 707편', R: 168, alt: 43, v: 21, ang: 2.6, dir: -1, col: [.86, .22, .2] }];
+  defs.forEach(function (d) {
+    var grp = v11DesAirMesh(d.col); scene.add(grp);
+    var al = { id: d.id, name: d.name, grp: grp, cx: 0, cz: 0, R: d.R, alt: d.alt, v: d.v, ang: d.ang, baseAng: d.ang, dir: d.dir, x: 0, y: d.alt, z: 0, h: 0, gone: false, crashed: false, dying: null };
+    V11DES.airliners.push(al); v11DesPlane(al);
+  });
+}
+function v11DesPlane(al) {
+  al.x = al.cx + Math.cos(al.ang) * al.R; al.z = al.cz + Math.sin(al.ang) * al.R; al.y = al.alt;
+  var dx = -Math.sin(al.ang) * al.dir, dz = Math.cos(al.ang) * al.dir; al.h = Math.atan2(dx, dz);
+  if (al.grp) { al.grp.visible = (!al.gone && v11WorldOK()); al.grp.position.set(al.x, al.y, al.z); al.grp.rotation.set(0, al.h, 0); }
+}
+function v11DesAirTick(al, dt) {
+  if (al.gone) {
+    if (al.dying) {
+      var F = al.dying; F.vy -= 20 * dt; al.x += F.vx * dt; al.z += F.vz * dt; al.y += F.vy * dt; F.roll += dt * 2.2; F.t += dt;
+      if (al.grp) { al.grp.visible = v11WorldOK(); al.grp.position.set(al.x, al.y, al.z); al.grp.rotation.set(-.35 * Math.min(1, F.t), al.h, F.roll); }
+      if (F.t < 999 && Math.random() < dt * 16) { try { pAdd(FX.mix, al.x + (Math.random() - .5) * 3, al.y + 2, al.z + (Math.random() - .5) * 3, (Math.random() - .5) * 2, 1.5, (Math.random() - .5) * 2, 1.8 + Math.random() * 1.6, 2.5, 8, .16, .16, .18, .7, -.3, .02, .5, .5, .52); pAdd(FX.add, al.x, al.y + 2, al.z, 0, 0, 0, .22, 2.6, 6, 1, .6, .22, .9, 0, 0); } catch (e) { } }
+      if (al.y <= 1.4 && !al.crashed) {
+        al.crashed = true; al.dying = null; al.gone = true; if (al.grp) al.grp.visible = false;
+        v11DesBoomFx(al.x, 1.5, al.z, 14, 16);
+        v11DesNote(al, 'airliner', { x: al.x, y: 1, z: al.z });
+      }
+    }
+    return;
+  }
+  al.ang += al.dir * (al.v / al.R) * dt;
+  v11DesPlane(al);
+}
+
+/* ---------- 폭발/연기/알림 ---------- */
+function v11DesBoomFx(x, y, z, r, smokeN) {
+  y = Math.max(.5, y || .5); r = r || 6;
+  try { fxBoom(x, y, z, Math.min(10, r)); } catch (e) { }
+  try { FX.shk = Math.max(FX.shk || 0, Math.min(1.6, .5 + r * .04)); } catch (e) { }
+  try { flashLight(x, y + 1, z, Math.min(3, 1 + r * .07), .22, 0xffc070); } catch (e) { }
+  var n = smokeN || 8;
+  for (var i = 0; i < n; i++) {
+    var a = Math.random() * TAU, rr = Math.random() * r * .5;
+    try { pAdd(FX.mix, x + Math.cos(a) * rr, y + .6 + Math.random() * 1.6, z + Math.sin(a) * rr, Math.cos(a) * 1.8, 2.2 + Math.random() * 3, Math.sin(a) * 1.8, 2.2 + Math.random() * 2.2, 1.1, 5 + Math.random() * 3.5, .14, .14, .16, .78, -.35, .02, .48, .48, .5); } catch (e) { }
+  }
+  try { pAdd(FX.add, x, y, z, 0, 0, 0, .26, r * 1.1, r * 3, 1, .62, .26, 1, 0, 0); } catch (e) { }
+  try { sfx('boom', x, z); } catch (e) { }
+  var now = v11Now();
+  if (now - V11DES.lastBoomT > .35) { V11DES.lastBoomT = now; try { fxDebris(x, y + .4, z, 10, [.45, .45, .48], 6, 1.2, false); } catch (e) { } }
+}
+function v11DesNote(t, type, p) {
+  V11DES.pending.push({ label: t.label || type, type: type, x: p.x, z: p.z, name: t.name || t.label || '' });
+  V11DES.dirty = true;
+}
+function v11DesWitness(type, x, z) {
+  var L = {
+    brt: ['🚌 버스가 터졌어!! 으아악!!', '버스가 뒤집혔어!! 사람 살려!!', 'BRT가 폭발했어!! 저리 비켜!!'],
+    train: ['🚆 기차가 탈선했어!! 으악!!', '철길에서 기차가 넘어갔다!!', '열차가 폭발해!! 도망쳐!!'],
+    v9train: ['🚄 열차가 탈선했다!!', '특급열차가 기울어졌어!!', '기차가 박살났어!!'],
+    cable: ['🚡 케이블카가 떨어졌어!!', '캐빈이 추락한다!! 으아악!!', '하늘에서 케이블카가!!'],
+    heli: ['🚁 헬기가 떨어지고 있어!!', '헬기가 격추됐다!!'],
+    air: ['✈️ 비행기가 추락해!!', '전투기가 박살났어!!', '하늘에서 비행기가 떨어진다!!'],
+    airliner: ['✈️ 여객기가 떨어지고 있어!! 으아악!!', '비행기가 격추됐다!! 다들 피해!!', '여객기가 추락한다!! 살려줘!!'],
+    subway: ['🚇 지하철이 탈선했다!! 땅이 흔들려!!', '지하철역이 무너졌어!!', '전철이 뒤집혔다는 소리가 들려!!']
+  }[type] || ['으아악!!'];
+  try {
+    nearbyNPCs(x, z, 70).forEach(function (n) {
+      if (!n || n.in || n.st === 'jail') return;
+      if (!n.v10role && !n.v11role) { n.panic = Math.max(n.panic || 0, 9); if (n.sayT <= 0) v10Say(n, v11Pick(L), 3.0); try { rejoin(n, x, z, true); } catch (e) { } }
+    });
+  } catch (e) { }
+  try {
+    npcs.forEach(function (n) { if (!n || n.in || n.st === 'jail' || (!n.v10role && !n.v11role)) return; var d = Math.hypot(n.x - x, n.z - z); if (d < 75 && n.sayT <= 0) v10Say(n, v11Pick(L), 3.0); });
+  } catch (e) { }
+}
+/* ---------- 파괴 목록 ---------- */
+function v11DesTargets(filter) {
+  var out = [];
+  try { SL.lines.forEach(function (L) { (L.veh || []).forEach(function (V) { if (V.v11dead) return; var ty = L.kind === 'rail' ? 'train' : 'brt'; if (filter && filter !== ty) return; out.push({ type: ty, id: 'sl_' + L.id + '_' + V.id, ref: V, V: V, name: (L.kind === 'rail' ? '🚆 ' + (L.name || '공항철도') + ' ' + (L.svc ? (V.exp ? L.svc[1] : L.svc[0]) : '') + ' 열차' : '🚌 ' + (L.name || 'BRT') + ' ' + (L.short || '') + ' 버스'), label: (L.kind === 'rail' ? '🚆 ' + (L.name || '공항철도') + ' 열차' : '🚌 ' + (L.name || 'BRT') + ' 버스'), R: L.kind === 'rail' ? 22 : 8, get: function () { slCarPose(V, 0, _v11dP); return { x: _v11dP.x, y: _v11dP.y, z: _v11dP.z }; } }); }); }); } catch (e) { }
+  try { V9TR.trains.forEach(function (tr) { if (tr.v11dead) return; if (filter && filter !== 'train' && filter !== 'v9train') return; out.push({ type: 'v9train', id: 'v9tr_' + tr.uid, ref: tr, name: tr.cls.ico + ' ' + tr.cls.name + ' 열차', label: '🚆 ' + tr.cls.name + ' 열차', R: 16, get: function () { var p = v9PathAt(V9TR.path, tr.s, _v11dP); return { x: p.x, y: 0.8, z: p.z }; } }); }); } catch (e) { }
+  try { if (!filter || filter === 'cable') V9CAB.cabs.forEach(function (c, i) { if (c.v11dead) return; out.push({ type: 'cable', id: 'cab_' + i, ref: c, name: '🚡 케이블카 캐빈', label: '🚡 케이블카 캐빈', R: 3, get: function () { return { x: c.grp.position.x, y: c.grp.position.y + 1.4, z: c.grp.position.z }; } }); }); } catch (e) { }
+  try { if ((!filter || filter === 'heli') && HELI.active && !HELI.dead) out.push({ type: 'heli', id: 'heli', ref: HELI, name: '🚁 상공 헬기', label: '🚁 상공 헬기', R: 6, get: function () { return { x: HELI.x, y: HELI.y, z: HELI.z }; } }); } catch (e) { }
+  try { if (!filter || filter === 'air') V11AIR.list.forEach(function (a) { if (a.gone || a === V11AIR.cur) return; out.push({ type: 'air', id: 'air_' + a.kind + (a.isBase ? 'b' : 'e'), ref: a, name: a.def.ico + ' ' + a.name, label: a.def.ico + ' ' + a.name, R: 12, get: function () { return { x: a.x, y: a.y, z: a.z }; } }); }); } catch (e) { }
+  try { if (!filter || filter === 'airliner') V11DES.airliners.forEach(function (al) { if (al.gone) return; out.push({ type: 'airliner', id: al.id, ref: al, name: '✈️ ' + al.name, label: '✈️ ' + al.name, R: 14, get: function () { return { x: al.x, y: al.y, z: al.z }; } }); }); } catch (e) { }
+  try { if (!filter || filter === 'subway') (UG.kiosks || []).forEach(function (k, i) { if (V11DES.kiosks['k' + i]) return; out.push({ type: 'subway', id: 'ugk_' + i, ref: k, idx: i, name: '🚇 ' + (k.nm || '지하철') + '역', label: '🚇 ' + k.nm + '역', R: 8, get: function () { return { x: k.x, y: 0.5, z: k.z }; } }); }); } catch (e) { }
+  return out;
+}
+function v11DesDestroy(t, cause) {
+  if (!t) return false;
+  var ref = t.ref, p = { x: 0, y: 1, z: 0 };
+  try { p = t.get ? t.get() : p; } catch (e) { }
+  if (!V11S.des) V11S.des = {};
+  V11S.des[t.type] = (V11S.des[t.type] || 0) + 1; V11S.desTotal = (V11S.desTotal || 0) + 1; v11Save();
+  try {
+    if (t.type === 'brt') {
+      ref.v11dead = true; ref.v11tilt = 1.1 + Math.random() * .5; ref.v = 0; ref.st = 'dwell'; ref.dwell = 999;
+      if (SL.ride && SL.ride.V === ref) { try { slExit(true); } catch (e) { } }
+      v11DesBoomFx(p.x, p.y + 1, p.z, 7, 10);
+    } else if (t.type === 'train') {
+      ref.v11dead = true; ref.v11tilt = .65 + Math.random() * .35; ref.v = 0; ref.st = 'dwell'; ref.dwell = 999;
+      if (SL.ride && SL.ride.V === ref) { try { slExit(true); } catch (e) { } }
+      v11DesBoomFx(p.x, p.y + 1, p.z, 9, 14);
+    } else if (t.type === 'v9train') {
+      ref.v11dead = true; ref.v11tilt = (Math.random() < .5 ? 1 : -1) * (.55 + Math.random() * .4); ref.v = 0;
+      if (V9TR.ride && V9TR.ride.tr === ref) { try { v9TrExit(); } catch (e) { try { V9TR.ride = null; P.mode = 'walk'; } catch (x) { } } }
+      v11DesBoomFx(p.x, 1.4, p.z, 9, 14);
+    } else if (t.type === 'cable') {
+      ref.v11dead = true; ref.v11fall = { vy: 0, vx: (Math.random() - .5) * 3, vz: (Math.random() - .5) * 3, rot: (Math.random() - .5) * 3, t: 0, hit: false };
+      if (V9CAB.ride && V9CAB.ride.cab === ref) { try { v9CableExit(); } catch (e) { V9CAB.ride = null; } }
+      v11DesBoomFx(p.x, p.y, p.z, 3.5, 5);
+    } else if (t.type === 'heli') {
+      try { heliDamage(9999, 'smash'); } catch (e) { } v11DesBoomFx(p.x, p.y, p.z, 6, 8);
+    } else if (t.type === 'air') {
+      if (ref === V11AIR.cur) { try { v11AirExit(true); } catch (e) { } }
+      try { v11AirCrash(ref, 'smash'); } catch (e) { } v11DesBoomFx(p.x, Math.max(1, p.y), p.z, 10, 12);
+    } else if (t.type === 'airliner') {
+      ref.gone = true; var sp = ref.v || 22;
+      ref.dying = { vy: 0, vx: Math.sin(ref.h) * sp, vz: Math.cos(ref.h) * sp, roll: 0, t: 0 }; ref.crashed = false;
+      v11DesBoomFx(p.x, p.y, p.z, 9, 10);
+    } else if (t.type === 'subway') {
+      V11DES.kiosks['k' + t.idx] = true; var k = ref, killed = 0;
+      try { if (!UG.built && typeof ugBuild === 'function') ugBuild(); } catch (e) { }
+      try { UG.trains.forEach(function (tr) { if (tr.v11dead) return; if (tr.L === k.L && Math.abs(tr.x - UG.stations[k.st].x) < 420) { tr.v11dead = true; tr.v11tilt = (tr.id % 2 ? 1 : -1) * 1.0; tr.v = 0; killed++; } }); } catch (e) { }
+      if (!killed) { try { var any = UG.trains.filter(function (tr) { return !tr.v11dead && tr.L === k.L; })[0]; if (any) { any.v11dead = true; any.v11tilt = 1.0; any.v = 0; killed++; } } catch (e) { } }
+      if (UG.ride && UG.ride.tr && UG.ride.tr.v11dead) { try { ugExitTrain(); } catch (e) { } }
+      v11DesBoomFx(k.x, 1.5, k.z, 9, 12);
+    }
+  } catch (e) { try { NBCFG.errors.push('v11DesDestroy ' + (e && e.stack || e)); } catch (x) { } }
+  try { v11DesWitness(t.type, p.x, p.z); } catch (e) { }
+  v11DesNote(t, t.type, p);
+  return true;
+}
+/* 폭발(탱크 주포 · 폭격 · 핵폭격 · 거인 밟기) 반경 내 교통수단 파괴 */
+function v11DesBlast(x, y, z, r, dmg, cause) {
+  r = r || 8; var n = 0, list = v11DesTargets();
+  try { if (typeof V11NUKE !== 'undefined' && V11NUKE.calmT > 0.05) return 0; } catch (e) { }
+  for (var i = 0; i < list.length; i++) {
+    var t = list[i], p;
+    if (t.type === 'heli' && cause !== 'nuke' && cause !== 'giant') continue; /* 헬기는 직접 피격/거인/핵폭발로만 */
+    try { p = t.get(); } catch (e) { continue; }
+    var dh = Math.hypot(p.x - x, p.z - z), dv = Math.abs((p.y || 0) - (y || 0));
+    if (dh <= r + t.R && dv <= r + 12 + t.R) { if (v11DesDestroy(t, cause || 'blast')) n++; }
+  }
+  return n;
+}
+function v11DesDestroyNearest(kind, x, z) {
+  x = x == null ? P.x : x; z = z == null ? P.z : z;
+  var want = kind === 'any' ? null : kind;
+  var list = v11DesTargets(want), best = null, bd = 1e18;
+  list.forEach(function (t) { if (kind === 'train' && t.type === 'train') { } var p = t.get(); var d = Math.hypot(p.x - x, p.z - z); if (kind === 'train' && (t.type === 'train' || t.type === 'v9train')) d -= 50; if (d < bd) { bd = d; best = t; } });
+  if (!best) return null;
+  if (kind === 'train') { /* train = SL rail + V9 열차 모두 허용 */ best = null; bd = 1e18; v11DesTargets().forEach(function (t) { if (t.type !== 'train' && t.type !== 'v9train') return; var p = t.get(); var d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = t; } }); if (!best) return null; }
+  var p = best.get();
+  v11DesDestroy(best, 'command');
+  return { type: best.type, name: best.name, x: +p.x.toFixed(1), z: +p.z.toFixed(1) };
+}
+/* ---------- 거인 모드 근접 파괴 (걷기·밟기·쳐서) ---------- */
+var V11DES_GD = { cool: 0 };
+function v11DesGiantTick(dt) {
+  var s = (typeof P !== 'undefined' && P.look && P.look.scale) || 1;
+  if (s < 2 || P.mode !== 'walk' || !v11WorldOK() || GOD.on) return;
+  if (V9TR.ride || V9CAB.ride || (V9LIBS && V9LIBS.inside) || P.inside || (typeof INT !== 'undefined' && INT.active)) return;
+  var R = 2.4 * s + 6, Vz = 2.1 * s + 4;
+  var list = v11DesTargets();
+  for (var i = 0; i < list.length; i++) {
+    var t = list[i], p; try { p = t.get(); } catch (e) { continue; }
+    var dh = Math.hypot(p.x - P.x, p.z - P.z);
+    if (t.type === 'subway') { if (dh <= Math.max(R, 2.0 * s + 10)) v11DesDestroy(t, 'giant'); continue; }
+    if (dh <= R + Math.min(8, t.R * .45) && (p.y || 0) <= Vz) v11DesDestroy(t, 'giant');
+  }
+}
+/* ---------- 알림 묶음 (토스트 · SNS 속보) ---------- */
+function v11DesFlush() {
+  if (!V11DES.pending.length) return;
+  var now = v11Now(), arr = V11DES.pending; V11DES.pending = [];
+  var cnt = {}; arr.forEach(function (d) { cnt[d.type] = (cnt[d.type] || 0) + 1; });
+  var nm = { brt: '🚌 BRT 버스', train: '🚆 기차', v9train: '🚄 열차', cable: '🚡 케이블카', heli: '🚁 헬기', air: '✈️ 항공기', airliner: '✈️ 여객기', subway: '🚇 지하철' };
+  var parts = Object.keys(cnt).map(function (k) { return (nm[k] || k) + ' ' + cnt[k] + (k === 'subway' ? '개 역' : '대'); });
+  var head = arr[0];
+  v11Toast('💥 ' + parts.join(' · ') + ' 파괴!! 연기와 파편이 사방으로 날립니다');
+  if (now - V11DES.lastFlush > .7) {
+    V11DES.lastFlush = now;
+    var cap = '💥 ' + (head.type === 'brt' ? 'BRT 버스가 폭발하고 도로가 뒤집혔다!!' : head.type === 'subway' ? '지하철역 대참사… 전철이 탈선했다 ㄷㄷ' : head.type === 'cable' ? '케이블카 캐빈이 하늘에서 떨어졌다!!' : head.type === 'airliner' || head.type === 'air' || head.type === 'heli' ? '하늘에서 비행기가 떨어지고 있다!!' : '기차가 탈선해 대형 참사…') + ' (' + parts.join(', ') + ') #네온베이 #속보';
+    v11SnsPost(cap, 'sunset');
+    if (now - (V11DES.lastNews || -99) > 6) { V11DES.lastNews = now; v11News('💥 ' + parts.join(' · ') + '이(가) 파괴됐습니다! 시민들이 대피하고 있습니다', head.x, head.z); }
+  }
+}
+/* ---------- 복구 ---------- */
+function v11DesRestore() {
+  var n = 0;
+  try { SL.lines.forEach(function (L) { (L.veh || []).forEach(function (V) { if (V.v11dead) { V.v11dead = false; V.v11tilt = 0; V.st = 'dwell'; V.dwell = 1.2; V.v = 0; V.turnU = 1; (V.meshes || []).forEach(function (m) { m.rotation.z = 0; m.rotation.x = 0; }); n++; } }); }); } catch (e) { }
+  try { V9TR.trains.forEach(function (tr) { if (tr.v11dead) { tr.v11dead = false; tr.v11tilt = 0; tr.v = 0; tr.state = 'dwell'; tr.dwell = 1; tr.doors = 0; (tr.cars || []).forEach(function (c) { c.m.rotation.z = 0; c.m.rotation.x = 0; c.m.position.y = 0; }); n++; } }); } catch (e) { }
+  try { UG.trains.forEach(function (tr) { if (tr.v11dead) { tr.v11dead = false; tr.v11tilt = 0; tr.state = 'dwell'; tr.dwell = .6; tr.doors = 0; tr.v = 0; tr.next = undefined; tr.chimed = false; if (!(tr.at >= tr.L.i0 && tr.at <= tr.L.i1)) tr.at = tr.L.i0; n++; } }); } catch (e) { }
+  try { V9CAB.cabs.forEach(function (c) { if (c.v11dead) { c.v11dead = false; c.v11fall = null; c.grp.visible = true; c.grp.rotation.set(0, 0, Math.sin(tReal * 1.3 + c.idx) * .02); n++; } }); } catch (e) { }
+  try { V11DES.kiosks = {}; } catch (e) { }
+  try { V11DES.airliners.forEach(function (al) { if (al.gone || al.crashed) { al.gone = false; al.crashed = false; al.dying = null; al.ang = al.baseAng; if (al.grp) { al.grp.visible = true; al.grp.rotation.set(0, 0, 0); } v11DesPlane(al); n++; } }); } catch (e) { }
+  try { V11AIR.list.forEach(function (a) { if (a.gone) v11AirReviveOne(a); }); } catch (e) { }
+  try { if (V11S.des) { Object.keys(V11S.des).forEach(function (k) { V11S.des[k] = 0; }); } V11S.des.restored = (V11S.des.restored || 0) + 1; v11Save(); } catch (e) { }
+  V11DES.pending = [];
+  return { revived: n };
+}
+function v11DesState() {
+  var alive = { brt: 0, train: 0, v9train: 0, cable: 0, heli: 0, air: 0, airliner: 0, subway: 0 }, dead = { brt: 0, train: 0, v9train: 0, cable: 0, heli: 0, air: 0, airliner: 0, subway: 0 };
+  try { SL.lines.forEach(function (L) { (L.veh || []).forEach(function (V) { var k = L.kind === 'rail' ? 'train' : 'brt'; if (V.v11dead) dead[k]++; else alive[k]++; }); }); } catch (e) { }
+  try { V9TR.trains.forEach(function (tr) { if (tr.v11dead) dead.v9train++; else alive.v9train++; }); } catch (e) { }
+  try { UG.trains.forEach(function (tr) { if (tr.v11dead) dead.subway++; else alive.subway++; }); } catch (e) { }
+  try { Object.keys(V11DES.kiosks).forEach(function () { dead.subway += 0; }); } catch (e) { }
+  try { V9CAB.cabs.forEach(function (c) { if (c.v11dead) dead.cable++; else alive.cable++; }); } catch (e) { }
+  try { if (HELI.active) { if (HELI.dead) dead.heli++; else alive.heli++; } } catch (e) { }
+  try { V11AIR.list.forEach(function (a) { if (a.gone) dead.air++; else alive.air++; }); } catch (e) { }
+  try { V11DES.airliners.forEach(function (al) { if (al.gone) dead.airliner++; else alive.airliner++; }); } catch (e) { }
+  try { alive.subwayStations = (UG.kiosks || []).length - Object.keys(V11DES.kiosks).length; dead.subwayStations = Object.keys(V11DES.kiosks).length; } catch (e) { }
+  var flag = {}; try { flag = { mode: P.mode, inside: !!P.inside, int: !!(typeof INT !== 'undefined' && INT.active), trRide: !!(typeof V9TR !== 'undefined' && V9TR.ride), cabRide: !!(typeof V9CAB !== 'undefined' && V9CAB.ride), libs: !!(typeof V9LIBS !== 'undefined' && V9LIBS.inside), scale: (P.look && P.look.scale) || 1, god: !!GOD.on, px: Math.round(P.x), pz: Math.round(P.z), kop: (typeof KOP !== 'undefined' && KOP), arr: (typeof ARR !== 'undefined' && ARR), jail: (P.inside === 'jail') }; } catch (e) { }
+  return { alive: alive, dead: dead, stats: V11S.des || {}, total: V11S.desTotal || 0, dirty: V11DES.dirty, pending: V11DES.pending.length, flag: flag, err: (function () { try { return String(window.__v11desErr || '') + '|' + String(window.__v11desErr2 || ''); } catch (e) { return ''; } })() };
+}
+function v11DesTargetsInfo() {
+  return v11DesTargets().map(function (t) { var p = {}; try { p = t.get(); } catch (e) { } return { type: t.type, id: t.id, name: t.name, x: +(p.x || 0).toFixed(1), y: +(p.y || 0).toFixed(1), z: +(p.z || 0).toFixed(1) }; });
+}
+
+/* ---------- 래퍼: 정지/기울어짐/추락 연출 & 복구 ---------- */
+var _v11slStepVeh = slStepVeh;
+slStepVeh = function (V, dt) { if (V && V.v11dead) { V.v = 0; return; } return _v11slStepVeh.apply(this, arguments); };
+var _v11slRender = slRender;
+slRender = function () {
+  var r = _v11slRender.apply(this, arguments);
+  try {
+    SL.lines.forEach(function (L) { (L.veh || []).forEach(function (V) { if (!V.v11dead || !V.meshes) return; var tl = V.v11tilt || 1;
+      for (var k = 0; k < V.meshes.length; k++) { var m = V.meshes[k]; if (L.world && L.world !== WORLD.cur) continue; m.rotation.z = tl * (k % 2 ? -.35 : .8); m.rotation.x = (k % 2 ? .22 : .1) * tl; m.position.y -= (L.kind === 'rail' ? 1.8 : .5); } }); });
+  } catch (e) { }
+  return r;
+};
+var _v11v9TrPlace = v9TrPlaceVisual;
+v9TrPlaceVisual = function (force) {
+  var r = _v11v9TrPlace.apply(this, arguments);
+  try { V9TR.trains.forEach(function (tr) { if (!tr.v11dead) return; (tr.cars || []).forEach(function (c, i) { c.m.rotation.z = (tr.v11tilt || .8) * (i % 2 ? -.7 : 1); c.m.rotation.x = (tr.v11tilt || .8) * .3 * (i % 2 ? -1 : 1); c.m.position.y = -.42 - i * .14; }); }); } catch (e) { }
+  return r;
+};
+var _v11v9TrStep = v9TrStep;
+v9TrStep = function (dt) {
+  var snap = [];
+  try { V9TR.trains.forEach(function (tr) { if (tr.v11dead) snap.push({ tr: tr, s: tr.s, v: tr.v, state: tr.state, dwell: tr.dwell, doors: tr.doors, at: tr.at }); }); } catch (e) { }
+  var r = _v11v9TrStep.apply(this, arguments);
+  for (var i = 0; i < snap.length; i++) { var q = snap[i], tr = q.tr; tr.s = q.s; tr.v = 0; tr.state = q.state; tr.dwell = q.dwell; tr.doors = q.doors; }
+  try { V9TR.trains.forEach(function (tr) { if (!tr.v11dead) return; var p = v9PathAt(V9TR.path, tr.s, _v11dP); if (Math.random() < dt * 5) { pAdd(FX.mix, p.x + (Math.random() - .5) * 3, 1.2, p.z + (Math.random() - .5) * 3, 0, 2.2, 0, 2.4, 1.4, 5, .13, .13, .15, .8, -.25, .02, .45, .45, .47); if (Math.random() < .25) pAdd(FX.add, p.x + (Math.random() - .5) * 4, .9, p.z + (Math.random() - .5) * 4, 0, 1.5, 0, .4, 1, 2.6, 1, .55, .2, .9, 0, 0); } }); } catch (e) { }
+  return r;
+};
+var _v11v9CableStep = v9CableStep;
+v9CableStep = function (dt) {
+  var snap = [];
+  try { V9CAB.cabs.forEach(function (c) { if (c.v11dead) snap.push({ c: c, t: c.t, dir: c.dir, dwell: c.dwell }); }); } catch (e) { }
+  var r = _v11v9CableStep.apply(this, arguments);
+  for (var i = 0; i < snap.length; i++) {
+    var c = snap[i].c; c.t = snap[i].t; c.dir = snap[i].dir; c.dwell = snap[i].dwell;
+    var F = c.v11fall || (c.v11fall = { vy: 0, vx: 0, vz: 0, rot: 1, t: 0, hit: false });
+    F.t += dt; F.vy -= 16 * dt; F.vx *= Math.pow(.6, dt); F.vz *= Math.pow(.6, dt);
+    c.grp.position.x += F.vx * dt; c.grp.position.z += F.vz * dt; c.grp.position.y += F.vy * dt;
+    c.grp.rotation.z += F.rot * dt; c.grp.rotation.x += F.rot * .5 * dt;
+    var gy = 0; try { gy = floorAt(c.grp.position.x, c.grp.position.z); } catch (e) { }
+    if (c.grp.position.y <= gy + .3) {
+      c.grp.position.y = gy + .3; c.grp.rotation.z = 1.4; c.grp.rotation.x = .3;
+      if (!F.hit) { F.hit = true; v11DesBoomFx(c.grp.position.x, gy + .6, c.grp.position.z, 5, 7); }
+    } else if (Math.random() < dt * 8) { try { pAdd(FX.mix, c.grp.position.x, c.grp.position.y + 1, c.grp.position.z, (Math.random() - .5) * 2, 1.5, (Math.random() - .5) * 2, 1.4, 1.2, 4, .16, .16, .18, .7, -.2, .02, .5, .5, .52); pAdd(FX.add, c.grp.position.x, c.grp.position.y + 1, c.grp.position.z, 0, 0, 0, .2, 1.2, 2.4, 1, .55, .2, .9, 0, 0); } catch (e) { } }
+  }
+  return r;
+};
+var _v11ugStep = ugStep;
+if (typeof ugStep === 'function') ugStep = function (dt) {
+  var snap = [];
+  try { UG.trains.forEach(function (tr) { if (tr.v11dead) snap.push({ tr: tr, x: tr.x, v: tr.v, state: tr.state, next: tr.next, doors: tr.doors, dwell: tr.dwell }); }); } catch (e) { }
+  var r = _v11ugStep.apply(this, arguments);
+  for (var i = 0; i < snap.length; i++) { var q = snap[i], tr = q.tr; tr.x = q.x; tr.v = 0; tr.state = 'dwell'; tr.doors = q.doors; tr.dwell = 999; }
+  return r;
+};
+var _v11ugRender = ugRender;
+if (typeof ugRender === 'function') ugRender = function () {
+  var r = _v11ugRender.apply(this, arguments);
+  try { UG.trains.forEach(function (tr) { if (!tr.v11dead) return; (tr.cars || []).forEach(function (c, i) { c.m.rotation.z = (tr.v11tilt || 1) * (i % 2 ? -.6 : .9); c.m.rotation.x = tr.v11tilt * .28; c.m.position.y -= .45; }); }); } catch (e) { }
+  return r;
+};
+/* ---------- 틱 ---------- */
+function v11DesTick(dt) {
+  try { if (!V11DES.built) v11DesBuild(); } catch (e) { }
+  for (var i = 0; i < V11DES.airliners.length; i++) { try { v11DesAirTick(V11DES.airliners[i], dt); } catch (e) { } }
+  try { v11DesGiantTick(dt); } catch (e) { try { window.__v11desErr = String(e && e.stack || e); } catch (x) { } }
+  try { if (V11DES.pending.length) v11DesFlush(); } catch (e) { try { window.__v11desErr2 = String(e && e.stack || e); } catch (x) { } }
+}
 
 
 
