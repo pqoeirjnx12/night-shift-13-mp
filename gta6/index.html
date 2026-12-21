@@ -809,6 +809,8 @@ textarea.v8input{min-height:64px;resize:vertical}
 .v12row label{font:600 11px var(--b,sans-serif);color:#b8add9;flex:0 0 auto}
 .v12row input{flex:1;min-width:0;font:15px var(--b,sans-serif);color:#fbf3ff;background:rgba(255,255,255,.1);border:1px solid var(--line,rgba(255,255,255,.18));border-radius:10px;padding:8px 10px;outline:none;box-sizing:border-box}
 .v12row input:focus{border-color:#52e5d1}
+#v12link{-webkit-user-select:text;user-select:text;touch-action:manipulation}
+.v12hint{font:500 10.5px/1.4 var(--b,sans-serif);color:#a89fd0;margin-top:-2px}
 .v12row input::placeholder{color:#8f86b4}
 .v12b{flex:0 0 auto;font:700 12.5px/1.15 var(--b,sans-serif);color:#eae2ff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-radius:11px;padding:9px 12px;min-height:36px;cursor:pointer;touch-action:manipulation;white-space:nowrap}
 .v12b.pri{background:linear-gradient(180deg,#ffe6a8,#ffb454);color:#2a1400;border:0}
@@ -28159,10 +28161,10 @@ function v12ApplyEvent(ev) {
 function v12NowSec() { try { return (typeof tReal === 'number') ? tReal : Date.now() / 1000; } catch (e) { return Date.now() / 1000; } }
 function v12NormCode(c) { return String(c == null ? '' : c).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); }
 function v12GenCode() { var s = ''; for (var i = 0; i < 6; i++) s += V12_CODE_CHARS[Math.floor(Math.random() * V12_CODE_CHARS.length)]; return s; }
-function v12ReadRoomLink() { var m = (location.search || '').match(/[?&]room=([A-Za-z0-9]{4,8})/i); return m ? v12NormCode(m[1]) : ''; }
+function v12ReadRoomLink() { try { var m = (location.search || '').match(/[?&]room=([A-Za-z0-9]{4,8})/i); return m ? v12NormCode(m[1]) : ''; } catch (e) { return ''; } }
 function v12NetForcedLocal() {
   if (V12NET.forceLocal) return true;
-  if (/[?&]net=local/i.test(location.search || '')) return true;
+  try { if (/[?&]net=local/i.test(location.search || '')) return true; } catch (e) { }
   try { if (typeof navigator !== 'undefined' && navigator.onLine === false) return true; } catch (e) { }
   var pr = ''; try { pr = location.protocol; } catch (e) { }
   if (pr === 'file:' || pr === 'pickle:' || pr === 'pickle-app:') return true;
@@ -28170,22 +28172,27 @@ function v12NetForcedLocal() {
   return false;
 }
 function v12NetCanP2P() {
-  return (typeof window.Peer !== 'undefined') && (location.protocol === 'http:' || location.protocol === 'https:') && !v12NetForcedLocal();
+  var pr = ''; try { pr = location.protocol; } catch (e) { }
+  return (typeof window.Peer !== 'undefined') && (pr === 'http:' || pr === 'https:') && !v12NetForcedLocal();
 }
 function v12InviteLink() {
   if (!V12NET.code) return '';
   try { return location.origin + location.pathname + '?room=' + V12NET.code; } catch (e) { return '?room=' + V12NET.code; }
 }
 function v12CopyInvite() {
-  var link = v12InviteLink(); if (!link) return '';
+  var link = v12InviteLink(); if (!link) return { link: '', ok: false };
+  var ok = false, pr = null;
   try {
-    if (navigator.clipboard && navigator.clipboard.writeText) { try { var pr = navigator.clipboard.writeText(link); if (pr && pr.catch) pr.catch(function () { }); } catch (e) { } }
+    if (v12NetCanP2P() && navigator.clipboard && navigator.clipboard.writeText) {
+      try { pr = navigator.clipboard.writeText(link); if (pr && pr.catch) pr.catch(function () { }); ok = true; } catch (e) { }
+    }
   } catch (e) { }
+  /* 클립보드 API 가 없는 화면(피클 앱 등) 또는 실패 시: 숨은 textarea + execCommand 폴백 */
   try {
     var ta = document.createElement('textarea'); ta.value = link; ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
-    document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) { } ta.remove();
+    document.body.appendChild(ta); ta.select(); try { if (document.execCommand && document.execCommand('copy')) ok = true; } catch (e) { } ta.remove();
   } catch (e) { }
-  return link;
+  return { link: link, ok: ok };
 }
 function v12CurrentNick() {
   try { var el = document.getElementById('v12nick'); if (el && el.value && el.value.trim()) return v12SanitizeName(el.value); } catch (e) { }
@@ -29109,6 +29116,7 @@ function v12UiInit() {
           '  <div id="v12roomBox" hidden>' +
           '    <div class="v12code"><span>방 코드</span><b id="v12code">------</b><em id="v12mode">오프라인/로컬 모드</em></div>' +
           '    <div class="v12row"><input id="v12link" type="text" readonly><button type="button" id="v12copy" class="v12b cyan">초대 링크 복사</button></div>' +
+          '    <div class="v12hint" id="v12copyhint">📋 링크를 길게 눌러도 복사할 수 있어요</div>' +
           '    <div class="v12row"><button type="button" id="v12bot" class="v12b">🤖 친구 봇 추가</button><button type="button" id="v12leave" class="v12b ghost">나가기</button></div>' +
           '  </div>' +
           '  <div class="v12row" id="v12joinBox"><input id="v12codeIn" type="text" maxlength="6" placeholder="방 코드 6자리 (예: K7M2QX)" autocomplete="off" autocapitalize="characters"><button type="button" id="v12join" class="v12b">참가하기</button></div>' +
@@ -29126,7 +29134,12 @@ function v12UiInit() {
         g('v12codeIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); g('v12join').click(); } });
         g('v12codeIn').addEventListener('input', function () { g('v12codeIn').value = v12NormCode(g('v12codeIn').value); });
         g('v12nick').addEventListener('change', function () { var n = v12SanitizeName(g('v12nick').value); g('v12nick').value = n; V12S.nick = n; V12NET.nick = V12NET.active ? V12NET.nick : n; v12Save(); });
-        g('v12copy').addEventListener('click', function () { var l = v12CopyInvite(); var b = g('v12copy'); if (b) { b.textContent = '복사됨 ✓'; setTimeout(function () { try { b.textContent = '초대 링크 복사'; } catch (e) { } }, 1600); } try { g('v12link').select(); } catch (e) { } });
+        g('v12copy').addEventListener('click', function () {
+          var res = v12CopyInvite(), b = g('v12copy'), hint = g('v12copyhint');
+          if (b) { b.textContent = res.ok ? '복사됨 ✓' : '길게 눌러 복사'; setTimeout(function () { try { b.textContent = '초대 링크 복사'; } catch (e) { } }, 1800); }
+          try { g('v12link').focus(); g('v12link').select(); try { g('v12link').setSelectionRange(0, 999); } catch (e) { } } catch (e) { }
+          if (hint) hint.textContent = res.ok ? '📋 초대 링크를 복사했어요 — 친구에게 보내 보세요!' : '📋 화면의 링크를 길게 눌러 직접 복사해 주세요 (이 화면은 자동 복사가 안 돼요)';
+        });
         g('v12link').addEventListener('click', function () { try { g('v12link').select(); } catch (e) { } });
         g('v12bot').addEventListener('click', function () { v12AddBot(); });
         g('v12leave').addEventListener('click', function () { v12LeaveRoom(); });
