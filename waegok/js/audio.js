@@ -14,7 +14,7 @@
   const fbUrl = {}, fbPool = {};
 
   // ── 절차 합성 SFX 파일(assets/audio/sfx/*.mp3) ─────────
-  // <audio> 재생은 iPhone(Pickle 미니앱)에서 AudioContext가 없어도 들린다.
+  // <audio> 재생은 아이폰 미니앱에서 AudioContext가 없어도 들린다.
   const SFX_FILES = {
     stinger: 'assets/audio/sfx/stinger.mp3',
     jumpscare: 'assets/audio/sfx/jumpscare.mp3',
@@ -424,7 +424,7 @@
   A.play = function (name, vol, rate) {
     if (A.muted) return;
     const g = vol == null ? 0.6 : vol;
-    // 1) 절차 합성 파일이 있으면 우선 재생 (iPhone/Pickle <audio> 포함)
+    // 1) 절차 합성 파일이 있으면 우선 재생 (아이폰 <audio> 포함)
     if (SFX_FILES[name] && fileErr[name] !== true && (FILE_FIRST[name] || !A.ctx)) {
       if (playFile(name, g, rate)) return;
     }

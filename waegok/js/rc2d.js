@@ -420,7 +420,11 @@
       const fogA = U.clamp(1 - Math.exp(-depth * (p.fogD * 12)), 0, 0.9);
       if (s.kind === 'item') drawItemSprite(ctx, scr, groundY - sh2 * 0.5, sh2, s, t, fogA);
       else if (s.kind === 'enemy') drawEnemySprite(ctx, scr, topY, sh2, s, t, fogA, depth);
-      else if (s.kind === 'ally') drawAllySprite(ctx, scr, topY, sh2, s, t, fogA);
+      else if (s.kind === 'ally') {
+        if (depth < 0.85) continue;   // 카메라 코앞 동료는 화면을 가리지 않게 잠시 숨김
+        if (depth < 2.3) { ctx.save(); ctx.globalAlpha = Math.max(0.32, (depth - 0.85) / 1.45); drawAllySprite(ctx, scr, topY, sh2, s, t, fogA); ctx.restore(); }
+        else drawAllySprite(ctx, scr, topY, sh2, s, t, fogA);
+      }
       else if (propDrawn++ < 46) drawPropSprite(ctx, scr, topY, sh2, s, t, fogA);
     }
     // ── 잔상 (시네온나 돌진/시선) ──
@@ -561,6 +565,35 @@
       const gg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.72);
       gg.addColorStop(0, 'rgba(180,60,220,0)'); gg.addColorStop(1, 'rgba(180,60,220,' + Math.min(0.5, G.gaze * 0.45) + ')');
       ctx.fillStyle = gg; ctx.fillRect(0, 0, W, H);
+    }
+    // ── 심박 비네팅: 공포·위험·먹물 수치에 맞춰 가장자리가 고동친다 ──
+    const fearLv = Math.min(1, Math.max(G.fear || 0, (G.fx && G.fx.danger) || 0, G.ink || 0));
+    if (fearLv > 0.04) {
+      const beat = 0.5 + 0.5 * Math.sin(t * (4.2 + fearLv * 5.5));
+      const pulse = Math.pow(beat, 2.2);
+      const ha = Math.min(0.62, (0.16 + 0.34 * fearLv) * (0.55 + 0.45 * pulse));
+      const hr = Math.min(W, H) * (0.34 - 0.05 * pulse);
+      const hg = ctx.createRadialGradient(W / 2, H / 2, hr, W / 2, H / 2, Math.max(W, H) * 0.74);
+      hg.addColorStop(0, 'rgba(120,0,12,0)');
+      hg.addColorStop(0.62, 'rgba(120,6,16,' + (ha * 0.42).toFixed(3) + ')');
+      hg.addColorStop(1, 'rgba(36,0,4,' + ha.toFixed(3) + ')');
+      ctx.fillStyle = hg; ctx.fillRect(0, 0, W, H);
+    }
+    // ── 공포 안개 띠: 시야를 천천히 가로지르는 흐르는 안개 (2D 폴백 깊이감) ──
+    if (play) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let fi = 0; fi < 3; fi++) {
+        const fx2 = ((t * (6 + fi * 3.5) + fi * W * 0.37) % (W + 260)) - 130;
+        const fy2 = horizon + H * (0.2 + fi * 0.17) + Math.sin(t * 0.35 + fi) * H * 0.04;
+        const alpha = Math.max(0, 0.04 + 0.018 * Math.sin(t * 0.5 + fi * 1.7) + fearLv * 0.028);
+        const fg2 = ctx.createRadialGradient(fx2, fy2, 8, fx2, fy2, W * (0.42 + fi * 0.08));
+        fg2.addColorStop(0, 'rgba(190,200,220,' + alpha.toFixed(3) + ')');
+        fg2.addColorStop(1, 'rgba(190,200,220,0)');
+        ctx.fillStyle = fg2;
+        ctx.beginPath(); ctx.ellipse(fx2, fy2, W * 0.5, H * 0.2, 0, 0, 7); ctx.fill();
+      }
+      ctx.restore();
     }
   };
 

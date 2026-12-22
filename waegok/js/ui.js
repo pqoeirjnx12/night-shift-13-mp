@@ -8,7 +8,7 @@
   let touchMode = false;
   let cvs3d, cvs2d, ctx2d;
   let lastT = 0, fpsEma = 60, quality = 1, fpsLowT = 0, fpsHighT = 0;
-  let sens = 1.0, brightness = 1.0, volume = 0.82;
+  let sens = 1.0, brightness = 1.0, volume = 0.82, guideOn = true;
   UI.inGame = false;
   UI.renderer = { name: '—' };
   UI.glFailed = false;
@@ -25,6 +25,7 @@
     WG.Audio.load();
     // 설정 복원
     sens = U.store.get('sens', 1.0); brightness = U.store.get('bright', 1.0); volume = U.store.get('vol', 0.82);
+    guideOn = U.store.get('guide', true) !== false;
     document.getElementById('app').style.setProperty('--bright', brightness);
     WG.Audio.setMaster(volume);
     // 렌더러
@@ -133,6 +134,7 @@
       }
     } catch (e) { console.warn('draw', e); }
     if (UI.inGame) { drawMinimap(); updateHearts(); updateStamina(); updateTalismanChip(); updateAllyList(); drawAllyTags(); }
+    updateGuide();
     requestAnimationFrame(frame);
   }
 
@@ -157,6 +159,7 @@
     $('#death').classList.add('hidden');
     $('#ending').classList.add('hidden');
     $('#journal').classList.add('hidden');
+    $('#confirm-modal').classList.add('hidden');
     hideCut();
     $('#toasts').innerHTML = '';
     const meta = WG.ChapterMeta[ch];
@@ -194,6 +197,9 @@
     hideCut();
     clearScare();
     UI.setFear(0);
+    document.body.classList.remove('boss-on');
+    const gd = $('#guide'); if (gd) gd.classList.add('hidden');
+    $('#confirm-modal').classList.add('hidden');
     $('#hud').classList.add('hidden');
     $('#lobby').classList.remove('hidden');
     $('#pause').classList.add('hidden');
@@ -298,13 +304,66 @@
     while (box.children.length > 3) box.removeChild(box.firstChild);
   };
 
+  // ── 페이지 내 확인 모달 (alert/confirm 미지원 환경에도 안전) ──
+  let confirmCb = null;
+  UI.confirm = function (title, msg, onYes, okLabel, noLabel) {
+    const box = $('#confirm-modal');
+    if (!box) { if (onYes) onYes(); return; }
+    confirmCb = onYes || null;
+    UI._confirmPaused = !!(UI.inGame && G.phase === 'play' && !G.paused);
+    if (UI._confirmPaused) G.paused = true;
+    $('#confirm-title').textContent = title || '확인';
+    $('#confirm-msg').textContent = msg || '';
+    $('#confirm-yes').textContent = okLabel || '확인';
+    $('#confirm-no').textContent = noLabel || '취소';
+    box.classList.remove('hidden');
+    WG.Audio.play('click', 0.5);
+  };
+  UI.closeConfirm = function () {
+    const box = $('#confirm-modal');
+    if (box) box.classList.add('hidden');
+    confirmCb = null;
+    if (UI._confirmPaused) { UI._confirmPaused = false; if (G.phase === 'play') G.paused = false; }
+  };
+  UI.confirmOpen = function () {
+    const box = $('#confirm-modal');
+    return !!(box && !box.classList.contains('hidden'));
+  };
+
+  // ── 목표 길잡이 (방향 · 거리 힌트) ──
+  function guideTarget() { return minimapTarget(); }
+  function updateGuide() {
+    const el = $('#guide');
+    if (!el) return;
+    const on = guideOn && UI.inGame && G.phase === 'play' && !G.paused && !(UI._cutActive && UI._cutActive());
+    if (!on) { if (!el.classList.contains('hidden')) el.classList.add('hidden'); return; }
+    const tgt = guideTarget();
+    if (!tgt || !G.player) { if (!el.classList.contains('hidden')) el.classList.add('hidden'); return; }
+    const p = G.player;
+    const dx = tgt.x - p.x, dz = tgt.z - p.z;
+    const m = WG.U.CELL || 1.6;
+    const dist = Math.hypot(dx, dz) * m;
+    const rel = Math.atan2(dx, -dz) - p.a;
+    const arrow = $('#guide-arrow');
+    if (arrow) arrow.style.transform = 'rotate(' + rel.toFixed(3) + 'rad)';
+    const dEl = $('#guide-dist');
+    const dt = dist < 1.7 ? '도착' : Math.round(dist) + 'm';
+    if (dEl && dEl.textContent !== dt) dEl.textContent = dt;
+    const lEl = $('#guide-label');
+    const lt = tgt.label || '현재 목표';
+    if (lEl && lEl.textContent !== lt) lEl.textContent = lt;
+    el.classList.toggle('near', dist < 3.4);
+    if (el.classList.contains('hidden')) el.classList.remove('hidden');
+  }
+
   UI.bossBar = function (name, hp, max, icon) {
     $('#bossbar').classList.remove('hidden');
+    document.body.classList.add('boss-on');
     $('#bb-name').textContent = (icon ? icon + ' ' : '') + name;
     $('#bb-hp').textContent = Math.max(0, hp) + ' / ' + max;
     $('#bb-fill').style.width = Math.max(0, (hp / max) * 100) + '%';
   };
-  UI.hideBossBar = function () { $('#bossbar').classList.add('hidden'); };
+  UI.hideBossBar = function () { $('#bossbar').classList.add('hidden'); document.body.classList.remove('boss-on'); };
 
   UI.flashScreen = function (color, dur) {
     const el = $('#vfx-flash');
@@ -561,20 +620,25 @@
     if (num) num.textContent = (ch < 10 ? '0' : '') + ch;
     if (title) title.textContent = meta.title || (ch + '장');
     if (sub) sub.textContent = meta.sub || meta.full || '';
+    const idx = $('#cc-idx');
+    if (idx) idx.textContent = 'CHAPTER ' + (ch < 10 ? '0' : '') + ch + ' / 06';
+    const tip = $('#cc-tip');
+    if (tip) tip.textContent = WG.Tips[ch] || '';
     card.classList.remove('hidden', 'out', 'on');
     void card.offsetWidth;
     card.classList.add('on');
     G.fx.blackout = 1;
+    try { WG.Audio.play('bell', 0.32, 0.92); } catch (e) {}
     setTimeout(function () {
       card.classList.add('out');
       G.fx.blackout = 0.85;
-    }, 1750);
+    }, 1900);
     setTimeout(function () {
       card.classList.add('hidden');
       card.classList.remove('on', 'out');
       G.fx.blackout = 0;
       if (done) done();
-    }, 2550);
+    }, 2700);
   };
 
   UI.onChapterBegin = function (ch) {
@@ -632,7 +696,10 @@
 
   // ════════════════ 사망 · 엔딩 ════════════════
   UI.showDeath = function (why) {
-    $('#death-why').textContent = why + ' — 챕터를 다시 시작할 수 있다.';
+    $('#death-why').textContent = why + ' — 챕터를 다시 시작하거나 체크포인트로 돌아갈 수 있다.';
+    const cp = (WG.G && WG.G.peekCheckpoint) ? WG.G.peekCheckpoint() : null;
+    const b = $('#btn-cp-retry');
+    if (b) b.classList.toggle('hidden', !(cp && cp.ch === G.ch));
     $('#death').classList.remove('hidden');
   };
   UI.hideDeath = function () { $('#death').classList.add('hidden'); };
@@ -673,7 +740,9 @@
       return;
     }
     el.classList.remove('hidden');
-    let html = '';
+    let alive = 0;
+    for (let i = 0; i < list.length; i++) if (list[i].alive) alive++;
+    let html = '<div class="ally-head">동료 <b>' + alive + '</b>/' + list.length + ' 생존</div>';
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       const cls = a.alive ? (a.fleeing ? 'flee' : a.status === '이동 중' ? 'move' : 'search') : 'dead';
@@ -797,16 +866,19 @@
     }
   }
   function minimapTarget() {
-    if (G.ch === 3 && G.talismans >= 3) return { x: 13.5, z: 11.5 };
-    if (G.ch === 4 && G.chState.altars >= 3) return { x: 13.5, z: 1.95 };
-    if (G.ch === 6 && G.chState.stations >= 3) return { x: 15.5, z: 11.5 };
+    if (G.ch === 3 && G.talismans >= 3) return { x: 13.5, z: 11.5, label: '차원문' };
+    if (G.ch === 4 && G.chState.altars >= 3) return { x: 13.5, z: 1.95, label: '귀환 문' };
+    if (G.ch === 6 && G.chState.stations >= 3) return { x: 15.5, z: 11.5, label: '수달귀' };
     var it = G.items.find(function (i) { return !i.collected && !i.hidden; });
-    if (it) return { x: it.x, z: it.z };
+    if (it) {
+      var il = it.type === 'key' ? '열쇠' : it.type === 'talisman' ? '봉인 부적' : '단서';
+      return { x: it.x, z: it.z, label: il };
+    }
     if (G.interactList) {
       for (var i = 0; i < G.interactList.length; i++) {
         var o = G.interactList[i];
-        if (o.kind === 'prop') { var st = G.propState(o.id); if (!st || !st.done) return { x: o.x, z: o.z }; }
-        if (o.kind === 'door' && G.doors[o.id] && !G.doors[o.id].open) return { x: o.x, z: o.z };
+        if (o.kind === 'prop') { var st = G.propState(o.id); if (!st || !st.done) return { x: o.x, z: o.z, label: o.label || '조사 지점' }; }
+        if (o.kind === 'door' && G.doors[o.id] && !G.doors[o.id].open) return { x: o.x, z: o.z, label: G.doors[o.id].name || '문' };
       }
     }
     return null;
@@ -835,8 +907,9 @@
         if (k === 'Escape') { UI._cutEnd(); return; }
       }
       if (k === 'Escape') {
+        if (UI.confirmOpen && UI.confirmOpen()) { UI.closeConfirm(); return; }
         if (!$('#noteview').classList.contains('hidden')) { if (UI._closeNote) UI._closeNote(); return; }
-        if (!$('#journal').classList.contains('hidden')) { $('#journal').classList.add('hidden'); return; }
+        if (!$('#journal').classList.contains('hidden')) { $('#journal').classList.add('hidden'); if (UI.inGame) G.paused = false; return; }
         if (!$('#chselect').classList.contains('hidden')) { $('#chselect').classList.add('hidden'); return; }
         if (UI.inGame) togglePause();
         return;
@@ -1078,24 +1151,75 @@
     return s;
   }
 
+  function setGuideOn(v) {
+    guideOn = !!v;
+    U.store.set('guide', guideOn);
+    const lb = $('#lobby-guide');
+    if (lb) { lb.textContent = guideOn ? '켜짐' : '꺼짐'; lb.classList.toggle('on', guideOn); lb.setAttribute('aria-pressed', guideOn ? 'true' : 'false'); }
+    const sg = $('#set-guide');
+    if (sg) { sg.textContent = guideOn ? '켜짐' : '꺼짐'; sg.classList.toggle('on', guideOn); }
+    if (!guideOn) { const gd = $('#guide'); if (gd) gd.classList.add('hidden'); }
+  }
+  UI.setGuideOn = setGuideOn;
+
+  function syncLobbySettings() {
+    const lv = $('#lobby-vol'), ls = $('#lobby-sens');
+    if (lv) lv.value = String(Math.round(volume * 100));
+    const lvv = $('#lobby-vol-val'); if (lvv) lvv.textContent = String(Math.round(volume * 100));
+    if (ls) ls.value = String(sens);
+    const lsv = $('#lobby-sens-val'); if (lsv) lsv.textContent = sens.toFixed(2);
+    const sg = $('#set-sens'), bv = $('#set-bright'), sv = $('#set-vol');
+    if (sg) sg.value = sens; const vs = $('#val-sens'); if (vs) vs.textContent = sens.toFixed(2);
+    if (bv) bv.value = brightness; const vb = $('#val-bright'); if (vb) vb.textContent = brightness.toFixed(2);
+    if (sv) sv.value = String(Math.round(volume * 100)); const vv = $('#val-vol'); if (vv) vv.textContent = String(Math.round(volume * 100));
+    setGuideOn(guideOn);
+  }
+
   function refreshLobby() {
-    $('#lobby-ver') && ($('.lobby-ver').textContent = UI.renderer.name + ' · 6 CHAPTERS · UP TO 30 PLAYERS');
+    $('.lobby-ver').textContent = UI.renderer.name + ' · 6 CHAPTERS · UP TO 30 PLAYERS';
     $('#lobby-status').textContent = UI.renderer.name;
     $('#lobby-notes').textContent = G.notes.length;
+    const unlocked = G.unlocked || 1;
     const rs = $('#seg-resume');
-    const one = $$('#seg-start button').find(function (b) { return b.dataset.start === '1'; });
-    if (rs) {
-      const unlocked = G.unlocked || 1;
-      if (unlocked > 1) {
-        rs.textContent = '이어하기 (' + unlocked + '장)';
-        rs.classList.remove('hidden');
-        if (one) one.classList.add('hidden');
-      } else {
-        rs.textContent = '1장부터 시작';
-        rs.classList.remove('hidden');
-        if (one) one.classList.add('hidden');
+    if (rs) rs.textContent = unlocked > 1 ? ('이어하기 (' + unlocked + '장)') : '이어하기';
+    // 진행 현황 스트립
+    const lp = $('#lp-chapters');
+    if (lp) {
+      let h = '';
+      for (let ch = 1; ch <= 6; ch++) {
+        const m = WG.ChapterMeta[ch] || { title: ch + '장' };
+        const cls = ch < unlocked ? 'done' : (ch === unlocked ? 'cur' : 'lock');
+        h += '<div class="lp-ch ' + cls + '"><i>' + ('0' + ch) + '</i><b>' + U.esc(m.title) + '</b></div>';
       }
+      lp.innerHTML = h;
     }
+    const ln = $('#lp-notes'); if (ln) ln.textContent = '수첩 ' + G.notes.length + '/' + WG.TOTAL_NOTES;
+    const la = $('#lp-ai');
+    if (la) {
+      let st = null;
+      try { st = (WG.Auto && WG.Auto.stats) ? WG.Auto.stats() : null; } catch (e) { st = null; }
+      la.textContent = st ? ('AI Lv.' + st.lv + ' · 클리어 ' + st.clears) : 'AI —';
+    }
+    const cp = (G.peekCheckpoint ? G.peekCheckpoint() : null);
+    const lcp = $('#lp-cp');
+    if (lcp) lcp.textContent = cp ? (cp.ch + '장 체크포인트 저장됨') : '체크포인트 없음';
+    // 이어하기 카드
+    const bc = $('#btn-continue');
+    if (bc) {
+      const cch = cp ? cp.ch : (unlocked > 1 ? unlocked : 0);
+      if (cch > 0) {
+        bc.classList.remove('hidden');
+        const meta = WG.ChapterMeta[cch] || {};
+        const ct = $('#continue-title'); if (ct) ct.textContent = (meta.full || (cch + '장'));
+        const cs = $('#continue-sub');
+        if (cs) cs.textContent = cp ? ('체크포인트에서 이어서 · ' + (meta.title || '')) : ((meta.sub || '') + ' — 저장된 진행부터');
+        const tag = bc.querySelector('.cc-tag'); if (tag) tag.textContent = cp ? '체크포인트 이어하기' : '이어하기';
+      } else bc.classList.add('hidden');
+    }
+    syncLobbySettings();
+    // 첫 방문에는 1장 조작 카드를 펼쳐 둔다
+    const helpEl = $('#help');
+    if (helpEl && unlocked === 1 && G.notes.length === 0 && !cp && !U.store.get('helpSeen', false)) helpEl.classList.remove('hidden');
   }
 
   function bindLobby() {
@@ -1124,7 +1248,21 @@
       else { WG.Net.join(c, function (ok, err) { $('#room-note').textContent = ok ? '방 ' + c + ' 접속 완료' : (err || '접속 실패'); }); }
     });
     $('#btn-start').addEventListener('click', function () { WG.Audio.unlock(); startFlow(); });
-    $('#btn-help').addEventListener('click', function () { $('#help').classList.toggle('hidden'); WG.Audio.play('click', 0.5); });
+    const bc = $('#btn-continue');
+    if (bc) bc.addEventListener('click', function () { WG.Audio.unlock(); startOpt = 'resume'; $$('#seg-start button').forEach(function (x) { x.classList.toggle('on', x.dataset.start === 'resume'); }); startFlow(); });
+    $('#btn-help').addEventListener('click', function () { $('#help').classList.toggle('hidden'); U.store.set('helpSeen', true); WG.Audio.play('click', 0.5); });
+    const lv = $('#lobby-vol'), ls = $('#lobby-sens'), lg = $('#lobby-guide');
+    if (lv) lv.addEventListener('input', function () {
+      volume = (+lv.value) / 100; U.store.set('vol', volume); WG.Audio.setMaster(volume);
+      const lvv = $('#lobby-vol-val'); if (lvv) lvv.textContent = lv.value;
+      const sv = $('#set-vol'); if (sv) sv.value = lv.value; const vv = $('#val-vol'); if (vv) vv.textContent = lv.value;
+    });
+    if (ls) ls.addEventListener('input', function () {
+      sens = +ls.value; U.store.set('sens', sens);
+      const lsv = $('#lobby-sens-val'); if (lsv) lsv.textContent = sens.toFixed(2);
+      const sg = $('#set-sens'); if (sg) sg.value = sens; const vs = $('#val-sens'); if (vs) vs.textContent = sens.toFixed(2);
+    });
+    if (lg) lg.addEventListener('click', function () { setGuideOn(!guideOn); WG.Audio.play('click', 0.5); });
     $('#btn-lobby-journal').addEventListener('click', function () { openJournal(); });
     $('#btn-lobby-chapters').addEventListener('click', function () { openChapterSelect(function (ch) { startGame(ch); }); });
     // 클릭 시 오디오 잠금 해제
@@ -1155,6 +1293,20 @@
       }, function (err) { $('#room-note').textContent = err; });
       return;
     }
+    // 이어하기: 해당 챕터 체크포인트가 있으면 그 지점부터 복귀한다
+    const cp = (startOpt === 'resume' && G.peekCheckpoint) ? G.peekCheckpoint() : null;
+    if (cp && G.restoreCheckpoint) {
+      U.store.set('helpSeen', true);
+      G.cfg = { mode: mode, aiCount: aiCount, diff: 'normal' };
+      G.allyDown = {};
+      if (!UI._runStarted) { G.stats = { start: Date.now(), notes: 0, chapters: {} }; UI._runStarted = true; }
+      $('#noteview').classList.add('hidden');
+      $('#journal').classList.add('hidden');
+      $('#chselect').classList.add('hidden');
+      $('#invite-modal').classList.add('hidden');
+      G.restoreCheckpoint();
+      return;
+    }
     startGame(currentStartChapter());
   }
   function currentStartChapter() {
@@ -1172,6 +1324,7 @@
   function startGame(ch) {
     G.cfg = { mode: mode, aiCount: aiCount, diff: 'normal' };
     G.allyDown = {};   // 로비에서 새로 출발하면 AI 동료도 다시 합류한다
+    U.store.set('helpSeen', true);
     if (!UI._runStarted || ch === 1) { G.stats = { start: Date.now(), notes: 0, chapters: {} }; UI._runStarted = true; }
     G.phase = 'play';
     UI.inGame = true;
@@ -1197,10 +1350,21 @@
     });
     $('#btn-resume').addEventListener('click', function () { togglePause(false); });
     $('#btn-restart').addEventListener('click', function () {
-      $('#pause').classList.add('hidden');
-      G.paused = false;
-      G.retryChapter();
-      UI.toast('챕터를 다시 시작했다.', 'note');
+      UI.confirm('챕터 다시 시작', '이 장을 처음부터 다시 시작할까? 지금까지의 진행과 체크포인트는 지워진다.', function () {
+        $('#pause').classList.add('hidden');
+        G.paused = false;
+        G.retryChapter();
+        UI.toast('챕터를 다시 시작했다.', 'note');
+      }, '다시 시작', '취소');
+    });
+    const btnCp = $('#btn-cp');
+    if (btnCp) btnCp.addEventListener('click', function () {
+      UI.confirm('체크포인트로 돌아가기', '마지막으로 저장된 체크포인트 지점으로 돌아갈까? 이번에 더 진행한 내용은 되돌아간다.', function () {
+        $('#pause').classList.add('hidden');
+        G.paused = false;
+        UI.hideDeath();
+        if (G.restoreCheckpoint) G.restoreCheckpoint();
+      }, '돌아가기', '취소');
     });
     $('#btn-to-lobby').addEventListener('click', function () { G.paused = false; UI.toLobby(); });
     $('#btn-chapter-select').addEventListener('click', function () {
@@ -1212,6 +1376,8 @@
       }, true);
     });
     $('#btn-retry').addEventListener('click', function () { G.retryChapter(); });
+    const btnCpRetry = $('#btn-cp-retry');
+    if (btnCpRetry) btnCpRetry.addEventListener('click', function () { UI.hideDeath(); if (G.restoreCheckpoint) G.restoreCheckpoint(); });
     $('#btn-death-lobby').addEventListener('click', function () { UI.toLobby(); });
     $('#btn-end-lobby').addEventListener('click', function () { UI.toLobby(); });
     $('#btn-end-journal').addEventListener('click', function () { openJournal(); });
@@ -1256,8 +1422,51 @@
       $('#set-flash').textContent = G.flashOn ? '켜짐' : '꺼짐';
       $('#set-flash').classList.toggle('on', G.flashOn);
     });
+    const sGuide = $('#set-guide');
+    if (sGuide) sGuide.addEventListener('click', function () { setGuideOn(!guideOn); WG.Audio.play('click', 0.5); });
+    const paiR = $('#pause-ai-reset');
+    if (paiR) paiR.addEventListener('click', function () {
+      UI.confirm('AI 학습 초기화', 'AI가 버린 기록(위험 지형·성공 경로·클리어 기록)을 모두 지우고 Lv.1부터 다시 배우게 할까?', function () {
+        if (WG.Auto && WG.Auto.resetLearn) WG.Auto.resetLearn();
+        renderAiStats();
+      }, '초기화', '취소');
+    });
+    // 확인 모달 버튼
+    $('#confirm-yes').addEventListener('click', function () {
+      const cb = confirmCb;
+      const wasPaused = UI._confirmPaused;
+      UI._confirmPaused = false;
+      $('#confirm-modal').classList.add('hidden');
+      confirmCb = null;
+      WG.Audio.play('click', 0.55);
+      if (wasPaused && G.phase === 'play') G.paused = false;
+      if (cb) cb();
+    });
+    $('#confirm-no').addEventListener('click', function () { UI.closeConfirm(); WG.Audio.play('click', 0.45); });
+    $('#confirm-modal').addEventListener('click', function (e) { if (e.target.id === 'confirm-modal') UI.closeConfirm(); });
     $('#pause-help').innerHTML = '<b>PC</b> WASD · Shift 달리기 · 드래그 시점 · F 조사 · Q 부적 · R 라이트 · J 수첩 · T 자동<br><b>모바일</b> 왼쪽 스틱 · 오른쪽 드래그 · 원형 버튼 · 오른쪽 위 자동<br><b>렌더러</b> ' + UI.renderer.name;
   }
+
+  function renderAiStats() {
+    const box = $('#pause-ai-stats');
+    if (!box) return;
+    let s = null;
+    try { s = (WG.Auto && WG.Auto.stats) ? WG.Auto.stats() : null; } catch (e) { s = null; }
+    if (!s) { box.innerHTML = '<div class="wide"><b>AI 자동 플레이 기록을 불러올 수 없다.</b></div>'; return; }
+    const ev = s.evadeRate == null ? '—' : s.evadeRate + '%';
+    box.innerHTML =
+      '<div>레벨<b>Lv.' + s.lv + '</b></div>' +
+      '<div>회차<b>' + s.episodes + '</b></div>' +
+      '<div>클리어<b>' + s.clears + '</b></div>' +
+      '<div>평균 시간<b>' + (s.clears ? U.clock(s.avgTime) : '—') + '</b></div>' +
+      '<div>위험 칸<b>' + s.riskCells + '</b></div>' +
+      '<div>성공 경로<b>' + s.routeCells + '</b></div>' +
+      '<div>보스 킬<b>' + s.bossKills + '</b></div>' +
+      '<div>약점 명중<b>' + s.weakHits + '</b></div>' +
+      '<div>보스 회피<b>' + ev + '</b></div>' +
+      '<div class="wide"><b>자동 플레이를 켜면 위험 지형(피격·끼임·동료 피해)과 성공 경로를 학습해 길찾기와 보스전에 반영한다. ↺로 기록을 지울 수 있다.</b></div>';
+  }
+  UI._refreshPauseAi = renderAiStats;
 
   function togglePause(force) {
     if (G.phase === 'dead' || G.phase === 'ending') return;
@@ -1268,6 +1477,11 @@
       $('#set-quality').textContent = quality > 1.1 ? '높음' : (quality > 0.6 ? '보통' : '낮음');
       $('#set-flash').textContent = G.flashOn ? '켜짐' : '꺼짐';
       $('#set-flash').classList.toggle('on', G.flashOn);
+      setGuideOn(guideOn);
+      const cp = (G.peekCheckpoint ? G.peekCheckpoint() : null);
+      const bcp = $('#btn-cp');
+      if (bcp) bcp.classList.toggle('hidden', !(cp && cp.ch === G.ch));
+      renderAiStats();
       $('#pause-help').innerHTML = '<b>PC</b> WASD · Shift 달리기 · 드래그 시점 · F 조사 · Q 부적 · R 라이트 · J 수첩 · T 자동<br><b>모바일</b> 왼쪽 스틱 · 오른쪽 드래그 · 원형 버튼 · 오른쪽 위 자동<br><b>렌더러</b> ' + UI.renderer.name + ' · FPS ' + Math.round(fpsEma);
     }
     WG.Audio.play('click', 0.5);
@@ -1334,6 +1548,9 @@
         '<div><b>5장 왜곡된 학교</b> 수영장 열쇠(사물함실) → 전기실 차단기 → 수영장 문.</div>' +
         '<div><b>6장 수영장</b> 배전반·제단 3곳 → 수달귀. 잠수해 거품만 보이면 곧 솟구친다. 물결 공격 직후 이마의 봉인 인장이 드러나며, 그때 부적은 2배 피해.</div>' +
         '<div><b>부적</b> 빗나간 부적은 바닥에 떨어져 다시 주울 수 있다. 제단/스테이션 작동 시 부적이 보충된다.</div>' +
+        '<div><b>길잡이</b> 화면 위 길잡이가 현재 목표의 방향과 거리를 알려준다. 일시정지나 로비 설정에서 켜고 끌 수 있다.</div>' +
+        '<div><b>체크포인트</b> 문을 열거나 열쇠·부적을 얻거나 장치를 작동하면 자동 저장된다. 사망하면 체크포인트로 돌아가거나 챕터를 처음부터 다시 시작할 수 있다.</div>' +
+        '<div><b>AI 학습</b> 일시정지 화면에서 AI 자동 플레이의 레벨·클리어·위험 칸·회피율을 확인하고 ↺로 초기화할 수 있다.</div>' +
         '</div>';
     }
   }

@@ -131,8 +131,10 @@
     let s = 'Lv.' + lvOf() + ' · ' + (L.ep || 1) + '회차';
     if (L.clears > 0) s += ' · 클리어 ' + L.clears + (L.best ? ' (' + Math.round(L.best) + '초)' : '');
     const rc = riskCellCount();
-    if (rc > 0) s += ' · 위험 ' + rc + '칸 학습';
+    if (rc > 0) s += ' · 위험 ' + rc + '칸';
     else s += ' · 학습 중';
+    const rt = routeCellCount();
+    if (rt > 0) s += ' · 경로 ' + rt + '칸';
     return s;
   }
   A.stats = function () {
@@ -148,6 +150,20 @@
       opts: { bossDist: r2(L.opts.bossDist), throwGap: r2(L.opts.throwGap), runBias: r2(L.opts.runBias) },
     };
   };
+  function prettyState(s) {
+    s = String(s || '');
+    if (s.indexOf('목표 → ') === 0) return '목표로 이동 중';
+    if (s.indexOf('목표 건너뜀') === 0) return '다음 목표로 전환';
+    if (s.indexOf('우회 → ') === 0) return '우회 경로 탐색';
+    if (s.indexOf('피격 학습') === 0) return '피격 지점 위험 학습';
+    if (s.indexOf('사망 학습') === 0) return '사망 지점 위험 학습';
+    if (s.indexOf('보스전 학습 시작') === 0) return '보스전 학습 중';
+    if (s.indexOf('보스 정화 보상') === 0) return '보스 정화 완료';
+    if (s.indexOf('약점 명중 보상') === 0) return '약점 명중 — 학습 보상';
+    if (s.indexOf('동료 피격 학습') === 0) return '동료 피해 지점 학습';
+    if (s.indexOf('엔딩 클리어') === 0) return '전체 엔딩 클리어';
+    return s || '대기';
+  }
   function refreshBadge() {
     const btn = document.getElementById('btn-auto');
     if (btn) { btn.classList.toggle('on', A.on); btn.setAttribute('aria-pressed', A.on ? 'true' : 'false'); }
@@ -159,7 +175,7 @@
     b.classList.remove('hidden');
     const manual = A.manualT > 0;
     b.classList.toggle('manual', manual);
-    const txt = manual ? '직접 조작 우선' : (A.state || '대기');
+    const txt = manual ? '직접 조작 우선' : prettyState(A.state);
     if (txt !== A._uiText) { A._uiText = txt; const el = document.getElementById('auto-badge-text'); if (el) el.textContent = txt; }
     const lvEl = document.getElementById('auto-lv');
     if (lvEl) { const lt = learnText(); if (lt !== A._lvText) { A._lvText = lt; lvEl.textContent = lt; } }
@@ -1168,16 +1184,20 @@
     refreshBadge();
   };
 
-  // 학습 초기화 버튼 (배지 안의 작은 ↺)
-  window.addEventListener('pointerdown', function (e) {
-    const t = e.target;
-    if (t && t.id === 'auto-reset') { e.preventDefault(); e.stopPropagation(); A._resetAt = Date.now(); A.resetLearn(); }
-  }, true);
+  // 학습 초기화 버튼 (배지 안의 작은 ↺) — 실수 방지로 확인 모달을 거친다
+  function requestReset() {
+    if (WG.UI && WG.UI.confirm) {
+      WG.UI.confirm('AI 학습 초기화', 'AI가 버린 기록(위험 지형·성공 경로·클리어 기록)을 모두 지우고 Lv.1부터 다시 배우게 할까?', function () {
+        A.resetLearn();
+        if (WG.UI && WG.UI._refreshPauseAi) WG.UI._refreshPauseAi();
+      }, '초기화', '취소');
+    } else A.resetLearn();
+  }
   window.addEventListener('click', function (e) {
-    const t = e.target;
+    const t = e.target && e.target.closest ? e.target.closest('#auto-reset') : e.target;
     if (t && t.id === 'auto-reset') {
       e.preventDefault(); e.stopPropagation();
-      if (Date.now() - (A._resetAt || 0) > 500) A.resetLearn();
+      requestReset();
     }
   }, true);
 

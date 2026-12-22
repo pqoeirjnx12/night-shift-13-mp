@@ -70,6 +70,98 @@
     return true;
   };
 
+  // ── 체크포인트 (챕터 중간 진행 저장 · 사망/이어하기 복귀) ──
+  const CPKEY = 'wg.checkpoint';
+  G._restoringCp = false;
+  G.clearCheckpoint = function (ch) {
+    clearTimeout(G._cpTimer);
+    let cp = null;
+    try { const raw = localStorage.getItem(CPKEY); if (raw) cp = JSON.parse(raw); } catch (e) { cp = null; }
+    if (ch != null && cp && cp.ch !== ch) return;
+    try { localStorage.removeItem(CPKEY); } catch (e) {}
+  };
+  G.peekCheckpoint = function () {
+    try {
+      const raw = localStorage.getItem(CPKEY); if (!raw) return null;
+      const d = JSON.parse(raw);
+      return (d && d.ch && WG.Worlds[d.ch]) ? d : null;
+    } catch (e) { return null; }
+  };
+  G.hasCheckpoint = function (ch) { const cp = G.peekCheckpoint(); return !!cp && (ch == null || cp.ch === ch); };
+  G.saveCheckpoint = function () {
+    if (G._restoringCp || !G.player || !G.chState) return;
+    if (G.phase !== 'play' && G.phase !== 'intro') return;
+    // 보스 등장 직후(제단·스테이션 완료)는 보스 상태를 함께 복원할 수 없으므로 저장하지 않는다
+    if (G.ch === 4 && G.chState.altars >= 3 && !(G.boss4 && G.boss4.dead)) return;
+    if (G.ch === 6 && G.chState.stations >= 3 && !(G.boss6 && G.boss6.dead)) return;
+    const doors = {};
+    Object.keys(G.doors || {}).forEach(function (k) { if (G.doors[k] && G.doors[k].open) doors[k] = true; });
+    const props = {};
+    const ps = (G.chState && G.chState.props) || {};
+    Object.keys(ps).forEach(function (id) { if (ps[id] && ps[id].done) props[id] = Object.assign({}, ps[id]); });
+    const collected = [];
+    (G.items || []).forEach(function (it) { if (it.collected && it.id) collected.push(it.id); });
+    const cp = {
+      v: 1, ch: G.ch, t: Math.round((G.t || 0) * 10) / 10, at: Date.now(),
+      player: { x: +G.player.x.toFixed(2), z: +G.player.z.toFixed(2), a: +G.player.a.toFixed(3), pitch: +(G.player.pitch || 0).toFixed(3) },
+      hp: G.hp, ammo: G.ammo, talismans: G.talismans,
+      keys: Object.assign({}, G.keys),
+      doors: doors, props: props, collected: collected,
+      chState: {
+        seals: G.chState.seals || 0, altars: G.chState.altars || 0, stations: G.chState.stations || 0,
+        power: !!G.chState.power, keyPool: !!G.chState.keyPool, breaker: !!G.chState.breaker,
+        inspected: !!G.chState.inspected, gotKey: !!G.chState.gotKey, propLocker: !!G.chState.propLocker,
+        props: props,
+      },
+      portalOpen: !!G.portalOpen,
+    };
+    try { localStorage.setItem(CPKEY, JSON.stringify(cp)); } catch (e) {}
+  };
+  G.scheduleCheckpoint = function () {
+    if (G._restoringCp || G.phase !== 'play') return;
+    clearTimeout(G._cpTimer);
+    G._cpTimer = setTimeout(function () { try { G.saveCheckpoint(); } catch (e) {} }, 60);
+  };
+  G.restoreCheckpoint = function () {
+    const cp = G.peekCheckpoint();
+    if (!cp) return false;
+    const ch = cp.ch;
+    G._restoringCp = true;
+    try {
+      G.startChapter(ch, true);
+      G.keys = Object.assign({}, cp.keys || {});
+      G.chState = Object.assign({}, cp.chState || {});
+      G.chState.props = Object.assign({}, cp.props || {});
+      G.doors = G.doors || {};
+      Object.keys(G.doors).forEach(function (k) { G.doors[k].open = !!(cp.doors && cp.doors[k]); });
+      const col = {};
+      (cp.collected || []).forEach(function (id) { col[id] = true; });
+      (G.items || []).forEach(function (it) {
+        if (it.id && col[it.id]) it.collected = true;
+        if (it.id === 'key_class' && cp.chState && cp.chState.propLocker) it.hidden = false;
+      });
+      G.hp = U.clamp(cp.hp != null ? cp.hp : G.maxHp, 1, G.maxHp);
+      G.ammo = cp.ammo != null ? cp.ammo : G.ammo;
+      G.talismans = cp.talismans || 0;
+      if (cp.player && G.player) {
+        if (canStand(cp.player.x, cp.player.z, 0.28)) { G.player.x = cp.player.x; G.player.z = cp.player.z; }
+        G.player.a = cp.player.a || 0; G.player.pitch = cp.player.pitch || 0;
+      }
+      G.portalOpen = !!cp.portalOpen;
+      if (G.chState.props) {
+        Object.keys(G.chState.props).forEach(function (id) {
+          if (WG.GL && WG.GL.ok && WG.GL.setProp) WG.GL.setProp(id, G.chState.props[id], true);
+        });
+      }
+      G.t = cp.t || 0;
+      G.phase = 'play';
+      WG.UI.updateHud();
+      WG.UI.hideDeath();
+      WG.UI.toast('체크포인트에서 다시 시작한다.', 'note');
+    } finally { G._restoringCp = false; }
+    return true;
+  };
+
   // ── 월드 로드 ────────────────────────────────────────────
   function cloneDoors(ch) {
     const def = G.chapters[ch];
@@ -86,6 +178,8 @@
     G.mapArr = def.map.slice();
     G.doors = cloneDoors(ch);
     G.items = (def.items || []).map(function (it, i) { return Object.assign({}, it, { collected: false, eid: 'it' + i }); });
+    G.keys = {};
+    G.talismans = 0;
     G.enemies = [];
     G.allies = [];
     G.rcProps = [];
@@ -275,6 +369,7 @@
     if (!G.chState.props) G.chState.props = {};
     G.chState.props[id] = Object.assign({}, G.chState.props[id] || {}, st);
     if (WG.GL && WG.GL.ok && WG.GL.setProp) WG.GL.setProp(id, G.chState.props[id], true);
+    if (!G._restoringCp) G.scheduleCheckpoint();
   }
 
   // ── 목표 ────────────────────────────────────────────────
@@ -387,6 +482,7 @@
       WG.UI.updateHud();
       if (G.talismans >= 3) G.openPortal();
     }
+    if (!G._restoringCp) G.scheduleCheckpoint();
   }
   G.collect = collect;
 
@@ -422,6 +518,7 @@
     WG.UI.toast('문이 열렸다.', 'good');
     if (WG.GL && WG.GL.ok) WG.GL.burst('seal', (G.player.x + (d.spawnX || 0)), G.player.z, 0xbfd8ff, 1.2);
     G.save();
+    if (!G._restoringCp) G.scheduleCheckpoint();
     if (d.exit) { setTimeout(function () { G.finishChapter(); }, 260); }
   };
 
@@ -530,6 +627,7 @@
   G.recordChapter = function () {
     if (G.stats.chapters[G.ch] == null || G.stats.chapters[G.ch] < 1) G.stats.chapters[G.ch] = Math.max(1, Math.round(G.t));
     G.unlocked = Math.max(G.unlocked, Math.min(LAST_CH, G.ch + 1));
+    G.clearCheckpoint();
     G.save();
   };
 
@@ -543,6 +641,7 @@
   };
 
   G.startChapter = function (ch, skipIntro) {
+    if (!G._restoringCp) G.clearCheckpoint();
     G.setupChapter(ch);
     G.t = 0;
     G.phase = skipIntro ? 'play' : 'intro';

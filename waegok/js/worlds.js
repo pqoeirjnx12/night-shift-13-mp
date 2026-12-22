@@ -138,7 +138,7 @@
   // ─────────────────────────── 1장 · 학교 ───────────────────────────
   const W1 = {
     ch: 1, map: MAP1A, kind: 'indoor',
-    name: '한솔고등학교 · 본관',
+    name: '월야고등학교 · 본관',
     spawn: { x: 5.2, z: 4.6, a: -0.35 },
     style: { wall: 'plaster', floor: 'tileFloor', ceil: 'plasterCeil', wallH: 2.0 },
     pal: { sky: 0x05070d, fog: 0x070c14, fogD: 0.033, ambient: 0.40, ambColor: 0x8b9bb4, hemiSky: 0x2a3d5c, hemiGround: 0x07090c, hemiI: 0.42, accent: 0x8fd3ff, ceilColor: 0x3a444c, lampColor: 0xbfd8ff },
@@ -424,7 +424,7 @@
   // ─────────────────────────── 6장 · 수영장 ───────────────────────────
   const W6 = {
     ch: 6, map: MAP6, kind: 'pool',
-    name: '한솔고 실내 수영장',
+    name: '월야고 실내 수영장',
     spawn: { x: 15.5, z: 20.9, a: 0 },
     style: { wall: 'poolTile', floor: 'poolDeck', ceil: 'plasterCeil', wallH: 2.2 },
     pal: { sky: 0x03080c, fog: 0x071720, fogD: 0.034, ambient: 0.34, ambColor: 0x84a9b8, hemiSky: 0x1c4a5a, hemiGround: 0x040a0c, hemiI: 0.40, accent: 0x4fe0e0, ceilColor: 0x34484e, lampColor: 0xaee8ff },

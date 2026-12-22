@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>왜곡</title>
-<link rel="stylesheet" href="css/game.css?v=4">
+<link rel="stylesheet" href="css/game.css?v=20261222a">
 </head>
 <body>
 <div id="app">
@@ -47,6 +47,12 @@
           <span id="obj-mark">◈</span>
           <div class="obj-txt"><b id="obj-text">목표</b><small id="obj-tip"></small></div>
         </div>
+        <!-- 목표 길잡이 (방향 · 거리 힌트) -->
+        <div id="guide" class="hidden" aria-hidden="true">
+          <span class="g-arrow" id="guide-arrow">▲</span>
+          <b id="guide-dist">0m</b>
+          <small id="guide-label">목표</small>
+        </div>
         <div id="auto-badge" class="hidden" title="AI 자동 플레이 학습 상태">
           <div class="ab-head"><i class="ab-dot"></i><b>AI 자동</b><span id="auto-badge-text">대기</span></div>
           <div class="ab-lvrow"><em id="auto-lv" class="ab-lv">Lv.1 · 1회차 · 학습 중</em><button id="auto-reset" class="ab-reset" title="AI 학습 초기화 (배운 기록 지우기)" aria-label="AI 학습 초기화">↺</button></div>
@@ -77,6 +83,8 @@
       <div class="bb-top"><span id="bb-tag">보스</span><b id="bb-name">시네온나</b><span id="bb-hp" class="mono">18 / 18</span></div>
       <div class="bb-track"><i id="bb-fill"></i></div>
     </div>
+
+    <!-- 목표 길잡이 (방향 · 거리 힌트 토글) -->
 
     <div id="prompt" class="hidden"><kbd id="prompt-key">F</kbd><span id="prompt-text"></span></div>
     <div id="channel" class="hidden"><div class="ch-ring"><i id="ch-fill"></i></div><span id="ch-label"></span></div>
@@ -127,11 +135,14 @@
   <!-- ══════════════ 챕터 타이틀 카드 ══════════════ -->
   <div id="chaptercard" class="hidden">
     <div class="cc-bar cc-top"></div>
+    <div class="cc-seal" aria-hidden="true">歪</div>
     <div class="cc-mid">
+      <div class="cc-idx" id="cc-idx">CHAPTER 01 / 06</div>
       <div class="cc-num" id="cc-num">1</div>
       <div class="cc-line"></div>
       <div class="cc-title" id="cc-title">학교</div>
-      <div class="cc-sub" id="cc-sub">한솔고등학교 · 자정</div>
+      <div class="cc-sub" id="cc-sub">월야고등학교 · 자정</div>
+      <div class="cc-tip" id="cc-tip"></div>
     </div>
     <div class="cc-bar cc-bot"></div>
   </div>
@@ -193,9 +204,16 @@
         <button id="set-quality" class="pill">자동</button>
         <label>손전등</label>
         <button id="set-flash" class="pill on">켜짐</button>
+        <label>길잡이</label>
+        <button id="set-guide" class="pill on">켜짐</button>
+      </div>
+      <div class="ai-panel" id="pause-ai">
+        <div class="ai-head"><b>AI 자동 플레이 학습 현황</b><button id="pause-ai-reset" class="ghost-btn small" type="button">↺ 초기화</button></div>
+        <div id="pause-ai-stats" class="ai-stats"></div>
       </div>
       <div class="pause-btns">
         <button id="btn-resume" class="start small">계속하기 ▶</button>
+        <button id="btn-cp" class="ghost-btn hidden">체크포인트로 돌아가기</button>
         <button id="btn-chapter-select" class="ghost-btn">챕터 선택</button>
         <button id="btn-restart" class="ghost-btn">챕터 다시 시작</button>
         <button id="btn-to-lobby" class="ghost-btn">로비로 나가기</button>
@@ -214,7 +232,7 @@
       <p class="ch-note" id="ch-note">진행한 챕터는 언제든 다시 플레이할 수 있다.</p>
       <div id="ch-list" class="ch-list"></div>
       <div class="ch-free">
-        <label class="switch"><input type="checkbox" id="ch-free-toggle"><i></i><span>전체 챕터 체험 (디버그)</span></label>
+        <label class="switch"><input type="checkbox" id="ch-free-toggle"><i></i><span>전체 챕터 열기 (자유 체험)</span></label>
       </div>
     </div>
   </div>
@@ -226,6 +244,7 @@
       <h2>왜곡에 잠식되었다</h2>
       <p id="death-why">붙잡혔다</p>
       <div class="death-btns">
+        <button id="btn-cp-retry" class="start small hidden">체크포인트에서 다시 도전 ↻</button>
         <button id="btn-retry" class="start small">다시 도전 ↻</button>
         <button id="btn-death-lobby" class="ghost-btn">로비로</button>
       </div>
@@ -244,7 +263,7 @@
         <button id="btn-end-lobby" class="start small">로비로 돌아가기</button>
         <button id="btn-end-journal" class="ghost-btn">수첩 보기</button>
       </div>
-      <div class="end-credit">한솔고등학교 · 손박령 · 시네온나 · 수달귀<br>「왜곡」 — Pickle 3D 공포 스토리</div>
+      <div class="end-credit">월야고등학교 · 손박령 · 시네온나 · 수달귀<br>「왜곡」 — 6장 오컬트 공포 스토리</div>
     </div>
   </div>
 
@@ -254,7 +273,7 @@
     <div class="lobby-veil"></div>
     <div class="lobby-inner">
       <div class="brand">
-        <div class="brand-top">한솔고등학교 · 6장 스토리 · 한국 오컬트</div>
+        <div class="brand-top">월야고등학교 · 6장 스토리 · 한국 오컬트</div>
         <h1 class="logo">
           <span class="logo-seal">歪</span>
           <span class="logo-big">왜곡</span>
@@ -263,7 +282,19 @@
         <p class="sub">학교 뒷문 너머에서 <b>손박령</b>이 기다린다.<br>봉인을 풀고, 미로를 지나, 영혼계의 <b>시네온나</b>와 수영장의 <b>수달귀</b>를 정화하라.</p>
       </div>
 
+      <div id="lobby-progress" class="lobby-progress" aria-label="진행 현황">
+        <div class="lp-chapters" id="lp-chapters"></div>
+        <div class="lp-meta"><span id="lp-notes">수첩 0/16</span><span class="dot">·</span><span id="lp-ai">AI Lv.1</span><span class="dot">·</span><span id="lp-cp">체크포인트 없음</span></div>
+      </div>
+
       <div class="lobby-card">
+        <button id="btn-continue" class="continue-card hidden" type="button">
+          <span class="cc-tag">이어하기</span>
+          <b id="continue-title">1장 · 학교</b>
+          <small id="continue-sub">밤 10시 47분, 월야고등학교</small>
+          <span class="cc-go">▶</span>
+        </button>
+
         <div class="mode-tabs">
           <button class="mtab active" data-mode="solo">혼자 하기</button>
           <button class="mtab" data-mode="host">방 만들기</button>
@@ -281,7 +312,7 @@
             <label>스토리 챕터</label>
             <div class="seg" id="seg-start">
               <button data-start="resume" class="on" id="seg-resume">이어하기</button>
-              <button data-start="1">1장부터</button>
+              <button data-start="1" id="seg-new">1장부터 새로 시작</button>
               <button data-start="select">챕터 선택</button>
             </div>
           </div>
@@ -295,6 +326,13 @@
         </div>
 
         <button id="btn-start" class="start">밤의 학교로 들어가기 <span>▶</span></button>
+
+        <div class="lobby-settings">
+          <label class="ls-item"><span>소리</span><input id="lobby-vol" type="range" min="0" max="100" step="5" aria-label="소리 크기"><b id="lobby-vol-val">82</b></label>
+          <label class="ls-item"><span>시점 감도</span><input id="lobby-sens" type="range" min="0.4" max="2" step="0.05" aria-label="시점 감도"><b id="lobby-sens-val">1.00</b></label>
+          <div class="ls-item ls-switch"><span>목표 길잡이</span><button id="lobby-guide" class="pill on" type="button" aria-pressed="true">켜짐</button></div>
+        </div>
+
         <div class="lobby-foot">
           <button id="btn-help">조작 안내</button><span class="sep">·</span>
           <button id="btn-lobby-journal">수첩 <span id="lobby-notes" class="badge">0</span></button><span class="sep">·</span>
@@ -302,16 +340,46 @@
           <span id="lobby-status">렌더러 확인 중…</span>
         </div>
         <div class="help hidden" id="help">
-          <div><b>PC</b> WASD 이동 · Shift 달리기 · 마우스 드래그(또는 클릭 후 이동) 시점 · F 조사/줍기 · Q 부적 퇴마 · R 손전등 · J 수첩 · T 자동 · Esc 일시정지</div>
-          <div><b>모바일</b> 왼쪽 조이스틱 이동 · 오른쪽 화면 드래그 시점 · 원형 버튼(달리기/라이트/조사/부적)</div>
-          <div><b>자동</b> 오른쪽 위 <b>자동</b> 버튼(PC는 T)을 누르면 AI가 1~6장을 대신 플레이한다. 플레이할수록 위험 지형과 성공 경로를 학습해 더 잘 피하고, 배지의 ↺로 학습 기록을 지울 수 있다. 직접 조작하면 잠시 양보하고, 다시 누르면 꺼진다.</div>
-          <div><b>AI 동료</b> 로비에서 AI 동료 수를 고르면 단서·목표 지점을 찾아 손전등을 비추며 수색하고, 괴물이 다가오면 비명을 지르며 도망친다. 잡히면 실제로 끌려가 사망하며 챕터를 다시 시작해도 되살아나지 않는다(로비에서 새로 출발하면 다시 합류).</div>
-          <div><b>스토리</b> 1장 학교 → 2장 봉인지 → 3장 왜곡 미로(손박령) → 4장 영혼계(시네온나) → 5장 왜곡된 학교 → 6장 수영장(수달귀). 챕터를 깨면 자동 저장된다.</div>
-          <div><b>전투</b> 부적(Q)은 손박령을 잠시 물러나게 하고, 악귀를 즉시 퇴마하며, 보스의 원념을 깎는다. 빗나간 부적은 바닥에서 다시 주울 수 있다.</div>
-          <div><b>보스</b> 손박령은 빛을 비추면 잠깐 움찔하지만, 오래 비추면 역으로 덮친다. 시네온나는 시선을 고정한 뒤 마주 보면 돌진하고, 피하면 순간이동한다. 수달귀는 잠수해 거품만 보이다 튀어나오며, 물결 공격 직후 이마의 봉인 인장이 드러난다(부적 2배).</div>
+          <div class="help-card">
+            <div class="hc-tag">PC</div>
+            <div class="hc-body"><kbd>WASD</kbd> 이동 · <kbd>Shift</kbd> 달리기 · 마우스 드래그/클릭 시점 · <kbd>F</kbd> 조사 · <kbd>Q</kbd> 부적 · <kbd>R</kbd> 손전등 · <kbd>J</kbd> 수첩 · <kbd>T</kbd> 자동 · <kbd>Esc</kbd> 일시정지</div>
+          </div>
+          <div class="help-card">
+            <div class="hc-tag">모바일</div>
+            <div class="hc-body">왼쪽 아무 곳이나 드래그해 이동 · 오른쪽 드래그로 시점 · 원형 버튼(달리기/라이트/조사/부적) · 오른쪽 위 전체화면</div>
+          </div>
+          <div class="help-card hc-ch1">
+            <div class="hc-tag">1장 조작 카드</div>
+            <div class="hc-body"><b>사물함</b>을 조사해 <b>교실 열쇠</b>를 얻고 → <b>2학년 3반</b> 문을 열어 <b>복도 열쇠</b>를 찾고 → 복도 철문을 열어 <b>학교 뒷문</b>으로 나가라. 조사할 대상 앞에 서면 아래 <b>조사</b> 버튼이 빛난다.</div>
+          </div>
+          <div class="help-card">
+            <div class="hc-tag">목표 길잡이</div>
+            <div class="hc-body">화면 위 <b>길잡이</b>가 현재 목표의 방향과 거리를 알려준다. 일시정지·로비 설정에서 켜고 끌 수 있다.</div>
+          </div>
+          <div class="help-card">
+            <div class="hc-tag">자동 · AI 동료</div>
+            <div class="hc-body">오른쪽 위 <b>자동</b>(PC는 T)을 누르면 AI가 1~6장을 대신 플레이한다. 플레이할수록 위험 지형과 성공 경로를 학습해 더 잘 피하고, 배지의 ↺로 학습 기록을 지울 수 있다. AI 동료는 단서·목표를 찾아 수색하고 괴물이 오면 비명을 지르며 도망친다. 잡히면 실제로 사망하며 챕터를 다시 시작해도 되살아나지 않는다.</div>
+          </div>
+          <div class="help-card">
+            <div class="hc-tag">스토리 · 전투</div>
+            <div class="hc-body">1장 학교 → 2장 봉인지 → 3장 왜곡 미로(손박령) → 4장 영혼계(시네온나) → 5장 왜곡된 학교 → 6장 수영장(수달귀). 부적(Q)은 손박령을 잠시 물러나게 하고 악귀를 즉시 퇴마하며 보스의 원념을 깎는다. 손박령은 오래 비추면 역으로 덮치고, 시네온나는 시선 고정 중 마주 보면 돌진하며, 수달귀는 물결 공격 직후 이마의 봉인 인장이 드러날 때 부적이 2배로 박힌다.</div>
+          </div>
         </div>
       </div>
       <div class="lobby-ver">WEBGL 3D · 2D FALLBACK · 6 CHAPTERS · UP TO 30 PLAYERS</div>
+    </div>
+  </div>
+
+  <!-- 확인 모달 -->
+  <div id="confirm-modal" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="panel confirm-panel">
+      <div class="panel-tag">CONFIRM</div>
+      <h2 id="confirm-title">확인</h2>
+      <p id="confirm-msg" class="confirm-msg"></p>
+      <div class="result-btns">
+        <button id="confirm-no" class="ghost-btn" type="button">취소</button>
+        <button id="confirm-yes" class="start small" type="button">확인</button>
+      </div>
     </div>
   </div>
 
@@ -335,20 +403,20 @@
   </div>
 </div>
 
-<script src="js/vendor/three.min.js?v=4"></script>
-<script src="js/vendor/peerjs.min.js?v=4"></script>
-<script src="js/util.js?v=4"></script>
-<script src="js/story.js?v=4"></script>
-<script src="js/tex.js?v=4"></script>
-<script src="js/worlds.js?v=4"></script>
-<script src="js/models.js?v=4"></script>
-<script src="js/models_boss.js?v=4"></script>
-<script src="js/gl3d.js?v=4"></script>
-<script src="js/rc2d.js?v=4"></script>
-<script src="js/audio.js?v=4"></script>
-<script src="js/net.js?v=4"></script>
-<script src="js/game.js?v=4"></script>
-<script src="js/auto.js?v=4"></script>
-<script src="js/ui.js?v=4"></script>
+<script src="js/vendor/three.min.js?v=20261222a"></script>
+<script src="js/vendor/peerjs.min.js?v=20261222a"></script>
+<script src="js/util.js?v=20261222a"></script>
+<script src="js/story.js?v=20261222a"></script>
+<script src="js/tex.js?v=20261222a"></script>
+<script src="js/worlds.js?v=20261222a"></script>
+<script src="js/models.js?v=20261222a"></script>
+<script src="js/models_boss.js?v=20261222a"></script>
+<script src="js/gl3d.js?v=20261222a"></script>
+<script src="js/rc2d.js?v=20261222a"></script>
+<script src="js/audio.js?v=20261222a"></script>
+<script src="js/net.js?v=20261222a"></script>
+<script src="js/game.js?v=20261222a"></script>
+<script src="js/auto.js?v=20261222a"></script>
+<script src="js/ui.js?v=20261222a"></script>
 </body>
 </html>
