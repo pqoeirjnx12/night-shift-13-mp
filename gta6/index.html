@@ -32388,6 +32388,94 @@ try {
 } catch (e) { }
 
 
+/* ---- v13_8_auto.js ---- */
+/* =====================================================================
+   V13 ⑧ 🤖 자율 AI — 도장 실시간 스파링 대련 목표 (v13spar)
+   - alChoose 래퍼: 조건이 맞으면 'v13spar' 후보 추가 (v10 후보들과 점수 경합)
+   - alStart 래퍼: 'v13spar' → 도장 링에서 복싱·MMA 스파링 대련(스킵 시뮬)
+     승패 → V13S.spar 전적·레이팅·연승 · 상금 · STR/STA/LEG/도장 XP · 명성 · SNS/유튜브
+   ===================================================================== */
+var V13AL = { lastTop: '' };
+
+function v13AlSpar(g) {
+  g = g || {};
+  try { ALIFE.goal = null; ALIFE.lastK = 'v13spar'; ALIFE.thought = g.why || ''; } catch (e) { }
+  try { alSay('💭 ' + (g.why || g.lab || '🥊 도장 스파링')); alLog(g.lab || '🥊 도장 스파링'); v10Toast('🤖 자율: ' + (g.lab || '🥊 도장 스파링')); } catch (e) { }
+  var S = V13S.spar || (V13S.spar = {});
+  var rating = S.rating || 1000;
+  var sport = Math.random() < .5 ? 'boxing' : 'mma';
+  var tier = 'rookie';
+  if (rating >= 1040 && Math.random() < .55) tier = 'coach';
+  if (rating >= 1150 && Math.random() < .2) tier = 'ace';
+  var oppDef = (V13_OPP[tier] && V13_OPP[tier][sport]) || {};
+  var oppName = oppDef.name || (V13_OPP[tier] && V13_OPP[tier].tierName) || tier;
+  var price = (V13_OPP[tier] && V13_OPP[tier].price) || 0;
+  if (price > (P.money || 0)) { tier = 'rookie'; price = 0; oppDef = (V13_OPP.rookie && V13_OPP.rookie[sport]) || {}; oppName = oppDef.name || '관원'; }
+  if (price > 0) P.money -= price;
+  try { ALIFE.think = 1; } catch (e) { }
+  var g0 = (V8S && V8S.gym) || {};
+  var score = (g0.str || 0) * 2.4 + (g0.sta || 0) * 1.6 + (g0.leg || 0) * 1.4 + (g0.bulk || 0) * 1.2 + (S.w || 0) * 3;
+  var pWin = v13Clamp(.56 + score * .004 - (tier === 'coach' ? .16 : 0) - (tier === 'ace' ? .32 : 0), .15, .9);
+  startSkip({ hours: .4, label: '🥊 도장 링에서 ' + (sport === 'boxing' ? '복싱' : 'MMA') + ' 스파링 대련 중… (자율)', rates: { food: -6, energy: -12, social: 3, fun: 7 }, onDone: function () {
+    var win = Math.random() < pWin;
+    var prize = tier === 'coach' ? 60 : (tier === 'ace' ? 140 : 30);
+    if (win) {
+      S.w = (S.w || 0) + 1; S.streak = (S.streak || 0) + 1; S.bestStreak = Math.max(S.bestStreak || 0, S.streak);
+      S.rating = Math.min(2000, Math.round((S.rating || 1000) + (tier === 'coach' ? 16 : (tier === 'ace' ? 28 : 10))));
+      if (tier !== 'ace') S.ko = (S.ko || 0) + 1;
+      P.money += prize; S.bestPrize = Math.max(S.bestPrize || 0, prize);
+      try { v8GymAdd('str', 8); v8GymAdd('sta', 4); v9XpAdd('leg', 6); v9XpAdd('sta', 6); } catch (e) { }
+      try { v10Rep(2, '자율 스파링 승리'); } catch (e) { }
+    } else {
+      S.l = (S.l || 0) + 1; S.streak = 0; S.rating = Math.max(800, Math.round((S.rating || 1000) - 7));
+      try { v8GymAdd('str', 3); v9XpAdd('sta', 4); } catch (e) { }
+    }
+    S.lastResult = { win: win, sport: sport, opp: oppName, tier: tier, prize: win ? prize : 0, auto: true, t: v13Now() };
+    S.seed = (S.seed || 0) + (win ? 6 : 0);
+    try { v13Save(); } catch (e) { }
+    try {
+      if (win) {
+        v10SysPost('🥊 도장 스파링 ' + (sport === 'boxing' ? '복싱' : 'MMA') + ' 대련 승리! 상금 $' + prize + ' 🔥 #네온베이', 'neon');
+        if (tier !== 'rookie') v10YtBreaking('🥊 자율 AI, 도장 ' + (tier === 'ace' ? '챔피언 에이스' : '코치') + '와의 스파링 승리!', '박규민의 자율 AI가 ' + oppName + '와의 실시간 스파링에서 승리했습니다.');
+      }
+    } catch (e) { }
+    try {
+      v10AlDone((win ? '🥊 도장 스파링 승리! ' : '🥊 도장 스파링 패배… ') + (sport === 'boxing' ? '복싱' : 'MMA') + ' vs ' + oppName + (win ? ' · 상금 +$' + prize : '') + ' (전적 ' + (S.w || 0) + '승 ' + (S.l || 0) + '패 · 레이팅 ' + (S.rating || 1000) + ')',
+        win ? '🥊 도장 링 실시간 스파링 승리! ' + (sport === 'boxing' ? '복싱' : 'MMA') + ' 실력 상승 중 💪 #스파링 #네온베이' : null, 'v13spar');
+    } catch (e) { }
+  } });
+}
+
+(function () {
+  try {
+    if (typeof alChoose !== 'function' || typeof alStart !== 'function' || typeof ALIFE === 'undefined') return;
+    var _v13alChoose = alChoose;
+    alChoose = function () {
+      var base = null; try { base = _v13alChoose.apply(this, arguments); } catch (e) { }
+      try {
+        var N = P.needs, C = []; if (base) C.push(base);
+        if (N.energy > 30 && N.food > 25 && P.hp > 55 && !V13SPAR.on && !V10RING.fight) {
+          var sc = 44 + (v10AlCount1('v13spar') < 1 ? 22 : 0) + ((V13S.spar.rating || 1000) < 1080 ? 12 : 0) + (N.fun < 60 ? 10 : 0);
+          var pr = v10AlPref('v13spar') || 0; sc *= (1 + Math.min(.35, pr * .05)); sc *= 1 / (1 + .18 * v10AlCount1('v13spar'));
+          if (ALIFE.lastK === 'v13spar') sc *= .5;
+          if (V13AL.lastTop && V13AL.lastTop.indexOf('v13') === 0) sc *= .5;
+          sc *= .94 + Math.random() * .12;
+          C.push({ k: 'v13spar', v10: true, lab: '🥊 도장 링에서 복싱·MMA 스파링 대련', why: '도장 링에 올라 실시간 스파링으로 실력을 키우자', s: sc });
+        }
+        C.sort(function (a, b) { return b.s - a.s; });
+        V13AL.lastTop = C[0] ? C[0].k : '';
+        return C[0] || base;
+      } catch (e) { return base; }
+    };
+    var _v13alStart = alStart;
+    alStart = function (g) {
+      if (g && g.k === 'v13spar') { try { v13AlSpar(g); } catch (e) { try { NBCFG.errors.push('v13AlSpar ' + (e && e.stack || e)); } catch (x) { } } return; }
+      return _v13alStart.apply(this, arguments);
+    };
+  } catch (e) { }
+})();
+
+
 /* ---- v13_5_hooks.js ---- */
 /* =====================================================================
    V13 ⑤ 통합 훅: 실시간 스파링 틱 · stepFrame/walkStep/combatFrame/카메라/그리기 훅
@@ -32800,6 +32888,10 @@ window.V13X = {
       if (was !== 'down' && (n.st === 'down' || n.hp <= 0)) { B.kos++; if (B.pl) B.pl.specialG = Math.min(100, B.pl.specialG + 12); }
       return true;
     }
+  },
+  al: {
+    run: function (k) { try { alStart({ k: k || 'v13spar', lab: '🥊 도장 링 실시간 스파링 대련', why: '도장 링에 올라 복싱·MMA 스파링으로 실력을 키우자', v10: true }); return true; } catch (e) { return String(e); } },
+    info: function () { return { lastTop: V13AL.lastTop, counts: (V9S.ai && V9S.ai.autoCount) || {}, prefs: (V9S.ai && V9S.ai.prefs) || {} }; }
   },
   peace: {
     on: function () { return !!V13PEACE.on; }, set: v13PeaceSet, toggle: v13PeaceToggle, clear: v13PeaceClear,
