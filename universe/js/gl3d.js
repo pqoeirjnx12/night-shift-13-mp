@@ -501,7 +501,8 @@
         uH: { value: surf.tex },
         uSun: { value: sunDir },
         uSea: { value: p ? p.sea : t.sea },
-        uDisp: { value: t.gas ? 0.0 : 0.055 },
+        uDisp: { value: t.gas ? 0.0 : 0.048 },
+        uDispK: { value: 1.0 },
         uTime: { value: 0 },
         uAtmo: { value: new THREE.Color(t.atmo || '#7fb4ff') },
         uGas: { value: t.gas ? 1 : 0 },
@@ -509,19 +510,20 @@
         uEarth: { value: p && p.earth ? 1 : 0 },
         uSpot: { value: p && p.spot ? 1 : 0 },
         uTerrOn: { value: 0 },
+        uTerrA: { value: 0.55 },
         uTerr: { value: null },
         uP0: { value: pal[0] }, uP1: { value: pal[1] }, uP2: { value: pal[2] }, uP3: { value: pal[3] },
         uP4: { value: pal[4] }, uP5: { value: pal[5] }, uP6: { value: pal[6] }, uP7: { value: pal[7] },
         uP8: { value: pal[8] }, uP9: { value: pal[9] }
       },
       vertexShader: [
-        'uniform sampler2D uH; uniform float uSea; uniform float uDisp;',
+        'uniform sampler2D uH; uniform float uSea; uniform float uDisp; uniform float uDispK;',
         'varying vec2 vUv; varying vec3 vN; varying vec3 vP;',
         'void main(){',
         ' vUv = uv;',
         ' float h = texture2D(uH, vec2(uv.x, 1.0-uv.y)).r;',
         ' float hh = max(h, uSea);',
-        ' vec3 p = position + normal * ((hh-uSea) * uDisp);',
+        ' vec3 p = position + normal * ((hh-uSea) * uDisp * uDispK);',
         ' vN = normalize(normalMatrix * normal);',
         ' vP = normalize(position);',
         ' gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0);',
@@ -531,7 +533,7 @@
         'uniform sampler2D uH; uniform sampler2D uTerr; uniform vec3 uSun; uniform float uSea; uniform float uTime; uniform float uGas;',
         'uniform vec3 uAtmo;',
         'uniform vec3 uP0,uP1,uP2,uP3,uP4,uP5,uP6,uP7,uP8,uP9;',
-        'uniform float uZoom; uniform float uEarth; uniform float uSpot; uniform float uTerrOn;',
+        'uniform float uZoom; uniform float uEarth; uniform float uSpot; uniform float uTerrOn; uniform float uTerrA;',
         'varying vec2 vUv; varying vec3 vN; varying vec3 vP;',
         'float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }',
         'float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
@@ -547,8 +549,11 @@
         '  return mix(a,b,f);',
         '}',
         'void main(){',
+        '  float detC = clamp((3.0 - uZoom) / 1.6, 0.0, 1.0); detC = detC * detC * (3.0 - 2.0 * detC);',
+        '  float fine = clamp((2.0 - uZoom) / 0.45, 0.0, 1.0); fine = fine * fine * (3.0 - 2.0 * fine);',
         '  vec4 tex = texture2D(uH, vec2(vUv.x, 1.0-vUv.y));',
-        '  float h = tex.r; float veg = tex.g; float lights = tex.b;',
+        '  float h = clamp(tex.r + (vn(vUv*vec2(700.0,350.0)) - 0.5)*0.006*fine + (vn(vUv*vec2(1800.0,900.0)) - 0.5)*0.003*fine, 0.0, 1.0);',
+        '  float veg = tex.g; float lights = tex.b;',
         '  float sea = uSea;',
         '  vec3 col;',
         '  if(uGas > 0.5){',
@@ -576,12 +581,15 @@
         '        col = mix(uP2, uP0, pow(dpt, 0.55));',
         '      } else {',
         '        float mm = clamp((h - sea) / max(0.001, 1.0 - sea), 0.0, 1.0);',
-        '        float dry = 1.0 - smoothstep(0.12, 0.62, veg);',
-        '        col = mix(uP4, uP5, smoothstep(0.18, 0.85, veg));',
-        '        col = mix(col, uP3, dry * 0.72);',
-        '        col = mix(col, uP7, smoothstep(0.42, 0.72, mm) * 0.9);',
-        '        col = mix(col, uP8, smoothstep(0.66, 0.82, mm));',
-        '        col = mix(col, uP9, smoothstep(0.84, 0.96, mm));',
+        '        float veg2 = clamp(veg + (vn(vUv*vec2(220.0,110.0)) - 0.5)*0.12*fine + (vn(vUv*vec2(900.0,450.0)) - 0.5)*0.06*fine, 0.0, 1.0);',
+        '        float mm2 = clamp(mm + (vn(vUv*vec2(260.0,130.0)) - 0.5)*0.10*fine + (vn(vUv*vec2(1000.0,500.0)) - 0.5)*0.05*fine, 0.0, 1.0);',
+        '        float dry = 1.0 - smoothstep(0.08, 0.50, veg2);',
+        '        col = mix(uP4, uP5, smoothstep(0.18, 0.85, veg2));',
+        '        col = mix(col, col * (0.90 + 0.20*vn(vUv*vec2(1500.0,750.0))), fine);',
+        '        col = mix(col, uP3, dry * 0.50);',
+        '        col = mix(col, uP7, smoothstep(0.52, 0.76, mm2) * 0.78);',
+        '        col = mix(col, uP8, smoothstep(0.72, 0.86, mm2));',
+        '        col = mix(col, uP9, smoothstep(0.88, 0.97, mm2));',
         '      }',
         '    }',
         '  }',
@@ -591,11 +599,29 @@
         '    float ice = smoothstep(1.10, 1.28, abs(latN) + (nI - 0.5) * 0.12);',
         '    col = mix(col, vec3(0.84, 0.91, 1.0), ice * 0.95);',
         '  }',
+        '  if (fine > 0.002) {',
+        '    float mE = clamp((h - sea) / max(0.001, 1.0 - sea), 0.0, 1.0);',
+        '    float wm = 1.0 - smoothstep(sea - 0.004, sea + 0.008, h);',
+        '    if (uEarth > 0.5 && sea > 0.001) {',
+        '      float nb = vn(vUv*vec2(900.0,450.0));',
+        '      float beach = (1.0 - smoothstep(0.004, 0.020 + (nb - 0.5)*0.014, h - sea)) * step(sea, h);',
+        '      col = mix(col, vec3(0.86, 0.79, 0.58), beach * 0.78 * fine);',
+        '      float cf = 1.0 - smoothstep(0.0, 0.006 + nb*0.005, sea - h);',
+        '      float foam = clamp((cf * (0.55 + 0.75*vn(vUv*vec2(1500.0,750.0))) - 0.45) / 0.3, 0.0, 1.0) * wm;',
+        '      col = mix(col, vec3(0.92, 0.96, 1.0), foam * 0.55 * fine);',
+        '      float cnd = mE * 30.0 + vn(vUv*vec2(200.0,100.0))*0.35;',
+        '      float cfr = abs(cnd - floor(cnd + 0.5));',
+        '      float cln = 1.0 - smoothstep(0.0, 0.05, cfr);',
+        '      col *= 1.0 - cln * 0.13 * fine * (1.0 - wm);',
+        '    }',
+        '    float wv = sin(vUv.x*940.0 + vUv.y*700.0 + vn(vUv*vec2(500.0,250.0))*11.0 + uTime*1.3)*0.5 + sin(vUv.y*820.0 - vUv.x*300.0 + vn(vUv*vec2(800.0,400.0))*13.0 - uTime*1.9)*0.5;',
+        '    col += vec3(0.22, 0.32, 0.42) * smoothstep(0.62, 0.99, wv + vn(vUv*vec2(900.0,450.0))*0.45) * 0.48 * wm * fine;',
+        '  }',
         '  if (uTerrOn > 0.5) {',
         '    vec4 tt = texture2D(uTerr, vec2(vUv.x, 1.0 - vUv.y));',
         '    if (tt.a > 0.01) {',
         '      float hatch = 0.975 + 0.05 * vn(vUv * vec2(52.0, 26.0));',
-        '      col = mix(col, tt.rgb * hatch, tt.a * 0.55);',
+        '      col = mix(col, tt.rgb * hatch, tt.a * uTerrA);',
         '    }',
         '  }',
         '  vec3 N = normalize(vN);',
@@ -609,27 +635,28 @@
         '  vec3 tx = normalize(cross(vec3(0.0,1.0,0.0), normalize(vP)) + vec3(0.0001));',
         '  vec3 ty = normalize(cross(normalize(vP), tx));',
         '  N = normalize(N + (tx*(hL-hR) + ty*(hD-hU)) * (uEarth > 0.5 ? 0.5 : 5.0) * (1.0-rel));',
-        '  float det = smoothstep(4.4, 2.0, uZoom) * (1.0 - uEarth);',
+        '  float det = detC;',
         '  if (det > 0.002) {',
         '    float landm = smoothstep(sea - 0.004, sea + 0.03, h);',
         '    vec2 qd = vUv * vec2(760.0, 380.0);',
         '    float n1 = vn(qd);',
         '    float n2 = vn(qd * 3.1);',
-        '    col *= 1.0 + ((n1 - 0.5) * 0.14 + (n2 - 0.5) * 0.08) * det * landm;',
-        '    float gx = vn(qd + vec2(1.4, 0.0)) - vn(qd - vec2(1.4, 0.0));',
-        '    float gy = vn(qd + vec2(0.0, 1.4)) - vn(qd - vec2(0.0, 1.4));',
+        '    col *= 1.0 + ((n1 - 0.5) * 0.14 + (n2 - 0.5) * 0.08) * fine * landm;',
+        '    vec2 qdS = vUv * vec2(150.0, 75.0);',
+        '    float gx = vn(qdS + vec2(0.7, 0.0)) - vn(qdS - vec2(0.7, 0.0));',
+        '    float gy = vn(qdS + vec2(0.0, 0.7)) - vn(qdS - vec2(0.0, 0.7));',
         '    vec3 tx2 = normalize(cross(vec3(0.0, 1.0, 0.0), normalize(vP)) + vec3(0.0001));',
         '    vec3 ty2 = normalize(cross(normalize(vP), tx2));',
-        '    N = normalize(N + (tx2 * gx + ty2 * gy) * 1.6 * det * landm);',
+        '    N = normalize(N + (tx2 * gx + ty2 * gy) * 0.5 * fine * landm);',
         '    float waterm = 1.0 - smoothstep(sea - 0.004, sea + 0.008, h);',
-        '    col = mix(col, col * (1.0 + (vn(vUv * vec2(2400.0, 1200.0)) - 0.5) * 0.26), waterm * det);',
+        '    col = mix(col, col * (1.0 + (vn(vUv * vec2(2400.0, 1200.0)) - 0.5) * 0.20), waterm * det);',
         '  }',
         '  vec3 L = normalize(uSun);',
         '  float ndl = max(dot(N, L), 0.0);',
         '  float rim = pow(1.0 - max(dot(normalize(vP), N), 0.0), 3.0);',
-        '  vec3 lit = col * (0.16 + 1.02 * pow(ndl, 0.78));',
-        '  lit += uAtmo * rim * 0.35 * (0.3 + ndl);',
-        '  lit += uAtmo * pow(ndl, 4.0) * 0.10;',
+        '  vec3 lit = col * (0.15 + 0.86 * pow(ndl, 0.80)) * (1.0 - 0.05 * fine);',
+        '  lit += uAtmo * rim * 0.26 * (0.3 + ndl);',
+        '  lit += uAtmo * pow(ndl, 4.0) * 0.06;',
         '  if (det > 0.002) {',
         '    float waterm2 = 1.0 - smoothstep(sea - 0.004, sea + 0.006, h);',
         '    vec3 Vv = normalize(vec3(0.0, 0.0, 1.0));',
@@ -815,11 +842,12 @@
     G.fx = new THREE.Group();
     G.surfGroup.add(G.fx);
     G.terrTex = null; G.terrBorders = null; G.terrBorderPts = null; G.terrLabels = null; G.terrCaps = null; G.terrVer = -1;
+    G.cityFx3 = {}; G.cityList = []; G._civSig = null;
     var surf = SIM.ensureSurface(p);
     uploadSurface(surf, true);
     var t = DATA.TYPE_BY_ID[p.typeId] || DATA.PLANET_TYPES[0];
     var sunDir = new THREE.Vector3(0.74, 0.34, 0.58).normalize();
-    var geo = new THREE.SphereGeometry(1, 256, 160);
+    var geo = new THREE.SphereGeometry(1, 384, 240);
     var mat = planetMaterial(t, surf, sunDir, p);
     var globe = new THREE.Mesh(geo, mat);
     globe.userData.globe = true;
@@ -1189,6 +1217,7 @@
       (G.surfGroup || G.pl).add(G.cityDots);
     }
     buildNature(p);
+    if (G.surfGroup) buildCity3D(st, p);
   }
 
   /* 숲과 산맥: 표면 격자에서 뽑아 점으로 (근접 확대에서 결이 보이게) */
@@ -1240,6 +1269,395 @@
     G.mountPts = mk(mp, mc, 0.007, 0.85);
   }
   G.rebuildCities = rebuildCities;
+
+  /* ---------- 3D 도시: 시대별 프로시저럴 빌딩 (근접 확대용) ---------- */
+  var B3 = null;
+  function b3reset(rgb) { B3 = { pos: [], col: [], rgb: rgb || [0.8, 0.8, 0.8] }; }
+  function b3push(x, y, z) { B3.pos.push(x, y, z); B3.col.push(B3.rgb[0], B3.rgb[1], B3.rgb[2]); }
+  function b3shade(c, f) { return [Math.min(1, c[0] * f), Math.min(1, c[1] * f), Math.min(1, c[2] * f)]; }
+  function b3box(cx, baseY, cz, sx, sy, sz, c, rot) {
+    var hx = sx / 2, hz = sz / 2, cs = rot ? Math.cos(rot) : 1, sn = rot ? Math.sin(rot) : 0;
+    function P(x, y, z) { return [cx + x * cs + z * sn, y, cz - x * sn + z * cs]; }
+    var faces = [
+      { v: [[-hx, baseY, hz], [hx, baseY, hz], [hx, baseY + sy, hz], [-hx, baseY + sy, hz]], f: 0.88 },
+      { v: [[hx, baseY, hz], [hx, baseY, -hz], [hx, baseY + sy, -hz], [hx, baseY + sy, hz]], f: 0.68 },
+      { v: [[hx, baseY, -hz], [-hx, baseY, -hz], [-hx, baseY + sy, -hz], [hx, baseY + sy, -hz]], f: 0.62 },
+      { v: [[-hx, baseY, -hz], [-hx, baseY, hz], [-hx, baseY + sy, hz], [-hx, baseY + sy, -hz]], f: 0.74 },
+      { v: [[-hx, baseY + sy, -hz], [hx, baseY + sy, -hz], [hx, baseY + sy, hz], [-hx, baseY + sy, hz]], f: 0.96 }
+    ];
+    for (var i = 0; i < faces.length; i++) {
+      B3.rgb = b3shade(c, faces[i].f);
+      var v = faces[i].v;
+      var a = P(v[0][0], v[0][1], v[0][2]), b = P(v[1][0], v[1][1], v[1][2]), cc = P(v[2][0], v[2][1], v[2][2]), d = P(v[3][0], v[3][1], v[3][2]);
+      b3push(a[0], a[1], a[2]); b3push(b[0], b[1], b[2]); b3push(cc[0], cc[1], cc[2]);
+      b3push(a[0], a[1], a[2]); b3push(cc[0], cc[1], cc[2]); b3push(d[0], d[1], d[2]);
+    }
+  }
+  function b3prism(cx, baseY, cz, sx, sz, h, c) {
+    var hx = sx / 2, hz = sz / 2, ry = baseY + h;
+    B3.rgb = b3shade(c, 0.96);
+    b3push(cx - hx, baseY, cz + hz); b3push(cx + hx, baseY, cz + hz); b3push(cx + hx, ry, cz);
+    b3push(cx - hx, baseY, cz + hz); b3push(cx + hx, ry, cz); b3push(cx - hx, ry, cz);
+    B3.rgb = b3shade(c, 1.12);
+    b3push(cx - hx, baseY, cz - hz); b3push(cx + hx, ry, cz); b3push(cx + hx, baseY, cz - hz);
+    b3push(cx - hx, baseY, cz - hz); b3push(cx - hx, ry, cz); b3push(cx + hx, ry, cz);
+    B3.rgb = b3shade(c, 0.72);
+    b3push(cx + hx, baseY, cz - hz); b3push(cx + hx, baseY, cz + hz); b3push(cx + hx, ry, cz);
+    b3push(cx - hx, baseY, cz - hz); b3push(cx - hx, ry, cz); b3push(cx - hx, baseY, cz + hz);
+  }
+  function b3cone(cx, baseY, cz, r, h, c, seg) {
+    seg = seg || 6;
+    for (var i = 0; i < seg; i++) {
+      var a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
+      var sh = 0.68 + 0.3 * Math.max(0, Math.cos((a0 + a1) / 2 - 0.6));
+      B3.rgb = b3shade(c, sh);
+      b3push(cx + Math.cos(a0) * r, baseY, cz + Math.sin(a0) * r);
+      b3push(cx + Math.cos(a1) * r, baseY, cz + Math.sin(a1) * r);
+      b3push(cx, baseY + h, cz);
+    }
+  }
+  function b3cyl(cx, baseY, cz, r, h, c, seg, rTop) {
+    seg = seg || 6; if (rTop === undefined) rTop = r;
+    for (var i = 0; i < seg; i++) {
+      var a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
+      var sh = 0.68 + 0.32 * Math.max(0, Math.cos((a0 + a1) / 2 - 0.6));
+      B3.rgb = b3shade(c, sh);
+      var b0x = cx + Math.cos(a0) * r, b0z = cz + Math.sin(a0) * r, b1x = cx + Math.cos(a1) * r, b1z = cz + Math.sin(a1) * r;
+      var t0x = cx + Math.cos(a0) * rTop, t0z = cz + Math.sin(a0) * rTop, t1x = cx + Math.cos(a1) * rTop, t1z = cz + Math.sin(a1) * rTop;
+      b3push(b0x, baseY, b0z); b3push(b1x, baseY, b1z); b3push(t1x, baseY + h, t1z);
+      b3push(b0x, baseY, b0z); b3push(t1x, baseY + h, t1z); b3push(t0x, baseY + h, t0z);
+    }
+    if (rTop > 0.000001) {
+      B3.rgb = b3shade(c, 1.05);
+      for (var j = 1; j < seg - 1; j++) {
+        var c0 = j / seg * Math.PI * 2, c1 = (j + 1) / seg * Math.PI * 2;
+        b3push(cx, baseY + h, cz);
+        b3push(cx + Math.cos(c1) * rTop, baseY + h, cz + Math.sin(c1) * rTop);
+        b3push(cx + Math.cos(c0) * rTop, baseY + h, cz + Math.sin(c0) * rTop);
+      }
+    }
+  }
+  function b3disc(cx, y, cz, r, c, seg) {
+    seg = seg || 18;
+    B3.rgb = c;
+    for (var i = 0; i < seg; i++) {
+      var a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
+      b3push(cx, y, cz);
+      b3push(cx + Math.cos(a1) * r, y, cz + Math.sin(a1) * r);
+      b3push(cx + Math.cos(a0) * r, y, cz + Math.sin(a0) * r);
+    }
+  }
+  function b3quad(cx, y, cz, sx, sz, c, rot) {
+    var hx = sx / 2, hz = sz / 2, cs = rot ? Math.cos(rot) : 1, sn = rot ? Math.sin(rot) : 0;
+    function P(x, z) { return [cx + x * cs + z * sn, cz - x * sn + z * cs]; }
+    var a = P(-hx, -hz), b = P(hx, -hz), cc = P(hx, hz), d = P(-hx, hz);
+    B3.rgb = c;
+    b3push(a[0], y, a[1]); b3push(b[0], y, b[1]); b3push(cc[0], y, cc[1]);
+    b3push(a[0], y, a[1]); b3push(cc[0], y, cc[1]); b3push(d[0], y, d[1]);
+  }
+  function b3dome(cx, baseY, cz, r, c) {
+    var rings = 4, seg = 8;
+    for (var ri = 0; ri < rings; ri++) {
+      var p0 = ri / rings * Math.PI / 2, p1 = (ri + 1) / rings * Math.PI / 2;
+      var r0 = Math.cos(p0) * r, y0 = baseY + Math.sin(p0) * r, r1 = Math.cos(p1) * r, y1 = baseY + Math.sin(p1) * r;
+      for (var s = 0; s < seg; s++) {
+        var a0 = s / seg * Math.PI * 2, a1 = (s + 1) / seg * Math.PI * 2;
+        B3.rgb = b3shade(c, 0.62 + 0.38 * ri / rings);
+        var x0 = cx + Math.cos(a0) * r0, z0 = cz + Math.sin(a0) * r0, x1 = cx + Math.cos(a1) * r0, z1 = cz + Math.sin(a1) * r0;
+        var x2 = cx + Math.cos(a1) * r1, z2 = cz + Math.sin(a1) * r1, x3 = cx + Math.cos(a0) * r1, z3 = cz + Math.sin(a0) * r1;
+        b3push(x0, y0, z0); b3push(x1, y0, z1); b3push(x2, y1, z2);
+        b3push(x0, y0, z0); b3push(x2, y1, z2); b3push(x3, y1, z3);
+      }
+    }
+  }
+
+  function b3cityGround(stage, rng, sz, rc) {
+    if (stage <= 2) {
+      b3disc(0, 0.0005, 0, rc * 0.98, stage === 0 ? [0.52, 0.42, 0.28] : (stage === 1 ? [0.62, 0.56, 0.42] : [0.48, 0.45, 0.42]));
+      var rc1 = stage === 2 ? [0.36, 0.34, 0.32] : [0.55, 0.42, 0.28];
+      b3quad(0, 0.0012, 0, rc * 2.0, rc * 0.14, rc1, 0);
+      b3quad(0, 0.0012, 0, rc * 0.14, rc * 2.0, rc1, 0);
+    } else if (stage <= 4) {
+      b3disc(0, 0.0005, 0, rc * 0.98, stage === 3 ? [0.34, 0.31, 0.28] : [0.36, 0.38, 0.40]);
+      b3quad(0, 0.0012, 0, rc * 2.05, rc * 0.22, [0.16, 0.17, 0.20], 0);
+      b3quad(0, 0.0012, 0, rc * 0.20, rc * 2.05, [0.16, 0.17, 0.20], 0);
+    } else {
+      b3disc(0, 0.0005, 0, rc * 0.98, [0.07, 0.10, 0.20]);
+      b3quad(0, 0.0012, 0, rc * 2.05, rc * 0.20, [0.12, 0.34, 0.46], 0);
+      b3quad(0, 0.0012, 0, rc * 0.18, rc * 2.05, [0.46, 0.16, 0.42], 0);
+    }
+  }
+
+  function b3cityBuildings(stage, rng, sz, rc) {
+    var placed = [];
+    function free(u, v, w, d, maxR) {
+      if (u * u + v * v > (maxR || 0.9) * (maxR || 0.9)) return false;
+      for (var i = 0; i < placed.length; i++) {
+        var q = placed[i];
+        if (Math.abs(u - q.u) < (w + q.w) * 0.5 + 0.02 && Math.abs(v - q.v) < (d + q.d) * 0.5 + 0.02) return false;
+      }
+      return true;
+    }
+    function put(u, v, w, d) { placed.push({ u: u, v: v, w: w, d: d }); }
+    function freeList(n, w, d, maxR) {
+      var out = [], tries = 0;
+      while (out.length < n && tries < n * 16) {
+        tries++;
+        var a = rng() * U.TAU, r = Math.sqrt(rng()) * (maxR || 0.88);
+        var u = Math.cos(a) * r, v = Math.sin(a) * r * 0.92;
+        if (!free(u, v, w, d, maxR)) continue;
+        put(u, v, w, d);
+        out.push([u, v]);
+      }
+      return out;
+    }
+    put(0, 0, 0.5, 0.5);
+    var list, i, u, v, s2, ang2;
+    if (stage === 0) {
+      list = freeList(8 + Math.round(sz * 4), 0.16, 0.16, 0.78);
+      for (i = 0; i < list.length; i++) {
+        u = list[i][0]; v = list[i][1];
+        if (rng() < 0.55) {
+          var r0 = rc * (0.10 + rng() * 0.05);
+          b3cyl(u * rc, 0.0008, v * rc, r0, rc * 0.14, [0.60, 0.46, 0.30], 6);
+          b3cone(u * rc, 0.0008 + rc * 0.14, v * rc, r0 * 1.2, rc * 0.20, [0.76, 0.62, 0.36], 6);
+        } else b3cone(u * rc, 0.0008, v * rc, rc * 0.11, rc * 0.30, rng() < 0.5 ? [0.72, 0.58, 0.38] : [0.62, 0.46, 0.34], 4);
+      }
+      b3cone(0, 0.004, 0, rc * 0.06, rc * 0.14, [1.0, 0.55, 0.18], 5);
+    } else if (stage === 1) {
+      for (var ti = 0; ti < 3; ti++) {
+        var f = 1 - ti * 0.26;
+        b3box(0, 0.0008 + ti * rc * 0.11, 0, rc * 0.50 * f, rc * 0.11, rc * 0.42 * f, [0.80, 0.70, 0.50]);
+      }
+      b3box(0, 0.0008 + rc * 0.34, 0, rc * 0.10, rc * 0.10, rc * 0.10, [0.95, 0.82, 0.45]);
+      list = freeList(12 + Math.round(sz * 7), 0.18, 0.17, 0.84);
+      for (i = 0; i < list.length; i++) {
+        u = list[i][0]; v = list[i][1];
+        b3box(u * rc, 0.0008, v * rc, rc * (0.14 + rng() * 0.08), rc * (0.10 + rng() * 0.10), rc * (0.13 + rng() * 0.06), rng() < 0.5 ? [0.82, 0.72, 0.52] : [0.76, 0.66, 0.48]);
+      }
+      for (s2 = 0; s2 < 12; s2++) {
+        ang2 = s2 / 12 * U.TAU;
+        if (Math.sin(ang2) > 0.86) continue;
+        b3box(Math.cos(ang2) * rc * 1.02, 0.0008, Math.sin(ang2) * rc * 1.02, rc * 0.36, rc * 0.12, rc * 0.06, [0.60, 0.56, 0.46], -ang2);
+      }
+      b3cyl(0, 0.0008, rc * 1.04, rc * 0.05, rc * 0.34, [0.92, 0.82, 0.52], 4, rc * 0.025);
+    } else if (stage === 2) {
+      b3box(0, 0.0008, -rc * 0.46, rc * 0.30, rc * 0.34, rc * 0.22, [0.62, 0.60, 0.56]);
+      for (var c4 = 0; c4 < 4; c4++) {
+        var cxs = (c4 % 2 ? 1 : -1) * rc * 0.15, czs = (c4 < 2 ? -1 : 1) * rc * 0.10 - rc * 0.46;
+        b3cyl(cxs, 0.0008, czs, rc * 0.055, rc * 0.44, [0.66, 0.64, 0.60], 6);
+        b3cone(cxs, 0.0008 + rc * 0.44, czs, rc * 0.065, rc * 0.16, [0.34, 0.38, 0.52], 6);
+      }
+      b3box(rc * 0.44, 0.0008, rc * 0.14, rc * 0.16, rc * 0.27, rc * 0.26, [0.84, 0.82, 0.76]);
+      b3prism(rc * 0.44, 0.0008 + rc * 0.27, rc * 0.14, rc * 0.16, rc * 0.26, rc * 0.07, [0.36, 0.40, 0.52]);
+      b3cyl(rc * 0.44, 0.0008 + rc * 0.27, rc * 0.14, rc * 0.07, rc * 0.20, [0.84, 0.82, 0.76], 6, rc * 0.055);
+      b3cone(rc * 0.44, 0.0008 + rc * 0.47, rc * 0.14, rc * 0.07, rc * 0.24, [0.34, 0.38, 0.52], 6);
+      list = freeList(16 + Math.round(sz * 8), 0.17, 0.16, 0.84);
+      var rcols = [[0.70, 0.30, 0.20], [0.76, 0.36, 0.24], [0.36, 0.42, 0.56], [0.56, 0.28, 0.20]];
+      for (i = 0; i < list.length; i++) {
+        u = list[i][0]; v = list[i][1];
+        var w2 = rc * (0.13 + rng() * 0.06), d2 = rc * (0.11 + rng() * 0.04), h2 = rc * (0.11 + rng() * 0.06);
+        b3box(u * rc, 0.0008, v * rc, w2, h2, d2, [0.88, 0.84, 0.74]);
+        b3prism(u * rc, 0.0008 + h2, v * rc, w2, d2, rc * (0.07 + rng() * 0.03), rcols[(rng() * rcols.length) | 0]);
+      }
+      for (s2 = 0; s2 < 14; s2++) {
+        ang2 = s2 / 14 * U.TAU;
+        if (Math.sin(ang2) > 0.9) continue;
+        b3box(Math.cos(ang2) * rc * 1.03, 0.0008, Math.sin(ang2) * rc * 1.03, rc * 0.34, rc * 0.14, rc * 0.06, [0.56, 0.55, 0.52], -ang2);
+      }
+    } else if (stage === 3) {
+      b3box(-rc * 0.36, 0.0008, -rc * 0.34, rc * 0.30, rc * 0.15, rc * 0.24, [0.66, 0.36, 0.27]);
+      b3prism(-rc * 0.36, 0.0008 + rc * 0.15, -rc * 0.34, rc * 0.30, rc * 0.24, rc * 0.06, [0.30, 0.28, 0.30]);
+      b3cyl(-rc * 0.44, 0.0008 + rc * 0.13, -rc * 0.30, rc * 0.035, rc * 0.50, [0.56, 0.42, 0.36], 6, rc * 0.028);
+      b3cyl(-rc * 0.30, 0.0008 + rc * 0.13, -rc * 0.26, rc * 0.030, rc * 0.42, [0.50, 0.38, 0.32], 6, rc * 0.024);
+      b3box(rc * 0.36, 0.0008, -rc * 0.32, rc * 0.10, rc * 0.38, rc * 0.10, [0.62, 0.38, 0.28]);
+      b3cone(rc * 0.36, 0.0008 + rc * 0.38, -rc * 0.32, rc * 0.07, rc * 0.14, [0.26, 0.30, 0.40], 4);
+      list = freeList(15 + Math.round(sz * 8), 0.17, 0.14, 0.84);
+      var bks = [[0.66, 0.36, 0.27], [0.62, 0.33, 0.25], [0.70, 0.42, 0.30], [0.56, 0.44, 0.36]];
+      for (i = 0; i < list.length; i++) {
+        u = list[i][0]; v = list[i][1];
+        var w3 = rc * (0.13 + rng() * 0.08), d3 = rc * (0.10 + rng() * 0.04), h3 = rc * (0.12 + rng() * 0.12);
+        b3box(u * rc, 0.0008, v * rc, w3, h3, d3, bks[(rng() * bks.length) | 0]);
+        b3prism(u * rc, 0.0008 + h3, v * rc, w3, d3, rc * 0.05, [0.27, 0.27, 0.32]);
+      }
+    } else if (stage === 4) {
+      list = freeList(7 + Math.round(sz * 6), 0.20, 0.18, 0.40);
+      var glass = [[0.42, 0.62, 0.80], [0.54, 0.70, 0.84], [0.74, 0.78, 0.82]];
+      for (i = 0; i < list.length; i++) {
+        u = list[i][0]; v = list[i][1];
+        var hh4 = rc * (0.55 + rng() * 0.75), w4 = rc * (0.15 + rng() * 0.06);
+        b3box(u * rc, 0.0008, v * rc, w4, hh4, w4 * 0.9, glass[(rng() * glass.length) | 0]);
+        b3box(u * rc, 0.0008 + hh4, v * rc, w4 * 0.5, rc * 0.04, w4 * 0.45, [0.30, 0.34, 0.42]);
+      }
+      b3cyl(-rc * 0.54, 0.0008, -rc * 0.46, rc * 0.045, rc * 1.15, [0.72, 0.76, 0.82], 6, rc * 0.022);
+      b3cyl(-rc * 0.54, 0.0008 + rc * 0.82, -rc * 0.46, rc * 0.085, rc * 0.07, [0.94, 0.82, 0.50], 8, rc * 0.085);
+      b3cone(-rc * 0.54, 0.0008 + rc * 1.15, -rc * 0.46, rc * 0.02, rc * 0.25, [0.80, 0.84, 0.90], 5);
+      list = freeList(15 + Math.round(sz * 8), 0.24, 0.16, 0.88);
+      for (i = 0; i < list.length; i++) {
+        u = list[i][0]; v = list[i][1];
+        var apt = rng() < 0.45;
+        var w5 = rc * (apt ? 0.28 : 0.15), d5 = rc * (apt ? 0.11 : 0.12), h5 = rc * (apt ? 0.34 : 0.16) + rc * rng() * 0.18;
+        b3box(u * rc, 0.0008, v * rc, w5, h5, d5, apt ? [0.80, 0.82, 0.86] : [0.70, 0.72, 0.76]);
+        if (apt) b3box(u * rc, 0.0008 + h5, v * rc, w5 * 0.9, rc * 0.025, d5 * 0.8, [0.40, 0.44, 0.52]);
+      }
+    } else {
+      list = freeList(10 + Math.round(sz * 6), 0.17, 0.16, 0.86);
+      for (i = 0; i < list.length; i++) {
+        u = list[i][0]; v = list[i][1];
+        var hh6 = rc * (0.55 + rng() * 1.05), w6 = rc * (0.11 + rng() * 0.05);
+        b3box(u * rc, 0.0008, v * rc, w6, hh6, w6, [0.14, 0.18, 0.30]);
+        var nc = rng() < 0.5 ? [0.35, 0.94, 1.0] : [1.0, 0.38, 0.86];
+        b3box(u * rc, 0.0008 + hh6, v * rc, w6 * 1.04, rc * 0.035, w6 * 1.04, nc);
+        if (rng() < 0.5) b3cyl(u * rc, 0.0008 + hh6 + rc * 0.035, v * rc, rc * 0.012, rc * 0.22, nc, 4, rc * 0.004);
+      }
+      b3cyl(0, 0.0008, 0, rc * 0.10, rc * 0.9, [0.16, 0.22, 0.38], 6, rc * 0.03);
+      b3cyl(0, 0.0008 + rc * 0.9, 0, rc * 0.05, rc * 0.16, [0.40, 0.94, 1.0], 6, rc * 0.01);
+      for (var dd = 0; dd < 2; dd++) {
+        var da = dd * 2.4 + rng() * 0.6;
+        b3dome(Math.cos(da) * rc * 0.55, 0.0008, Math.sin(da) * rc * 0.5, rc * 0.15, [0.36, 0.72, 0.86]);
+      }
+      b3cyl(-rc * 0.46, 0.0008, rc * 0.44, rc * 0.13, rc * 0.03, [0.30, 0.32, 0.38], 8);
+      b3cyl(-rc * 0.46, 0.0008 + rc * 0.03, rc * 0.44, rc * 0.045, rc * 0.55, [0.90, 0.92, 0.95], 6);
+      b3cone(-rc * 0.46, 0.0008 + rc * 0.58, rc * 0.44, rc * 0.045, rc * 0.14, [0.86, 0.30, 0.24], 6);
+    }
+  }
+
+  var CITY3_EFF_R = { lightning: 0.032, quake: 0.07, smoke: 0.06, meteor: 0.05, volcano: 0.045, blackhole: 0.085, beast: 0.028 };
+  function angDist3(aLat, aLon, bLat, bLon) {
+    var d = Math.sin(aLat) * Math.sin(bLat) + Math.cos(aLat) * Math.cos(bLat) * Math.cos(aLon - bLon);
+    return Math.acos(U.clamp(d, -1, 1));
+  }
+
+  function buildCity3D(st, p) {
+    if (G.cityG) {
+      if (G.cityG.parent) G.cityG.parent.remove(G.cityG);
+      G.cityG.traverse(function (n) { if (n.geometry) n.geometry.dispose(); if (n.material) n.material.dispose(); });
+    }
+    if (G.citySmokes) { for (var si = 0; si < G.citySmokes.length; si++) { var sm = G.citySmokes[si]; if (sm.parent) sm.parent.remove(sm); sm.material.dispose(); } }
+    G.citySmokes = [];
+    G.cityG = new THREE.Group();
+    G.surfGroup.add(G.cityG);
+    G.cityList = [];
+    var uniq = {};
+    for (var i = 0; i < p.civs.length; i++) {
+      var civ = SIM.civ(st, p.civs[i]);
+      if (!civ || !civ.alive) continue;
+      var stage = U.clamp(civ.stage | 0, 0, 5);
+      for (var k = 0; k < civ.cities.length; k++) {
+        var ct = civ.cities[k];
+        var rc = 0.0072 + (ct.size || 0.4) * 0.0112;
+        var rng = U.mulberry32((((ct.lat * 99991) ^ (ct.lon * 7717) ^ (stage * 7919)) | 0) >>> 0);
+        var sz = U.clamp((ct.size || 0.4), 0.25, 1.25);
+        // 지면
+        b3reset([0.4, 0.4, 0.4]);
+        b3cityGround(stage, rng, sz, rc);
+        var gGeo = new THREE.BufferGeometry();
+        gGeo.setAttribute('position', new THREE.Float32BufferAttribute(B3.pos, 3));
+        gGeo.setAttribute('color', new THREE.Float32BufferAttribute(B3.col, 3));
+        gGeo.computeVertexNormals();
+        var gMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+        var gMesh = new THREE.Mesh(gGeo, gMat);
+        // 건물
+        b3reset([0.8, 0.8, 0.8]);
+        b3cityBuildings(stage, rng, sz, rc);
+        var sGeo = new THREE.BufferGeometry();
+        sGeo.setAttribute('position', new THREE.Float32BufferAttribute(B3.pos, 3));
+        sGeo.setAttribute('color', new THREE.Float32BufferAttribute(B3.col, 3));
+        sGeo.computeVertexNormals();
+        var sMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+        var sMesh = new THREE.Mesh(sGeo, sMat);
+        // 로컬 좌표계: x=동, y=바깥(법선), z=남
+        var n = llPos(ct.lat, ct.lon, 1);
+        n.normalize();
+        var east = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), n);
+        if (east.lengthSq() < 1e-6) east.set(1, 0, 0);
+        east.normalize();
+        var north = new THREE.Vector3().crossVectors(n, east).normalize();
+        var south = north.clone().negate();
+        var m4 = new THREE.Matrix4();
+        m4.makeBasis(east, n, south);
+        var grp = new THREE.Group();
+        grp.quaternion.setFromRotationMatrix(m4);
+        grp.position.copy(n);
+        grp.add(gMesh);
+        grp.add(sMesh);
+        G.cityG.add(grp);
+        var key = 'c' + Math.round(ct.lat * 1e4) + '_' + Math.round(ct.lon * 1e4);
+        var fx = G.cityFx3 && G.cityFx3[key];
+        if (!fx) fx = G.cityFx3[key] = { seen: {}, shakeUntil: 0, shakeAmp: 0, collapse: 0, smokeUntil: 0, seed: (ct.lat * 7919) | 0 };
+        G.cityList.push({ grp: grp, gMat: gMat, sMat: sMat, n: n, east: east, south: south, rc: rc, lat: ct.lat, lon: ct.lon, size: ct.size || 0.4, key: key, fx: fx, smoke: null });
+        uniq[key] = 1;
+      }
+    }
+  }
+  G.buildCity3D = buildCity3D;
+
+  function updateCities3D(st, p, v, time, dt) {
+    if (!G.cityG) return;
+    var effects = SIM.effectsOn(st, p.id) || [];
+    var show3d = v.dist < 3.6;
+    G.cityG.visible = show3d;
+    if (!show3d) return;
+    for (var i = 0; i < G.cityList.length; i++) {
+      var e = G.cityList[i], fx = e.fx;
+      for (var k = 0; k < effects.length; k++) {
+        var ef = effects[k];
+        var rr0 = CITY3_EFF_R[ef.type]; if (!rr0) continue;
+        if (fx.seen[ef.id]) continue;
+        fx.seen[ef.id] = 1;
+        var d = angDist3(ef.lat || 0, ef.lon || 0, e.lat, e.lon);
+        var cr = 0.012 + e.size * 0.016;
+        if (d > rr0 + cr) continue;
+        var ff = U.sat(1 - d / (rr0 + cr));
+        fx.shakeUntil = Math.max(fx.shakeUntil || 0, time + 0.9 + 0.9 * ff);
+        fx.shakeAmp = Math.max(fx.shakeAmp || 0, 0.6 + ff);
+        fx.collapse = Math.min(1, fx.collapse + 0.16 + 0.5 * ff);
+        fx.smokeUntil = Math.max(fx.smokeUntil || 0, time + 4.0 + 2.2 * ff);
+        if (Object.keys(fx.seen).length > 48) fx.seen = {};
+        // 연기 스프라이트 (도시당 3개)
+        if (!e.smoke) {
+          e.smoke = [];
+          for (var si = 0; si < 3; si++) {
+            var smat = new THREE.SpriteMaterial({ map: smokeTexture(), color: 0x8f8880, transparent: true, depthWrite: false, opacity: 0 });
+            var sp = new THREE.Sprite(smat);
+            G.fx.add(sp);
+            e.smoke.push(sp);
+            G.citySmokes.push(sp);
+          }
+        }
+      }
+      var grp = e.grp;
+      var ox = 0, oz = 0;
+      if (time < (fx.shakeUntil || 0)) {
+        var kk = U.sat((fx.shakeUntil - time) / 1.2);
+        var amp = (fx.shakeAmp || 1) * kk * e.rc * 0.06;
+        ox = Math.sin(time * 61 + fx.seed) * amp;
+        oz = Math.cos(time * 53 + fx.seed * 1.7) * amp * 0.7;
+      }
+      grp.position.set(e.n.x + e.east.x * ox + e.south.x * oz, e.n.y + e.east.y * ox + e.south.y * oz, e.n.z + e.east.z * ox + e.south.z * oz);
+      var col = U.clamp(fx.collapse, 0, 1);
+      grp.scale.set(1, 1 - col * 0.80, 1);
+      var dim = 1 - col * 0.34;
+      e.sMat.color.setRGB(0.44 * dim, 0.42 * dim, 0.40 * dim);
+      e.gMat.color.setRGB(0.46 * dim, 0.46 * dim, 0.44 * dim);
+      // 연기 애니메이션
+      if (e.smoke) {
+        var active = time < (fx.smokeUntil || 0);
+        var smA = active ? U.sat((fx.smokeUntil - time) / 1.6) : 0;
+        for (var sj = 0; sj < e.smoke.length; sj++) {
+          var sp2 = e.smoke[sj];
+          if (!active) { sp2.visible = false; continue; }
+          sp2.visible = true;
+          var ph = (time * 0.32 + sj * 0.31 + (fx.seed % 11) * 0.06) % 1;
+          var rad = 1.0 + ph * 0.055;
+          sp2.position.set(e.n.x * rad + e.east.x * Math.sin(time + sj * 2.1) * e.rc * 0.5, e.n.y * rad, e.n.z * rad + e.south.z * Math.cos(time * 0.9 + sj) * e.rc * 0.4);
+          var ss = e.rc * (1.3 + ph * 2.6);
+          sp2.scale.set(ss, ss, 1);
+          sp2.material.opacity = smA * (1 - ph) * 0.55;
+        }
+      }
+    }
+  }
 
   /* ---------- 이펙트 ---------- */
   function disposeTree(o) {
@@ -1391,6 +1809,7 @@
 
     if (show) {
       var bubbleCands = [];
+      var zK = U.clamp((v.dist - 1.02) / 0.42, 0.28, 1); // 초근접 확대에서 이름표·말풍선이 화면을 덮지 않게 축소
       var cLat = U.clamp(v.pitch, -1.4, 1.4), cLon = -Math.PI / 2 - (v.spin || 0);
       var horizon = Math.acos(U.clamp(1 / Math.max(1.0001, v.dist), -1, 1));
       for (var i = 0; i < people.length; i++) {
@@ -1439,7 +1858,7 @@
             rec.lab.material.map = lt.tex; rec.lab.material.needsUpdate = true;
             rec.lab.userData.aspect = lt.aspect;
           }
-          var lh = 0.0055 * (per.isLeader ? 1.15 : 1) * (isPoss ? 1.2 : 1);
+          var lh = 0.0055 * (per.isLeader ? 1.15 : 1) * (isPoss ? 1.2 : 1) * U.clamp((v.dist - 1.02) / 0.42, 0.34, 1);
           rec.lab.scale.set(lh * (rec.lab.userData.aspect || 3), lh, 1);
           rec.lab.position.copy(llPos(per.lat, per.lon, r + hW * 1.05));
         }
@@ -1451,7 +1870,7 @@
             rec.bub.material.map = bt.tex; rec.bub.material.needsUpdate = true;
             rec.bub.userData.aspect = bt.aspect;
           }
-          var bh = 0.0075;
+          var bh = 0.0075 * zK;
           rec.bub.visible = false;
           rec.bub.material.opacity = Math.min(1, per.bubbleT * 3);
           rec.bub.scale.set(bh * (rec.bub.userData.aspect || 3), bh, 1);
@@ -1624,12 +2043,28 @@
     if (G.level === 'planet' && G.globe) {
       var pl = G.planet;
       G.surfGroup.rotation.y = v.spin || 0;
-      if (G.clouds) { G.clouds.rotation.y = time * 0.012; }
+      if (G.clouds) {
+        G.clouds.rotation.y = time * 0.012;
+        var _ct = DATA.TYPE_BY_ID[pl.typeId] || DATA.PLANET_TYPES[0];
+        var _co = pl.earth ? 0.24 : 0.13 + (_ct.cloud || 0.5) * 0.16;
+        G.clouds.material.opacity = _co * U.clamp((v.dist - 1.32) / 0.6, 0, 1);
+        G.clouds.visible = v.dist > 1.34;
+      }
       G.globeMat.uniforms.uTime.value = time;
       if (G.globeMat.uniforms.uZoom) G.globeMat.uniforms.uZoom.value = v.dist;
+      if (G.globeMat.uniforms.uTerrA) G.globeMat.uniforms.uTerrA.value = U.clamp((v.dist - 1.15) / 0.55, 0.06, 0.46);
+      if (G.globeMat.uniforms.uDispK) G.globeMat.uniforms.uDispK.value = U.clamp((v.dist - 1.02) / 0.75, 0.12, 1.0);
+      if (G.terrBorders) G.terrBorders.material.opacity = U.clamp((v.dist - 1.45) * 0.42, 0, 0.9);
+      if (G.terrBorderPts) G.terrBorderPts.material.opacity = U.clamp((v.dist - 1.45) * 0.42, 0, 0.85);
       if (G.clouds) G.clouds.material.map.offset.x = (G.clouds.material.map.offset.x + dt * 0.004) % 1;
-      if (G.surf.lv !== G.lastLv) { uploadSurface(G.surf); G.lastLv = G.surf.lv; rebuildCities(st, pl); }
+      if (G.surf.lv !== G.lastLv) { uploadSurface(G.surf); G.lastLv = G.surf.lv; G._civSig = null; }
       else if (G.surf.dirty) { uploadSurface(G.surf); G.surf.dirty = false; G.needNature = true; }
+      var _sig = '';
+      for (var _ci = 0; _ci < pl.civs.length; _ci++) {
+        var _cv = SIM.civ(st, pl.civs[_ci]);
+        if (_cv && _cv.alive) _sig += _cv.stage + ':' + _cv.cities.length + ',';
+      }
+      if (_sig !== G._civSig || !G.cityG) { G._civSig = _sig; rebuildCities(st, pl); }
       if (G.needNature && time - (G.natureT || 0) > 0.4) { G.natureT = time; G.needNature = false; buildNature(pl); }
       // 영토 변경 반영
       if (pl.terr && pl.terr._land && pl.terr.version !== G.terrVer) {
@@ -1641,8 +2076,9 @@
       // 근접 확대 시 점(수도 별표·도시 불빛·자연)이 화면을 덮지 않도록 월드 크기를 줄인다
       var pk = U.clamp((v.dist - 1) / 1.2, 0.16, 1);
       if (G.terrCaps) G.terrCaps.material.size = 0.085 * pk;
-      if (G.cityPts) G.cityPts.material.size = (pl.earth ? 0.030 : 0.042) * pk;
-      if (G.cityDots) G.cityDots.material.size = (pl.earth ? 0.0095 : 0.013) * pk;
+      if (G.cityPts) { G.cityPts.material.size = (pl.earth ? 0.030 : 0.042) * pk; G.cityPts.visible = v.dist >= 1.9; }
+      if (G.cityDots) { G.cityDots.material.size = (pl.earth ? 0.0095 : 0.013) * pk; G.cityDots.visible = v.dist >= 1.9; }
+      updateCities3D(st, pl, v, time, dt);
       if (G.forestPts) G.forestPts.material.size = 0.006 * pk;
       if (G.mountPts) G.mountPts.material.size = 0.007 * pk;
       if (G.convPts) G.convPts.material.size = 0.014 * pk;

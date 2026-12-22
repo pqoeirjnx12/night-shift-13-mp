@@ -1395,7 +1395,7 @@
     T.claimed = 0;
     for (var id in T.counts) T.claimed += T.counts[id];
     T.version++;
-    T.borders = null;
+    T.borders = null; T.borders2 = null;
     p.surfDirty = true;
     p.terrDirty = true;
   }
@@ -1430,7 +1430,7 @@
       if (c.capitalCell === undefined) c.capitalCell = cellIndex(p, c.homeLat, c.homeLon);
     }
     updateCentroids(p);
-    T.borders = null;
+    T.borders = null; T.borders2 = null;
     T.version++;
   }
 
@@ -1913,7 +1913,7 @@
         var T = terrOf(p2);
         T.owner = new Int16Array(TW * TH);
         rleDecode(sv.terr[tpid], T.owner);
-        T._land = null; T.borders = null; T.version++;
+        T._land = null; T.borders = null; T.borders2 = null; T.version++;
         st._terrP[p2.id] = p2;
       }
       st.surfDirty = true; st.stageDirty = true; st.logDirty = true;
