@@ -359,7 +359,8 @@
       v: 3, seed: seed, godName: '', time: 0, speed: 2, power: 55, powerMax: 100,
       galaxies: [], civs: [], ships: [], effects: [], log: [], idc: 1,
       objectives: [], objDone: {}, visited: {}, kills: 0, wars: 0, colonies: 0,
-      createdAt: Date.now(), surfDirty: true, paused: false, observedCiv: false
+      createdAt: Date.now(), surfDirty: true, paused: false, observedCiv: false,
+      ach: {}, flags: {}
     };
     var typeOrder = ['spiral', 'grand', 'barred', 'elliptical', 'ring', 'irregular', 'nebula', 'quasar', 'dwarf'];
     var names = DATA.GALAXY_NAMES.slice().sort(function () { return rng() - 0.5; });
@@ -1862,7 +1863,8 @@
       v: 5, seed: st.seed, god: st.godName, time: Math.round(st.time), power: Math.round(st.power),
       idc: st.idc, civs: civs, ships: ships, edits: edits, terr: terr, obj: st.objDone,
       visited: st.visited, wars: st.wars, colonies: st.colonies, kills: st.kills,
-      log: st.log.slice(-40), created: st.createdAt
+      log: st.log.slice(-40), created: st.createdAt,
+      ach: st.ach || {}, flags: st.flags || {}
     };
   };
 
@@ -1874,6 +1876,8 @@
       st.power = sv.power || 50;
       st.idc = Math.max(st.idc, sv.idc || 1);
       st.objDone = sv.obj || {};
+      st.ach = sv.ach || {};
+      st.flags = sv.flags || {};
       st.visited = sv.visited || {};
       st.wars = sv.wars || 0; st.colonies = sv.colonies || 0;
       st.log = (sv.log || []).slice(-40);

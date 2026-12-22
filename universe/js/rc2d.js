@@ -870,15 +870,34 @@
   function drawBubble2D(ctx, x, y, text, alpha, fs) {
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.font = '600 ' + fs + 'px Pretendard, sans-serif';
-    var w = ctx.measureText(text).width + 16, h = fs + 10;
-    var bx = U.clamp(x - w / 2, 4, R.w - w - 4), by = Math.max(4, y - h - 4);
-    ctx.fillStyle = 'rgba(8,12,26,0.88)';
-    ctx.strokeStyle = 'rgba(233,197,131,0.85)'; ctx.lineWidth = 1.2;
+    var fs2 = fs;
+    ctx.font = '700 ' + fs2 + 'px Pretendard, sans-serif';
+    var tw = ctx.measureText(text).width;
+    if (tw > R.w - 44) {
+      fs2 = Math.max(9, fs2 * (R.w - 44) / tw);
+      ctx.font = '700 ' + fs2 + 'px Pretendard, sans-serif';
+      tw = ctx.measureText(text).width;
+    }
+    var w = Math.min(R.w - 16, tw + 22), h = fs2 + 14;
+    var bx = U.clamp(x - w / 2, 8, Math.max(8, R.w - w - 8)), by = Math.max(8, y - h - 7);
+    var rr = 9;
+    // 그림자 + 꼬리 (화자를 향해)
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+    var tx = U.clamp(x, bx + 16, bx + w - 16);
+    ctx.fillStyle = 'rgba(8,12,26,0.93)';
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(bx, by, w, h, 7); else ctx.rect(bx, by, w, h);
-    ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#f2f6ff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (ctx.roundRect) ctx.roundRect(bx, by, w, h, rr); else ctx.rect(bx, by, w, h);
+    ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    ctx.beginPath();
+    ctx.moveTo(tx - 6, by + h - 0.5); ctx.lineTo(tx, by + h + 6); ctx.lineTo(tx + 6, by + h - 0.5); ctx.closePath();
+    ctx.fill();
+    // 금빛 테두리
+    ctx.strokeStyle = 'rgba(233,197,131,0.92)'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(bx + 0.75, by + 0.75, w - 1.5, h - 1.5, rr); else ctx.rect(bx + 0.75, by + 0.75, w - 1.5, h - 1.5);
+    ctx.stroke();
+    ctx.fillStyle = '#f7faff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(text, bx + w / 2, by + h / 2 + 1);
     ctx.restore();
   }
@@ -901,16 +920,37 @@
     bg.addColorStop(1, 'rgba(255,246,210,' + (0.55 + 0.08 * Math.sin(t * 4)) + ')');
     ctx.fillStyle = bg;
     ctx.fillRect(rx - beamW / 2, ry - beamH, beamW, beamH);
-    // 후광
+    // 후광 + 회전하는 빛살
     ctx.globalCompositeOperation = 'lighter';
     var hg = ctx.createRadialGradient(rx, ry - hPx * 1.15, 0, rx, ry - hPx * 1.15, hPx * 1.1);
     hg.addColorStop(0, 'rgba(255,240,190,0.95)'); hg.addColorStop(1, 'rgba(255,220,130,0)');
     ctx.fillStyle = hg;
     ctx.beginPath(); ctx.arc(rx, ry - hPx * 1.15, hPx * 1.1, 0, TAU); ctx.fill();
-    // 발밑 링
+    if (hPx >= 16) {
+      ctx.save();
+      ctx.translate(rx, ry - hPx * 1.12);
+      ctx.rotate(t * 0.35);
+      ctx.strokeStyle = 'rgba(255,238,180,' + (0.42 + 0.14 * Math.sin(t * 4)) + ')';
+      ctx.lineWidth = Math.max(1.2, hPx * 0.028);
+      ctx.lineCap = 'round';
+      var rayN = 8, rayIn = hPx * 0.34, rayOut = hPx * (0.62 + 0.05 * Math.sin(t * 3));
+      for (var ri = 0; ri < rayN; ri++) {
+        var ra = (ri / rayN) * TAU;
+        var rl = ri % 2 === 0 ? rayOut : rayOut * 0.82;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ra) * rayIn, Math.sin(ra) * rayIn);
+        ctx.lineTo(Math.cos(ra) * rl, Math.sin(ra) * rl);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // 발밑 링 (이중)
     ctx.strokeStyle = 'rgba(255,236,170,0.95)'; ctx.lineWidth = Math.max(2, hPx * 0.05);
     var rr = hPx * (0.8 + 0.08 * Math.sin(t * 4));
     ctx.beginPath(); ctx.ellipse(rx, ry, rr, rr * 0.42, 0, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath(); ctx.ellipse(rx, ry, rr * 1.35, rr * 1.35 * 0.42, 0, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     // 몸 (빛)
     var bodyG = ctx.createLinearGradient(0, ry - hPx, 0, ry);
@@ -919,15 +959,35 @@
     ctx.beginPath();
     ctx.moveTo(rx, ry - hPx * 0.74);
     ctx.quadraticCurveTo(rx + hPx * 0.42, ry - hPx * 0.56, rx + hPx * 0.34, ry);
-    ctx.lineTo(rx - hPx * 0.34, ry);
+    ctx.quadraticCurveTo(rx + hPx * 0.34, ry + hPx * 0.045, rx + hPx * 0.2, ry + hPx * 0.05);
+    ctx.lineTo(rx - hPx * 0.2, ry + hPx * 0.05);
+    ctx.quadraticCurveTo(rx - hPx * 0.34, ry + hPx * 0.045, rx - hPx * 0.34, ry);
     ctx.quadraticCurveTo(rx - hPx * 0.42, ry - hPx * 0.56, rx, ry - hPx * 0.74);
     ctx.closePath(); ctx.fill();
+    // 옷자락 금빛 띠
+    ctx.strokeStyle = 'rgba(255,248,215,0.9)'; ctx.lineWidth = Math.max(1.2, hPx * 0.035);
+    ctx.beginPath();
+    ctx.moveTo(rx - hPx * 0.2, ry - hPx * 0.42);
+    ctx.lineTo(rx, ry - hPx * 0.2);
+    ctx.lineTo(rx + hPx * 0.2, ry - hPx * 0.42);
+    ctx.stroke();
     // 후광 고리
     ctx.strokeStyle = 'rgba(255,230,150,0.98)'; ctx.lineWidth = Math.max(1.6, hPx * 0.06);
     ctx.beginPath(); ctx.ellipse(rx, ry - hPx * 1.02, hPx * 0.26, hPx * 0.09, 0, 0, TAU); ctx.stroke();
     // 머리
-    ctx.fillStyle = '#fff8e6';
+    var headG = ctx.createRadialGradient(rx - hPx * 0.05, ry - hPx * 0.95, 0, rx, ry - hPx * 0.9, hPx * 0.22);
+    headG.addColorStop(0, '#ffffff'); headG.addColorStop(1, '#ffedbe');
+    ctx.fillStyle = headG;
     ctx.beginPath(); ctx.arc(rx, ry - hPx * 0.9, hPx * 0.2, 0, TAU); ctx.fill();
+    // 얼굴 (가까이서만)
+    if (hPx >= 22) {
+      ctx.fillStyle = 'rgba(90,62,20,0.85)';
+      var ey = ry - hPx * 0.925, er = Math.max(0.9, hPx * 0.024);
+      ctx.beginPath(); ctx.arc(rx - hPx * 0.072, ey, er, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(rx + hPx * 0.072, ey, er, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(120,80,30,0.8)'; ctx.lineWidth = Math.max(1, hPx * 0.02); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(rx, ry - hPx * 0.865, hPx * 0.055, 0.18 * Math.PI, 0.82 * Math.PI); ctx.stroke();
+    }
     ctx.restore();
     // 이름표
     ctx.save();
@@ -1034,6 +1094,12 @@
           // 머리
           ctx.fillStyle = '#f2c9a0';
           ctx.beginPath(); ctx.arc(pp2.x, pp2.y - hPx2 * 0.9, hPx2 * 0.2, 0, TAU); ctx.fill();
+          if (hPx2 >= 14) {
+            ctx.fillStyle = 'rgba(30,22,24,0.85)';
+            var eeR = Math.max(0.8, hPx2 * 0.026), eeY = pp2.y - hPx2 * 0.915;
+            ctx.beginPath(); ctx.arc(pp2.x - hPx2 * 0.07, eeY, eeR, 0, TAU); ctx.fill();
+            ctx.beginPath(); ctx.arc(pp2.x + hPx2 * 0.07, eeY, eeR, 0, TAU); ctx.fill();
+          }
           if (per2.isLeader) {
             ctx.fillStyle = '#ffd76a';
             ctx.beginPath();
@@ -1069,8 +1135,8 @@
           }
           // 말풍선 (화면 중앙에 가까운 사람 5명만)
           if (per2.bubbleT > 0 && per2.bubble && hPx2 >= 8 && view.dist < 2.6) {
-            bubCands2.push({ x: pp2.x, y: pp2.y - hPx2 * 1.35, text: per2.bubble, alpha: Math.min(1, per2.bubbleT * 3),
-              fs: Math.max(10, Math.min(13, hPx2 * 0.3 + 6)), d: Math.hypot(pp2.x - R.w / 2, pp2.y - ccy) + (per2.isLeader ? -14 : 0) });
+            bubCands2.push({ x: pp2.x, y: pp2.y - hPx2 * 1.38, text: per2.bubble, alpha: Math.min(1, per2.bubbleT * 3),
+              fs: Math.max(11, Math.min(14, hPx2 * 0.3 + 7)), d: Math.hypot(pp2.x - R.w / 2, pp2.y - ccy) + (per2.isLeader ? -14 : 0) });
           }
         }
         if (pp2.x > 8 && pp2.x < R.w - 8 && pp2.y > 8 && pp2.y < R.h - 8)

@@ -50,6 +50,14 @@
   var last = 0, t0 = 0, hudT = 0, saveT = 0, started = false;
   var ptrs = {}, dragging = false, moved = 0, downX = 0, downY = 0, downT = 0, pinchD = 0;
   var $ = U.$, $$ = U.$$;
+  var GODCD = {};
+  var GOD_POW_CD = { bless: 1500, heal: 900, lightning: 900, shock: 1400 };
+  var ONBKEY = 'universe-god-onboard-v1';
+  var BMKEY = 'universe-god-bm-v1';
+  var logFilter = 'all';
+  var jumpQ = '';
+  var confirmCb = null;
+  var RESETTING = false;
 
   /* ================= 부팅 ================= */
   function boot() {
@@ -85,6 +93,7 @@
     st._c = {};
     st.civs.forEach(function (c) { st._c[c.id] = c; });
     SIM.reindexCivs(st);
+    st.ach = st.ach || {}; st.flags = st.flags || {};
 
     var sv = loadSave();
     if (sv) {
@@ -97,6 +106,12 @@
     resize();
     buildPalette();
     bindUI();
+    try {
+      var pcN = 0, scN = 0;
+      st.galaxies.forEach(function (gl) { scN += gl.systems.length; gl.systems.forEach(function (sy) { pcN += sy.planets.length; }); });
+      var icN = document.getElementById('introCount');
+      if (icN) icN.textContent = '은하 ' + st.galaxies.length + ', 항성계 ' + scN + '곳, 행성 ' + pcN + '곳, 그리고 잠든 문명들.';
+    } catch (e) { }
     enterUniverse(true);
     if (!started) showModal(); else hideLoad();
 
@@ -112,6 +127,29 @@
     setTimeout(function () { try { $('#godName').focus(); } catch (e) { } }, 200);
   }
 
+  /* ---------- 온보딩 · 확인 모달 ---------- */
+  function onboardSeen() { try { return localStorage.getItem(ONBKEY) === '1'; } catch (e) { return false; } }
+  function showOnboard() {
+    var el = $('#onboard'); if (!el) return;
+    el.classList.remove('hide');
+    U.audio.play('tap');
+  }
+  function hideOnboard(mark) {
+    var el = $('#onboard'); if (el) el.classList.add('hide');
+    if (mark !== false) { try { localStorage.setItem(ONBKEY, '1'); } catch (e) { } }
+  }
+  function openConfirm(title, msg, okLabel, cb) {
+    var el = $('#confirm'); if (!el) return;
+    var t = $('#cfmTitle'), m = $('#cfmMsg'), ok = $('#cfmOk');
+    if (t) t.textContent = title || '확인';
+    if (m) m.textContent = msg || '';
+    if (ok) ok.textContent = okLabel || '확인';
+    confirmCb = cb || null;
+    el.classList.remove('hide');
+    U.audio.play('tap');
+  }
+  function closeConfirm() { var el = $('#confirm'); if (el) el.classList.add('hide'); confirmCb = null; }
+
   /* ================= 저장 ================= */
   var SKEY = 'universe-god-save-v5';
   var OLDKEY = 'universe-god-save-v4';
@@ -124,6 +162,7 @@
     } catch (e) { return ''; }
   }
   function save() {
+    if (RESETTING) return;
     try {
       var sv = SIM.serialize(st);
       localStorage.setItem(SKEY, JSON.stringify(sv));
@@ -249,6 +288,18 @@
 
   function updateHUD() {
     $('#yr').textContent = fmtYear(st.time);
+    if (document.body.classList.contains('paused') !== !!st.paused) document.body.classList.toggle('paused', !!st.paused);
+    var pvEl = $('#pauseOv'); if (pvEl) pvEl.classList.toggle('hide', !st.paused);
+    checkAch();
+    var fbG = $('#fabGod');
+    if (fbG) {
+      var canG = false;
+      if (VIEW.level === 'planet' && VIEW.pid && !isLifeMode()) {
+        var rfG = SIM.planetRef(st, VIEW.pid);
+        if (rfG) canG = rfG.p.civs.some(function (cid) { var cc = SIM.civ(st, cid); return cc && cc.alive; });
+      }
+      fbG.classList.toggle('hide', !canG);
+    }
     var p = Math.round(st.power);
     $('#powFill').style.width = Math.min(100, (st.power / st.powerMax) * 100) + '%';
     $('#powTxt').textContent = p;
@@ -286,7 +337,7 @@
     // 축소 전환 힌트
     var zh = $('#zhint');
     if (zh) {
-      if (VIEW.level !== 'universe' && TG.dist >= maxDist() * 0.996) {
+      if (VIEW.level !== 'universe' && !st.paused && TG.dist >= maxDist() * 0.996) {
         var names = { planet: '항성계로', system: '은하로', galaxy: '우주로' };
         var pct = Math.min(100, ZOOM.push / ZOOM.need * 100);
         zh.innerHTML = '<div class="zt"><i style="width:' + pct.toFixed(0) + '%"></i></div><span>' + (pct >= 99 ? '다시 축소하면 ' : '계속 축소하면 ') + names[VIEW.level] + ' 물러납니다</span>';
@@ -515,7 +566,7 @@
     $('#sheetX').addEventListener('click', closeSheet);
     $('#startBtn').addEventListener('click', function () {
       var n = ($('#godName').value || '').trim().slice(0, 12);
-      st.godName = n || '无名神';
+      st.godName = n || '이름 없는 신';
       started = true;
       $('#modal').classList.add('hide');
       save();
@@ -523,6 +574,8 @@
       U.audio.play('create');
       toast('빛나는 은하를 눌러 들어가 보세요');
       updateCrumbs();
+      if (!onboardSeen()) setTimeout(function () { showOnboard(); }, 160);
+      checkAch();
     });
     $('#objCard').addEventListener('click', function () {
       var cur = st._curObj;
@@ -559,6 +612,9 @@
       if (ek === 'f' && isAvatarOn()) { toggleFly(); return; }
       if (ek === 'j' && isAvatarOn()) { doShockwave(); return; }
       if (e.key === 'Escape') {
+        var cfmEl = $('#confirm'), onbEl = $('#onboard');
+        if (cfmEl && !cfmEl.classList.contains('hide')) { closeConfirm(); return; }
+        if (onbEl && !onbEl.classList.contains('hide')) { hideOnboard(true); return; }
         if (isPossessOn()) { exitPossess(); return; }
         if (isAvatarOn()) { exitGodMode(); return; }
         if ($('#sheet').classList.contains('open')) closeSheet();
@@ -578,6 +634,20 @@
       }
     });
     window.addEventListener('pointerdown', function () { U.audio.init(); U.audio.resume(); }, { once: true });
+
+    var tjb = $('#tJump'); if (tjb) tjb.addEventListener('click', function () { openSheet('jump'); });
+    var fbg = $('#fabGod'); if (fbg) fbg.addEventListener('click', function () { enterGodMode(); });
+    var pzb = $('#pauseOv'); if (pzb) pzb.addEventListener('click', function () { setSpeed(st.speed || 2); toast('▶ 시간이 다시 흐릅니다'); });
+    var obg = $('#onbGo'); if (obg) obg.addEventListener('click', function () { hideOnboard(true); });
+    var obl = $('#onbLater'); if (obl) obl.addEventListener('click', function () { hideOnboard(true); });
+    var cfn = $('#cfmNo'); if (cfn) cfn.addEventListener('click', closeConfirm);
+    var cfo = $('#cfmOk'); if (cfo) cfo.addEventListener('click', function () { var cb = confirmCb; closeConfirm(); if (cb) cb(); });
+    $$('.gb[data-p]').forEach(function (b) {
+      var pd = DATA.POWER_BY_ID[b.getAttribute('data-p')];
+      if (pd && pd.cost) b.innerHTML += '<i class="gc">' + pd.cost + '</i>';
+      if (!b.querySelector('.cdm')) b.insertAdjacentHTML('beforeend', '<span class="cdm"></span>');
+    });
+    var gsh0 = $('#ghShock'); if (gsh0 && !gsh0.querySelector('.cdm')) gsh0.insertAdjacentHTML('beforeend', '<span class="cdm"></span>');
   }
 
   function setSpeed(v) {
@@ -588,7 +658,9 @@
       var s = parseInt(b.getAttribute('data-sp'), 10);
       b.classList.toggle('on', s === (st.paused ? 0 : st.speed));
     });
-    if (v === 0) toast('시간이 멈췄습니다');
+    document.body.classList.toggle('paused', !!st.paused);
+    var pv = $('#pauseOv'); if (pv) pv.classList.toggle('hide', !st.paused);
+    if (v === 0) toast('❚❚ 시간이 멈췄습니다 — 눌러서 계속');
     U.audio.play('tap');
   }
 
@@ -621,15 +693,15 @@
     ZOOM.lock = now + 1200;
     ZOOM.push = 0;
     if (VIEW.level === 'planet') {
-      toast('항성계로 물러닑니다');
+      toast('항성계로 물러납니다');
       U.audio.play('warp');
       enterSystem(VIEW.sid, false, true);
     } else if (VIEW.level === 'system') {
-      toast('은하로 물러닑니다');
+      toast('은하로 물러납니다');
       U.audio.play('warp');
       enterGalaxy(VIEW.gid, false, true);
     } else if (VIEW.level === 'galaxy') {
-      toast('은하 바깥 · 우주로 물러닑니다');
+      toast('은하 바깥 · 우주로 물러납니다');
       U.audio.play('warp');
       enterUniverse(false, true);
     }
@@ -830,6 +902,9 @@
     if (!ref) return;
     var res = SIM.applyPower(st, id, ref.p, lat, lon, STOP.species);
     if (!res.ok) { if (res.msg) warn(res.msg); return; }
+    st.flags = st.flags || {};
+    if (id === 'conquer') st.flags.conquer = 1;
+    if (brush && (id === 'raise' || id === 'lower' || id === 'ocean' || id === 'forest' || id === 'mountain')) st.flags.terrain = 1;
     if (g.LIFE) LIFE.onPower(st, ref.p, id, lat, lon, res);
     if (isAvatarOn() && (id === 'meteor' || id === 'lightning' || id === 'quake' || id === 'volcano' || id === 'blackhole')) shake(9, 0.4);
     SIM.markPower(st, id);
@@ -855,8 +930,11 @@
   function openSheet(tab) {
     sheetTab = tab || 'civ';
     $('#sheet').classList.add('open');
+    document.body.classList.add('sheet-open');
     $$('.tool').forEach(function (b) { b.classList.remove('on'); });
+    if (tab === 'jump') $('#tJump').classList.add('on');
     if (tab === 'civ') $('#tCiv').classList.add('on');
+    if (tab === 'nation') $('#tNation').classList.add('on');
     if (tab === 'gal') $('#tGal').classList.add('on');
     if (tab === 'log') $('#tLog').classList.add('on');
     refreshSheet();
@@ -864,14 +942,15 @@
   }
   function closeSheet() {
     $('#sheet').classList.remove('open');
+    document.body.classList.remove('sheet-open');
     $$('.tool').forEach(function (b) { b.classList.remove('on'); });
   }
 
   function refreshSheet() {
     if (!$('#sheet').classList.contains('open')) return;
     var tabs = [
-      { id: 'civ', name: '문명' }, { id: 'nation', name: '국가' }, { id: 'gal', name: '은하' }, { id: 'plan', name: '행성' },
-      { id: 'log', name: '연대기' }, { id: 'help', name: '도움말' }
+      { id: 'jump', name: '🧭 빠른 이동' }, { id: 'civ', name: '문명' }, { id: 'nation', name: '국가' }, { id: 'gal', name: '은하' }, { id: 'plan', name: '행성' },
+      { id: 'log', name: '연대기' }, { id: 'ach', name: '업적' }, { id: 'help', name: '도움말' }
     ];
     var tb = $('#tabs');
     tb.innerHTML = '';
@@ -885,11 +964,13 @@
     var body = $('#sheetBody');
     body.innerHTML = '';
     var title = $('#sheetTitle');
-    if (sheetTab === 'civ') { title.textContent = '문명 현황'; renderCivs(body); }
+    if (sheetTab === 'jump') { title.textContent = '빠른 이동'; renderJump(body); }
+    else if (sheetTab === 'civ') { title.textContent = '문명 현황'; renderCivs(body); }
     else if (sheetTab === 'nation') { title.textContent = '국가 · 영토'; renderNations(body); }
     else if (sheetTab === 'gal') { title.textContent = '은하 지도'; renderGals(body); }
     else if (sheetTab === 'plan') { title.textContent = '행성 정보'; renderPlanet(body); }
     else if (sheetTab === 'log') { title.textContent = st.godName ? st.godName + '의 연대기' : '연대기'; renderLog(body); }
+    else if (sheetTab === 'ach') { title.textContent = '업적 · 발자취'; renderAch(body); }
     else { title.textContent = '신의 안내'; renderHelp(body); }
   }
 
@@ -1031,6 +1112,7 @@
     }
     if (LIFE.countNear(p, lat, lon, 0.08) < 7) LIFE.spawnNear(st, p, lat, lon, 9);
     LIFE.startAvatar(st, p, lat, lon);
+    st.flags = st.flags || {}; st.flags.god = 1; checkAch();
     SIM.addEffect(st, { type: 'descend', planetId: p.id, lat: lat, lon: lon, dur: 3.6, color: '#ffe6a0' });
     flash(); U.audio.play('bless');
     selectedPerson = 0; hidePersonCard(); closeSheet();
@@ -1058,7 +1140,7 @@
     TG.dist = planetDist();
     TG.pitch = U.clamp(av.lat, -0.6, 0.6);
     LOOK.until = 0;
-    toast('🌌 우주로 복귀 — 신의 시점으로 돌아왔습니다');
+    toast('⏏ 신 강림 해제 — 신의 시점으로 돌아왔습니다');
     U.audio.play('warp');
   }
 
@@ -1075,6 +1157,10 @@
     var av = st.avatar; if (!av || !av.on) return;
     var p = currentPlanet();
     av.size = n;
+    st.flags = st.flags || {};
+    if (n >= 4) st.flags.giant = 1;
+    if (n >= 12) st.flags.colossal = 1;
+    checkAch();
     TG.dist = U.clamp(baseDistForSize(n), minDist(), maxDist());
     if (n >= 3 && p) {
       SIM.addEffect(st, { type: 'ring', planetId: p.id, lat: av.lat, lon: av.lon, dur: 1.4, color: '#ffe6a0' });
@@ -1088,14 +1174,27 @@
   function quickPower(id) {
     var p = currentPlanet(); var av = st.avatar;
     if (!p || !av || !av.on) return;
+    var now = U.now();
+    var cd = GOD_POW_CD[id] || 0;
+    if (cd && now < (GODCD[id] || 0)) { U.audio.play('tap'); return; }
+    var def = DATA.POWER_BY_ID[id];
+    if (def && st.power < def.cost) { warn('신성력이 부족합니다 (' + def.cost + ' 필요)'); return; }
     applyPower(id, av.lat, av.lon, false);
+    if (cd) GODCD[id] = now + cd;
+    var btn = document.querySelector('.gb.gp[data-p="' + id + '"]');
+    if (btn) { btn.classList.remove('cast'); void btn.offsetWidth; btn.classList.add('cast'); }
     updateGodHud();
   }
 
   function doShockwave() {
     var p = currentPlanet(); if (!p || !isAvatarOn()) return;
+    var now = U.now();
+    if (now < (GODCD.shock || 0)) { U.audio.play('tap'); return; }
     var res = LIFE.shockwave(st, p);
     if (res.ok) {
+      GODCD.shock = now + (GOD_POW_CD.shock || 0);
+      st.flags = st.flags || {}; st.flags.shock = 1; checkAch();
+      var sb = $('#ghShock'); if (sb) { sb.classList.remove('cast'); void sb.offsetWidth; sb.classList.add('cast'); }
       toast(res.msg, true);
       U.audio.play('meteor');
       shake(10 + Math.min(18, (st.avatar.size || 1) * 1.6), 0.55);
@@ -1127,6 +1226,7 @@
   function enterPossess(per) {
     var p = currentPlanet(); if (!p || !per) return;
     LIFE.startPossess(st, p, per);
+    st.flags = st.flags || {}; st.flags.poss = 1; if (per.isLeader) st.flags.leaderPoss = 1; checkAch();
     selectedPerson = per.id;
     hidePersonCard(); closeSheet();
     setPower('observe');
@@ -1194,6 +1294,24 @@
     }
     var fb = $('#ghFly'); if (fb) fb.classList.toggle('on', !!av.flying);
     $$('.gsz').forEach(function (b) { b.classList.toggle('on', parseInt(b.getAttribute('data-size'), 10) === (av.size || 1)); });
+    var now = U.now();
+    $$('.gb[data-p]').forEach(function (b) {
+      var id = b.getAttribute('data-p');
+      var def = DATA.POWER_BY_ID[id];
+      var cd = GOD_POW_CD[id] || 0;
+      var rem = cd ? Math.max(0, (GODCD[id] || 0) - now) : 0;
+      b.classList.toggle('cool', rem > 0);
+      b.classList.toggle('no', !!def && st.power < def.cost);
+      var bar = b.querySelector('.cdm');
+      if (bar) bar.style.width = cd ? Math.min(100, (rem / cd) * 100) + '%' : '0%';
+    });
+    var srem = Math.max(0, (GODCD.shock || 0) - now);
+    var sb2 = $('#ghShock');
+    if (sb2) {
+      sb2.classList.toggle('cool', srem > 0);
+      var sbar = sb2.querySelector('.cdm');
+      if (sbar) sbar.style.width = Math.min(100, (srem / (GOD_POW_CD.shock || 1)) * 100) + '%';
+    }
   }
 
   function updatePossHud(force) {
@@ -1339,6 +1457,14 @@
       var btn = d.querySelector('.cv-leader');
       btn.addEventListener('click', function (e) { e.stopPropagation(); focusPerson(leader.id, p.id); });
     }
+    var bmBtn = document.createElement('button');
+    bmBtn.className = 'bstar' + (isBookmarked(c.id) ? ' on' : '');
+    bmBtn.setAttribute('data-bm', c.id);
+    bmBtn.title = '즐겨찾기';
+    bmBtn.textContent = isBookmarked(c.id) ? '★' : '☆';
+    bmBtn.style.marginLeft = '0';
+    bmBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleBookmark(c.id); refreshSheet(); });
+    var hd = d.querySelector('.cv-hd'); if (hd) hd.appendChild(bmBtn);
     return d;
   }
 
@@ -1430,6 +1556,13 @@
       row.addEventListener('click', function () {
         focusCiv(c.id);
       });
+      var bm = document.createElement('button');
+      bm.className = 'bstar' + (isBookmarked(c.id) ? ' on' : '');
+      bm.setAttribute('data-bm', c.id);
+      bm.title = '즐겨찾기';
+      bm.textContent = isBookmarked(c.id) ? '★' : '☆';
+      bm.addEventListener('click', function (e) { e.stopPropagation(); toggleBookmark(c.id); refreshSheet(); });
+      row.appendChild(bm);
       box.appendChild(row);
       var sub = document.createElement('div');
       sub.style.cssText = 'font-size:9px;color:#7d8cab;padding:0 0 5px 16px;margin-top:-3px';
@@ -1530,9 +1663,34 @@
   }
 
   function renderLog(box) {
-    var log = st.log.slice().reverse();
-    if (!log.length) { box.innerHTML = '<div class="empty">연대기가 아직 비어 있습니다.</div>'; return; }
-    log.slice(0, 70).forEach(function (l) {
+    var filters = [
+      { id: 'all', name: '전체' }, { id: 'goal', name: '🏆 목표' }, { id: 'create', name: '✨ 창조' }, { id: 'war', name: '⚔ 전쟁' },
+      { id: 'disaster', name: '☄ 재앙' }, { id: 'space', name: '🚀 우주' }, { id: 'myth', name: '🌌 신화' }
+    ];
+    var bar = document.createElement('div');
+    bar.className = 'logf';
+    filters.forEach(function (f) {
+      var b = document.createElement('button');
+      b.className = 'lf' + (logFilter === f.id ? ' on' : '');
+      b.textContent = f.name;
+      b.addEventListener('click', function () { logFilter = f.id; var sb = $('#sheetBody'); if (sb) sb.innerHTML = ''; renderLog(sb); });
+      bar.appendChild(b);
+    });
+    box.appendChild(bar);
+    var all = st.log || [];
+    var log = all.filter(function (l) { return logFilter === 'all' || (l.kind || '') === logFilter; }).slice().reverse();
+    var sum = document.createElement('div');
+    sum.className = 'logsum';
+    sum.textContent = '기록 ' + log.length + '줄' + (logFilter !== 'all' ? ' / 전체 ' + all.length + '줄' : '') + ' · 문명 이름을 누르면 바로 이동합니다';
+    box.appendChild(sum);
+    if (!log.length) {
+      var emp = document.createElement('div');
+      emp.className = 'empty';
+      emp.textContent = logFilter === 'all' ? '연대기가 아직 비어 있습니다.' : '이 분류의 기록이 아직 없습니다.';
+      box.appendChild(emp);
+      return;
+    }
+    log.slice(0, 80).forEach(function (l) {
       var d = document.createElement('div');
       d.className = 'logline ' + (l.kind || '');
       d.innerHTML = '<span class="yr">' + Math.floor(l.t / 10) + '년</span><span>' + linkifyCivs(l.text) + '</span>';
@@ -1545,16 +1703,19 @@
 
   function renderHelp(box) {
     box.innerHTML =
-      '<div class="kv" style="display:block;line-height:1.7;color:#b9c8e0;font-size:10.5px">' +
+      '<div class="kv" style="display:block;line-height:1.72;color:#b9c8e0;font-size:10.5px">' +
       '<b style="color:#ffe6a8">우주 → 은하 → 항성계 → 행성</b><br>은하를 누르면 항성계들이 펼쳐지고, 항성계를 누르면 태양과 행성들이 도는 모습이 보입니다. 행성을 누르면 3D 구체 표면에 착륙합니다.<br><br>' +
+      '<b style="color:#ffe6a8">🧭 빠른 이동</b> : ☀ 태양계 · 🌍 지구 · 👑 대표 문명으로 한 번에. 이름으로 문명·국가·행성을 검색하고 ★ 즐겨찾기를 저장합니다.<br><br>' +
       '<b style="color:#ffe6a8">☀ 우리 태양계</b> : 은하수 안에 수성·금성·지구(달)·화성·목성(대적점)·토성(고리)·천왕성·해왕성이 실제처럼 돕니다.<br><br>' +
+      '<b style="color:#ffe6a8">✨ 신 강림</b> : 행성의 ✨ 신 강림 버튼으로 신의 몸이 되어 내려옵니다. ×1/×4/×12 크기, 축복·치유·번개·충격파(쿨타임 표시), WASD·왼쪽 터치 이동, F 비행. ⏏ 버튼으로 해제.<br><br>' +
+      '<b style="color:#ffe6a8">🧍 빙의</b> : 주민을 누르면 나오는 <b>이 사람으로 살아가기</b>로 그 사람의 하루를 살아갑니다. 지도자는 연설·세금/복지·외교·전쟁까지 직접 결단합니다. ⏏ 빙의 해제로 복귀.<br><br>' +
       '<b style="color:#ffe6a8">드래그</b> : 행성 회전 (표면이 손끝을 따라옵니다) / 우주 시점 회전<br>' +
       '<b style="color:#ffe6a8">핀치 · 휠 · +/−</b> : 확대·축소 — 천천히, 최대까지 줄인 뒤 계속 줄이면 항성계 → 은하 → 우주로 물러납니다<br>' +
       '<b style="color:#ffe6a8">🏳️ 국가와 영토</b> : 행성 표면에 나라별 색 영토·국경선·수도 별표·국명이 보입니다. 시간이 지나면 개척과 전쟁으로 국경이 변하고, 나라가 합병되기도 합니다. 지구에는 대한민국을 비롯한 10개 나라가 살고 있습니다.<br>' +
-      '<b style="color:#ffe6a8">노란/빨간 테두리</b> : 동맹(🤝)·전쟁(⚔) 상태 — 국가 탭에서 확인<br>' +
       '<b style="color:#ffe6a8">권능</b> : 아래 팔레트에서 고르고 땅을 누르기 (브러시 권능은 드래그). ⚔️ 정복은 누른 나라가 이웃을 침략하게 합니다.<br>' +
-      '<b style="color:#ffe6a8">배속</b> : 상단 ❚❚ / 1× / 2× / 5×, 스페이스로 정지<br><br>' +
-      '<b style="color:#ffe6a8">키보드</b> : Space 정지 · +/− 확대 · 1~9 권능 · Esc 위로<br><br>' +
+      '<b style="color:#ffe6a8">배속 · 일시정지</b> : 상단 ❚❚ / 1× / 2× / 5×, 스페이스로 정지 — 멈춘 동안 화면 아래 <b>일시정지</b> 배지를 눌러도 계속됩니다.<br>' +
+      '<b style="color:#ffe6a8">업적 · 연대기</b> : 업적 탭에서 16가지 발자취를 모으고, 연대기 탭에서 분류별 기록을 따라갑니다. 이 세계에는 엔딩이 없습니다.<br><br>' +
+      '<b style="color:#ffe6a8">키보드</b> : Space 정지 · +/− 확대 · 1~9 권능 · Esc 위로 / 해제<br><br>' +
       '<b style="color:#ffe6a8">신성력</b> : 시간이 지나면 스스로 회복됩니다. 목표를 이루면 보너스.<br><br>' +
       '진행 상황은 자동으로 저장됩니다.' +
       '</div>';
@@ -1564,30 +1725,227 @@
     b.textContent = '신의 이름 바꾸기';
     b.addEventListener('click', function () { showModal(); $('#godName').value = st.godName || ''; });
     box.appendChild(b);
+    var bo = document.createElement('button');
+    bo.className = 'go';
+    bo.style.cssText = 'margin-top:8px;background:rgba(127,230,255,.12);color:#c8f2ff;box-shadow:none;border:1px solid rgba(127,230,255,.45)';
+    bo.textContent = '🧭 조작 안내 다시 보기';
+    bo.addEventListener('click', function () { closeSheet(); showOnboard(); });
+    box.appendChild(bo);
     var b2 = document.createElement('button');
     b2.className = 'go';
     b2.style.cssText = 'margin-top:8px;background:rgba(255,255,255,.08);color:#c9d6ec;box-shadow:none;border:1px solid rgba(255,255,255,.12)';
     b2.textContent = '새 우주 창조 (처음부터)';
-    var armed = false;
     b2.addEventListener('click', function () {
-      if (!armed) {
-        armed = true;
-        b2.textContent = '정말 지우고 새로 시작할까요? 한 번 더 누르세요';
-        b2.style.borderColor = 'rgba(255,140,110,.7)';
-        b2.style.color = '#ffc9b8';
-        setTimeout(function () {
-          if (!armed) return;
-          armed = false;
-          b2.textContent = '새 우주 창조 (처음부터)';
-          b2.style.borderColor = '';
-          b2.style.color = '#c9d6ec';
-        }, 4000);
-        return;
-      }
-      try { localStorage.removeItem(SKEY); } catch (e) { }
-      location.reload();
+      openConfirm('새 우주를 창조할까요?', '지금까지 만든 문명·국가·연대기·업적과 저장된 진행이 모두 사라지고 처음부터 다시 시작합니다.', '🗑 새 우주 창조', function () {
+        RESETTING = true;
+        try { localStorage.removeItem(SKEY); localStorage.removeItem('universe-god-save-v4'); } catch (e) { }
+        location.reload();
+      });
     });
     box.appendChild(b2);
+  }
+
+  /* ================= 즐겨찾기 · 업적 · 빠른 이동 ================= */
+  function loadBookmarks() {
+    try { var a = JSON.parse(localStorage.getItem(BMKEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  var bookmarks = loadBookmarks();
+  function isBookmarked(id) { return bookmarks.indexOf(id) >= 0; }
+  function toggleBookmark(id) {
+    var i = bookmarks.indexOf(id);
+    var c = SIM.civ(st, id);
+    if (i >= 0) { bookmarks.splice(i, 1); toast('☆ 즐겨찾기에서 뺐습니다'); }
+    else { bookmarks.push(id); toast('★ ' + ((c && c.name) || '문명') + ' 을(를) 즐겨찾기에 저장'); }
+    try { localStorage.setItem(BMKEY, JSON.stringify(bookmarks)); } catch (e) { }
+    U.audio.play('tap');
+  }
+
+  function achList() {
+    var f = st.flags || {};
+    var visitedN = 0;
+    for (var k in (st.visited || {})) if (st.visited[k]) visitedN++;
+    var mineN = st.civs.filter(function (c) { return c.alive && c.mine; }).length;
+    var anySpace = st.civs.some(function (c) { return c.alive && c.stage >= 5; });
+    return [
+      { id: 'first_civ', icon: '🌱', name: '첫 창조', desc: '새 문명을 창조했다', on: mineN >= 1 },
+      { id: 'creator3', icon: '🧬', name: '세 종족의 아버지', desc: '서로 다른 문명을 3개 이상 창조했다', on: mineN >= 3 },
+      { id: 'traveler', icon: '🚀', name: '성간 여행자', desc: '서로 다른 은하 3곳을 탐험했다', on: visitedN >= 3 },
+      { id: 'descend', icon: '✨', name: '강림', desc: '신의 모습으로 행성에 내려섰다', on: !!f.god },
+      { id: 'possess', icon: '🧍', name: '빙의', desc: '누군가의 인생으로 살아봤다', on: !!f.poss },
+      { id: 'leader', icon: '👑', name: '왕좌에 앉다', desc: '지도자로 빙의해 결단을 내렸다', on: !!f.leaderPoss },
+      { id: 'giant', icon: '🗿', name: '거인의 발걸음', desc: '신을 ×4 거인으로 키웠다', on: !!f.giant },
+      { id: 'colossal', icon: '🌋', name: '초거대 신', desc: '×12 초거대 신이 되었다', on: !!f.colossal },
+      { id: 'shock', icon: '💥', name: '천지개벽', desc: '신 강림 상태에서 충격파를 일으켰다', on: !!f.shock },
+      { id: 'bless', icon: '🌟', name: '축복의 손길', desc: '문명에 축복을 내렸다', on: !!(st.objDone && st.objDone.bless) },
+      { id: 'disaster', icon: '☄️', name: '하늘의 재앙', desc: '재앙 권능을 내렸다', on: !!(st.objDone && st.objDone.disaster) },
+      { id: 'terrain', icon: '⛰️', name: '대지를 빚다', desc: '권능으로 대륙·바다·산맥을 바꿨다', on: !!f.terrain },
+      { id: 'conquer', icon: '🏴', name: '정복자', desc: '⚔️ 정복으로 전쟁을 일으켰다', on: !!f.conquer },
+      { id: 'space', icon: '🛰️', name: '우주 시대', desc: '문명을 우주 시대로 이끌었다', on: anySpace && !!(st.objDone && st.objDone.space) },
+      { id: 'war', icon: '⚔️', name: '성간 전쟁', desc: '전쟁이나 식민지를 목격했다', on: !!(st.objDone && st.objDone.war) || st.wars >= 1 || st.colonies >= 1 },
+      { id: 'sandbox', icon: '♾️', name: '샌드박스의 신', desc: '여기엔 엔딩이 없다 — 업적 12개를 달성했다', on: false }
+    ];
+  }
+
+  function checkAch() {
+    if (!st) return;
+    st.ach = st.ach || {};
+    var list = achList();
+    var newly = [];
+    var n = 0;
+    for (var i = 0; i < list.length; i++) {
+      var a = list[i];
+      if (a.id === 'sandbox') continue;
+      if (a.on && !st.ach[a.id]) { st.ach[a.id] = 1; newly.push(a); }
+      if (st.ach[a.id]) n++;
+    }
+    if (n >= 12 && !st.ach.sandbox) { st.ach.sandbox = 1; newly.push(list[list.length - 1]); }
+    if (newly.length) {
+      st.achDirty = true;
+      for (var j = 0; j < newly.length; j++) {
+        SIM.log(st, '🏅 업적 달성 : ' + newly[j].name + ' — ' + newly[j].desc, 'goal');
+        st.goalToast = '업적 · ' + newly[j].name;
+      }
+    }
+  }
+
+  function renderAch(box) {
+    var list = achList();
+    var unlocked = 0;
+    list.forEach(function (a) { if (a.on || (st.ach && st.ach[a.id])) unlocked++; });
+    var hd = document.createElement('div');
+    hd.className = 'ach-hd';
+    hd.innerHTML = '<span>' + escHtml(st.godName || '신') + '의 발자취</span><b>' + unlocked + ' / ' + list.length + ' 달성</b>';
+    box.appendChild(hd);
+    var bar = document.createElement('div');
+    bar.className = 'ach-bar';
+    bar.innerHTML = '<i style="width:' + Math.round(unlocked / Math.max(1, list.length) * 100) + '%"></i>';
+    box.appendChild(bar);
+    list.forEach(function (a) {
+      var on = !!a.on || !!(st.ach && st.ach[a.id]);
+      var row = document.createElement('div');
+      row.className = 'ach-row' + (on ? ' on' : '');
+      row.setAttribute('data-ach', a.id);
+      row.innerHTML = '<div class="ai">' + a.icon + '</div><div class="at"><div class="an">' + a.name + '</div><div class="ad">' + a.desc + '</div></div>' + (on ? '<span class="stmp">달성</span>' : '');
+      box.appendChild(row);
+    });
+    var tip = document.createElement('div');
+    tip.className = 'ntip';
+    tip.textContent = '이 세계에는 엔딩이 없습니다. 발자취는 진행 저장과 함께 자동으로 기록됩니다.';
+    box.appendChild(tip);
+  }
+
+  function topCiv(st2) {
+    var top = null;
+    st2.civs.forEach(function (c) { if (c.alive && (!top || c.pop > top.pop)) top = c; });
+    return top;
+  }
+  function highlightName(name, q) {
+    var safe = escHtml(name);
+    if (!q) return safe;
+    var idx = name.toLowerCase().indexOf(q.toLowerCase());
+    if (idx < 0) return safe;
+    return escHtml(name.slice(0, idx)) + '<mark>' + escHtml(name.slice(idx, idx + q.length)) + '</mark>' + escHtml(name.slice(idx + q.length));
+  }
+  function jumpCivRow(c, q) {
+    var ref = SIM.planetRef(st, c.planetId);
+    var row = document.createElement('div');
+    row.className = 'jump-row';
+    row.setAttribute('data-civ', c.id);
+    row.innerHTML = '<span class="ic">' + (c.earthNation ? '🏳️' : SPEC_ICON(c.species)) + '</span>' +
+      '<span class="nm">' + highlightName(c.name, q) + '</span>' +
+      '<span class="tag">' + DATA.STAGES[c.stage].name + '</span>' +
+      '<span class="sub">' + (ref ? escHtml(ref.p.name) + ' · ' : '') + U.fmt(c.pop) + '</span>';
+    row.addEventListener('click', function () { focusCiv(c.id); });
+    return row;
+  }
+  function fillJumpRes(box, q) {
+    var resEl = box.querySelector('#jumpRes'); if (!resEl) return;
+    resEl.innerHTML = '';
+    q = (q || '').trim();
+    if (!q) {
+      var sec = document.createElement('div'); sec.className = 'jump-sec'; sec.textContent = '가장 큰 문명 8'; resEl.appendChild(sec);
+      st.civs.filter(function (c) { return c.alive; }).sort(function (a, b) { return b.pop - a.pop; }).slice(0, 8).forEach(function (c) { resEl.appendChild(jumpCivRow(c, '')); });
+      return;
+    }
+    var ql = q.toLowerCase();
+    var out = [];
+    st.civs.forEach(function (c) {
+      if (c.alive && c.name.toLowerCase().indexOf(ql) >= 0) out.push({ k: 'civ', c: c, score: 1e13 + c.pop });
+    });
+    st.galaxies.forEach(function (gal) {
+      if (gal.name.toLowerCase().indexOf(ql) >= 0) out.push({ k: 'gal', gal: gal, score: 1e16 });
+      gal.systems.forEach(function (sy) {
+        if (sy.name.toLowerCase().indexOf(ql) >= 0) out.push({ k: 'sys', sy: sy, gal: gal, score: 1e14 });
+        sy.planets.forEach(function (pl) {
+          if (pl.name.toLowerCase().indexOf(ql) >= 0) out.push({ k: 'pla', pl: pl, sy: sy, gal: gal, score: 1e12 + pl.civs.length * 1e9 + pl.radius });
+        });
+      });
+    });
+    out.sort(function (a, b) { return b.score - a.score; });
+    if (!out.length) { var e = document.createElement('div'); e.className = 'jump-empty'; e.textContent = '「' + q + '」와 맞는 문명·국가·행성·항성계가 없습니다.'; resEl.appendChild(e); return; }
+    var sec2 = document.createElement('div'); sec2.className = 'jump-sec'; sec2.textContent = '검색 결과 ' + out.length + '건'; resEl.appendChild(sec2);
+    out.slice(0, 18).forEach(function (o) {
+      if (o.k === 'civ') { resEl.appendChild(jumpCivRow(o.c, q)); return; }
+      var row = document.createElement('div'); row.className = 'jump-row';
+      if (o.k === 'gal') {
+        row.innerHTML = '<span class="ic">🌌</span><span class="nm">' + highlightName(o.gal.name, q) + '</span><span class="tag">은하</span><span class="sub">' + o.gal.typeName + '</span>';
+        row.addEventListener('click', function () { closeSheet(); enterGalaxy(o.gal.id); });
+      } else if (o.k === 'sys') {
+        row.innerHTML = '<span class="ic">☀</span><span class="nm">' + highlightName(o.sy.name, q) + '</span><span class="tag">항성계</span><span class="sub">' + o.gal.name + ' · 행성 ' + o.sy.planets.length + '</span>';
+        row.addEventListener('click', function () { closeSheet(); enterSystem(o.sy.id); });
+      } else {
+        var aliveC = null;
+        o.pl.civs.forEach(function (cid) { var cc = SIM.civ(st, cid); if (cc && cc.alive && (!aliveC || cc.pop > aliveC.pop)) aliveC = cc; });
+        row.innerHTML = '<span class="ic">🪐</span><span class="nm">' + highlightName(o.pl.name, q) + '</span><span class="tag">행성</span><span class="sub">' + (aliveC ? '🏳️ ' + escHtml(aliveC.name) : escHtml(o.gal.name) + ' › ' + escHtml(o.sy.name)) + '</span>';
+        row.addEventListener('click', function () { closeSheet(); enterPlanet(o.pl.id); });
+      }
+      resEl.appendChild(row);
+    });
+  }
+  function renderJump(box) {
+    var sol = st.galaxies[0] && st.galaxies[0].systems[0];
+    var canGod = false;
+    if (VIEW.level === 'planet' && VIEW.pid) {
+      var rf = SIM.planetRef(st, VIEW.pid);
+      if (rf) canGod = rf.p.civs.some(function (cid) { var cc = SIM.civ(st, cid); return cc && cc.alive; });
+    }
+    var presets = document.createElement('div');
+    presets.className = 'jump-chips';
+    function chip(icon, label, cls, fn) {
+      var b = document.createElement('button'); b.className = 'jchip ' + (cls || ''); b.textContent = icon + ' ' + label;
+      b.addEventListener('click', fn); presets.appendChild(b); return b;
+    }
+    var c1 = chip('☀', '태양계', '', function () { if (sol) { closeSheet(); enterSystem(sol.id); } }); c1.setAttribute('data-jump', 'sol');
+    var c2 = chip('🌍', '지구', '', function () { if (st.earthId) { closeSheet(); enterPlanet(st.earthId); } }); c2.setAttribute('data-jump', 'earth');
+    var c3 = chip('👑', '대표 문명', '', function () { var t = topCiv(st); if (t) focusCiv(t.id); }); c3.setAttribute('data-jump', 'topciv');
+    var c4 = chip('✨', canGod ? '신으로 내려가기' : '신으로 내려가기 · 행성에서', 'gold' + (canGod ? '' : ' no'), function () {
+      if (canGod) { closeSheet(); enterGodMode(); } else warn('행성에 착륙하면 신으로 내려갈 수 있습니다');
+    });
+    c4.id = 'jumpGod'; c4.setAttribute('data-jump', 'god');
+    box.appendChild(presets);
+    var sh = document.createElement('div'); sh.className = 'jump-sec'; sh.textContent = '검색'; box.appendChild(sh);
+    var inp = document.createElement('input');
+    inp.className = 'jump-search'; inp.id = 'jumpSearch'; inp.type = 'search';
+    inp.placeholder = '문명·국가·행성·항성계 이름 검색'; inp.maxLength = 24; inp.autocomplete = 'off';
+    inp.value = jumpQ;
+    inp.addEventListener('input', function () { jumpQ = inp.value; fillJumpRes(box, jumpQ); });
+    box.appendChild(inp);
+    var bmAlive = bookmarks.filter(function (id) { var c = SIM.civ(st, id); return c && c.alive; });
+    var bh = document.createElement('div'); bh.className = 'jump-sec'; bh.textContent = '★ 즐겨찾기 ' + bmAlive.length; box.appendChild(bh);
+    if (bmAlive.length) {
+      bmAlive.forEach(function (id) {
+        var c = SIM.civ(st, id);
+        var row = jumpCivRow(c, '');
+        var rm = document.createElement('button'); rm.className = 'bstar on'; rm.textContent = '★'; rm.title = '즐겨찾기 해제';
+        rm.addEventListener('click', function (e) { e.stopPropagation(); toggleBookmark(id); refreshSheet(); });
+        row.appendChild(rm);
+        box.appendChild(row);
+      });
+    } else {
+      var bme = document.createElement('div'); bme.className = 'jump-empty'; bme.style.padding = '6px 4px 8px'; bme.textContent = '문명 목록에서 ☆ 를 누르면 여기에 저장됩니다.'; box.appendChild(bme);
+    }
+    var resEl = document.createElement('div'); resEl.id = 'jumpRes'; box.appendChild(resEl);
+    fillJumpRes(box, jumpQ);
   }
 
   /* ================= 루프 ================= */
@@ -1635,7 +1993,22 @@
       hudT = now; updateHUD(); updatePlabel();
       if (isAvatarOn()) updateGodHud();
       if (isPossessOn()) updatePossHud();
-      if (sheetTab === 'log' && $('#sheet').classList.contains('open') && st.logDirty) { st.logDirty = false; if (sheetTab === 'log') renderLog($('#sheetBody')); }
+      if (sheetTab === 'log' && $('#sheet').classList.contains('open') && st.logDirty) {
+        st.logDirty = false;
+        var lb = $('#sheetBody'); if (lb) { lb.innerHTML = ''; renderLog(lb); }
+      }
+      if (sheetTab === 'ach' && $('#sheet').classList.contains('open') && st.achDirty) {
+        st.achDirty = false;
+        var ab = $('#sheetBody'); if (ab) { ab.innerHTML = ''; renderAch(ab); }
+      }
+      if (sheetTab === 'jump' && $('#sheet').classList.contains('open')) {
+        var jg = $('#jumpGod');
+        if (jg) {
+          var cang = false;
+          if (VIEW.level === 'planet' && VIEW.pid) { var rj = SIM.planetRef(st, VIEW.pid); if (rj) cang = rj.p.civs.some(function (cid) { var cc = SIM.civ(st, cid); return cc && cc.alive; }); }
+          jg.classList.toggle('no', !cang);
+        }
+      }
     }
     saveT += dts;
     if (saveT > 12) { saveT = 0; save(); }
@@ -1656,6 +2029,10 @@
     enterGodMode: enterGodMode, exitGodMode: exitGodMode, enterPossess: enterPossess, exitPossess: exitPossess,
     setAvatarSize: setAvatarSize, toggleFly: toggleFly, quickPower: quickPower, doShockwave: doShockwave,
     doPossAct: doPossAct, lookAtPeople: lookAtPeople, selectPersonCard: showPersonCard,
+    showOnboard: showOnboard, hideOnboard: hideOnboard, openConfirm: openConfirm, closeConfirm: closeConfirm,
+    toggleBookmark: toggleBookmark, isBookmarked: isBookmarked, bookmarks: function () { return bookmarks.slice(); },
+    achList: achList, checkAch: checkAch, topCiv: topCiv, setLogFilter: function (f) { logFilter = f; },
+    godCooldowns: function () { return { cd: GODCD, table: GOD_POW_CD }; },
     state: function () { return { selectedCiv: selectedCiv, selectedPerson: selectedPerson, keys: keys, joy: JOY, lookUntil: LOOK.until }; },
     picks: function () { return (useGL ? GL3D.screenPicks : RC2D.screenPicks) || []; }
   };
