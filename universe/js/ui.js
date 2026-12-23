@@ -11,7 +11,11 @@
   var selectedCiv = 0;
   var selectedPerson = 0;
   var keys = {};
-  var JOY = { id: null, bx: 0, by: 0, kx: 0, ky: 0 };
+  var JOY = { id: null, bx: 0, by: 0, kx: 0, ky: 0, r: 48 };
+  var ORB = { yaw: 0.32, pitch: 0.16, run: false };
+  var PTRS = {};
+  var PINCH = { a: null, b: null, d: 0 };
+  var DRAG = { id: null, sx: 0, sy: 0, lx: 0, ly: 0, moved: 0, t: 0, type: 'mouse' };
   var LOOK = { until: 0 };
   var SHK = { t: 0, total: 0.3, amp: 0 };
   var msgTimer = 0;
@@ -48,7 +52,7 @@
   }
   var DEF = { universe: 0, galaxy: 0, planet: 0 };
   var last = 0, t0 = 0, hudT = 0, saveT = 0, started = false;
-  var ptrs = {}, dragging = false, moved = 0, downX = 0, downY = 0, downT = 0, pinchD = 0;
+  var ptrs = PTRS, dragging = false, moved = 0, downX = 0, downY = 0, downT = 0, pinchD = 0;
   var $ = U.$, $$ = U.$$;
   var GODCD = {};
   var GOD_POW_CD = { bless: 1500, heal: 900, lightning: 900, shock: 1400 };
@@ -522,7 +526,7 @@
     cv.addEventListener('pointerdown', onDown, { passive: false });
     cv.addEventListener('pointermove', onMove, { passive: false });
     cv.addEventListener('pointerup', onUp, { passive: false });
-    cv.addEventListener('pointercancel', onUp, { passive: false });
+    cv.addEventListener('pointercancel', onCancel, { passive: false });
     cv.addEventListener('wheel', onWheel, { passive: false });
     cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
@@ -548,8 +552,22 @@
     $$('.pb[data-act]').forEach(function (b) {
       b.addEventListener('click', function () { doPossAct(b.getAttribute('data-act')); });
     });
+    var phRun = $('#phRun'); if (phRun) phRun.addEventListener('click', function () { toggleRun(); });
+    var pNear = $('#phNear'); if (pNear) pNear.addEventListener('click', function () { setLifeZoomPreset('near'); });
+    var pFar = $('#phFar'); if (pFar) pFar.addEventListener('click', function () { setLifeZoomPreset('far'); });
+    var gNear = $('#ghNear'); if (gNear) gNear.addEventListener('click', function () { setLifeZoomPreset('near'); });
+    var gFar = $('#ghFar'); if (gFar) gFar.addEventListener('click', function () { setLifeZoomPreset('far'); });
+    var prun2 = $('#pbtnRun'); if (prun2) prun2.addEventListener('click', function () { toggleRun(); });
+    var pjmp = $('#pbtnJump'); if (pjmp) pjmp.addEventListener('click', function () { doJump(); });
+    var pact = $('#pbtnAct'); if (pact) pact.addEventListener('click', function () { interactPoss(); });
+    var patk = $('#pbtnAtk'); if (patk) patk.addEventListener('click', function () { doPossAct('fight'); });
+    var pexit = $('#pbtnExit'); if (pexit) pexit.addEventListener('click', function () { exitPossess(); });
+    ['possZoom', 'godZoom'].forEach(function (idz) {
+      var zr = $('#' + idz);
+      if (zr) zr.addEventListener('input', function () { setLifeZoomFromSlider(parseInt(zr.value, 10) / 100); });
+    });
     var pcx = $('#pcX'); if (pcx) pcx.addEventListener('click', function () { selectedPerson = 0; hidePersonCard(); });
-    var pclive = $('#pcLive'); if (pclive) pclive.onclick = function () { var p = currentPlanet(); var per = p ? LIFE.personById(p, selectedPerson) : null; if (per) enterPossess(per); };
+    var pclive = $('#pcLive'); if (pclive) pclive.onclick = function () { if (U.now() - PERSON_CARD_OPEN_T < 320) return; var p = currentPlanet(); var per = p ? LIFE.personById(p, selectedPerson) : null; if (per) enterPossess(per); };
 
     $$('.sp').forEach(function (b) {
       b.addEventListener('click', function () { setSpeed(parseInt(b.getAttribute('data-sp'), 10)); });
@@ -604,11 +622,15 @@
 
     window.addEventListener('keydown', function (e) {
       var ek = (e.key || '').toLowerCase();
+      if (ek === 'shift') keys.shift = true;
       if (isLifeMode() && (ek === 'w' || ek === 'a' || ek === 's' || ek === 'd' || ek === 'arrowup' || ek === 'arrowdown' || ek === 'arrowleft' || ek === 'arrowright')) {
         keys[ek] = true;
         e.preventDefault();
         return;
       }
+      if (isPossessOn() && ek === ' ') { e.preventDefault(); doJump(); return; }
+      if (isPossessOn() && (ek === 'e' || ek === 'enter')) { e.preventDefault(); interactPoss(); return; }
+      if (isAvatarOn() && ek === ' ' && isLifeMode()) { e.preventDefault(); toggleFly(); return; }
       if (ek === 'f' && isAvatarOn()) { toggleFly(); return; }
       if (ek === 'j' && isAvatarOn()) { doShockwave(); return; }
       if (e.key === 'Escape') {
@@ -707,7 +729,7 @@
     }
   }
   function minDistFor(level) {
-    if (level === 'planet') return isLifeMode() ? 1.05 : Math.max(1.30, planetDist() * 0.26);
+    if (level === 'planet') return isLifeMode() ? 1.012 : Math.max(1.12, planetDist() * 0.16);
     if (level === 'system') return fitDist(curSysR()) * 0.14;
     if (level === 'galaxy') return fitDist(3.4) * 0.20;
     return fitDist(13.0) * 0.42;
@@ -726,9 +748,18 @@
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
+  function lifePointerActive() { return VIEW.level === 'planet' && isLifeMode(); }
   function onDown(e) {
+    U.audio.init(); U.audio.resume();
+    // 터치에서는 합성 click이 뒤따라 카드 열림 직후 버튼을 잘못 누르지 않도록 차단
+    if (e.pointerType === 'touch' && e.cancelable) { try { e.preventDefault(); } catch (err) { } }
     try { canvas().setPointerCapture(e.pointerId); } catch (err) { }
-    if (isLifeMode() && e.pointerType === 'touch' && e.clientX < window.innerWidth * 0.5 && JOY.id === null) {
+    var p = pos(e);
+    var isTouch = e.pointerType === 'touch';
+    var role = 'drag';
+    if (isTouch && lifePointerActive() && JOY.id === null && e.clientX < window.innerWidth * 0.48) role = 'joy';
+    PTRS[e.pointerId] = { x: p.x, y: p.y, sx: e.clientX, sy: e.clientY, t: U.now(), type: e.pointerType || 'mouse', role: role, moved: 0 };
+    if (role === 'joy') {
       JOY.id = e.pointerId; JOY.bx = e.clientX; JOY.by = e.clientY; JOY.kx = 0; JOY.ky = 0;
       var je = $('#joy');
       if (je) {
@@ -738,15 +769,18 @@
       }
       return;
     }
-    ptrs[e.pointerId] = pos(e);
-    var n = Object.keys(ptrs).length;
-    if (n === 1) {
+    if (DRAG.id === null && !PINCH.a) {
+      DRAG.id = e.pointerId; DRAG.sx = e.clientX; DRAG.sy = e.clientY; DRAG.lx = p.x; DRAG.ly = p.y;
+      DRAG.moved = 0; DRAG.t = U.now(); DRAG.type = e.pointerType || 'mouse';
       dragging = true; moved = 0; downX = e.clientX; downY = e.clientY; downT = U.now();
-      if (VIEW.level === 'planet' && isBrush(STOP.power) && !isPossessOn()) paintAt(pos(e));
-    } else if (n === 2) {
-      dragging = false;
-      var k = Object.keys(ptrs);
-      pinchD = dist2(ptrs[k[0]], ptrs[k[1]]);
+      if (VIEW.level === 'planet' && isBrush(STOP.power) && !isPossessOn() && !isLifeMode()) paintAt(p);
+    } else {
+      var ids = Object.keys(PTRS).filter(function (id) { return PTRS[id].role === 'drag'; });
+      if (ids.length >= 2) {
+        var a = PTRS[ids[0]], b2 = PTRS[ids[1]];
+        PINCH.a = ids[0]; PINCH.b = ids[1]; PINCH.d = Math.hypot(a.x - b2.x, a.y - b2.y);
+        dragging = false; DRAG.id = null; moved = 0;
+      }
     }
   }
 
@@ -755,69 +789,84 @@
   function onMove(e) {
     if (JOY.id === e.pointerId) {
       var jdx = e.clientX - JOY.bx, jdy = e.clientY - JOY.by;
-      var jm = Math.hypot(jdx, jdy), jr = 44;
-      if (jm > jr) { jdx = jdx / jm * jr; jdy = jdy / jm * jr; }
-      JOY.kx = jdx / jr; JOY.ky = -jdy / jr;
-      var jk = $('#joyK'); if (jk) jk.style.transform = 'translate(' + jdx.toFixed(1) + 'px,' + jdy.toFixed(1) + 'px)';
-      return;
-    }
-    if (!ptrs[e.pointerId]) return;
-    var prev = ptrs[e.pointerId];
-    var p = pos(e);
-    ptrs[e.pointerId] = p;
-    var n = Object.keys(ptrs).length;
-    if (n >= 2) {
-      var k = Object.keys(ptrs);
-      var d = dist2(ptrs[k[0]], ptrs[k[1]]);
-      if (pinchD > 0) {
-        var ratio = pinchD / Math.max(1, d);
-        // 핀치 비율을 완만하게(0.45제곱) 반영해 살짝 벌려도 축소가 서서히
-        applyZoom(Math.pow(ratio, 0.45));
+      var jm = Math.hypot(jdx, jdy), jr = JOY.r || 48;
+      var raw = Math.min(1, jm / jr);
+      var mag = raw < 0.06 ? 0 : (raw - 0.06) / (1 - 0.06);
+      var knx = 0, kny = 0;
+      if (jm > 0.001) {
+        var ux = jdx / jm, uy = jdy / jm;
+        var cl = Math.min(1, jm / jr);
+        knx = ux * cl * (mag / Math.max(0.0001, raw));
+        kny = -uy * cl * (mag / Math.max(0.0001, raw));
+        if (jm > jr) { jdx = ux * jr; jdy = uy * jr; }
       }
-      pinchD = d;
+      JOY.kx = knx; JOY.ky = kny;
+      var jk = $('#joyK'); if (jk) jk.style.transform = 'translate(' + (jdx * 0.82).toFixed(1) + 'px,' + (jdy * 0.82).toFixed(1) + 'px)';
+      var recj = PTRS[e.pointerId]; if (recj) recj.moved = Math.max(recj.moved, Math.min(1, jm / jr));
       return;
     }
-    if (!dragging) return;
-    var dx = p.x - prev.x, dy = p.y - prev.y;
-    moved += Math.abs(dx) + Math.abs(dy);
+    var rec = PTRS[e.pointerId]; if (!rec) return;
+    var p = pos(e); rec.x = p.x; rec.y = p.y;
+    var ids = Object.keys(PTRS).filter(function (id) { return PTRS[id].role === 'drag'; });
+    if (ids.length >= 2) {
+      if (!PINCH.a || !PINCH.b || !PTRS[PINCH.a] || !PTRS[PINCH.b]) { PINCH.a = ids[0]; PINCH.b = ids[1]; PINCH.d = 0; }
+      var a = PTRS[PINCH.a], b2 = PTRS[PINCH.b];
+      var dd = dist2(a, b2);
+      if (PINCH.d > 0 && dd > 0) applyZoom(Math.pow(PINCH.d / Math.max(1, dd), 0.5));
+      PINCH.d = dd;
+      return;
+    }
+    if (DRAG.id !== e.pointerId) return;
+    var dx = p.x - DRAG.lx, dy = p.y - DRAG.ly;
+    DRAG.lx = p.x; DRAG.ly = p.y;
+    DRAG.moved = Math.max(DRAG.moved, Math.hypot(e.clientX - DRAG.sx, e.clientY - DRAG.sy));
+    moved = DRAG.moved;
     if (VIEW.level === 'planet') {
       if (isLifeMode()) {
-        TG.spin += dx * 0.0038;
-        TG.pitch = U.clamp(TG.pitch + dy * 0.0026, -1.18, 1.18);
-        if (moved > 3) LOOK.until = U.now() + 3500;
+        if (DRAG.moved > 3) {
+          ORB.yaw -= dx * 0.0060;
+          ORB.pitch = U.clamp(ORB.pitch + dy * 0.0042, -0.12, 1.15);
+          LOOK.until = U.now() + 300;
+        }
       } else {
-        // 표면이 손가락을 그대로 따라오도록: 확대 배율에 맞춰 회전량을 조절
         var fpx = ((R.h || window.innerHeight) / 2) / Math.tan(FOV / 2);
         var zk = U.clamp((TG.dist - 1) / fpx, 0.0004, 0.012);
         TG.spin += dx * zk;
         TG.pitch = U.clamp(TG.pitch + dy * zk * 0.92, -1.15, 1.15);
+        if (isBrush(STOP.power) && DRAG.moved > 2 && !isPossessOn()) paintAt(p);
       }
-      if (isBrush(STOP.power) && moved > 2 && !isPossessOn()) paintAt(p);
     } else {
       TG.yaw -= dx * 0.0055;
       TG.pitch = U.clamp(TG.pitch + dy * 0.0042, -1.25, 1.25);
     }
   }
 
-  function onUp(e) {
+  function endPointer(e, canceled) {
     if (JOY.id === e.pointerId) {
       JOY.id = null; JOY.kx = 0; JOY.ky = 0;
       var je = $('#joy'); if (je) je.classList.add('hide');
+      delete PTRS[e.pointerId];
       return;
     }
-    var wasDown = !!ptrs[e.pointerId];
-    delete ptrs[e.pointerId];
-    var n = Object.keys(ptrs).length;
-    if (n === 0) pinchD = 0;
-    if (!wasDown) return;
-    if (n >= 1) return;
-    var el = U.now() - downT;
-    if (el < 460 && moved < 12) {
-      var p = pos(e);
-      onTap(p.x, p.y);
+    var rec = PTRS[e.pointerId];
+    if (!rec) return;
+    var p = pos(e); rec.x = p.x; rec.y = p.y;
+    delete PTRS[e.pointerId];
+    if (DRAG.id === e.pointerId) {
+      var dur = U.now() - DRAG.t;
+      var dist = Math.hypot(e.clientX - DRAG.sx, e.clientY - DRAG.sy);
+      var touch = rec.type === 'touch' || e.pointerType === 'touch';
+      var thr = touch ? 18 : 9;
+      var maxDur = touch ? 680 : 520;
+      DRAG.id = null; dragging = false; moved = 0;
+      if (!canceled && dur < maxDur && dist < thr) onTap(p.x, p.y);
     }
-    dragging = false;
+    var ids = Object.keys(PTRS).filter(function (id) { return PTRS[id].role === 'drag'; });
+    if (ids.length < 2) { PINCH.a = null; PINCH.b = null; PINCH.d = 0; if (ids.length === 1 && DRAG.id === null) { var rem = PTRS[ids[0]]; DRAG.id = ids[0]; DRAG.sx = rem.sx; DRAG.sy = rem.sy; DRAG.lx = rem.x; DRAG.ly = rem.y; DRAG.moved = rem.moved || 0; DRAG.t = rem.t; DRAG.type = rem.type; dragging = true; } }
   }
+
+  function onUp(e) { endPointer(e, false); }
+  function onCancel(e) { endPointer(e, true); }
 
   function onWheel(e) {
     e.preventDefault();
@@ -867,11 +916,15 @@
     if (VIEW.level === 'planet') {
       var pk0 = pickAt(x, y);
       if (isPossessOn()) {
-        if (pk0 && pk0.kind === 'person') selectPerson(pk0.id);
+        interactPoss();
         return;
       }
       if (STOP.power === 'observe' && pk0 && pk0.kind === 'person') {
         selectPerson(pk0.id);
+        return;
+      }
+      if (!isLifeMode() && STOP.power === 'observe' && pk0 && pk0.kind === 'city') {
+        focusCiv(pk0.id);
         return;
       }
       var ll = pickLL(x, y);
@@ -926,6 +979,7 @@
   }
 
   /* ================= 시트 ================= */
+  var PERSON_CARD_OPEN_T = 0;
   var sheetTab = 'civ';
   function openSheet(tab) {
     sheetTab = tab || 'civ';
@@ -1043,6 +1097,7 @@
   }
 
   function selectPerson(id) {
+    PERSON_CARD_OPEN_T = U.now();
     var p = currentPlanet(); if (!p) return;
     var per = LIFE.personById(p, id);
     if (!per) return;
@@ -1079,6 +1134,10 @@
   function hideJoy() {
     JOY.id = null; JOY.kx = 0; JOY.ky = 0;
     var je = $('#joy'); if (je) je.classList.add('hide');
+    PTRS = {}; DRAG.id = null; PINCH.a = null; PINCH.b = null; PINCH.d = 0; dragging = false;
+  }
+  function showPossPad(on) {
+    var pp = $('#possPad'); if (pp) pp.classList.toggle('hide', !on);
   }
   function endLifeModes() {
     var p = currentPlanet();
@@ -1089,11 +1148,87 @@
     var gh = $('#godHud'), ph = $('#possHud');
     if (gh) gh.classList.add('hide');
     if (ph) ph.classList.add('hide');
+    showPossPad(false);
+    VIEW.focus = null;
     hideJoy();
     keys = {};
   }
 
-  function baseDistForSize(n) { return 1 + 0.24 * Math.pow(Math.max(1, n), 0.62); }
+  function baseDistForSize(n) {
+    var cd = 0.112 * Math.pow(Math.max(1, n), 0.52);
+    return 1 + cd / 1.25;
+  }
+  function lifeCamRange() {
+    var mn = Math.max(0.018, (minDistFor('planet') - 1) * 1.25);
+    var mx = Math.max(mn + 0.02, Math.min(0.9, (maxDistFor('planet') - 1) * 1.25));
+    return { mn: mn, mx: mx };
+  }
+  function syncLifeZoomUI() {
+    if (!isLifeMode()) return;
+    var r = lifeCamRange(), cd = Math.max(r.mn, Math.min(r.mx, (TG.dist - 1) * 1.25));
+    var val = Math.round(Math.log(cd / r.mn) / Math.log(r.mx / r.mn) * 100);
+    ['possZoom', 'godZoom'].forEach(function (idz) {
+      var zr = $('#' + idz);
+      if (zr && document.activeElement !== zr) zr.value = U.clamp(val, 0, 100);
+    });
+    var runBtn = $('#phRun'), pRun = $('#pbtnRun');
+    if (runBtn) runBtn.classList.toggle('on', !!ORB.run);
+    if (pRun) pRun.classList.toggle('on', !!ORB.run);
+  }
+  function setLifeZoomPreset(mode) {
+    if (!isLifeMode()) return;
+    var mn = minDistFor('planet');
+    var sz = isAvatarOn() ? (st.avatar.size || 1) : 1;
+    if (mode === 'near') {
+      var cd = isPossessOn() ? 0.042 : (0.062 + 0.022 * Math.pow(sz, 0.6));
+      TG.dist = Math.max(mn, 1 + cd / 1.25);
+    } else {
+      TG.dist = U.clamp(isPossessOn() ? 1.22 : 1.28 + 0.03 * Math.pow(sz, 0.55), mn, maxDist());
+    }
+    CAM.dist = TG.dist;
+    LOOK.until = U.now() + 300;
+    syncLifeZoomUI();
+    U.audio.play('tap');
+  }
+  function setLifeZoomFromSlider(f) {
+    if (!isLifeMode() || !(f >= 0)) return;
+    var r = lifeCamRange();
+    var cd = r.mn * Math.pow(r.mx / r.mn, U.clamp(f, 0, 1));
+    TG.dist = Math.min(maxDist(), 1 + cd / 1.25);
+    LOOK.until = U.now() + 300;
+    syncLifeZoomUI();
+  }
+  function toggleRun() {
+    ORB.run = !ORB.run;
+    syncLifeZoomUI();
+    toast(ORB.run ? '🏃 달리기 — 빠르게 이동합니다 (Shift)' : '🚶 걷기 — 천천히 이동합니다');
+    U.audio.play('tap');
+  }
+  function doJump() {
+    if (isPossessOn()) {
+      var p = currentPlanet(); if (!p) return;
+      var per = LIFE.personById(p, st.possess.personId); if (!per) return;
+      if ((per.jumpH || 0) > 0.0005) return;
+      per.jumpV = 0.125; per.jumpH = 0.0001;
+      U.audio.play('tap');
+      return;
+    }
+    if (isAvatarOn()) toggleFly();
+  }
+  function interactPoss() {
+    if (!isPossessOn()) return;
+    var p = currentPlanet(); if (!p) return;
+    var per = LIFE.personById(p, st.possess.personId); if (!per) return;
+    LIFE.ensurePlanet(st, p);
+    var people = p._people || [], found = false;
+    for (var i = 0; i < people.length; i++) {
+      var o = people[i];
+      if (o === per || o.down || o.mode === 'possess') continue;
+      var dl = o.lat - per.lat, dn = (o.lon - per.lon) * Math.cos(per.lat);
+      if (Math.sqrt(dl * dl + dn * dn) < 0.09) { found = true; break; }
+    }
+    doPossAct(found ? 'talk' : 'work');
+  }
 
   function enterGodMode() {
     var p = currentPlanet();
@@ -1120,9 +1255,10 @@
     document.body.classList.remove('mode-possess');
     document.body.classList.add('mode-god');
     var gh = $('#godHud'); if (gh) gh.classList.remove('hide');
-    updateGodHud();
-    followLatLon(lat, lon);
-    TG.dist = 1.24;
+    showPossPad(false);
+    ORB.yaw = 0.28; ORB.pitch = 0.30; ORB.run = false;
+    TG.dist = baseDistForSize(1); CAM.dist = TG.dist;
+    updateGodHud(); syncLifeZoomUI();
     LOOK.until = 0;
     toast('✨ 신의 모습이 드러났습니다 — 모두가 당신이 신임을 알아봅니다');
   }
@@ -1137,6 +1273,8 @@
     document.body.classList.remove('mode-god');
     var gh = $('#godHud'); if (gh) gh.classList.add('hide');
     hideJoy(); keys = {};
+    showPossPad(false); VIEW.focus = null;
+    followLatLon(av.lat, av.lon);
     TG.dist = planetDist();
     TG.pitch = U.clamp(av.lat, -0.6, 0.6);
     LOOK.until = 0;
@@ -1225,6 +1363,20 @@
 
   function enterPossess(per) {
     var p = currentPlanet(); if (!p || !per) return;
+    // 물속·건물 안·급경사에 서 있던 주민이면 가장 가까운 설 수 있는 땅으로 살짝 옮겨 준다
+    if (!canStandAt(st, p, per.lat, per.lon, false)) {
+      var snap = null;
+      var rrList = [0.004, 0.008, 0.014, 0.022, 0.032, 0.045, 0.06, 0.08];
+      for (var ri = 0; ri < rrList.length && !snap; ri++) {
+        for (var di = 0; di < 16; di++) {
+          var an = di / 16 * Math.PI * 2;
+          var la = U.clamp(per.lat + Math.sin(an) * rrList[ri], -1.42, 1.42);
+          var lo = normLon(per.lon + Math.cos(an) * rrList[ri] / Math.max(0.25, Math.cos(per.lat)));
+          if (canStandAt(st, p, la, lo, false)) { snap = { lat: la, lon: lo }; break; }
+        }
+      }
+      if (snap) { per.lat = snap.lat; per.lon = snap.lon; per.tLat = snap.lat; per.tLon = snap.lon; }
+    }
     LIFE.startPossess(st, p, per);
     st.flags = st.flags || {}; st.flags.poss = 1; if (per.isLeader) st.flags.leaderPoss = 1; checkAch();
     selectedPerson = per.id;
@@ -1234,14 +1386,16 @@
     document.body.classList.add('mode-possess');
     var gh = $('#godHud'); if (gh) gh.classList.add('hide');
     var ph = $('#possHud'); if (ph) ph.classList.remove('hide');
-    updatePossHud(true);
-    followLatLon(per.lat, per.lon);
-    TG.dist = 1.2;
+    showPossPad(true);
+    ORB.yaw = 0.34; ORB.pitch = 0.30; ORB.run = false;
+    per.jumpH = 0; per.jumpV = 0; per.moving = 0;
+    TG.dist = 1.052; CAM.dist = TG.dist;
+    updatePossHud(true); syncLifeZoomUI();
     LOOK.until = 0;
     U.audio.play('tap');
     toast('✨ ' + LIFE.personLabel(per) + ' — 이제 ' + per.name + '(으)로 살아갑니다');
     if (msgTimer) clearTimeout(msgTimer);
-    setMsg('💬 WASD/방향키·왼쪽 터치로 걷고, 오른쪽 드래그로 둘러보세요. 아래 버튼으로 행동하세요.');
+    setMsg('💬 WASD/방향키(카메라 기준)·Shift 달리기·Space 점프·E 상호작용 · 오른쪽 드래그로 시점 회전 · 버튼으로 행동하세요.');
   }
 
   function exitPossess() {
@@ -1251,8 +1405,10 @@
     selectedPerson = 0;
     document.body.classList.remove('mode-possess');
     var ph = $('#possHud'); if (ph) ph.classList.add('hide');
+    showPossPad(false);
     hideJoy(); keys = {};
     var per = p && info ? LIFE.personById(p, info.personId) : null;
+    if (per) { per.jumpH = 0; per.jumpV = 0; per.moving = 0; }
     if (info && info.fromGod && p && per) {
       var lat = per.lat, lon = per.lon;
       LIFE.startAvatar(st, p, lat, lon);
@@ -1261,14 +1417,16 @@
       document.body.classList.add('mode-god');
       var gh = $('#godHud'); if (gh) gh.classList.remove('hide');
       selectedCiv = per.civId;
-      updateGodHud();
-      followLatLon(lat, lon);
-      TG.dist = 1.24;
+      ORB.yaw = 0.28; ORB.pitch = 0.30; ORB.run = false;
+      TG.dist = baseDistForSize(1); CAM.dist = TG.dist;
+      updateGodHud(); syncLifeZoomUI();
       LOOK.until = 0;
       toast('✨ 신의 모습으로 돌아왔습니다');
     } else {
+      VIEW.focus = null;
+      if (per) followLatLon(per.lat, per.lon);
       TG.dist = planetDist();
-      TG.pitch = U.clamp(TG.pitch, -0.6, 0.6);
+      TG.pitch = U.clamp(per ? per.lat : TG.pitch, -0.6, 0.6);
       LOOK.until = 0;
       toast('🌌 신으로 돌아왔습니다');
     }
@@ -1312,6 +1470,7 @@
       var sbar = sb2.querySelector('.cdm');
       if (sbar) sbar.style.width = Math.min(100, (srem / (GOD_POW_CD.shock || 1)) * 100) + '%';
     }
+    syncLifeZoomUI();
   }
 
   function updatePossHud(force) {
@@ -1325,12 +1484,15 @@
     set('#phJob', per.isLeader ? '지도자' : ((LIFE.JOBS[per.job] || {}).name || '주민'));
     var dot = $('#phCivDot'); if (dot) { dot.style.background = (civ && civ.color) || '#8fd8ff'; }
     set('#phCiv', (civ && civ.name) || '무소속');
-    set('#phAct', per.mode === 'possess' && per.moveT !== undefined && per.moveT < 0.25 ? (per.isLeader ? '이동 중' : '걷는 중') : (per.isLeader ? '결단 대기' : '쉬는 중'));
+    var moving = per.moving > 0.000001;
+    var actTxt = (per.jumpH || 0) > 0.0005 ? '점프 중' : (moving ? (per._run ? '달리는 중' : '걷는 중') : (per.isLeader ? '결단 대기' : '쉬는 중'));
+    set('#phAct', actTxt);
     var hp = $('#phHp'); if (hp) hp.style.width = Math.max(0, Math.round(per.hp / per.hpMax * 100)) + '%';
     var md = $('#phMood'); if (md) md.style.width = Math.round(per.mood) + '%';
     set('#phMoney', Math.round(per.money).toLocaleString());
     $$('.ph-leader').forEach(function (b) { b.classList.toggle('hide', !per.isLeader); });
     $$('.ph-civ').forEach(function (b) { b.classList.toggle('hide', !!per.isLeader); });
+    syncLifeZoomUI();
   }
 
   function doPossAct(act) {
@@ -1352,10 +1514,64 @@
 
   /* ---------- 생명체 프레임 갱신 ---------- */
   function normLon(lon) { while (lon > Math.PI) lon -= U.TAU; while (lon < -Math.PI) lon += U.TAU; return lon; }
-  function moveOnSphere(obj, inp, d) {
-    obj.lat = U.clamp(obj.lat + inp.y * d, -1.42, 1.42);
-    obj.lon = normLon(obj.lon + inp.x * d / Math.max(0.22, Math.cos(obj.lat)));
+
+  function canStandAt(st, p, lat, lon, fly, skipBuilding) {
+    if (lat < -1.42 || lat > 1.42) return false;
+    if (fly) return true;
+    var surf = SIM.ensureSurface(p);
+    var sea = p.sea || 0;
+    var sd = SIM.sample(surf, lat, lon);
+    if (sea > 0.008 && sd.h < sea + 0.006) return false;
+    if (sd.h - sea > 0.80) return false;
+    var d = 0.0032, ca = Math.max(0.25, Math.cos(lat));
+    var hn = SIM.sample(surf, U.clamp(lat + d, -1.5, 1.5), lon).h;
+    var hs = SIM.sample(surf, U.clamp(lat - d, -1.5, 1.5), lon).h;
+    var he = SIM.sample(surf, lat, lon + d / ca).h;
+    var hw = SIM.sample(surf, lat, lon - d / ca).h;
+    var gN = (hn - hs) / (2 * d), gE = (he - hw) / (2 * d);
+    if (Math.sqrt(gN * gN + gE * gE) > 44) return false;
+    if (!skipBuilding && RC2D && RC2D.blockedAt && RC2D.blockedAt(st, p, lat, lon)) return false;
+    return true;
   }
+
+  function moveLife(ent, inp, dist, p, fly) {
+    var sy = Math.sin(ORB.yaw), cy = Math.cos(ORB.yaw);
+    var ce = -sy * inp.y + cy * inp.x;
+    var cn = cy * inp.y + sy * inp.x;
+    var lat0 = ent.lat, lon0 = ent.lon;
+    var movedTot = 0, lastE = 0, lastN = 0;
+    var steps = fly ? 1 : Math.max(1, Math.ceil(dist / 0.0022));
+    var sd = dist / steps;
+    for (var s = 0; s < steps; s++) {
+      var cLat = ent.lat, cLon = ent.lon;
+      var dLat = cn * sd;
+      var dLon = ce * sd / Math.max(0.22, Math.cos(cLat));
+      var latC = U.clamp(cLat + dLat, -1.42, 1.42), lonC = normLon(cLon + dLon);
+      var ok = false, nLat = cLat, nLon = cLon;
+      var inBld = (!fly && RC2D && RC2D.blockedAt) ? RC2D.blockedAt(st, p, cLat, cLon) : false;
+      if (canStandAt(st, p, latC, lonC, fly, inBld)) { ok = true; nLat = latC; nLon = lonC; }
+      else if (Math.abs(dLat) > 1e-7 && canStandAt(st, p, U.clamp(cLat + dLat, -1.42, 1.42), cLon, fly, inBld)) {
+        ok = true; nLat = U.clamp(cLat + dLat, -1.42, 1.42);
+      } else if (Math.abs(dLon) > 1e-7 && canStandAt(st, p, cLat, normLon(cLon + dLon), fly, inBld)) {
+        ok = true; nLon = normLon(cLon + dLon);
+      } else if (Math.abs(dLat) > 1e-7 && canStandAt(st, p, U.clamp(cLat + dLat * 0.45, -1.42, 1.42), cLon, fly, inBld)) {
+        ok = true; nLat = U.clamp(cLat + dLat * 0.45, -1.42, 1.42);
+      } else if (Math.abs(dLon) > 1e-7 && canStandAt(st, p, cLat, normLon(cLon + dLon * 0.45), fly, inBld)) {
+        ok = true; nLon = normLon(cLon + dLon * 0.45);
+      }
+      if (!ok) break;
+      var e = (nLon - cLon) * Math.cos(cLat), n = (nLat - cLat);
+      movedTot += Math.hypot(e, n);
+      lastE = e; lastN = n;
+      ent.lat = nLat; ent.lon = nLon;
+    }
+    if (movedTot > 1e-7) {
+      ent._faceYaw = Math.atan2(lastE, -lastN);
+      return { moved: movedTot, yaw: ent._faceYaw };
+    }
+    return { moved: 0, yaw: ent._faceYaw || 0 };
+  }
+
   function readInput() {
     var ix = 0, iy = 0;
     if (keys.a || keys.arrowleft) ix -= 1;
@@ -1367,22 +1583,28 @@
     if (m > 1) { ix /= m; iy /= m; m = 1; }
     return { x: ix, y: iy, m: m };
   }
+
   function updateLifeFrame(dts, now) {
     if (VIEW.level !== 'planet' || !VIEW.pid) return;
     var ref = SIM.planetRef(st, VIEW.pid);
     if (!ref) return;
     var p = ref.p;
-    if (p._people && p._people.length) LIFE.update(st, p, dts, now);
+    // 근접 3D 카메라에서는 주민이 화면을 너무 빠르게 지나가 클릭이 어렵지 않도록 보행 속도를 완만하게
+    var lifeDt = dts;
+    if (VIEW.dist < 1.16) lifeDt = dts * (isLifeMode() ? 0.62 : 0.42);
+    if (p._people && p._people.length) LIFE.update(st, p, lifeDt, now);
     var av = isAvatarOn() && st.avatar.planetId === p.id ? st.avatar : null;
     var pos = isPossessOn() && st.possess.planetId === p.id ? LIFE.personById(p, st.possess.personId) : null;
     var inp = readInput();
+    var run = !!keys.shift || !!ORB.run;
     if (av) {
       av.t = (av.t || 0) + dts;
       if (inp.m > 0.05) {
         LOOK.until = 0;
-        var sp = 0.105 * (av.flying ? 2.2 : 1) * (1 + Math.min(1.0, ((av.size || 1) - 1) * 0.07));
-        moveOnSphere(av, inp, sp * dts);
-        if ((av.size || 1) >= 3) {
+        var sp = (run ? 0.115 : 0.068) * (av.flying ? 2.2 : 1) * (1 + Math.min(1.0, ((av.size || 1) - 1) * 0.07));
+        var resA = moveLife(av, inp, sp * inp.m * dts, p, !!av.flying);
+        av.moving = resA.moved; av._run = run;
+        if (resA.moved > 1e-7 && (av.size || 1) >= 3) {
           av.stepT = (av.stepT || 0) + dts;
           var stepInt = Math.max(0.30, 0.62 - ((av.size || 1) - 3) * 0.02);
           if (av.stepT >= stepInt) {
@@ -1392,17 +1614,45 @@
             U.audio.play('boom');
           }
         }
-      }
-      if (LOOK.until < now) followLatLon(av.lat, av.lon);
+      } else { av.moving = 0; }
     } else if (pos) {
       if (inp.m > 0.05) {
         LOOK.until = 0;
-        moveOnSphere(pos, inp, 0.075 * dts);
-        pos.moveT = 0;
-      } else pos.moveT = (pos.moveT || 0) + dts;
-      if (LOOK.until < now) followLatLon(pos.lat, pos.lon);
+        var spP = run ? 0.072 : 0.038;
+        var resP = moveLife(pos, inp, spP * inp.m * dts, p, false);
+        pos.moving = resP.moved;
+        pos._run = run;
+        pos.moveT = resP.moved > 1e-7 ? 0 : (pos.moveT || 0) + dts;
+      } else {
+        pos.moving = 0;
+        pos.moveT = (pos.moveT || 0) + dts;
+      }
+      if ((pos.jumpH || 0) > 0 || (pos.jumpV || 0) > 0) {
+        pos.jumpV = (pos.jumpV || 0) - 0.58 * dts;
+        pos.jumpH = (pos.jumpH || 0) + pos.jumpV * dts;
+        if (pos.jumpH <= 0) { pos.jumpH = 0; pos.jumpV = 0; }
+      }
     }
   }
+
+  function syncFocus() {
+    if (VIEW.level === 'planet' && VIEW.pid && isLifeMode()) {
+      var ref = SIM.planetRef(st, VIEW.pid);
+      if (!ref) { VIEW.focus = null; return; }
+      var lat = 0, lon = 0, jumpH = 0, size = 1, fly = false;
+      if (isPossessOn() && st.possess.planetId === VIEW.pid) {
+        var per = LIFE.personById(ref.p, st.possess.personId);
+        if (per) { lat = per.lat; lon = per.lon; jumpH = per.jumpH || 0; }
+      } else if (isAvatarOn() && st.avatar.planetId === VIEW.pid) {
+        lat = st.avatar.lat; lon = st.avatar.lon; size = st.avatar.size || 1; fly = !!st.avatar.flying;
+        jumpH = fly ? 0.016 * Math.min(5, size) : 0;
+      }
+      VIEW.focus = { lat: lat, lon: lon, yaw: ORB.yaw, pitch: ORB.pitch, dist: TG.dist, jumpH: jumpH, size: size, fly: fly, mode: isPossessOn() ? 'possess' : 'god' };
+    } else if (VIEW.level === 'planet' && VIEW.pid && VIEW.dist < 2.15) {
+      VIEW.focus = { lat: U.clamp(VIEW.pitch, -1.32, 1.32), lon: normLon(-Math.PI / 2 - (VIEW.spin || 0)), yaw: 0, pitch: 0.22, dist: VIEW.dist, jumpH: 0, size: 1, fly: false, mode: 'orbit' };
+    } else VIEW.focus = null;
+  }
+
   function applyViewFx(dts) {
     // 시트(패널)가 열려 터치 화면을 가리면 행성 중심을 보이는 영역으로 옮긴다
     var off = 0;
@@ -1909,6 +2159,11 @@
       var rf = SIM.planetRef(st, VIEW.pid);
       if (rf) canGod = rf.p.civs.some(function (cid) { var cc = SIM.civ(st, cid); return cc && cc.alive; });
     }
+    if (!canGod && st.earthId) {
+      // 어느 화면에서든 한 번에 지구로 내려가 신 강림 (스토어 홍보 화면 4탭 경로용)
+      var erf = SIM.planetRef(st, st.earthId);
+      if (erf) canGod = erf.p.civs.some(function (cid) { var cc = SIM.civ(st, cid); return cc && cc.alive; });
+    }
     var presets = document.createElement('div');
     presets.className = 'jump-chips';
     function chip(icon, label, cls, fn) {
@@ -1918,8 +2173,15 @@
     var c1 = chip('☀', '태양계', '', function () { if (sol) { closeSheet(); enterSystem(sol.id); } }); c1.setAttribute('data-jump', 'sol');
     var c2 = chip('🌍', '지구', '', function () { if (st.earthId) { closeSheet(); enterPlanet(st.earthId); } }); c2.setAttribute('data-jump', 'earth');
     var c3 = chip('👑', '대표 문명', '', function () { var t = topCiv(st); if (t) focusCiv(t.id); }); c3.setAttribute('data-jump', 'topciv');
+    var onPlanetNow = VIEW.level === 'planet' && !!VIEW.pid;
     var c4 = chip('✨', canGod ? '신으로 내려가기' : '신으로 내려가기 · 행성에서', 'gold' + (canGod ? '' : ' no'), function () {
-      if (canGod) { closeSheet(); enterGodMode(); } else warn('행성에 착륙하면 신으로 내려갈 수 있습니다');
+      if (!canGod) { warn('행성에 착륙하면 신으로 내려갈 수 있습니다'); return; }
+      closeSheet();
+      if (onPlanetNow) { enterGodMode(); return; }
+      if (st.earthId) {
+        enterPlanet(st.earthId);
+        setTimeout(function () { if (VIEW.level === 'planet' && VIEW.pid && !isLifeMode()) enterGodMode(); }, 700);
+      }
     });
     c4.id = 'jumpGod'; c4.setAttribute('data-jump', 'god');
     box.appendChild(presets);
@@ -1985,6 +2247,7 @@
       }
     }
 
+    syncFocus();
     if (R.setView) R.setView(VIEW);
     try { R.render(st, VIEW, now / 1000, dts); } catch (e) { if (!frame._err) { frame._err = 1; console.error('render', e); } }
     applyViewFx(dts);
@@ -2006,6 +2269,7 @@
         if (jg) {
           var cang = false;
           if (VIEW.level === 'planet' && VIEW.pid) { var rj = SIM.planetRef(st, VIEW.pid); if (rj) cang = rj.p.civs.some(function (cid) { var cc = SIM.civ(st, cid); return cc && cc.alive; }); }
+          if (!cang && st.earthId) { var rej = SIM.planetRef(st, st.earthId); if (rej) cang = rej.p.civs.some(function (cid) { var cc = SIM.civ(st, cid); return cc && cc.alive; }); }
           jg.classList.toggle('no', !cang);
         }
       }
@@ -2033,7 +2297,8 @@
     toggleBookmark: toggleBookmark, isBookmarked: isBookmarked, bookmarks: function () { return bookmarks.slice(); },
     achList: achList, checkAch: checkAch, topCiv: topCiv, setLogFilter: function (f) { logFilter = f; },
     godCooldowns: function () { return { cd: GODCD, table: GOD_POW_CD }; },
-    state: function () { return { selectedCiv: selectedCiv, selectedPerson: selectedPerson, keys: keys, joy: JOY, lookUntil: LOOK.until }; },
-    picks: function () { return (useGL ? GL3D.screenPicks : RC2D.screenPicks) || []; }
+    state: function () { return { selectedCiv: selectedCiv, selectedPerson: selectedPerson, keys: keys, joy: JOY, orb: ORB, focus: VIEW.focus, lookUntil: LOOK.until }; },
+    picks: function () { return (useGL ? GL3D.screenPicks : RC2D.screenPicks) || []; },
+    interactPoss: interactPoss, doJump: doJump, toggleRun: toggleRun, setLifeZoomPreset: setLifeZoomPreset, setLifeZoomFromSlider: setLifeZoomFromSlider, canStandAt: canStandAt
   };
 })(window);

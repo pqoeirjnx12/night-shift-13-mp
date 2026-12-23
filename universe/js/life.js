@@ -152,6 +152,7 @@
       makePerson(st, p, c, anchor.lat, anchor.lon, rng, { leader: true });
       for (var k = 0; k < 5; k++) makePerson(st, p, c, anchor.lat, anchor.lon, rng, {});
     }
+    for (var pi = 0; pi < list.length; pi++) snapPersonToLand(p, list[pi]);
     return list;
   };
 
@@ -368,15 +369,31 @@
   };
 
   /* ================= 이동 도우미 ================= */
+  var _walkP = null;
+  function walkOK(lat, lon) {
+    if (!_walkP) return true;
+    if (lat < -1.42 || lat > 1.42) return false;
+    try {
+      var s = SIM.ensureSurface(_walkP);
+      var sd = SIM.sample(s, lat, lon);
+      if (_walkP.sea > 0.008 && sd.h < _walkP.sea + 0.006) return false;
+      return true;
+    } catch (e) { return true; }
+  }
   function stepTo(per, tLat, tLon, amount) {
     var dLat = tLat - per.lat;
     var dLon = wrapPi(tLon - per.lon) * Math.max(0.25, Math.cos(per.lat));
     var dist = Math.sqrt(dLat * dLat + dLon * dLon);
     if (dist < 1e-6) return true;
-    if (dist <= amount) { per.lat = tLat; per.lon = tLon; return true; }
-    per.lat = clamp(per.lat + dLat / dist * amount, -1.44, 1.44);
-    per.lon = wrapPi(per.lon + (dLon / Math.max(0.25, Math.cos(per.lat))) / dist * amount);
-    return false;
+    var nLat, nLon;
+    if (dist <= amount) { nLat = tLat; nLon = tLon; }
+    else {
+      nLat = clamp(per.lat + dLat / dist * amount, -1.44, 1.44);
+      nLon = wrapPi(per.lon + (dLon / Math.max(0.25, Math.cos(per.lat))) / dist * amount);
+    }
+    if (!walkOK(nLat, nLon) && walkOK(per.lat, per.lon)) return false;
+    per.lat = nLat; per.lon = nLon;
+    return dist <= amount;
   }
   function stepAway(per, fromLat, fromLon, amount) {
     var dLat = per.lat - fromLat;
@@ -385,8 +402,31 @@
     if (dist < 0.004) {
       dLat = Math.cos(per.phase); dLon = Math.sin(per.phase) * 0.7; dist = 1;
     }
-    per.lat = clamp(per.lat + dLat / dist * amount, -1.44, 1.44);
-    per.lon = wrapPi(per.lon + (dLon / Math.max(0.25, Math.cos(per.lat))) / dist * amount);
+    var nLat = clamp(per.lat + dLat / dist * amount, -1.44, 1.44);
+    var nLon = wrapPi(per.lon + (dLon / Math.max(0.25, Math.cos(per.lat))) / dist * amount);
+    if (!walkOK(nLat, nLon) && walkOK(per.lat, per.lon)) {
+      // 막히면 옆 방향으로 미끄러진다
+      var sxL = dLon / dist, syL = dLat / dist;
+      nLat = clamp(per.lat + (-syL) * amount, -1.44, 1.44);
+      nLon = wrapPi(per.lon + (sxL) / Math.max(0.25, Math.cos(per.lat)) * amount);
+      if (!walkOK(nLat, nLon)) return;
+    }
+    per.lat = nLat; per.lon = nLon;
+  }
+  function snapPersonToLand(p, per) {
+    if (!p || p.gas || !(p.sea > 0.008)) return;
+    var surf = SIM.ensureSurface(p), sea = p.sea;
+    function okLand(la, lo) { return SIM.sample(surf, la, lo).h > sea + 0.008; }
+    if (okLand(per.lat, per.lon)) return;
+    var rr = [0.004, 0.009, 0.016, 0.026, 0.04, 0.06, 0.085, 0.12, 0.17];
+    for (var k = 0; k < rr.length; k++) {
+      for (var a = 0; a < 16; a++) {
+        var an = a / 16 * Math.PI * 2;
+        var la = clamp(per.lat + Math.sin(an) * rr[k], -1.42, 1.42);
+        var lo = wrapPi(per.lon + Math.cos(an) * rr[k] / Math.max(0.25, Math.cos(per.lat)));
+        if (okLand(la, lo)) { per.lat = la; per.lon = lo; per.tLat = la; per.tLon = lo; per.homeLat = la; per.homeLon = lo; return; }
+      }
+    }
   }
 
   function nearestOther(p, per, maxD, filter) {
@@ -406,6 +446,7 @@
   L.update = function (st, p, dt, now) {
     if (!p || !p._people || !p._people.length) return;
     if (dt > 0.1) dt = 0.1;
+    _walkP = p;
     var people = p._people;
     var av = (st.avatar && st.avatar.on && st.avatar.planetId === p.id) ? st.avatar : null;
     var me = (st.possess && st.possess.on && st.possess.planetId === p.id) ? p._pmap[st.possess.personId] : null;

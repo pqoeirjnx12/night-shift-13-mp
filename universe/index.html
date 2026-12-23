@@ -26,7 +26,8 @@
     background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 42%,rgba(0,0,0,.55) 100%);
     z-index:1;}
   #ui{position:fixed;inset:0;z-index:5;pointer-events:none;}
-  .top,.crumbs,.obj,.tools,.zoom,.palw,.toast,.sheet,.modal,.crumb,.fabgod,.pauseov,.onboard,.cfm{pointer-events:auto;}
+  .obj,.sheet,.modal,.crumb,.fabgod,.pauseov,.onboard,.cfm,.speeds,.pal,.speciesrow,.tool,.zb{pointer-events:auto;}
+  button, .pw, .spc, .tab, .jchip, .nbtn, .gb, .pb, .ph-return, .pc-x, .onb-later, .cfm-act button, input[type=range]{touch-action:manipulation;}
   .plabel{pointer-events:none;}
 
   /* ---------- 상단 ---------- */
@@ -441,6 +442,44 @@
   body.mode-god .obj, body.mode-god .plabel, body.mode-possess .obj, body.mode-possess .plabel{display:none !important;}
   body.mode-possess .palw{display:none;}
 
+
+  /* ---------- 빙의 모바일 액션 패드 · 줌 ---------- */
+  .poss-pad{position:absolute;right:calc(var(--sar) + 8px);bottom:calc(var(--sab) + 10px);z-index:15;
+    display:flex;flex-direction:column;gap:7px;align-items:flex-end;pointer-events:none;}
+  .poss-pad .pp-btns{display:grid;grid-template-columns:repeat(3, 54px);gap:7px;pointer-events:none;}
+  .ppb{pointer-events:auto;width:54px;height:54px;border-radius:16px;border:1px solid rgba(233,197,131,.55);
+    background:rgba(10,15,32,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    color:#fff2d4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+    font-family:Pretendard,sans-serif;font-size:19px;line-height:1;cursor:pointer;
+    box-shadow:0 6px 18px rgba(0,0,0,.45);-webkit-user-select:none;user-select:none;}
+  .ppb span{font-size:8px;color:#c7d5ec;letter-spacing:-.01em;}
+  .ppb:active{transform:scale(.94);background:rgba(233,197,131,.28);}
+  .ppb.on{background:linear-gradient(180deg,rgba(233,197,131,.88),rgba(184,146,78,.82));color:#1a1408;border-color:#ffe6a0;}
+  .ppb.on span{color:#2a1e08;}
+  .ppb.gold{border-color:rgba(255,220,140,.9);box-shadow:0 0 16px rgba(233,197,131,.4),0 6px 18px rgba(0,0,0,.45);}
+  .ppb.exit{background:rgba(70,20,24,.78);border-color:rgba(255,150,130,.55);}
+  .pp-zoom{pointer-events:auto;display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:13px;
+    background:rgba(8,12,26,.78);border:1px solid rgba(233,197,131,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    font-size:11px;color:#ffe6a8;width:176px;}
+  .zr{flex:1;min-width:60px;height:22px;accent-color:#e9c583;background:transparent;cursor:pointer;touch-action:manipulation;}
+  .gh-zoomrow{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;}
+  .gh-zoomrow::-webkit-scrollbar{display:none;}
+  .ph-run.on{background:linear-gradient(180deg,rgba(233,197,131,.88),rgba(184,146,78,.82));color:#1a1408;border-color:#e9c583;}
+  body.mode-possess .fabgod{display:none !important;}
+  @media (min-width:900px){
+    .poss-pad{display:none !important;}
+  }
+  @media (max-width:899px){
+    body.mode-possess .zoom, body.mode-god .zoom{display:none;}
+  }
+  @media (max-height:560px) and (orientation:landscape){
+    .poss-pad{bottom:calc(var(--sab) + 7px);right:calc(var(--sar) + 8px);gap:5px;}
+    .poss-pad .pp-btns{grid-template-columns:repeat(3, 46px);gap:5px;}
+    .ppb{width:46px;height:46px;border-radius:13px;font-size:16px;}
+    .ppb span{font-size:7px;}
+    .pp-zoom{width:152px;padding:3px 8px;font-size:10px;}
+  }
+
   @media (max-width:899px){
     .plabel{left:calc(var(--sal) + 54px); right:calc(var(--sar) + 54px);}
     .plabel .nbtn{padding:4px 7px;}
@@ -560,7 +599,8 @@
       <button class="gb gsz" data-size="4">×4 거인</button>
       <button class="gb gsz" data-size="12">×12 초거대</button>
     </div>
-    <div class="gh-row gh-hintrow"><span class="gh-hint">WASD·왼쪽 터치로 이동 · 오른쪽 드래그로 시점 · F 비행 · J 충격파</span></div>
+    <div class="gh-row gh-zoomrow"><span class="gh-lab">확대</span><button class="gb" id="ghNear">🔍 근접</button><button class="gb" id="ghFar">🔭 원경</button><input class="zr" id="godZoom" type="range" min="0" max="100" value="72" aria-label="확대"></div>
+    <div class="gh-row gh-hintrow"><span class="gh-hint">WASD 이동 · Shift 달리기 · Space 비행/점프 · 오른쪽 드래그 시점 · F 비행 · J 충격파</span></div>
   </div>
 
   <!-- 빙의 HUD -->
@@ -587,6 +627,9 @@
       <button class="pb ph-leader hide" data-act="tax">💰 세금/복지</button>
       <button class="pb ph-leader hide" data-act="diplomacy">🤝 외교</button>
       <button class="pb ph-leader hide" data-act="war">⚔ 전쟁 선포</button>
+      <button class="pb ph-run" id="phRun">🏃 달리기</button>
+      <button class="pb" id="phNear">🔍 근접</button>
+      <button class="pb" id="phFar">🔭 원경</button>
     </div>
     <div class="ph-msg" id="phMsg"></div>
   </div>
@@ -606,6 +649,16 @@
 
   <!-- 모바일 동적 조이스틱 -->
   <div id="joy" class="hide"><div class="jb"></div><div class="jk" id="joyK"></div></div>
+  <div id="possPad" class="poss-pad hide">
+    <div class="pp-zoom"><span>🔍</span><input class="zr" id="possZoom" type="range" min="0" max="100" value="72" aria-label="빙의 확대"><span>🔭</span></div>
+    <div class="pp-btns">
+      <button class="ppb" id="pbtnRun" title="달리기">🏃<span>달리기</span></button>
+      <button class="ppb" id="pbtnJump" title="점프">⬆<span>점프</span></button>
+      <button class="ppb gold" id="pbtnAct" title="상호작용">💬<span>상호작용</span></button>
+      <button class="ppb" id="pbtnAtk" title="공격">⚔<span>공격</span></button>
+      <button class="ppb exit" id="pbtnExit" title="빙의 해제">⏏<span>해제</span></button>
+    </div>
+  </div>
 
   <!-- 신 강림 원탭 버튼 · 일시정지 표시 -->
   <button class="fabgod hide" id="fabGod">✨ 신 강림</button>
@@ -666,12 +719,12 @@
 </div>
 
 <script src="js/vendor/three.min.js"></script>
-<script src="js/util.js?v=9"></script>
-<script src="js/data.js?v=9"></script>
-<script src="js/sim.js?v=9"></script>
-<script src="js/life.js?v=9"></script>
-<script src="js/gl3d.js?v=9"></script>
-<script src="js/rc2d.js?v=9"></script>
-<script src="js/ui.js?v=9"></script>
+<script src="js/util.js?v=10"></script>
+<script src="js/data.js?v=10"></script>
+<script src="js/sim.js?v=10"></script>
+<script src="js/life.js?v=10"></script>
+<script src="js/gl3d.js?v=10"></script>
+<script src="js/rc2d.js?v=10"></script>
+<script src="js/ui.js?v=10"></script>
 </body>
 </html>
