@@ -253,9 +253,8 @@
   .gh-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap;}
   .gh-title{font-family:Hahmlet,serif;font-size:12px;color:var(--gold);letter-spacing:.08em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .gh-title span{font-family:Pretendard,sans-serif;font-size:9px;color:#a9b8d2;letter-spacing:0;margin-left:4px;}
-  .gh-acts{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:1px;}
-  .gh-acts::-webkit-scrollbar{display:none;}
-  .gh-sizes{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;}
+  .gh-acts{flex-wrap:wrap;overflow:visible;padding-bottom:1px;}
+  .gh-sizes{flex-wrap:wrap;overflow:visible;}
   .gh-lab{font-size:9px;color:var(--dim);}
   .gb{flex:0 0 auto;position:relative;overflow:hidden;font-size:10px;font-weight:600;padding:6px 9px;min-height:32px;border-radius:9px;border:1px solid rgba(255,255,255,.14);
     background:rgba(255,255,255,.06);color:#e6eeff;cursor:pointer;font-family:Pretendard,sans-serif;white-space:nowrap;}
@@ -277,6 +276,38 @@
   body.mode-god .tools, body.mode-possess .tools{display:none;}
   body.mode-god .crumbs, body.mode-possess .crumbs{display:none;}
   body.sheet-open .tools, body.sheet-open .zoom{display:none;}
+
+  /* ---------- v11 원탭 진입 배지 · 사람 컴팩트 액션 바 · 시점 버튼 ---------- */
+  .ebadge{position:absolute;left:50%;top:calc(var(--sat) + 78px);transform:translateX(-50%);z-index:13;
+    display:flex;align-items:center;gap:6px;max-width:calc(100vw - 20px);
+    padding:5px 8px 5px 10px;border-radius:13px;background:rgba(8,12,26,.86);border:1px solid var(--line);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(0,0,0,.5);
+    pointer-events:auto;white-space:nowrap;}
+  .ebadge .eb-dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto;box-shadow:0 0 8px currentColor;}
+  .ebadge .eb-name{font-size:11.5px;font-weight:700;color:#f2f6ff;overflow:hidden;text-overflow:ellipsis;max-width:38vw;}
+  .ebadge .eb-sub{font-size:9px;color:#9fb0cc;overflow:hidden;text-overflow:ellipsis;}
+  .ebadge .eb-btn{flex:0 0 auto;font-size:10px;font-weight:600;padding:6px 9px;min-height:32px;border-radius:9px;
+    border:1px solid rgba(233,197,131,.5);background:rgba(233,197,131,.14);color:#ffe6a8;cursor:pointer;font-family:Pretendard,sans-serif;white-space:nowrap;}
+  .ebadge .eb-btn.back{border-color:rgba(127,230,255,.5);background:rgba(127,230,255,.12);color:#c8f2ff;}
+  .ebadge .eb-btn:active{background:rgba(233,197,131,.3);}
+  .pbar{position:absolute;left:50%;bottom:calc(var(--sab) + 150px);transform:translateX(-50%);z-index:14;
+    display:flex;align-items:center;gap:5px;max-width:calc(100vw - 16px);padding:6px 8px;border-radius:14px;
+    background:rgba(8,12,26,.9);border:1px solid var(--line);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    box-shadow:0 10px 28px rgba(0,0,0,.55);pointer-events:auto;white-space:nowrap;}
+  .pbar .pb-name{font-size:11.5px;font-weight:700;color:#fff3d8;overflow:hidden;text-overflow:ellipsis;max-width:26vw;padding:0 2px;}
+  .pbar .pbb{flex:0 0 auto;font-size:10.5px;font-weight:700;padding:7px 10px;min-height:34px;border-radius:10px;
+    border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#e6eeff;cursor:pointer;font-family:Pretendard,sans-serif;white-space:nowrap;}
+  .pbar .pbb.gold{border-color:rgba(233,197,131,.75);background:linear-gradient(180deg,rgba(233,197,131,.85),rgba(184,146,78,.82));color:#1a1408;}
+  .pbar .pbb.pbb-x{padding:7px 9px;color:#9fb0cc;}
+  .pbar .pbb:active{transform:scale(.96);}
+  .cambtn{position:absolute;right:calc(var(--sar) + 8px);bottom:calc(var(--sab) + 152px);z-index:12;
+    padding:8px 11px;min-height:38px;border-radius:11px;border:1px solid rgba(233,197,131,.55);
+    background:rgba(8,12,26,.86);color:#ffe6a8;font-size:11px;font-weight:700;font-family:Pretendard,sans-serif;
+    cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.45);}
+  .cambtn:active{background:rgba(233,197,131,.25);}
+  body.mode-god .cambtn, body.mode-possess .cambtn{display:none;}
+  @media (min-width:900px){ .cambtn{bottom:auto;top:calc(var(--sat) + 268px);} }
+  @media (max-width:899px){ .pbar{bottom:calc(var(--sab) + 128px);} .pbar .pbb{padding:7px 8px;font-size:10px;} }
 
   /* ---------- 빠른 이동 · 업적 · 연대기 ---------- */
   .jump-search{width:100%;padding:10px 12px;border-radius:11px;border:1px solid rgba(233,197,131,.35);
@@ -384,8 +415,8 @@
   .ph-b i{display:inline-block;width:44px;height:5px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;}
   .ph-b i b{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#ff7a8a,#ffb36a);width:100%;}
   .ph-b i b.blue{background:linear-gradient(90deg,#7fe6ff,#a98bff);}
-  .ph-acts{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px;}
-  .ph-acts::-webkit-scrollbar{display:none;}
+  .ph-acts{display:flex;gap:5px;flex-wrap:wrap;overflow:visible;padding-bottom:1px;}
+  @media (max-width:420px){ .ph-acts .pb{padding:6px 8px;font-size:9.5px;min-height:32px;} }
   .pb{flex:0 0 auto;font-size:10px;font-weight:600;padding:7px 9px;min-height:34px;border-radius:9px;border:1px solid rgba(255,255,255,.14);
     background:rgba(255,255,255,.06);color:#e6eeff;cursor:pointer;font-family:Pretendard,sans-serif;white-space:nowrap;}
   .pb:active{background:rgba(233,197,131,.2);}
@@ -462,8 +493,8 @@
     background:rgba(8,12,26,.78);border:1px solid rgba(233,197,131,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
     font-size:11px;color:#ffe6a8;width:176px;}
   .zr{flex:1;min-width:60px;height:22px;accent-color:#e9c583;background:transparent;cursor:pointer;touch-action:manipulation;}
-  .gh-zoomrow{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;}
-  .gh-zoomrow::-webkit-scrollbar{display:none;}
+  .gh-zoomrow{flex-wrap:wrap;overflow:visible;row-gap:5px;}
+  .gh-zoomrow .zr{flex:1 1 110px;min-width:96px;}
   .ph-run.on{background:linear-gradient(180deg,rgba(233,197,131,.88),rgba(184,146,78,.82));color:#1a1408;border-color:#e9c583;}
   body.mode-possess .fabgod{display:none !important;}
   @media (min-width:900px){
@@ -599,7 +630,7 @@
       <button class="gb gsz" data-size="4">×4 거인</button>
       <button class="gb gsz" data-size="12">×12 초거대</button>
     </div>
-    <div class="gh-row gh-zoomrow"><span class="gh-lab">확대</span><button class="gb" id="ghNear">🔍 근접</button><button class="gb" id="ghFar">🔭 원경</button><input class="zr" id="godZoom" type="range" min="0" max="100" value="72" aria-label="확대"></div>
+    <div class="gh-row gh-zoomrow"><span class="gh-lab">확대</span><button class="gb" id="ghNear">🔍 근접</button><button class="gb" id="ghFar">🔭 원경</button><button class="gb" id="ghView">🔄 시점</button><input class="zr" id="godZoom" type="range" min="0" max="100" value="72" aria-label="확대"></div>
     <div class="gh-row gh-hintrow"><span class="gh-hint">WASD 이동 · Shift 달리기 · Space 비행/점프 · 오른쪽 드래그 시점 · F 비행 · J 충격파</span></div>
   </div>
 
@@ -630,9 +661,25 @@
       <button class="pb ph-run" id="phRun">🏃 달리기</button>
       <button class="pb" id="phNear">🔍 근접</button>
       <button class="pb" id="phFar">🔭 원경</button>
+      <button class="pb" id="phView">🔄 시점</button>
     </div>
     <div class="ph-msg" id="phMsg"></div>
   </div>
+
+  <!-- v11 원탭 진입 배지 · 사람 컴팩트 액션 바 · 행성 근접 시점 버튼 -->
+  <div class="ebadge hide" id="enterBadge">
+    <i class="eb-dot" id="ebDot"></i><span class="eb-name" id="ebName"></span><span class="eb-sub" id="ebSub"></span>
+    <button class="eb-btn" id="ebInfo">ⓘ 상세</button>
+    <button class="eb-btn back" id="ebBack">← 항성계로</button>
+  </div>
+  <div class="pbar hide" id="personBar">
+    <span class="pb-name" id="pbName"></span>
+    <button class="pbb gold" id="pbPoss">👁 빙의</button>
+    <button class="pbb" id="pbTalk">💬 대화</button>
+    <button class="pbb" id="pbInfo">ⓘ 상세</button>
+    <button class="pbb pbb-x" id="pbX">✕</button>
+  </div>
+  <button class="cambtn hide" id="camBtn">🔄 시점</button>
 
   <!-- 주민 프로필 카드 -->
   <div class="pcard hide" id="personCard">
@@ -719,12 +766,12 @@
 </div>
 
 <script src="js/vendor/three.min.js"></script>
-<script src="js/util.js?v=10"></script>
-<script src="js/data.js?v=10"></script>
-<script src="js/sim.js?v=10"></script>
-<script src="js/life.js?v=10"></script>
-<script src="js/gl3d.js?v=10"></script>
-<script src="js/rc2d.js?v=10"></script>
-<script src="js/ui.js?v=10"></script>
+<script src="js/util.js?v=11"></script>
+<script src="js/data.js?v=11"></script>
+<script src="js/sim.js?v=11"></script>
+<script src="js/life.js?v=11"></script>
+<script src="js/gl3d.js?v=11"></script>
+<script src="js/rc2d.js?v=11"></script>
+<script src="js/ui.js?v=11"></script>
 </body>
 </html>

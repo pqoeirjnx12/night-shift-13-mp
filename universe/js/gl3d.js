@@ -27,6 +27,35 @@
     } catch (e) { }
     return r + 0.0016;
   }
+  /* v11 대도시·인물 스케일 (rc2d.js와 동일한 식) */
+  var CITY_RC_BASE = 0.030, CITY_RC_SIZE = 0.030, STORY_RC = 0.07, PERSON_H_RC = 0.075, HK_CITY = 0.86;
+  function cityRcOf(size) { return CITY_RC_BASE + U.clamp(size === undefined ? 0.4 : size, 0.25, 1.25) * CITY_RC_SIZE; }
+  function cityRcAt(st, p, lat, lon) {
+    var best = 0.045, bd = 9;
+    if (!p || !p.civs) return best;
+    for (var i = 0; i < p.civs.length; i++) {
+      var cv = SIM.civ(st, p.civs[i]);
+      if (!cv || !cv.alive) continue;
+      var cs = cv.cities || [];
+      for (var k = 0; k < cs.length; k++) {
+        var d = Math.sin(lat) * Math.sin(cs[k].lat) + Math.cos(lat) * Math.cos(cs[k].lat) * Math.cos(lon - cs[k].lon);
+        var ang = Math.acos(U.clamp(d, -1, 1));
+        if (ang < bd) { bd = ang; best = cityRcOf(cs[k].size); }
+      }
+    }
+    return best;
+  }
+  function makeElevFn(n, east, south, rc, relC, surf, sea, safeCoast) {
+    return function (u, v) {
+      var curv = -0.5 * (u * u + v * v) * rc * rc; // 행성 곡률 보정
+      if (!safeCoast) return curv;
+      var tx = n.x + east.x * (u * rc) + south.x * (v * rc), ty = n.y + east.y * (u * rc) + south.y * (v * rc), tz = n.z + east.z * (u * rc) + south.z * (v * rc);
+      var tl = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1;
+      var sd = SIM.sample(surf, Math.asin(U.clamp(ty / tl, -1, 1)), Math.atan2(-tz / tl, tx / tl));
+      var e = (Math.max(0, sd.h - sea) - relC) * 0.048 * 0.88;
+      return U.clamp(e, -0.0032, 0.0075) + curv;
+    };
+  }
   function figureTex(color, opts) {
     var key = color + '|' + (opts.avatar ? 'A' : (opts.leader ? 'L' : opts.job));
     if (LC.person[key]) return LC.person[key];
@@ -1640,6 +1669,236 @@
     }
   }
 
+  /* ================= v11 대도시 레이아웃 → 3D 메시 (rc2d.cityLayout 공유) =================
+     격자 도로·횡단보도·광장·공원·고층 빌딩·옥상 설비·간판·신호등·가로등·나무·분수까지
+     rc2d와 똑같은 도시 배치(L)를 그대로 3D로 세운다 → 2D/3D 충돌(blockedAt) 일치. */
+  function c255(c) { return [c[0] / 255, c[1] / 255, c[2] / 255]; }
+  function b3winLit(cx, baseY, cz, sx, sy, sz, winCol, cols, rows, seed, litP) {
+    var hx = sx / 2, hz = sz / 2;
+    var startY = baseY + sy * 0.12, spanY = sy * 0.80;
+    var wh = spanY / rows * 0.44, wf = 0.52;
+    var faces = [
+      { a: [hx, hz], b: [-hx, hz], n: [0, 1] },
+      { a: [hx, -hz], b: [hx, hz], n: [1, 0] }
+    ];
+    var off = 0.006 * Math.min(sx, sz) + 0.00002;
+    for (var f = 0; f < faces.length; f++) {
+      var fc = faces[f];
+      for (var r = 0; r < rows; r++) {
+        for (var c = 0; c < cols; c++) {
+          var hv = ((seed * 31 + f * 17 + r * 13 + c * 7 + 3) % 100) / 100;
+          if (hv > litP) continue;
+          var mult = 0.80 + 0.20 * hv;
+          var cc = [Math.min(1, winCol[0] * mult), Math.min(1, winCol[1] * mult), Math.min(1, winCol[2] * mult)];
+          var t0 = (c + (1 - wf) / 2) / cols, t1 = (c + (1 + wf) / 2) / cols;
+          var x0 = fc.a[0] + (fc.b[0] - fc.a[0]) * t0, z0 = fc.a[1] + (fc.b[1] - fc.a[1]) * t0;
+          var x1 = fc.a[0] + (fc.b[0] - fc.a[0]) * t1, z1 = fc.a[1] + (fc.b[1] - fc.a[1]) * t1;
+          var ox = fc.n[0] * off, oz = fc.n[1] * off;
+          var ya = startY + (r / rows) * spanY, yb = ya + wh;
+          B3.rgb = cc;
+          b3push(cx + x0 + ox, ya, cz + z0 + oz); b3push(cx + x1 + ox, ya, cz + z1 + oz); b3push(cx + x1 + ox, yb, cz + z1 + oz);
+          b3push(cx + x0 + ox, ya, cz + z0 + oz); b3push(cx + x1 + ox, yb, cz + z1 + oz); b3push(cx + x0 + ox, yb, cz + z0 + oz);
+        }
+      }
+    }
+  }
+
+  function buildLayoutCity3D(L, rc, rng, footOK, gy) {
+    var HK = 0.86, stage = L.stage;
+    b3reset([0.8, 0.8, 0.8]);
+    var yBase = 0.006 * rc; // 도로 바닥 두께(인물 키 0.075rc의 8%)
+    var gi2, g, pi, p;
+    // ---- 지면: 도로·표식·광장·공원·순환도로·철도 ----
+    for (gi2 = 0; gi2 < L.grounds.length; gi2++) {
+      g = L.grounds[gi2];
+      if (g.k === 'road') {
+        var isP = g.kind === 'plasma';
+        var base = isP ? [0.055, 0.08, 0.16] : [0.235, 0.245, 0.275];
+        var edgeC = isP ? c255(g.glow) : [0.13, 0.14, 0.17];
+        var dashC = isP ? c255(g.glow) : [0.95, 0.86, 0.45];
+        for (var sg = 0; sg < g.pts.length - 1; sg++) {
+          var a0 = g.pts[sg], a1 = g.pts[sg + 1];
+          var du = a1[0] - a0[0], dv = a1[1] - a0[1];
+          var vertical = Math.abs(dv) >= Math.abs(du);
+          var lenN = Math.hypot(du, dv) || 0.001;
+          var NS = 6;
+          for (var q = 0; q < NS; q++) {
+            var t0 = q / NS, t1 = (q + 1) / NS;
+            var mu = a0[0] + du * (t0 + t1) / 2, mv = a0[1] + dv * (t0 + t1) / 2;
+            if (!footOK(mu, mv, g.w * 0.4, g.w * 0.4)) continue;
+            var cx = mu * rc, cz = mv * rc, y = gy(mu, mv) + yBase;
+            var segL = (lenN / NS) * rc + rc * 0.0004;
+            if (vertical) {
+              b3quad(cx, y, cz, g.w * 1.16 * rc, segL, edgeC, 0);
+              b3quad(cx, y + yBase * 0.14, cz, g.w * rc, segL, base, 0);
+              if (q % 2 === 0) b3quad(cx, y + yBase * 0.30, cz, g.w * 0.115 * rc, segL * 0.6, dashC, 0);
+            } else {
+              b3quad(cx, y, cz, segL, g.w * 1.16 * rc, edgeC, 0);
+              b3quad(cx, y + yBase * 0.14, cz, segL, g.w * rc, base, 0);
+              if (q % 2 === 0) b3quad(cx, y + yBase * 0.30, cz, segL * 0.6, g.w * 0.115 * rc, dashC, 0);
+            }
+          }
+        }
+      } else if (g.k === 'strip') {
+        if (!footOK(g.u, g.v, g.w, g.d)) continue;
+        b3quad(g.u * rc, gy(g.u, g.v) + yBase * 1.35, g.v * rc, g.w * rc, g.d * rc, c255(g.col || [236, 240, 246]), 0);
+      } else if (g.k === 'plaza') {
+        b3disc(g.u * rc, gy(g.u, g.v) + yBase * 1.05, g.v * rc, g.r * rc, c255(g.col), 20);
+        b3disc(g.u * rc, gy(g.u, g.v) + yBase * 1.2, g.v * rc, g.r * 0.66 * rc, c255(g.col).map(function (x) { return x * 1.07; }), 18);
+      } else if (g.k === 'park') {
+        b3disc(g.u * rc, gy(g.u, g.v) + yBase * 1.05, g.v * rc, g.r * rc, [0.22, 0.48, 0.25], 18);
+        b3disc(g.u * rc, gy(g.u + g.r * 0.15, g.v + g.r * 0.12) + yBase * 1.2, g.v * rc + g.r * 0.11 * rc, g.r * 0.34 * rc, [0.30, 0.62, 0.78], 14);
+        for (var ptk = 0; ptk < 5; ptk++) {
+          var pa = ptk * 1.25 + 0.3, prr = g.r * (0.45 + (ptk % 3) * 0.16);
+          var tx = g.u + Math.cos(pa) * prr, tz = g.v + Math.sin(pa) * prr * 0.85;
+          var ty = gy(tx, tz) + yBase;
+          b3cyl(tx * rc, ty, tz * rc, rc * 0.008, rc * 0.035, [0.26, 0.18, 0.11], 5);
+          b3cone(tx * rc, ty + rc * 0.030, tz * rc, rc * 0.028, rc * 0.070, [0.16, 0.46, 0.22], 6);
+        }
+      } else if (g.k === 'ringroad') {
+        var R0 = g.r, segs = 36, rgc = c255(g.glow);
+        for (var rs = 0; rs < segs; rs++) {
+          var aa = rs / segs * U.TAU, ab = (rs + 1) / segs * U.TAU;
+          var x0 = Math.cos(aa) * R0 * rc, z0 = Math.sin(aa) * R0 * rc, x1 = Math.cos(ab) * R0 * rc, z1 = Math.sin(ab) * R0 * rc;
+          var dxr = x1 - x0, dzr = z1 - z0, dlr = Math.hypot(dxr, dzr) || 1;
+          var wN = R0 * 0.045 * rc;
+          var nx2 = dzr / dlr * wN, nz2 = -dxr / dlr * wN;
+          var yR = gy(Math.cos(aa) * R0, Math.sin(aa) * R0) + yBase * 1.1;
+          b3quadPts([x0 + nx2, yR, z0 + nz2], [x1 + nx2, yR, z1 + nz2], [x1 - nx2, yR, z1 - nz2], [x0 - nx2, yR, z0 - nz2], [0.05, 0.07, 0.15]);
+          b3quadPts([x0 + nx2 * 0.22, yR + yBase * 0.15, z0 + nz2 * 0.22], [x1 + nx2 * 0.22, yR + yBase * 0.15, z1 + nz2 * 0.22], [x1 - nx2 * 0.22, yR + yBase * 0.15, z1 - nz2 * 0.22], [x0 - nx2 * 0.22, yR + yBase * 0.15, z0 - nz2 * 0.22], rgc);
+        }
+      } else if (g.k === 'rail') {
+        var yRl = gy(0, g.v) + yBase * 0.95, rl = Math.abs(g.u1 - g.u0) * rc, rcx = (g.u0 + g.u1) / 2 * rc;
+        b3quad(rcx, yRl, g.v * rc, rl, 0.10 * rc, [0.40, 0.36, 0.32], 0);
+        b3quad(rcx, yRl + yBase * 0.12, g.v * rc, rl, 0.065 * rc, [0.27, 0.25, 0.23], 0);
+        b3quad(rcx, yRl + yBase * 0.30, g.v * rc - 0.021 * rc, rl, 0.013 * rc, [0.72, 0.76, 0.82], 0);
+        b3quad(rcx, yRl + yBase * 0.30, g.v * rc + 0.021 * rc, rl, 0.013 * rc, [0.72, 0.76, 0.82], 0);
+      }
+    }
+    // ---- 건물과 소품 ----
+    for (pi = 0; pi < L.props.length; pi++) {
+      p = L.props[pi];
+      var pu = p.u * rc, pv = p.v * rc;
+      var pBy = gy(p.u, p.v) + yBase * 0.9;
+      switch (p.k) {
+        case 'bld': {
+          if (!footOK(p.u, p.v, p.w, p.d)) break;
+          var w = p.w * rc, d = p.d * rc, h = p.h * rc * HK;
+          b3box(pu, pBy, pv, w, h, d, c255(p.wc), 0);
+          var winC = stage >= 5 ? c255(p.neon || [140, 235, 255]) : (p.winCol ? c255(p.winCol) : [1.0, 0.86, 0.52]);
+          var cols = Math.max(2, Math.min(3, Math.round(p.w / 0.070)));
+          var rows = Math.max(1, Math.min(7, Math.round(p.h / 0.11)));
+          b3winLit(pu, pBy, pv, w, h, d, winC, cols, rows, p.seed || 1, p.lit === undefined ? 0.5 : p.lit);
+          if (p.roof) for (var rfi = 0; rfi < p.roof.length; rfi++) {
+            var rf = p.roof[rfi];
+            b3box(pu + rf.du * rc, pBy + h, pv + rf.dv * rc, rf.w * rc, rf.h * rc * HK, rf.d * rc, c255(rf.c), 0);
+          }
+          if (p.neon) b3box(pu, pBy + h - 0.022 * rc, pv, w * 1.02, 0.020 * rc, d * 1.02, c255(p.neon).map(function (x) { return x * 0.88; }), 0);
+          if (p.spire) {
+            b3box(pu, pBy + h, pv, 0.030 * rc, p.spire * rc * HK * 0.62, 0.030 * rc, c255(p.wc), 0);
+            b3box(pu, pBy + h + p.spire * rc * HK * 0.62, pv, 0.016 * rc, p.spire * rc * HK * 0.38, 0.016 * rc, p.neon ? c255(p.neon) : [1.0, 0.34, 0.30], 0);
+          }
+          break;
+        }
+        case 'tower': {
+          if (!footOK(p.u, p.v, p.w, p.d)) break;
+          b3box(pu, pBy, pv, p.w * rc, p.h * rc * HK, p.d * rc, c255(p.c || [160, 154, 144]), 0);
+          if (p.rt === 2) b3cone(pu, pBy + p.h * rc * HK, pv, p.w * rc * 0.62, p.w * rc * 0.7, c255(p.rc || [90, 96, 112]), 4);
+          break;
+        }
+        case 'factory': {
+          if (!footOK(p.u, p.v, p.w, p.d)) break;
+          var fw = p.w * rc, fd = p.d * rc, fh = p.h * rc * HK;
+          b3box(pu, pBy, pv, fw, fh, fd, [0.62, 0.36, 0.27], 0);
+          b3prism(pu, pBy + fh, pv, fw, fd, 0.05 * rc, [0.36, 0.33, 0.34]);
+          b3winLit(pu, pBy, pv, fw, fh, fd, [1.0, 0.84, 0.50], 3, 2, p.seed || 1, 0.55);
+          var chs = p.ch || [[0.36, 0.26]];
+          for (var ci3 = 0; ci3 < chs.length; ci3++) {
+            var chH = (chs[ci3][0] || 0.28) * rc;
+            b3cyl(pu + (ci3 === 0 ? -0.22 : 0.18) * fw, pBy + fh, pv + fd * 0.08, 0.034 * rc, chH, [0.41, 0.37, 0.36], 7, 0.026 * rc);
+          }
+          break;
+        }
+        case 'clocktower': {
+          if (!footOK(p.u, p.v, p.w, p.d)) break;
+          var cw2 = p.w * rc, ch2 = p.h * rc * HK;
+          b3box(pu, pBy, pv, cw2, ch2, cw2, [0.56, 0.34, 0.26], 0);
+          b3cone(pu, pBy + ch2, pv, cw2 * 0.68, cw2 * 0.85, [0.25, 0.28, 0.36], 4);
+          b3box(pu, pBy + ch2, pv, cw2 * 0.08, p.spire * rc * HK, cw2 * 0.08, [0.82, 0.86, 0.92], 0);
+          break;
+        }
+        case 'landmark': {
+          if (!footOK(p.u, p.v, 0.16, 0.16)) break;
+          var lh = p.h * rc * HK;
+          for (var sg2 = 0; sg2 < 3; sg2++) {
+            var ww3 = (0.135 - sg2 * 0.030) * rc, h0l = lh * sg2 / 3, h1l = lh * (sg2 + 1) / 3;
+            b3box(pu, pBy + h0l, pv, ww3, h1l - h0l, ww3 * 0.9, c255(p.c), 0);
+            b3winLit(pu, pBy + h0l, pv, ww3, h1l - h0l, ww3 * 0.9, [0.55, 0.90, 1.0], 2, 4, (p.seed || 1) + sg2, 0.75);
+          }
+          b3cyl(pu, pBy + lh, pv, 0.012 * rc, 0.30 * rc, [0.72, 0.78, 0.86], 5, 0.004 * rc);
+          b3box(pu, pBy + lh + 0.26 * rc, pv, 0.05 * rc, 0.05 * rc, 0.05 * rc, [0.55, 0.95, 1.0], 0);
+          b3disc(pu, pBy + lh * 0.72, pv, 0.085 * rc, c255(p.c), 12);
+          break;
+        }
+        case 'spire': {
+          if (!footOK(p.u, p.v, p.r * 2, p.r * 2)) break;
+          var spR = p.r * rc, spH = p.h * rc * HK;
+          b3cyl(pu, pBy, pv, spR * 0.55, spH * 0.9, [0.17, 0.23, 0.42], 8, spR * 0.20);
+          b3cyl(pu, pBy + spH * 0.9, pv, spR * 0.13, spH * 0.26, [0.48, 0.92, 1.0], 6, spR * 0.02);
+          b3disc(pu, pBy + spH * 0.42, pv, spR * 1.05, [0.30, 0.55, 0.85], 12);
+          break;
+        }
+        case 'dome': {
+          if (!footOK(p.u, p.v, p.r * 2, p.r * 2)) break;
+          var dr = p.r * rc, dh2 = p.h * rc * HK;
+          b3cyl(pu, pBy, pv, dr, dh2 * 0.32, c255(p.c), 10);
+          b3dome(pu, pBy + dh2 * 0.32, pv, dr, c255(p.c));
+          break;
+        }
+        case 'rocket': {
+          if (!footOK(p.u, p.v, 0.14, 0.14)) break;
+          var rkH = p.h * rc * HK;
+          b3cyl(pu, pBy, pv, 0.050 * rc, rkH, [0.88, 0.91, 0.95], 8, 0.030 * rc);
+          b3cone(pu, pBy + rkH, pv, 0.030 * rc, rkH * 0.26, [0.84, 0.30, 0.24], 8);
+          b3disc(pu, pBy, pv, 0.085 * rc, [0.30, 0.32, 0.38], 10);
+          break;
+        }
+        case 'fountain': {
+          var fr = p.r * rc;
+          b3cyl(pu, pBy, pv, fr, 0.045 * rc, [0.68, 0.66, 0.62], 10);
+          b3cyl(pu, pBy + 0.040 * rc, pv, fr * 0.82, 0.012 * rc, [0.36, 0.66, 0.82], 10);
+          b3cyl(pu, pBy + 0.040 * rc, pv, fr * 0.16, 0.14 * rc, [0.76, 0.74, 0.70], 6);
+          b3cone(pu, pBy + 0.18 * rc, pv, fr * 0.30, 0.09 * rc, [0.72, 0.90, 1.0], 6);
+          break;
+        }
+        case 'lamp': {
+          if (!footOK(p.u, p.v, 0.05, 0.05)) break;
+          var lph = p.h * rc * HK;
+          b3cyl(pu, pBy, pv, 0.007 * rc, lph, [0.27, 0.30, 0.34], 4);
+          b3box(pu, pBy + lph, pv, 0.040 * rc, 0.022 * rc, 0.040 * rc, stage >= 5 ? [0.45, 0.95, 1.0] : [1.0, 0.90, 0.60], 0);
+          break;
+        }
+        case 'signal': {
+          if (!footOK(p.u, p.v, 0.05, 0.05)) break;
+          var sph = p.h * rc * HK;
+          b3cyl(pu, pBy, pv, 0.006 * rc, sph, [0.23, 0.25, 0.29], 4);
+          b3box(pu, pBy + sph, pv, 0.026 * rc, 0.050 * rc, 0.022 * rc, [0.08, 0.09, 0.12], 0);
+          var sigOn = (Math.floor(rng() * 3)) % 3;
+          b3box(pu, pBy + sph + (sigOn === 0 ? 0.034 : (sigOn === 1 ? 0.017 : 0.002)) * rc, pv + 0.013 * rc, 0.014 * rc, 0.012 * rc, 0.006 * rc, sigOn === 0 ? [1.0, 0.30, 0.26] : (sigOn === 1 ? [1.0, 0.80, 0.30] : [0.35, 0.95, 0.55]), 0);
+          break;
+        }
+        case 'tree': {
+          if (!footOK(p.u, p.v, 0.04, 0.04)) break;
+          var trr = (p.r || 0.024) * rc;
+          b3cyl(pu, pBy, pv, trr * 0.22, trr * 1.2, [0.30, 0.20, 0.12], 5);
+          b3cone(pu, pBy + trr * 1.0, pv, trr * 1.05, trr * 2.4, p.kind === 1 ? [0.12, 0.36, 0.20] : [0.16, 0.50, 0.24], 6);
+          break;
+        }
+        default: break;
+      }
+    }
+  }
+
   var CITY3_EFF_R = { lightning: 0.032, quake: 0.07, smoke: 0.06, meteor: 0.05, volcano: 0.045, blackhole: 0.085, beast: 0.028 };
   function angDist3(aLat, aLon, bLat, bLon) {
     var d = Math.sin(aLat) * Math.sin(bLat) + Math.cos(aLat) * Math.cos(bLat) * Math.cos(aLon - bLon);
@@ -1665,7 +1924,7 @@
       var stage = U.clamp(civ.stage | 0, 0, 5);
       for (var k = 0; k < civ.cities.length; k++) {
         var ct = civ.cities[k];
-        var rc = 0.0072 + (ct.size || 0.4) * 0.0112;
+        var rc = cityRcOf(ct.size);
         var sz = U.clamp((ct.size || 0.4), 0.25, 1.25);
         var rng = U.mulberry32((((ct.lat * 99991) ^ (ct.lon * 7717) ^ (stage * 7919)) | 0) >>> 0);
         var n = llPos(ct.lat, ct.lon, 1); n.normalize();
@@ -1693,13 +1952,8 @@
           if (!safeCoast) return true;
           return landAt(u, v) && landAt(u + w * 0.44, v) && landAt(u - w * 0.44, v) && landAt(u, v + d * 0.44) && landAt(u, v - d * 0.44);
         }
-        function localElev(u, v) {
-          if (!safeCoast) return 0;
-          var ll = llAtLocal(u, v);
-          var sd = SIM.sample(surf, ll.lat, ll.lon);
-          var e = (Math.max(0, sd.h - sea) - relC) * 0.048 * 0.88;
-          return U.clamp(e, -0.0032, 0.0075);
-        }
+        var elevFn = makeElevFn(n.clone(), east.clone(), south.clone(), rc, relC, surf, sea, safeCoast);
+        var localElev = elevFn;
         // ---- 지면: 해안선에 맞춰 육지만 남기는 불규칙 다각형 ----
         var gpos = [], gcol = [];
         function gp(x, y, z, c) { gpos.push(x, y, z); gcol.push(c[0], c[1], c[2]); }
@@ -1787,7 +2041,23 @@
           return rr <= er * 0.93;
         }
         function footLandEdge(u, v, w, d) { return edgeOK(u, v) && footLand(u, v, w, d); }
-        b3cityBuildings(stage, rng, sz, rc, footLandEdge, maxR, localElev);
+        var layoutL = null;
+        if (stage >= 3 && g.RC2D && g.RC2D.cityLayout) {
+          // 산업·현대·우주 도시: 2D 폴백과 같은 대도시 레이아웃을 3D로 세운다
+          var coastF = false, coastDirF = null;
+          if (safeCoast) {
+            var prb3 = rc * 3.6;
+            for (var da3 = 0; da3 < 6 && !coastF; da3++) {
+              var aa3 = da3 * (U.TAU / 6) + (ct.lat + ct.lon) * 1.7;
+              var la3 = ct.lat + Math.sin(aa3) * prb3, lo3 = ct.lon + Math.cos(aa3) * prb3 / Math.max(0.25, Math.cos(ct.lat));
+              if (SIM.sample(surf, la3, lo3).h < sea) { coastF = true; coastDirF = aa3; }
+            }
+          }
+          layoutL = g.RC2D.cityLayout(ct, civ, coastF, coastDirF);
+          buildLayoutCity3D(layoutL, rc, rng, footLandEdge, localElev);
+        } else {
+          b3cityBuildings(stage, rng, sz, rc, footLandEdge, maxR, localElev);
+        }
         if (!B3.pos.length) {
           // 건물이 하나도 안 들어가면 최소 광장 하나는 남긴다
           b3box(0, 0.0008, 0, rc * 0.20, rc * 0.08, rc * 0.20, [0.58, 0.56, 0.52], 0);
@@ -1809,7 +2079,7 @@
         var key = 'c' + Math.round(ct.lat * 1e4) + '_' + Math.round(ct.lon * 1e4);
         var fx = G.cityFx3 && G.cityFx3[key];
         if (!fx) fx = G.cityFx3[key] = { seen: {}, shakeUntil: 0, shakeAmp: 0, collapse: 0, smokeUntil: 0, seed: (ct.lat * 7919) | 0 };
-        G.cityList.push({ grp: grp, gMat: gMat, sMat: sMat, n: n, east: east, south: south, rc: rc, lat: ct.lat, lon: ct.lon, size: ct.size || 0.4, key: key, fx: fx, smoke: null, baseR: baseR, civId: civ.id });
+        G.cityList.push({ grp: grp, gMat: gMat, sMat: sMat, n: n.clone(), east: east.clone(), south: south.clone(), rc: rc, lat: ct.lat, lon: ct.lon, size: ct.size || 0.4, key: key, fx: fx, smoke: null, baseR: baseR, civId: civ.id, stage: stage, elev: elevFn, L: layoutL });
       }
     }
   }
@@ -1818,11 +2088,18 @@
   function updateCities3D(st, p, v, time, dt) {
     if (!G.cityG) return;
     var effects = SIM.effectsOn(st, p.id) || [];
-    var show3d = v.dist < 3.6;
+    var show3d = v.dist < 2.36; // 너무 먼 궤도에서는 도시 메시를 숨긴다(행성 실루엣에 마천루가 튀어나오지 않게)
     G.cityG.visible = show3d;
     if (!show3d) return;
+    // 시야 밖 먼 도시는 숨겨 그리기 부담을 줄인다
+    var _fLatC, _fLonC;
+    if (v.focus && v.focus.lat !== undefined) { _fLatC = v.focus.lat; _fLonC = v.focus.lon; }
+    else { var _cp = G.camera.position.clone().normalize(); _fLatC = Math.asin(U.clamp(_cp.y, -1, 1)); _fLonC = Math.atan2(-_cp.z, _cp.x) - (v.spin || 0); }
+    var _maxAngC = U.clamp((v.dist - 1) * 2.4 + 0.22, 0.34, 2.4);
     for (var i = 0; i < G.cityList.length; i++) {
       var e = G.cityList[i], fx = e.fx;
+      var _dc = Math.sin(_fLatC) * Math.sin(e.lat) + Math.cos(_fLatC) * Math.cos(e.lat) * Math.cos(_fLonC - e.lon);
+      e.grp.visible = Math.acos(U.clamp(_dc, -1, 1)) < _maxAngC + e.rc * 1.3;
       for (var k = 0; k < effects.length; k++) {
         var ef = effects[k];
         var rr0 = CITY3_EFF_R[ef.type]; if (!rr0) continue;
@@ -1880,6 +2157,54 @@
           sp2.material.opacity = smA * (1 - ph) * 0.55;
         }
       }
+    }
+    updateCityTraffic(v, time);
+  }
+
+  var _dynPool = [];
+  function updateCityTraffic(v, time) {
+    if (!G.cityList || !G.cityList.length) return;
+    var fLat, fLon;
+    if (v.focus && v.focus.lat !== undefined) { fLat = v.focus.lat; fLon = v.focus.lon; }
+    else { var cp = G.camera.position.clone().normalize(); fLat = Math.asin(U.clamp(cp.y, -1, 1)); fLon = Math.atan2(-cp.z, cp.x); }
+    var best = null, bd = 1e9;
+    for (var i = 0; i < G.cityList.length; i++) {
+      var e = G.cityList[i]; if (!e.L || !e.L.dyn || !e.L.dyn.length) continue;
+      var d = Math.sin(fLat) * Math.sin(e.lat) + Math.cos(fLat) * Math.cos(e.lat) * Math.cos(fLon - e.lon);
+      var ang = Math.acos(U.clamp(d, -1, 1));
+      if (ang < bd) { bd = ang; best = e; }
+    }
+    if (!best || v.dist > 2.0 || bd > 0.26) { for (var h = 0; h < _dynPool.length; h++) _dynPool[h].visible = false; return; }
+    var L = best.L, rc = best.rc, grp = best.grp;
+    var items = [];
+    for (var di = 0; di < L.dyn.length; di++) {
+      var dy = L.dyn[di];
+      if (dy.k === 'car') {
+        var s = ((dy.phase + time * dy.speed) % 1 + 1) % 1, pos = -1.05 + s * 2.1;
+        if (dy.dir < 0) pos = -pos;
+        var u = dy.axis === 0 ? pos : dy.lane, vv = dy.axis === 0 ? dy.lane : pos;
+        items.push({ u: u, v: vv, hv: dy.hover ? 0.10 : 0, w: (dy.big ? 0.085 : 0.062), d: (dy.big ? 0.042 : 0.030), h: dy.hover ? 0.018 : 0.030, c: dy.c, rot: dy.axis === 0 ? 0 : Math.PI / 2 });
+      } else if (dy.k === 'train') {
+        var s3 = ((dy.phase + time * dy.speed) % 1 + 1) % 1, px = -1.05 + s3 * 2.1;
+        for (var cw = 0; cw < 4; cw++) items.push({ u: px - cw * 0.11, v: dy.v, hv: 0, w: 0.10, d: 0.045, h: cw === 0 ? 0.070 : 0.055, c: cw === 0 ? [46, 50, 62] : [108, 100, 94], rot: 0 });
+      }
+    }
+    while (_dynPool.length < items.length) {
+      var m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      m.frustumCulled = false;
+      _dynPool.push(m);
+    }
+    for (var k = 0; k < _dynPool.length; k++) {
+      var mesh = _dynPool[k];
+      if (k >= items.length) { mesh.visible = false; continue; }
+      var it = items[k];
+      if (mesh.parent !== grp) grp.add(mesh);
+      mesh.visible = true;
+      var gy2 = best.elev(it.u, it.v) + rc * (0.010 + it.hv) + it.h * rc * 0.43;
+      mesh.position.set(it.u * rc, gy2, it.v * rc);
+      mesh.scale.set(it.w * rc, it.h * rc * 0.86, it.d * rc);
+      mesh.rotation.y = it.rot;
+      mesh.material.color.setRGB(it.c[0] / 255, it.c[1] / 255, it.c[2] / 255);
     }
   }
 
@@ -2269,17 +2594,65 @@
     return { root: root, inner: inner, shadow: shadow, armL: armL, armR: armR, headG: headG, haloG: haloG, capeL: capeL, capeR: capeR };
   }
 
+  /* ---------- 지면 기준점(도시 평면/행성 표면) — 인물·신·카메라가 같은 바닥을 쓴다 ---------- */
+  G.groundAnchor = function (p, lat, lon) {
+    var bestC = null, bd = 1e9, bu = 0, bv = 0, ci;
+    if (G.cityList) {
+      for (ci = 0; ci < G.cityList.length; ci++) {
+        var c = G.cityList[ci]; if (!c.elev) continue;
+        var dLat = lat - c.lat, dLon = (lon - c.lon) * Math.cos(c.lat);
+        if (dLon > Math.PI) dLon -= U.TAU; else if (dLon < -Math.PI) dLon += U.TAU;
+        var u = dLon / c.rc, v = -dLat / c.rc;
+        var rr = Math.hypot(u, v);
+        if (rr < 1.0 && rr < bd) { bd = rr; bestC = c; bu = u; bv = v; }
+      }
+    }
+    if (bestC) {
+      var pos = bestC.grp.position.clone().addScaledVector(bestC.east, bu * bestC.rc).addScaledVector(bestC.n, bestC.elev(bu, bv) + 0.00025).addScaledVector(bestC.south, bv * bestC.rc);
+      return { pos: pos, up: bestC.n.clone(), rc: bestC.rc, city: bestC, u: bu, v: bv };
+    }
+    var cl = Math.cos(lat);
+    var v3 = new THREE.Vector3(cl * Math.cos(lon), Math.sin(lat), -cl * Math.sin(lon)).normalize();
+    return { pos: v3.clone().multiplyScalar(personRadius(p, lat, lon)), up: v3, rc: 0.045, city: null };
+  };
+
+  function avoidBuilding3D(city, lookAtP, camPos) {
+    var L = city.L; if (!L) return camPos;
+    var rc = city.rc, gp = city.grp.position, e = city.east, so = city.south, n = city.n;
+    var d = new THREE.Vector3(), q = new THREE.Vector3();
+    var props = L.props;
+    var lastOK = 1;
+    for (var s = 1; s <= 8; s++) {
+      var f = s / 8;
+      q.set(lookAtP.x + (camPos.x - lookAtP.x) * f, lookAtP.y + (camPos.y - lookAtP.y) * f, lookAtP.z + (camPos.z - lookAtP.z) * f);
+      d.copy(q).sub(gp);
+      var lu = d.dot(e) / rc, lv = d.dot(so) / rc, lh = d.dot(n) / rc;
+      var blocked = false;
+      for (var i = 0; i < props.length; i++) {
+        var pr = props[i], kk = pr.k;
+        if (kk !== 'bld' && kk !== 'landmark' && kk !== 'factory' && kk !== 'clocktower' && kk !== 'dome' && kk !== 'spire' && kk !== 'rocket') continue;
+        var hw = (pr.w || (pr.r ? pr.r * 2 : 0.14)) * 0.5 + 0.02, hd = (pr.d || (pr.r ? pr.r * 2 : 0.14)) * 0.5 + 0.02;
+        if (Math.abs(lu - pr.u) < hw && Math.abs(lv - pr.v) < hd && lh < (pr.h || 0.1) * HK_CITY + 0.03) { blocked = true; break; }
+      }
+      if (blocked) break;
+      lastOK = f;
+    }
+    if (lastOK >= 0.99) return camPos;
+    var f2 = Math.max(0.14, lastOK - 0.06);
+    return new THREE.Vector3(lookAtP.x + (camPos.x - lookAtP.x) * f2, lookAtP.y + (camPos.y - lookAtP.y) * f2, lookAtP.z + (camPos.z - lookAtP.z) * f2);
+  }
+
   /* ---------- 주민·신 아바타 렌더 (행성 표면) ---------- */
   function updateLife3D(st, p, v, time, dt) {
     var grp = G.lifeGrp;
     if (!grp) return;
     G.lifeList.length = 0;
     var people = p._people;
-    var show = !!people && people.length > 0 && v.dist < 3.4;
+    var show = !!people && people.length > 0 && v.dist < 2.36;
     grp.visible = show;
     var selId = v.selPerson || 0;
 
-    var selCiv = v.selCiv ? SIM.civ(st, v.selCiv) : null;
+    var selCiv = (!st.possess || !st.possess.on) ? (v.selCiv ? SIM.civ(st, v.selCiv) : null) : null;
     if (selCiv && (!selCiv.alive || selCiv.planetId !== p.id)) selCiv = null;
     if (selCiv) {
       if (!G.civRing3D) {
@@ -2289,7 +2662,8 @@
       var cr = personRadius(p, selCiv.homeLat, selCiv.homeLon) + 0.002;
       G.civRing3D.position.copy(llPos(selCiv.homeLat, selCiv.homeLon, cr));
       var kc = Math.max(0.55, (v.dist - 1) * 0.55);
-      var cs = (0.017 + 0.003 * Math.sin(time * 4)) * kc;
+      var crc = cityRcAt(st, p, selCiv.homeLat, selCiv.homeLon);
+      var cs = (crc * 0.66 + crc * 0.06 * Math.sin(time * 4)) * kc;
       G.civRing3D.material.color.set(selCiv.color || '#ffe6a0');
       G.civRing3D.material.opacity = 0.55;
       G.civRing3D.scale.set(cs, cs * 0.5, 1);
@@ -2301,7 +2675,7 @@
       var zK = U.clamp((v.dist - 1.02) / 0.42, 0.28, 1);
       var cLat = U.clamp(v.pitch, -1.4, 1.4), cLon = -Math.PI / 2 - (v.spin || 0);
       var horizon = Math.acos(U.clamp(1 / Math.max(1.0001, v.dist), -1, 1));
-      if (v.focus && v.focus.mode !== 'orbit') { cLat = v.focus.lat; cLon = v.focus.lon; horizon = 1.9; }
+      if (v.focus) { cLat = v.focus.lat; cLon = v.focus.lon; horizon = 1.9; }
       // 시야 밖 먼 인물은 그리지 않아 3D 모델 비용을 아낀다 (가까운 40명까지)
       var peopleList = people;
       if (v.focus && people.length > 40) {
@@ -2314,6 +2688,26 @@
       }
       var basisE = new THREE.Vector3(), basisS = new THREE.Vector3(), basisN = new THREE.Vector3(), tmpN = new THREE.Vector3();
       var m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion();
+      var _footV = new THREE.Vector3(), _footV2 = new THREE.Vector3(), _upRad = new THREE.Vector3();
+      function placePerson(per, jumpH, out) {
+        var bestC = null, bd = 1e9, bu = 0, bv = 0, ci;
+        for (ci = 0; ci < G.cityList.length; ci++) {
+          var c = G.cityList[ci]; if (!c.elev) continue;
+          var dLat = per.lat - c.lat, dLon = (per.lon - c.lon) * Math.cos(c.lat);
+          if (dLon > Math.PI) dLon -= U.TAU; else if (dLon < -Math.PI) dLon += U.TAU;
+          var u = dLon / c.rc, v = -dLat / c.rc;
+          var rr = Math.hypot(u, v);
+          if (rr < 1.0 && rr < bd) { bd = rr; bestC = c; bu = u; bv = v; }
+        }
+        if (bestC) {
+          var y = bestC.elev(bu, bv) + 0.00025 + jumpH;
+          out.copy(bestC.grp.position).addScaledVector(bestC.east, bu * bestC.rc).addScaledVector(bestC.n, y).addScaledVector(bestC.south, bv * bestC.rc);
+          return { rc: bestC.rc, city: bestC };
+        }
+        _upRad.set(Math.cos(per.lat) * Math.cos(per.lon), Math.sin(per.lat), -Math.cos(per.lat) * Math.sin(per.lon));
+        out.copy(_upRad).multiplyScalar(personRadius(p, per.lat, per.lon) + jumpH);
+        return { rc: per.rc || 0.045, city: null };
+      }
       var fPer = (st.possess && st.possess.on && p._pmap) ? p._pmap[st.possess.personId] : null;
       for (var i = 0; i < peopleList.length; i++) {
         var per = peopleList[i];
@@ -2323,7 +2717,7 @@
         // 빙의 중에는 카메라 바로 앞을 가로막는 주변 군중을 잠시 숨겨 조작 대상을 또렷하게 보여 준다
         if (fPer && !isPoss) {
           var dFoc = Math.acos(U.clamp(Math.sin(per.lat) * Math.sin(fPer.lat) + Math.cos(per.lat) * Math.cos(fPer.lat) * Math.cos(per.lon - fPer.lon), -1, 1));
-          if (dFoc < 0.030) {
+          if (dFoc < Math.max(0.006, (per.rc || 0.045) * 0.28)) {
             var rc0 = G.lifePool[per.id];
             if (rc0) { rc0.model.root.visible = false; rc0.lab.visible = false; rc0.bub.visible = false; }
             continue;
@@ -2351,7 +2745,9 @@
         var down = per.down || per.hp <= 0;
         var jumpH = isPoss ? (per.jumpH || 0) : 0;
         var rGround = personRadius(p, per.lat, per.lon);
-        var modelH = (per.isLeader ? 0.0148 : 0.0136) * (isPoss ? 1.05 : 1);
+        var plInfo = placePerson(per, jumpH, _footV);
+        var rcP = plInfo.rc;
+        var modelH = rcP * 0.060 * (per.isLeader ? 1.08 : 1) * (isPoss ? 1.04 : 1);
         // 이동·방향 추적
         var dl = per.lat - rec.plat, dn = (per.lon - rec.plon) * Math.cos(per.lat);
         var md = Math.hypot(dl, dn);
@@ -2375,7 +2771,7 @@
         basisN.crossVectors(tmpN, basisE).normalize(); basisS.copy(basisN).negate();
         m4.makeBasis(basisE, tmpN, basisS); q4.setFromRotationMatrix(m4);
         var bob = moving ? Math.abs(Math.sin(rec.animT)) * 0.012 : Math.sin(rec.animT * 0.6) * 0.005;
-        m.root.position.copy(tmpN).multiplyScalar(rGround + jumpH);
+        m.root.position.copy(_footV);
         m.root.quaternion.copy(q4);
         if (down) {
           m.root.scale.setScalar(modelH * 0.88);
@@ -2389,7 +2785,7 @@
         // 팔다리 애니메이션
         if (!down) {
           var swing = moving ? Math.sin(rec.animT) * (isRun ? 0.88 : 0.55) : 0;
-          var jumpK = U.clamp(jumpH / 0.012, 0, 1);
+          var jumpK = U.clamp(jumpH / (rcP * PERSON_H_RC * 0.42), 0, 1);
           m.legL.rotation.x = swing + jumpK * 0.55;
           m.legR.rotation.x = -swing - jumpK * 0.15;
           m.armL.rotation.x = -swing * 0.85 - jumpK * 0.35;
@@ -2412,7 +2808,7 @@
         }
         // 이름표
         var labText = (per.isLeader ? '👑 ' + per.name + ' ' + per.title : per.name) + (isPoss ? ' · 빙의 중' : '');
-        var focalLife = !!(v.focus && v.focus.mode !== 'orbit');
+        var focalLife = !!v.focus;
         var showLab = !down && (per.id === selId || isPoss || per.isLeader || (!focalLife && v.dist < 2.7));
         rec.lab.visible = showLab;
         if (showLab) {
@@ -2423,9 +2819,10 @@
             rec.lab.material.map = lt.tex; rec.lab.material.needsUpdate = true;
             rec.lab.userData.aspect = lt.aspect;
           }
-          var lh = 0.0050 * (per.isLeader ? 1.15 : 1) * (isPoss ? 1.15 : 1) * U.clamp((v.dist - 1.02) / 0.42, 0.34, 1);
+          var camDl = Math.max(0.004, (v.dist - 1) * 1.25);
+          var lh = Math.min(camDl * 0.026, Math.max(modelH * 0.90, camDl * 0.012)) * (per.isLeader ? 1.08 : 1) * (isPoss ? 1.06 : 1);
           rec.lab.scale.set(lh * (rec.lab.userData.aspect || 3), lh, 1);
-          rec.lab.position.copy(tmpN).multiplyScalar(rGround + jumpH + modelH * 1.15);
+          rec.lab.position.copy(_footV).addScaledVector(tmpN, modelH * 1.42);
         }
         // 말풍선
         if (per.bubbleT > 0 && per.bubble && v.dist < 2.5) {
@@ -2435,14 +2832,15 @@
             rec.bub.material.map = bt.tex; rec.bub.material.needsUpdate = true;
             rec.bub.userData.aspect = bt.aspect;
           }
-          var bh = 0.0068 * zK;
+          var camDb = Math.max(0.004, (v.dist - 1) * 1.25);
+          var bh = Math.max(camDb * 0.085 * zK, modelH * 0.95 * zK);
           rec.bub.visible = false;
           rec.bub.material.opacity = Math.min(1, per.bubbleT * 3);
           rec.bub.scale.set(bh * (rec.bub.userData.aspect || 3), bh, 1);
-          rec.bub.position.copy(tmpN).multiplyScalar(rGround + jumpH + modelH * 1.85 + bh * 0.5);
+          rec.bub.position.copy(_footV).addScaledVector(tmpN, modelH * 1.75 + bh * 0.5);
           bubbleCands.push({ rec: rec, d: dVis + (per.isLeader ? -0.02 : 0), lat: per.lat, lon: per.lon });
         } else rec.bub.visible = false;
-        G.lifeList.push({ id: per.id, obj: m.root, hWorld: modelH });
+        G.lifeList.push({ id: per.id, obj: m.root, hWorld: modelH * 1.25 });
       }
       bubbleCands.sort(function (a, b) { return a.d - b.d; });
       var chosenB = [];
@@ -2470,10 +2868,10 @@
           G.selRing3D = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTexture(), color: 0xffd76a, transparent: true, depthWrite: false, depthTest: false, opacity: 0.62, blending: THREE.AdditiveBlending }));
           grp.add(G.selRing3D);
         }
-        var sr = personRadius(p, selP.lat, selP.lon) + 0.002;
-        var sw = (0.015 + 0.003 * Math.sin(time * 5)) * Math.max(0.6, (v.dist - 1) * 0.6);
+        var srI = placePerson(selP, isPoss ? (selP.jumpH || 0) : 0, _footV2);
+        var sw = srI.rc * PERSON_H_RC * (0.62 + 0.04 * Math.sin(time * 5));
         G.selRing3D.visible = true;
-        G.selRing3D.position.copy(llPos(selP.lat, selP.lon, sr));
+        G.selRing3D.position.copy(_footV2).addScaledVector(tmpN, srI.rc * 0.010);
         G.selRing3D.scale.set(sw, sw * 0.5, 1);
       } else if (G.selRing3D) G.selRing3D.visible = false;
     }
@@ -2499,18 +2897,19 @@
       G.surfGroup.add(G.avGrp);
     }
     var size = av.size || 1;
-    var hover = av.flying ? 0.014 * Math.min(5, size) : 0;
-    var bobFly = av.flying ? Math.sin(time * 2.6) * 0.0035 : 0;
-    var r = personRadius(p, av.lat, av.lon) + 0.0015 + hover + bobFly;
+    var ancA = G.groundAnchor(p, av.lat, av.lon);
+    var rcA = ancA.rc;
+    var hover = av.flying ? rcA * 0.10 * Math.min(5, size) : 0;
+    var bobFly = av.flying ? Math.sin(time * 2.6) * rcA * 0.03 : 0;
     var ud = G.avGrp.userData;
-    var baseH = 0.021 * size;
+    var baseH = rcA * 0.0606 * size;
     var gm2 = ud.model;
-    var nrm = llPos(av.lat, av.lon, 1).normalize();
+    var nrm = ancA.up;
     var east = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), nrm); if (east.lengthSq() < 1e-8) east.set(1, 0, 0); east.normalize();
     var north = new THREE.Vector3().crossVectors(nrm, east).normalize();
     var south = north.clone().negate();
     var m4 = new THREE.Matrix4(); m4.makeBasis(east, nrm, south);
-    gm2.root.position.copy(llPos(av.lat, av.lon, r));
+    gm2.root.position.copy(ancA.pos).addScaledVector(nrm, hover + bobFly);
     gm2.root.quaternion.setFromRotationMatrix(m4);
     gm2.root.scale.setScalar(baseH);
     gm2.root.visible = true;
@@ -2528,10 +2927,10 @@
     gm2.capeL.rotation.z = 0.05 + Math.sin(time * 2.1) * 0.10 + (av.flying ? 0.22 : 0);
     gm2.capeR.rotation.z = -0.05 - Math.sin(time * 2.1 + 0.7) * 0.10 - (av.flying ? 0.22 : 0);
     gm2.headG.rotation.y = Math.sin(time * 0.8) * 0.10;
-    ud.glow.position.copy(llPos(av.lat, av.lon, r + baseH * 0.65));
+    ud.glow.position.copy(ancA.pos).addScaledVector(nrm, hover + bobFly + baseH * 0.65);
     var gsz = baseH * (2.3 + 0.25 * Math.sin(time * 3));
     ud.glow.scale.set(gsz, gsz, 1);
-    ud.ring.position.copy(llPos(av.lat, av.lon, r + 0.003));
+    ud.ring.position.copy(ancA.pos).addScaledVector(nrm, hover + 0.0004);
     var rs = baseH * (1.35 + 0.12 * Math.sin(time * 4));
     ud.ring.scale.set(rs, rs * 0.42, 1);
     var beamH = 0.10 + 0.022 * Math.min(8, size);
@@ -2626,31 +3025,36 @@
     if (G.level === 'planet' && G.globe) {
       var pl = G.planet;
       G.surfGroup.rotation.y = v.spin || 0;
-      if (v.focus && v.focus.mode !== 'orbit') {
+      if (v.focus) {
         var fc = v.focus, spinA = v.spin || 0, csA = Math.cos(spinA), snA = Math.sin(spinA);
         function rotA(vx, vy, vz) { return new THREE.Vector3(vx * csA + vz * snA, vy, -vx * snA + vz * csA); }
-        var n0 = llPos(fc.lat, fc.lon, 1).normalize();
-        var e0 = new THREE.Vector3(-Math.sin(fc.lon), 0, -Math.cos(fc.lon)).normalize();
-        var no0 = new THREE.Vector3(-Math.sin(fc.lat) * Math.cos(fc.lon), Math.cos(fc.lat), Math.sin(fc.lat) * Math.sin(fc.lon)).normalize();
+        var anc = G.groundAnchor(pl, fc.lat, fc.lon);
+        var fLat = anc.city ? anc.city.lat : fc.lat, fLon = anc.city ? anc.city.lon : fc.lon;
+        var n0 = llPos(fLat, fLon, 1).normalize();
+        var e0 = new THREE.Vector3(-Math.sin(fLon), 0, -Math.cos(fLon)).normalize();
+        var no0 = new THREE.Vector3(-Math.sin(fLat) * Math.cos(fLon), Math.cos(fLat), Math.sin(fLat) * Math.sin(fLon)).normalize();
         var nUp = rotA(n0.x, n0.y, n0.z), eE = rotA(e0.x, e0.y, e0.z), nN = rotA(no0.x, no0.y, no0.z);
         var sS = nN.clone().negate();
-        var sdF = null; try { sdF = SIM.sample(G.surf, fc.lat, fc.lon); } catch (e2) { }
-        var rSurf = 1 + (sdF ? Math.min(0.06, Math.max(0, sdF.h - pl.sea) * 0.048) : 0) + 0.0018;
-        var modelH = fc.mode === 'god' ? 0.020 * Math.max(1, fc.size || 1) : 0.0138;
+        var rcF = anc.rc, isOrbF = fc.mode === 'orbit';
+        var modelH = isOrbF ? rcF * 0.060 : (fc.mode === 'god' ? rcF * 0.0606 * Math.max(1, fc.size || 1) : rcF * 0.060);
         var jump = fc.jumpH || 0;
-        var baseW = nUp.clone().multiplyScalar(rSurf + jump);
-        var camD = Math.max(0.012, (v.dist - 1) * 1.25);
-        var eP = U.clamp(fc.pitch === undefined ? 0.16 : fc.pitch, -0.12, 1.15);
+        var baseW = rotA(anc.pos.x, anc.pos.y, anc.pos.z).addScaledVector(nUp, jump);
+        var camD = Math.max(0.006, (v.dist - 1) * 1.25);
+        var eP = U.clamp(fc.pitch === undefined ? 0.16 : fc.pitch, -0.55, 1.38);
         var yA = fc.yaw || 0;
         var horiz = eE.clone().multiplyScalar(Math.sin(yA)).add(sS.clone().multiplyScalar(Math.cos(yA)));
         var rightV = eE.clone().multiplyScalar(Math.cos(yA)).add(nN.clone().multiplyScalar(Math.sin(yA)));
-        var lookH = modelH * (fc.mode === 'god' ? 1.02 : 0.78);
+        var lookH = isOrbF ? rcF * 0.40 : modelH * (fc.mode === 'god' ? 1.02 : 0.78);
         var lookAtP = baseW.clone().add(nUp.clone().multiplyScalar(lookH)).add(rightV.clone().multiplyScalar(camD * 0.04));
-        var camPos = baseW.clone().add(nUp.clone().multiplyScalar(lookH + camD * Math.sin(eP))).add(horiz.clone().multiplyScalar(camD * Math.cos(eP)));
+        var camY = lookH + camD * Math.sin(eP);
+        var minCamY = isOrbF ? rcF * 0.05 : Math.max(0.0006, modelH * 0.30);
+        if (camY < minCamY) camY = minCamY;
+        var camPos = baseW.clone().add(nUp.clone().multiplyScalar(camY)).add(horiz.clone().multiplyScalar(camD * Math.cos(eP)));
+        if (anc.city) camPos = avoidBuilding3D(anc.city, lookAtP, camPos);
         cam.position.copy(camPos);
         cam.up.copy(nUp);
         cam.lookAt(lookAtP);
-        cam.near = Math.max(0.002, camD * 0.08);
+        cam.near = Math.max(0.0004, camD * 0.05);
         cam.updateProjectionMatrix();
       } else {
         cam.up.set(0, 1, 0);
@@ -2666,7 +3070,7 @@
       G.globeMat.uniforms.uTime.value = time;
       if (G.globeMat.uniforms.uZoom) G.globeMat.uniforms.uZoom.value = v.dist;
       if (G.globeMat.uniforms.uTerrA) G.globeMat.uniforms.uTerrA.value = U.clamp((v.dist - 1.15) / 0.55, 0.06, 0.46);
-      if (G.globeMat.uniforms.uDispK) G.globeMat.uniforms.uDispK.value = (v.focus && v.focus.mode !== 'orbit') ? 1.0 : U.clamp((v.dist - 1.02) / 0.75, 0.2, 1.0);
+      if (G.globeMat.uniforms.uDispK) G.globeMat.uniforms.uDispK.value = v.focus ? 1.0 : U.clamp((v.dist - 1.02) / 0.75, 0.2, 1.0);
       if (G.terrBorders) G.terrBorders.material.opacity = U.clamp((v.dist - 1.45) * 0.42, 0, 0.9);
       if (G.terrBorderPts) G.terrBorderPts.material.opacity = U.clamp((v.dist - 1.45) * 0.42, 0, 0.85);
       if (G.clouds) G.clouds.material.map.offset.x = (G.clouds.material.map.offset.x + dt * 0.004) % 1;
@@ -2726,27 +3130,6 @@
     }
     if (G.stars) G.stars.rotation.y += dt * 0.004;
     G.renderer.render(G.scene, cam);
-    // 3인칭 근접(빙의·신 강림)에서는 건물에 가려지지 않도록 인물·신을 깊이 초기화 후 한 번 더 그린다
-    if (G.level === 'planet' && v.focus && v.focus.mode !== 'orbit' && G.lifeGrp) {
-      var savedV = [];
-      function hideTmp(o, vis) { if (!o) return; savedV.push([o, o.visible]); o.visible = vis; }
-      if (G.bg) hideTmp(G.bg, false);
-      if (G.atmo) hideTmp(G.atmo, false);
-      if (G.moons) G.moons.forEach(function (m) { hideTmp(m.mesh, false); if (m.ring) hideTmp(m.ring, false); });
-      if (G.sunGlow) hideTmp(G.sunGlow, false);
-      var sk = G.surfGroup.children;
-      for (var ki = 0; ki < sk.length; ki++) {
-        var kk = sk[ki];
-        if (kk === G.lifeGrp || kk === G.avGrp) continue;
-        savedV.push([kk, kk.visible]); kk.visible = false;
-      }
-      // lifeGrp 안의 라벨·말풍선·모델은 그대로, avGrp 포함
-      G.renderer.autoClear = false;
-      G.renderer.clearDepth();
-      G.renderer.render(G.scene, cam);
-      G.renderer.autoClear = true;
-      for (var ri = 0; ri < savedV.length; ri++) savedV[ri][0].visible = savedV[ri][1];
-    }
     // 화면 좌표 계산 (피킹용)
     updateScreenPicks(v, st);
   };

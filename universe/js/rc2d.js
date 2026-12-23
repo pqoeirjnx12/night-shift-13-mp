@@ -1185,7 +1185,8 @@
     var pp = proj(c, vv[0], vv[1], vv[2]);
     if (!pp) return;
     var size = av.size || 1;
-    var hPx = U.clamp(pp.s * 0.017 * size, 12, R.h * 0.95);
+    var rcaIso = rcNearPoint(R.planet, av.lat, av.lon);
+    var hPx = U.clamp(pp.s * rcaIso * 0.10 * size, 12, R.h * 0.95);
     R._lifeDbg = R._lifeDbg || {}; R._lifeDbg.av = { x: Math.round(pp.x), y: Math.round(pp.y), h: +hPx.toFixed(1) };
     var rx = pp.x, ry = pp.y;
     ctx.save();
@@ -1279,7 +1280,7 @@
   function drawLife2D(st, p, view, t, dt) {
     var people = p._people;
     var av = (st.avatar && st.avatar.on && st.avatar.planetId === p.id) ? st.avatar : null;
-    var showPeople = !!people && people.length > 0 && view.dist < 3.4;
+    var showPeople = !!people && people.length > 0 && view.dist < 2.36;
     var selId = view.selPerson || 0;
     var ctx = R.ctx, c = cam(view);
     var pitch = U.clamp(view.pitch, -1.2, 1.2);
@@ -1317,7 +1318,8 @@
         if (!pp) continue;
         if (pp.x < -80 || pp.x > R.w + 80 || pp.y < -80 || pp.y > R.h + 80) continue;
         var isPoss = !!(st.possess && st.possess.on && st.possess.personId === per.id);
-        var hPx = U.clamp(pp.s * 0.0125 * (per.isLeader ? 1.2 : 1) * (isPoss ? 1.15 : 1), 3, 96);
+        var rpIso = per.rc || 0.045;
+        var hPx = U.clamp(pp.s * rpIso * PERSON_H_RC * (per.isLeader ? 1.08 : 1) * (isPoss ? 1.05 : 1), 3, 96);
         drawn.push({ per: per, pp: pp, hPx: hPx, z: vv[2], isPoss: isPoss });
       }
       drawn.sort(function (a, b) { return a.z - b.z; });
@@ -1332,8 +1334,9 @@
         var colS = rgb[0] + ',' + rgb[1] + ',' + rgb[2];
         var isSel = per2.id === selId || d.isPoss;
         var down = per2.down || per2.hp <= 0;
-        // 표식 링
-        if (isSel || per2.isLeader) {
+        // 표식 링 (빙의 중에는 빙의 대상 본인만 — 주변 링 난립 제거)
+        var anyPossIso = !!(st.possess && st.possess.on);
+        if (!anyPossIso && (isSel || per2.isLeader)) {
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
           ctx.strokeStyle = isSel ? 'rgba(255,230,160,0.95)' : 'rgba(255,215,106,0.8)';
@@ -1745,6 +1748,28 @@
 
   /* ---------- 시대별 프로시저럴 도시 (2D) ---------- */
   var cityCache = {};
+  /* ================= v11 대도시 스케일 =================
+     rc = 도시 반지름(라디안). 기존(0.0072+size*0.0112)의 약 3배로 키워 진짜 대도시 크기로 만든다.
+     1층 = 0.07 rc, 주민 키 = 0.075 rc(약 1층) → 고층 빌딩(12~30층)의 1/14~1/30, 단층 주택과는 비슷한 자연스러운 사람 키. */
+  var CITY_RC_BASE = 0.030, CITY_RC_SIZE = 0.030, STORY_RC = 0.07, PERSON_H_RC = 0.075;
+  function cityRcOf(size) { return CITY_RC_BASE + U.clamp(size === undefined ? 0.4 : size, 0.25, 1.25) * CITY_RC_SIZE; }
+  R.cityRc = cityRcOf; R.PERSON_H_RC = PERSON_H_RC; R.STORY_RC = STORY_RC;
+  function rcNearPoint(p, lat, lon) {
+    var best = 0.045, bd = 9;
+    if (!p || !p.civs) return best;
+    var stt = R._st || null;
+    for (var i = 0; i < p.civs.length; i++) {
+      var cv = SIM.civ(stt, p.civs[i]);
+      if (!cv || !cv.alive) continue;
+      var cs = cv.cities || [];
+      for (var k = 0; k < cs.length; k++) {
+        var d = angDistLL(lat, lon, cs[k].lat, cs[k].lon);
+        if (d < bd) { bd = d; best = cityRcOf(cs[k].size); }
+      }
+    }
+    return best;
+  }
+  R.rcNear = rcNearPoint;
   function cityRng(ct, stage) {
     return U.mulberry32((((ct.lat * 99991) ^ (ct.lon * 7717) ^ (stage * 7919)) | 0) >>> 0);
   }
@@ -1863,94 +1888,207 @@
     cScatter(L, rng, 7, 0.02, 0.02, function (u, v) { cTree(L, rng, u, v, 0.045 + rng() * 0.025, 2); }, 1.0);
   }
 
-  function genIndustrial(L, rng, sz) {
-    var roads = [
-      { u: 0, v: 0, w: 0.22, d: 2.2 }, { u: 0, v: 0, w: 2.2, d: 0.16 },
-      { u: -0.56, v: 0, w: 0.10, d: 2.2 }, { u: 0.56, v: 0, w: 0.10, d: 2.2 },
-      { u: 0, v: -0.55, w: 2.2, d: 0.10 }, { u: 0, v: 0.52, w: 2.2, d: 0.10 }
-    ];
-    for (var i = 0; i < roads.length; i++) cAdd(L, roads[i].u, roads[i].v, roads[i].w, roads[i].d);
-    L.grounds.push({ k: 'road', kind: 'asphalt', w: 0.22, pts: [[0, -1.02], [0, 1.02]], lanes: 1 });
-    L.grounds.push({ k: 'road', kind: 'asphalt', w: 0.16, pts: [[-1.02, 0], [1.02, 0]], lanes: 1 });
-    L.grounds.push({ k: 'rail', u0: -1.02, u1: 1.02, v: 0.80 });
-    cAdd(L, -0.36, -0.34, 0.30, 0.24);
-    L.props.push({ k: 'factory', u: -0.36, v: -0.34, w: 0.28, d: 0.22, h: 0.13, seed: 31, col: 1.2, ch: [0.42, 0.30] });
-    cAdd(L, 0.36, -0.32, 0.14, 0.14);
-    L.props.push({ k: 'clocktower', u: 0.36, v: -0.32, w: 0.08, d: 0.08, h: 0.34, spire: 0.14, seed: 33, col: 1.2 });
-    var nh = 16 + Math.round(sz * 9);
-    var bricks = [[150, 84, 62], [142, 78, 58], [160, 96, 72], [128, 102, 84]];
-    var roofs = [[66, 62, 70], [78, 70, 68], [56, 60, 74]];
-    cScatter(L, rng, nh, 0.15, 0.13, function (u, v) {
-      var ww = 0.11 + rng() * 0.08, dd = 0.09 + rng() * 0.04, hh = 0.09 + rng() * 0.10;
-      L.placed.push({ u: u, v: v, w: ww, d: dd });
-      L.props.push({ k: 'bld', u: u, v: v, w: ww, d: dd, h: hh, wc: bricks[(rng() * bricks.length) | 0], rc: roofs[(rng() * roofs.length) | 0], rt: 1, win: 1, lit: 0.42, seed: (rng() * 999) | 0, col: rng(), ch: rng() < 0.3 ? 0.05 : 0 });
-    }, 0.84);
-    for (var l = 0; l < 8; l++) {
-      var lu = (l % 4 - 1.5) * 0.34, lv = l < 4 ? -0.105 : 0.105;
-      L.props.push({ k: 'lamp', u: lu, v: lv, h: 0.17, seed: l, col: 1.2 });
+  /* ---------- v11 대도시 생성기 ----------
+     격자 도로망(대로·사거리·횡단보도·가로등·신호등) + 고층 빌딩 숲(유리 커튼월·옥상 설비·간판·첨탑)
+     + 아파트 단지 + 공원/광장/분수 + 움직이는 차량/기차. 좌표는 도시 반지름 rc 기준 [-1,1]. */
+  function gRoad(L, kind, w, pts, opt) {
+    var g = { k: 'road', kind: kind, w: w, pts: pts };
+    if (opt) for (var kk in opt) g[kk] = opt[kk];
+    L.grounds.push(g);
+  }
+  function gStrip(L, u, v, w, d, col) { L.grounds.push({ k: 'strip', u: u, v: v, w: w, d: d, col: col || [236, 240, 246] }); }
+
+  // 사거리 횡단보도: wV = 세로 도로 폭, wH = 가로 도로 폭 (해당 도로가 없으면 0)
+  function addCross(L, u, v, wV, wH, col) {
+    var c = col || [236, 240, 246];
+    if (wV) {
+      var n = 4, sw = wV / (n * 2.0), off = (wH ? wH * 0.5 : 0.02) + 0.030;
+      for (var s = 0; s < n; s++) {
+        var ou = u - wV * 0.5 + (s + 0.5) * wV / n;
+        gStrip(L, ou, v - off, sw, 0.034, c);
+        gStrip(L, ou, v + off, sw, 0.034, c);
+      }
     }
-    cScatter(L, rng, 6, 0.02, 0.02, function (u, v) { cTree(L, rng, u, v, 0.04 + rng() * 0.02, 2); }, 0.95);
-    L.dyn.push({ k: 'train', v: 0.80, speed: 0.13, phase: rng() });
-    for (var c = 0; c < 4; c++) L.dyn.push({ k: 'car', axis: c % 2, dir: (c % 4 < 2) ? 1 : -1, lane: (c % 4 < 2) ? 0.05 : -0.05, speed: 0.07 + rng() * 0.05, phase: rng(), c: rng() < 0.5 ? [60, 56, 52] : [150, 60, 48], big: true });
+    if (wH) {
+      var n2 = 4, sw2 = wH / (n2 * 2.0), off2 = (wV ? wV * 0.5 : 0.02) + 0.030;
+      for (var s2 = 0; s2 < n2; s2++) {
+        var ov = v - wH * 0.5 + (s2 + 0.5) * wH / n2;
+        gStrip(L, u - off2, ov, 0.034, sw2, c);
+        gStrip(L, u + off2, ov, 0.034, sw2, c);
+      }
+    }
+  }
+
+  // 블록 하나를 채운다: tier = 'tall' | 'mid' | 'low' | 'apt' | 'neon' | 'brick'
+  function blockFill(L, rng, x0, x1, y0, y1, tier) {
+    var W = x1 - x0, D = y1 - y0;
+    var nx = W >= 0.235 ? 2 : 1, ny = D >= 0.235 ? 2 : 1;
+    var gap = 0.022;
+    var cw = (W - gap * (nx + 1)) / nx, ch = (D - gap * (ny + 1)) / ny;
+    for (var ix = 0; ix < nx; ix++) for (var iy = 0; iy < ny; iy++) {
+      var roll = rng();
+      if (roll < (tier === 'tall' ? 0.12 : 0.10)) continue;         // 빈 터/주차장
+      var su0 = x0 + gap + ix * (cw + gap), sv0 = y0 + gap + iy * (ch + gap);
+      var ww, dd, hh, wc, rc2, win, lit, neon = null, spire = 0, rt = 0, beams = 0;
+      if (tier === 'tall') {
+        ww = cw * (0.86 + rng() * 0.12); dd = ch * (0.86 + rng() * 0.12);
+        hh = 0.85 + rng() * 0.75;
+        if (rng() < 0.22) hh = 1.60 + rng() * 0.70;                // 초고층 마천루
+        var gl = rng();
+        wc = gl < 0.28 ? [92, 146, 196] : (gl < 0.52 ? [124, 172, 208] : (gl < 0.76 ? [176, 190, 206] : [62, 112, 162]));
+        rc2 = [48, 60, 82]; win = 2; lit = 0.58;
+        if (rng() < 0.45) spire = 0.12 + rng() * 0.22;
+        if (rng() < 0.42) neon = rng() < 0.5 ? [90, 225, 255] : [255, 110, 210];
+      } else if (tier === 'neon') {
+        ww = cw * (0.84 + rng() * 0.14); dd = ch * (0.84 + rng() * 0.14);
+        hh = 0.80 + rng() * 1.10;
+        if (rng() < 0.2) hh = 1.7 + rng() * 0.6;
+        wc = rng() < 0.5 ? [26, 34, 62] : [34, 40, 78];
+        rc2 = [18, 26, 50]; win = 2; lit = 0.64;
+        neon = rng() < 0.5 ? [90, 240, 255] : [255, 96, 220];
+        if (rng() < 0.5) spire = 0.16 + rng() * 0.26;
+      } else if (tier === 'apt') {
+        if (rng() < 0.5) { ww = cw * (0.9 + rng() * 0.08); dd = ch * (0.46 + rng() * 0.14); }
+        else { ww = cw * (0.46 + rng() * 0.14); dd = ch * (0.9 + rng() * 0.08); }
+        hh = 0.52 + rng() * 0.36;
+        wc = rng() < 0.5 ? [206, 206, 212] : [188, 196, 208]; rc2 = [104, 114, 132]; win = 1; lit = 0.54;
+      } else if (tier === 'mid') {
+        ww = cw * (0.86 + rng() * 0.12); dd = ch * (0.86 + rng() * 0.12);
+        hh = 0.38 + rng() * 0.42;
+        wc = rng() < 0.5 ? [164, 172, 186] : [186, 182, 172]; rc2 = [72, 82, 98]; win = 2; lit = 0.52;
+        if (rng() < 0.36) neon = rng() < 0.5 ? [255, 86, 168] : [70, 230, 255];
+        if (rng() < 0.3) beams = 1;
+      } else if (tier === 'brick') {
+        ww = cw * (0.86 + rng() * 0.12); dd = ch * (0.86 + rng() * 0.12);
+        hh = 0.22 + rng() * 0.30;
+        var bk = rng();
+        wc = bk < 0.4 ? [150, 84, 62] : (bk < 0.7 ? [136, 76, 58] : [156, 104, 80]); rc2 = [66, 62, 70]; win = 1; lit = 0.44; rt = rng() < 0.5 ? 1 : 0;
+      } else {  // low 상가
+        ww = cw * (0.88 + rng() * 0.10); dd = ch * (0.88 + rng() * 0.10);
+        if (rng() < 0.3) { dd = ch * 0.62; hh = 0.20 + rng() * 0.16; }
+        else hh = 0.16 + rng() * 0.24;
+        var lt = rng();
+        wc = lt < 0.3 ? [214, 206, 192] : (lt < 0.55 ? [186, 194, 206] : (lt < 0.8 ? [162, 156, 148] : [168, 130, 110]));
+        rc2 = [66, 74, 90]; win = 2; lit = 0.54;
+        if (rng() < 0.55) neon = rng() < 0.4 ? [255, 190, 90] : (rng() < 0.5 ? [255, 86, 168] : [70, 230, 255]);
+      }
+      var cu = su0 + cw / 2 + (rng() - 0.5) * cw * 0.06, cv = sv0 + ch / 2 + (rng() - 0.5) * ch * 0.06;
+      var pr = { k: 'bld', u: cu, v: cv, w: ww, d: dd, h: hh, wc: wc, rc: rc2, rt: rt, win: win, lit: lit, neon: neon, spire: spire, beams: beams, seed: (rng() * 9999) | 0, col: rng() };
+      if (tier === 'tall' || tier === 'neon' || (tier !== 'low' && rng() < 0.7)) {
+        var nr = 1 + ((rng() * 3) | 0);
+        pr.roof = [];
+        for (var r2 = 0; r2 < nr; r2++) {
+          pr.roof.push({ du: (rng() - 0.5) * ww * 0.55, dv: (rng() - 0.5) * dd * 0.55, w: ww * (0.16 + rng() * 0.16), d: dd * (0.16 + rng() * 0.16), h: 0.05 + rng() * 0.07, c: rng() < 0.5 ? [130, 140, 156] : [96, 104, 120] });
+        }
+      }
+      L.props.push(pr);
+      L.placed.push({ u: cu, v: cv, w: ww, d: dd });
+    }
+  }
+
+  function genIndustrial(L, rng, sz) {
+    // 격자 도로: 남북 대로 1 + 보조 2, 동서 대로 1 + 보조 2 + 철도
+    var V = [-0.58, 0, 0.58], H = [-0.58, 0, 0.58];
+    for (var i = 0; i < V.length; i++) gRoad(L, 'asphalt', V[i] === 0 ? 0.17 : 0.085, [[V[i], -0.80], [V[i], 0.80]], { lanes: 1 });
+    for (var j = 0; j < H.length; j++) gRoad(L, 'asphalt', H[j] === 0 ? 0.15 : 0.085, [[-0.95, H[j]], [0.95, H[j]]], { lanes: 1 });
+    L.grounds.push({ k: 'rail', u0: -1.02, u1: 1.02, v: 0.88 });
+    addCross(L, 0, 0, 0.17, 0.15); addCross(L, 0, -0.58, 0.17, 0.085); addCross(L, 0, 0.58, 0.17, 0.085); addCross(L, 0.58, 0, 0.085, 0.15);
+    // 중앙 광장·시계탑
+    L.grounds.push({ k: 'plaza', u: 0, v: 0, r: 0.16, col: [146, 142, 136] });
+    L.props.push({ k: 'fountain', u: 0, v: 0, r: 0.038, seed: 3, col: 1.2 });
+    // 블록 격자
+    var XB = [[-0.945, -0.63], [-0.53, -0.09], [0.09, 0.53], [0.63, 0.945]];
+    var YB = [[-0.945, -0.63], [-0.53, -0.09], [0.09, 0.53], [0.63, 0.83]];
+    for (var bi = 0; bi < 4; bi++) for (var bj = 0; bj < 4; bj++) {
+      var x0 = XB[bi][0], x1 = XB[bi][1], y0 = YB[bj][0], y1 = YB[bj][1];
+      if (Math.hypot((x0 + x1) / 2, (y0 + y1) / 2) > 0.97) continue;
+      if (bi === 1 && bj === 1) { blockFill(L, rng, x0, x1, y0, y1, 'brick'); continue; }
+      blockFill(L, rng, x0, x1, y0, y1, rng() < 0.3 ? 'brick' : 'mid');
+    }
+    // 공장 2곳 (연기 굴뚝)
+    L.props.push({ k: 'factory', u: -0.36, v: -0.78, w: 0.26, d: 0.15, h: 0.15, seed: 31, col: 1.2, ch: [[0.50, 0.34], [0.42, 0.26]] });
+    L.props.push({ k: 'factory', u: 0.78, v: 0.62, w: 0.20, d: 0.16, h: 0.14, seed: 32, col: 1.3, ch: [[0.46, 0.30]] });
+    L.props.push({ k: 'clocktower', u: 0.78, v: -0.78, w: 0.085, d: 0.085, h: 0.50, spire: 0.16, seed: 33, col: 1.3 });
+    // 가로등·신호등·가로수
+    for (var l = 0; l < 10; l++) {
+      var lv = -0.76 + l * 0.165; if (Math.abs(lv) < 0.10 || Math.abs(lv + 0.58) < 0.10 || Math.abs(lv - 0.58) < 0.10) continue;
+      L.props.push({ k: 'lamp', u: 0.105, v: lv, h: 0.24, seed: l, col: 1.2 });
+      L.props.push({ k: 'lamp', u: -0.105, v: lv, h: 0.24, seed: l + 20, col: 1.2 });
+    }
+    L.props.push({ k: 'signal', u: 0.115, v: 0.095, h: 0.28, seed: 1, col: 1.2 });
+    L.props.push({ k: 'signal', u: -0.115, v: -0.095, h: 0.28, seed: 2, col: 1.2 });
+    for (var t = 0; t < 6; t++) cTree(L, rng, (rng() < 0.5 ? -1 : 1) * (0.40 + rng() * 0.12), (rng() < 0.5 ? -1 : 1) * (0.40 + rng() * 0.12), 0.026 + rng() * 0.012, 2);
+    // 동적: 기차 + 자동차
+    L.dyn.push({ k: 'train', v: 0.88, speed: 0.13, phase: rng() });
+    for (var c = 0; c < 5; c++) L.dyn.push({ k: 'car', axis: c % 2, dir: (c % 4 < 2) ? 1 : -1, lane: (c % 4 < 2) ? 0.050 : -0.050, speed: 0.08 + rng() * 0.06, phase: rng(), c: rng() < 0.5 ? [60, 56, 52] : [150, 60, 48], big: true });
+    L.dyn.push({ k: 'car', axis: 0, dir: -1, lane: 0.035, speed: 0.10, phase: rng(), c: [78, 72, 66], big: true });
   }
 
   function genModern(L, rng, sz, coast, coastDir) {
-    var roads = [
-      { u: 0, v: 0, w: 0.24, d: 2.2 }, { u: 0, v: 0, w: 2.2, d: 0.18 },
-      { u: -0.58, v: 0, w: 0.10, d: 2.2 }, { u: 0.58, v: 0, w: 0.10, d: 2.2 },
-      { u: 0, v: -0.60, w: 2.2, d: 0.10 }, { u: 0, v: 0.56, w: 2.2, d: 0.10 }
+    // ---- 도로 격자: 중앙 광장을 둘러싼 대로(±0.21) + 외곽 대로(±0.62) ----
+    var mainW = 0.135, secW = 0.085;
+    var V = [-0.62, -0.21, 0.21, 0.62], H = [-0.62, -0.21, 0.21, 0.62];
+    for (var i = 0; i < 4; i++) gRoad(L, 'asphalt', Math.abs(V[i]) < 0.3 ? mainW : secW, [[V[i], -0.955], [V[i], 0.955]], { lanes: 2 });
+    for (var j = 0; j < 4; j++) gRoad(L, 'asphalt', Math.abs(H[j]) < 0.3 ? mainW : secW, [[-0.955, H[j]], [0.955, H[j]]], { lanes: 2 });
+    // 사거리 횡단보도
+    addCross(L, -0.21, -0.21, mainW, mainW); addCross(L, 0.21, -0.21, mainW, mainW);
+    addCross(L, -0.21, 0.21, mainW, mainW); addCross(L, 0.21, 0.21, mainW, mainW);
+    addCross(L, -0.62, 0, 0.085, 0.135); addCross(L, 0.62, 0, 0.085, 0.135);
+    // ---- 중앙 광장과 분수 ----
+    L.grounds.push({ k: 'plaza', u: 0, v: 0, r: 0.150, col: [166, 165, 168] });
+    L.props.push({ k: 'fountain', u: 0, v: 0, r: 0.042, seed: 7, col: 1.2 });
+    for (var fq = 0; fq < 4; fq++) {
+      var fa = fq * Math.PI / 2 + 0.62;
+      L.props.push({ k: 'tree', u: Math.cos(fa) * 0.115, v: Math.sin(fa) * 0.115, r: 0.024, kind: 3, seed: 40 + fq, col: 1.2 });
+    }
+    // ---- 블록 격자: 바깥→안쪽 (도로 가장자리에서 0.032 안쪽) ----
+    // x축 셀: [-0.955,-0.6625] [-0.5775,-0.2775] [-0.145,0.145] [0.2775,0.5775] [0.6625,0.955]
+    var CX = [[-0.950, -0.665], [-0.575, -0.280], [-0.142, 0.142], [0.280, 0.575], [0.665, 0.950]];
+    // 공원 (북서·남동 코너 블록)
+    L.grounds.push({ k: 'park', u: -0.807, v: 0.807, r: 0.125, seed: (rng() * 999) | 0 });
+    L.grounds.push({ k: 'park', u: 0.807, v: -0.807, r: 0.125, seed: (rng() * 999) | 0 });
+    for (var ci = 0; ci < 5; ci++) for (var cj = 0; cj < 5; cj++) {
+      if (ci === 2 && cj === 2) continue;                       // 중앙 광장
+      if ((ci === 0 && cj === 0) || (ci === 4 && cj === 4)) continue;  // 공원
+      var x0 = CX[ci][0], x1 = CX[ci][1], y0 = CX[cj][0], y1 = CX[cj][1];
+      var ox = (x0 + x1) / 2, oy = (y0 + y1) / 2;
+      if (Math.hypot(ox, oy) > 1.02) continue;
+      var inMid = (ci >= 1 && ci <= 3 && cj >= 1 && cj <= 3);
+      var inInner = (ci === 2) !== (cj === 2);                   // 대로 건너편 중앙 링
+      var isCorner = (ci === 0 || ci === 4) && (cj === 0 || cj === 4);
+      var tier;
+      if (inMid) tier = (ci === 2 || cj === 2) ? 'mid' : 'tall';  // 중앙 링: 축 블록은 중층, 코너 블록은 고층 숲
+      else if (inInner) tier = 'mid';
+      else tier = isCorner ? 'low' : (rng() < 0.5 ? 'apt' : 'low');
+      // 외곽 한가운데(대로 끝)는 아파트 단지
+      if (!inMid && !inInner && !isCorner && ((ci === 2) !== (cj === 2))) tier = 'apt';
+      blockFill(L, rng, x0, x1, y0, y1, tier);
+    }
+    // ---- 랜드마크 타워 (북동 중앙 링 블록 한쪽) ----
+    L.props.push({ k: 'landmark', u: 0.36, v: -0.36, h: 2.15, seed: (rng() * 999) | 0, col: 1.5, c: [176, 190, 206], glow: [120, 220, 255] });
+    L.placed.push({ u: 0.36, v: -0.36, w: 0.13, d: 0.13 });
+    // ---- 가로등 (대로 변) · 신호등 (주요 사거리) · 가로수 ----
+    for (var l = 0; l < 9; l++) {
+      var lv = -0.86 + l * 0.215;
+      if (Math.abs(Math.abs(lv) - 0.21) < 0.10 || Math.abs(Math.abs(lv) - 0.62) < 0.085) continue;
+      L.props.push({ k: 'lamp', u: 0.148, v: lv, h: 0.22, seed: l, col: 1.2 });
+      L.props.push({ k: 'lamp', u: -0.148, v: lv, h: 0.22, seed: l + 30, col: 1.2 });
+    }
+    var sg = [[-0.155, -0.155], [0.155, -0.155], [-0.155, 0.155], [0.155, 0.155], [-0.285, -0.155], [0.285, 0.155], [-0.155, 0.285], [0.155, -0.285]];
+    for (var s2 = 0; s2 < sg.length; s2++) L.props.push({ k: 'signal', u: sg[s2][0], v: sg[s2][1], h: 0.27, seed: s2 + 1, col: 1.2 });
+    for (var tr = 0; tr < 8; tr++) {
+      var ta = tr / 8 * U.TAU + 0.3;
+      cTree(L, rng, Math.cos(ta) * 0.925, Math.sin(ta) * 0.925, 0.022 + rng() * 0.010, 3);
+    }
+    // ---- 움직이는 차량: 대로 4개를 따라 ----
+    var lanes = [
+      { axis: 0, lane: -0.172, dir: 1 }, { axis: 0, lane: -0.248, dir: -1 }, { axis: 0, lane: 0.248, dir: -1 }, { axis: 0, lane: 0.172, dir: 1 },
+      { axis: 1, lane: -0.172, dir: -1 }, { axis: 1, lane: -0.248, dir: 1 }, { axis: 1, lane: 0.248, dir: 1 }, { axis: 1, lane: 0.172, dir: -1 }
     ];
-    for (var i = 0; i < roads.length; i++) cAdd(L, roads[i].u, roads[i].v, roads[i].w, roads[i].d);
-    L.grounds.push({ k: 'road', kind: 'asphalt', w: 0.24, pts: [[0, -1.04], [0, 1.04]], lanes: 2 });
-    L.grounds.push({ k: 'road', kind: 'asphalt', w: 0.18, pts: [[-1.04, 0], [1.04, 0]], lanes: 2 });
-    // 공원
-    var pu = 0.42, pv = 0.40;
-    if (rng() < 0.5) { pu = -pu; }
-    if (rng() < 0.5) { pv = -pv; }
-    cAdd(L, pu, pv, 0.36, 0.34);
-    L.grounds.push({ k: 'park', u: pu, v: pv, r: 0.20, seed: (rng() * 999) | 0 });
-    // 랜드마크 타워
-    var lu = -0.54, lv = -0.46;
-    cAdd(L, lu, lv, 0.24, 0.24);
-    L.props.push({ k: 'landmark', u: lu, v: lv, h: 1.05 + rng() * 0.25, seed: (rng() * 999) | 0, col: 1.4, c: [176, 190, 206], glow: [120, 220, 255] });
-    // 마천루 (중심부 고층)
-    var nt = 7 + Math.round(sz * 6);
-    var tries = 0, done = 0;
-    while (done < nt && tries < 320) {
-      tries++;
-      var a = rng() * U.TAU, r = Math.sqrt(rng()) * 0.34;
-      var u = Math.cos(a) * r, v = Math.sin(a) * r * 0.92;
-      var ww = 0.10 + rng() * 0.07, dd = 0.10 + rng() * 0.06;
-      var hh = 0.38 + (1 - r / 0.36) * (0.45 + rng() * 0.5);
-      if (!cFree(L, u, v, ww, dd, 0.92)) continue;
-      cAdd(L, u, v, ww, dd);
-      var gc = rng();
-      var wc = gc < 0.34 ? [98, 150, 196] : (gc < 0.68 ? [130, 176, 210] : [182, 192, 204]);
-      L.props.push({ k: 'bld', u: u, v: v, w: ww, d: dd, h: hh, wc: wc, rc: [58, 70, 90], rt: 0, win: 2, lit: 0.55, seed: (rng() * 999) | 0, col: rng(), spire: rng() < 0.35 ? 0.13 : 0 });
-      done++;
-    }
-    // 아파트·상가
-    var nh = 14 + Math.round(sz * 8);
-    var tones = [[208, 212, 220], [188, 196, 208], [218, 210, 196], [168, 180, 196]];
-    cScatter(L, rng, nh, 0.18, 0.14, function (u, v) {
-      var apt = rng() < 0.45;
-      var ww = apt ? 0.22 + rng() * 0.08 : 0.10 + rng() * 0.07;
-      var dd = apt ? 0.08 + rng() * 0.02 : 0.09 + rng() * 0.03;
-      var hh = apt ? 0.26 + rng() * 0.24 : 0.10 + rng() * 0.14;
-      L.placed.push({ u: u, v: v, w: ww, d: dd });
-      var neon = rng() < 0.35 ? (rng() < 0.5 ? [255, 86, 168] : [70, 230, 255]) : null;
-      L.props.push({ k: 'bld', u: u, v: v, w: ww, d: dd, h: hh, wc: tones[(rng() * tones.length) | 0], rc: apt ? [110, 120, 138] : [70, 78, 92], rt: 0, win: apt ? 1 : 2, lit: 0.5, neon: neon, seed: (rng() * 999) | 0, col: rng() });
-    }, 0.90);
-    // 가로수
-    for (var tr = 0; tr < 10; tr++) {
-      var ax = rng() < 0.5, u2, v2;
-      if (ax) { u2 = (rng() * 2 - 1) * 0.85; v2 = (rng() < 0.5 ? -1 : 1) * (0.11 + rng() * 0.02); }
-      else { v2 = (rng() * 2 - 1) * 0.85; u2 = (rng() < 0.5 ? -1 : 1) * (0.15 + rng() * 0.02); }
-      cTree(L, rng, u2, v2, 0.028 + rng() * 0.014, 3);
-    }
-    // 자동차 (동적)
-    for (var c = 0; c < 8; c++) {
-      L.dyn.push({ k: 'car', axis: c % 2, dir: (c % 4 < 2) ? 1 : -1, lane: (c % 4 < 2) ? 0.055 : -0.055, speed: 0.10 + rng() * 0.10, phase: rng(), c: rng() < 0.5 ? [255, 224, 150] : [255, 110, 100], big: rng() < 0.3 });
+    for (var c = 0; c < 10; c++) {
+      var ln = lanes[(rng() * lanes.length) | 0];
+      var cc = rng(); var colC = cc < 0.3 ? [255, 224, 150] : (cc < 0.55 ? [255, 110, 100] : (cc < 0.8 ? [190, 210, 230] : [90, 190, 255]));
+      L.dyn.push({ k: 'car', axis: ln.axis, dir: ln.dir, lane: ln.lane, speed: 0.10 + rng() * 0.14, phase: rng(), c: colC, big: rng() < 0.35 });
     }
     if (coast && coastDir !== null) {
       L.dyn.push({ k: 'ship', phase: rng(), ang: coastDir, sp: 0.035 + rng() * 0.02, dir: 1 });
@@ -1959,43 +2097,52 @@
   }
 
   function genSpace(L, rng, sz, coast) {
-    var roads = [{ u: 0, v: 0, w: 0.22, d: 2.3 }, { u: 0, v: 0, w: 2.3, d: 0.16 }];
-    for (var i = 0; i < roads.length; i++) cAdd(L, roads[i].u, roads[i].v, roads[i].w, roads[i].d);
-    L.grounds.push({ k: 'road', kind: 'plasma', w: 0.22, pts: [[0, -1.05], [0, 1.05]], glow: [90, 240, 255] });
-    L.grounds.push({ k: 'road', kind: 'plasma', w: 0.16, pts: [[-1.05, 0], [1.05, 0]], glow: [255, 110, 230] });
-    L.grounds.push({ k: 'ringroad', r: 0.62, glow: [110, 230, 255] });
-    cAdd(L, 0, 0, 0.26, 0.26);
-    L.props.push({ k: 'spire', u: 0, v: 0, r: 0.10, h: 0.95, seed: 41, col: 1.4 });
+    // 우주 시대 네온 메가시티: 플라즈마 도로 격자 + 순환 도로 + 초고층 네온 빌딩 숲
+    var mainW = 0.135, secW = 0.085;
+    var V = [-0.62, -0.21, 0.21, 0.62], H = [-0.62, -0.21, 0.21, 0.62];
+    for (var i = 0; i < 4; i++) gRoad(L, 'plasma', Math.abs(V[i]) < 0.3 ? mainW : secW, [[V[i], -0.955], [V[i], 0.955]], { glow: [90, 240, 255] });
+    for (var j = 0; j < 4; j++) gRoad(L, 'plasma', Math.abs(H[j]) < 0.3 ? mainW : secW, [[-0.955, H[j]], [0.955, H[j]]], { glow: [255, 110, 230] });
+    L.grounds.push({ k: 'ringroad', r: 0.74, glow: [110, 230, 255] });
+    var ncol = [110, 235, 255];
+    addCross(L, -0.21, -0.21, mainW, mainW, ncol); addCross(L, 0.21, -0.21, mainW, mainW, ncol);
+    addCross(L, -0.21, 0.21, mainW, mainW, ncol); addCross(L, 0.21, 0.21, mainW, mainW, ncol);
+    // 중앙 광장 + 스파이어
+    L.grounds.push({ k: 'plaza', u: 0, v: 0, r: 0.150, col: [40, 52, 92] });
+    L.props.push({ k: 'spire', u: 0, v: 0, r: 0.055, h: 1.45, seed: 41, col: 1.5 });
+    // 돔 3곳
     for (var d = 0; d < 3; d++) {
-      var a = rng() * U.TAU, r = 0.42 + rng() * 0.22;
-      var u = Math.cos(a) * r, v = Math.sin(a) * r * 0.9;
-      if (!cFree(L, u, v, 0.34, 0.34, 0.92)) continue;
-      cAdd(L, u, v, 0.34, 0.34);
-      L.props.push({ k: 'dome', u: u, v: v, r: 0.16 + rng() * 0.05, h: 0.12, seed: (rng() * 999) | 0, col: rng(), c: rng() < 0.5 ? [110, 220, 255] : [190, 150, 255] });
+      var da = d * 2.1 + 0.4, dr = 0.47;
+      var du = Math.cos(da) * dr, dv = Math.sin(da) * dr * 0.92;
+      if (Math.hypot(du, dv) > 0.9) continue;
+      L.props.push({ k: 'dome', u: du * 0.42, v: dv * 0.42, r: 0.075, h: 0.15, seed: (rng() * 999) | 0, col: rng(), c: rng() < 0.5 ? [110, 220, 255] : [190, 150, 255] });
     }
-    var nt = 10 + Math.round(sz * 6);
-    var tries = 0, done = 0;
-    while (done < nt && tries < 360) {
-      tries++;
-      var a2 = rng() * U.TAU, r2 = Math.sqrt(rng()) * 0.84;
-      var u2 = Math.cos(a2) * r2, v2 = Math.sin(a2) * r2 * 0.9;
-      var ww = 0.085 + rng() * 0.05, dd = 0.085 + rng() * 0.04, hh = 0.34 + rng() * 1.15;
-      if (!cFree(L, u2, v2, ww, dd, 0.9)) continue;
-      cAdd(L, u2, v2, ww, dd);
-      var nc = rng() < 0.5 ? [90, 240, 255] : [255, 96, 220];
-      L.props.push({ k: 'bld', u: u2, v: v2, w: ww, d: dd, h: hh, wc: [34, 44, 74], rc: [22, 30, 54], rt: 0, win: 2, lit: 0.62, winCol: [140, 235, 255], neon: nc, seed: (rng() * 999) | 0, col: rng(), spire: rng() < 0.4 ? 0.12 : 0 });
-      done++;
+    var CX = [[-0.950, -0.665], [-0.575, -0.280], [-0.142, 0.142], [0.280, 0.575], [0.665, 0.950]];
+    for (var ci = 0; ci < 5; ci++) for (var cj = 0; cj < 5; cj++) {
+      if (ci === 2 && cj === 2) continue;
+      var x0 = CX[ci][0], x1 = CX[ci][1], y0 = CX[cj][0], y1 = CX[cj][1];
+      if (Math.hypot((x0 + x1) / 2, (y0 + y1) / 2) > 1.02) continue;
+      var inMid = (ci >= 1 && ci <= 3 && cj >= 1 && cj <= 3);
+      var tier = inMid ? 'neon' : (rng() < 0.5 ? 'neon' : 'mid');
+      blockFill(L, rng, x0, x1, y0, y1, tier);
     }
-    for (var fr = 0; fr < 2; fr++) {
-      var fa = rng() * U.TAU;
-      L.props.push({ k: 'fring', u: Math.cos(fa) * 0.36, v: Math.sin(fa) * 0.32, h: 0.75 + rng() * 0.3, rx: 0.20 + rng() * 0.08, seed: (rng() * 999) | 0, col: 1.4 });
-    }
-    cAdd(L, -0.46, 0.44, 0.28, 0.26);
-    L.props.push({ k: 'rocket', u: -0.46, v: 0.44, h: 0.75, seed: 47, col: 1.4 });
-    cAdd(L, 0.46, -0.44, 0.18, 0.14);
-    L.props.push({ k: 'bld', u: 0.46, v: -0.44, w: 0.16, d: 0.12, h: 0.5, wc: [46, 56, 92], rc: [26, 34, 60], rt: 0, win: 2, lit: 0.6, winCol: [255, 120, 220], neon: [255, 96, 220], seed: 51, col: rng(), spire: 0.2 });
-    for (var c2 = 0; c2 < 8; c2++) {
-      L.dyn.push({ k: 'car', axis: c2 % 2, dir: (c2 % 4 < 2) ? 1 : -1, lane: (c2 % 4 < 2) ? 0.05 : -0.05, speed: 0.16 + rng() * 0.14, phase: rng(), c: rng() < 0.5 ? [110, 240, 255] : [255, 120, 230], big: false, hover: 0.12 });
+    // 로켓 발사대 · 프링(에너지 고리) · 신호등 · 가로등
+    L.props.push({ k: 'rocket', u: -0.807, v: 0.807, h: 0.95, seed: 47, col: 1.5 });
+    L.props.push({ k: 'fring', u: 0.807, v: 0.807, h: 0.78, rx: 0.22, seed: (rng() * 999) | 0, col: 1.5 });
+    L.props.push({ k: 'fring', u: -0.807, v: -0.807, h: 0.70, rx: 0.19, seed: (rng() * 999) | 0, col: 1.5 });
+    L.props.push({ k: 'signal', u: 0.150, v: 0.150, h: 0.27, seed: 1, col: 1.2 });
+    L.props.push({ k: 'signal', u: -0.150, v: -0.150, h: 0.27, seed: 2, col: 1.2 });
+    L.props.push({ k: 'lamp', u: 0.148, v: 0.56, h: 0.24, seed: 3, col: 1.2 });
+    L.props.push({ k: 'lamp', u: -0.148, v: -0.56, h: 0.24, seed: 4, col: 1.2 });
+    L.props.push({ k: 'lamp', u: 0.56, v: 0.148, h: 0.24, seed: 5, col: 1.2 });
+    L.props.push({ k: 'lamp', u: -0.56, v: -0.148, h: 0.24, seed: 6, col: 1.2 });
+    // 호버 카
+    var lanes = [
+      { axis: 0, lane: -0.172, dir: 1 }, { axis: 0, lane: -0.248, dir: -1 }, { axis: 0, lane: 0.248, dir: -1 }, { axis: 0, lane: 0.172, dir: 1 },
+      { axis: 1, lane: -0.172, dir: -1 }, { axis: 1, lane: -0.248, dir: 1 }, { axis: 1, lane: 0.248, dir: 1 }, { axis: 1, lane: 0.172, dir: -1 }
+    ];
+    for (var c = 0; c < 10; c++) {
+      var ln = lanes[(rng() * lanes.length) | 0];
+      L.dyn.push({ k: 'car', axis: ln.axis, dir: ln.dir, lane: ln.lane, speed: 0.18 + rng() * 0.16, phase: rng(), c: rng() < 0.5 ? [110, 240, 255] : [255, 120, 230], big: rng() < 0.3, hover: 0.12 });
     }
   }
 
@@ -2026,13 +2173,22 @@
       if (!civ || !civ.alive) continue;
       for (var k = 0; k < civ.cities.length; k++) {
         var ct = civ.cities[k];
-        var rcW = 0.0072 + (ct.size || 0.4) * 0.0112;
+        var rcW = cityRcOf(ct.size);
         var dLat = lat - ct.lat;
         var dLon = _wrapPi(lon - ct.lon) * Math.cos(ct.lat);
         if (Math.abs(dLat) > rcW * 1.2 || Math.abs(dLon) > rcW * 1.2) continue;
         var u = dLon / rcW, v = -dLat / rcW;
         if (u * u + v * v > 1.08) continue;
-        var L = cityLayout(ct, civ, false, null);
+        var coastB = false, coastDirB = null;
+        if (R.planet && (R.planet.sea || 0) > 0.01 && R.surf) {
+          var prbB = rcW * 3.6;
+          for (var dbb = 0; dbb < 6 && !coastB; dbb++) {
+            var ab = dbb * (U.TAU / 6) + (ct.lat + ct.lon) * 1.7;
+            var laB = ct.lat + Math.sin(ab) * prbB, loB = ct.lon + Math.cos(ab) * prbB / Math.max(0.25, Math.cos(ct.lat));
+            if (sampleSurf(R.surf, laB, loB).h < R.planet.sea) { coastB = true; coastDirB = ab; }
+          }
+        }
+        var L = cityLayout(ct, civ, coastB, coastDirB);
         for (var pi = 0; pi < L.props.length; pi++) {
           var pr = L.props[pi], kind = pr.k;
           var dx = u - pr.u, dz = v - pr.v;
@@ -2081,8 +2237,11 @@
         if (!pp) continue;
         if (pp.x < -150 || pp.x > R.w + 150 || pp.y < -170 || pp.y > R.h + 90) continue;
         var facing = Math.max(0, v[2]);
-        var rp = Math.max(1.2, pp.s * (0.0072 + ct.size * 0.0112));
-        if (rp < 4.2) {
+        var rp = Math.max(1.2, pp.s * cityRcOf(ct.size));
+        if (pp.x > -30 && pp.x < R.w + 30 && pp.y > -30 && pp.y < R.h + 30) {
+          R.screenPicks.push({ kind: 'city', id: civ.id, x: pp.x, y: pp.y, r: U.clamp(Math.max(26, rp * 1.15), 26, 48) });
+        }
+        if (rp < 9.5) {
           // 먼 거리: 부드러운 도시 불빛
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
@@ -2098,12 +2257,13 @@
           ctx.restore();
           continue;
         }
-        // 해안 도시 판별 (주변에 바다가 있는지 + 방향)
+        // 해안 도시 판별 (주변에 바다가 있는지 + 방향) — 도시 반지름(rc)에 비례해 탐색
         var coast = false, coastDir = null;
         if (surf && p.sea > 0.01) {
+          var prbC = cityRcOf(ct.size) * 3.6;
           for (var da = 0; da < 6 && !coast; da++) {
             var aa = da * (U.TAU / 6) + (ct.lat + ct.lon) * 1.7;
-            var la2 = ct.lat + Math.sin(aa) * 0.064, lo2 = ct.lon + Math.cos(aa) * 0.085 / Math.max(0.25, Math.cos(ct.lat));
+            var la2 = ct.lat + Math.sin(aa) * prbC, lo2 = ct.lon + Math.cos(aa) * prbC / Math.max(0.25, Math.cos(ct.lat));
             var sx2 = Math.floor(((lo2 + Math.PI) / U.TAU) * surf.w); sx2 = ((sx2 % surf.w) + surf.w) % surf.w;
             var sy2 = U.clamp(Math.floor((0.5 - la2 / Math.PI) * surf.h), 0, surf.h - 1);
             if (surf.hgt[sy2 * surf.w + sx2] < p.sea) { coast = true; coastDir = aa; }
@@ -2445,6 +2605,10 @@
         ctx.strokeStyle = css([60, 48, 30], 1, 0.55); ctx.lineWidth = Math.max(1, rr * 0.012);
         ctx.strokeRect(-fw / 2, -fd / 2, fw, fd);
         ctx.restore();
+      } else if (g.k === 'strip') {
+        var spx = sx(g.u, g.v), spy = sy(g.v, 0.003);
+        ctx.save(); ctx.fillStyle = css(g.col || [236, 240, 246], 1, 0.9);
+        ctx.fillRect(spx - g.w * rr * 0.5, spy - g.d * rr * 0.5, g.w * rr, g.d * rr); ctx.restore();
       } else if (g.k === 'road') {
         ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         var rw = g.w * rr;
@@ -2504,8 +2668,12 @@
     }
 
     // ---- 도시 요소 (북쪽 → 남쪽 순) ----
+    var isoBudget = detail >= 2 ? 96 : (detail >= 1 ? 72 : 40);
     for (var pi = 0; pi < L.props.length; pi++) {
       var p = L.props[pi];
+      var isSmallIso = p.k === 'tree' || p.k === 'lamp' || p.k === 'signal';
+      if (isSmallIso && detail < 1) continue;
+      if (!isSmallIso) { if (isoBudget <= 0) continue; isoBudget--; }
       switch (p.k) {
         case 'bld': drawBld(p); break;
         case 'hut': drawHut(p); break;
@@ -2730,6 +2898,18 @@
           lg.addColorStop(0, 'rgba(255,228,150,0.85)'); lg.addColorStop(1, 'rgba(255,200,90,0)');
           ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lpx, lpy, rr * 0.15, 0, TAU); ctx.fill();
           ctx.fillStyle = '#fff2c8'; ctx.beginPath(); ctx.arc(lpx, lpy, Math.max(1, rr * 0.016), 0, TAU); ctx.fill();
+          break;
+        }
+        case 'signal': {
+          if (detail < 1) break;
+          lineg(p.u, p.v, 0, p.u, p.v, p.h, css([58, 62, 72], 1, 0.95), Math.max(1, rr * 0.016));
+          var sgx = sx(p.u, p.v), sgy = sy(p.v, p.h);
+          var swS = Math.max(1.6, rr * 0.024), shS = Math.max(2.6, rr * 0.048);
+          ctx.fillStyle = 'rgba(20,24,32,0.96)'; ctx.fillRect(sgx - swS * 0.5, sgy - shS, swS, shS);
+          var phI = Math.floor(t * 0.8 + (p.seed || 0)) % 3;
+          ctx.fillStyle = phI === 0 ? 'rgba(255,80,70,0.98)' : 'rgba(255,80,70,0.22)'; ctx.fillRect(sgx - swS * 0.3, sgy - shS * 0.94, swS * 0.6, shS * 0.18);
+          ctx.fillStyle = phI === 1 ? 'rgba(255,200,70,0.98)' : 'rgba(255,200,70,0.22)'; ctx.fillRect(sgx - swS * 0.3, sgy - shS * 0.64, swS * 0.6, shS * 0.18);
+          ctx.fillStyle = phI === 2 ? 'rgba(90,240,140,0.98)' : 'rgba(90,240,140,0.22)'; ctx.fillRect(sgx - swS * 0.3, sgy - shS * 0.34, swS * 0.6, shS * 0.18);
           break;
         }
         case 'factory': {
@@ -3478,14 +3658,18 @@
     return out;
   }
   function makeLocalCam(fr, f, camDist, y0, modelH) {
-    var yaw = f.yaw || 0, elev = U.clamp(f.pitch === undefined ? 0.18 : f.pitch, -0.12, 1.15);
+    var yaw = f.yaw || 0, elev = U.clamp(f.pitch === undefined ? 0.18 : f.pitch, -0.55, 1.38);
     var cy = Math.cos(yaw), sy = Math.sin(yaw), ce = Math.cos(elev), se = Math.sin(elev);
-    var horiz = [fr.e[0] * sy + fr.s[0] * cy, fr.e[1] * sy + fr.s[1] * cy, fr.e[2] * sy + fr.s[2] * cy];
-    var rightV = [fr.e[0] * cy - fr.s[0] * sy, fr.e[1] * cy - fr.s[1] * sy, fr.e[2] * cy - fr.s[2] * sy];
+    // 로컬 프레임 좌표계(x=동, y=위, z=남)에서의 수평/오른쪽 방향 (이전엔 월드 벡터 성분을 잘못 써서 고위도에서 카메라가 비껴났다)
+    var horiz = [sy, 0, cy];
+    var rightV = [cy, 0, -sy];
     var lookH = modelH * (f.mode === 'god' ? 1.02 : 0.78), jump = f.jumpH || 0;
     var tbY = y0 + jump;
     var lookT = [rightV[0] * camDist * 0.04, tbY + lookH, rightV[2] * camDist * 0.04];
-    var camP = [horiz[0] * camDist * ce, tbY + lookH + camDist * se, horiz[2] * camDist * ce];
+    var camY = tbY + lookH + camDist * se;
+    var minCamY = tbY + Math.max(0.0006, modelH * 0.30); // 아주 낮은 로우앵글에서도 지면 아래로 파고들지 않게
+    if (camY < minCamY) camY = minCamY;
+    var camP = [horiz[0] * camDist * ce, camY, horiz[2] * camDist * ce];
     var fwd = _norm3([lookT[0] - camP[0], lookT[1] - camP[1], lookT[2] - camP[2]]);
     var right = _norm3(_cross3(fwd, [0, 1, 0]));
     if (!isFinite(right[0]) || Math.abs(right[0]) + Math.abs(right[1]) + Math.abs(right[2]) < 1e-5) right = [1, 0, 0];
@@ -3656,7 +3840,7 @@
     var moving = anim.moving, run = anim.run, jump = anim.jump || 0;
     var sw = moving ? Math.sin(anim.animT) * (run ? 0.95 : 0.62) : 0;
     var bob = moving ? Math.abs(Math.sin(anim.animT)) * H * 0.012 : Math.sin(anim.animT * 0.6) * H * 0.006;
-    var lift = jump * (H / 0.0136) * 0.75;
+    var lift = jump * H * 0.75;
     var fy = sy - lift - bob;
     // 접지 그림자
     ctx.save();
@@ -4125,7 +4309,8 @@
       var pr = projL(cam, ll.x, gy + jumpH, ll.z);
       if (!pr) continue;
       if (pr.x < -120 || pr.x > R.w + 120 || pr.y < -200 || pr.y > R.h + 180) continue;
-      var H = pr.s * ((per.isLeader ? 0.0148 : 0.0136) * 1.23);
+      var rcP = per.rc || 0.045;
+      var H = pr.s * (rcP * PERSON_H_RC * (per.isLeader ? 1.08 : 1) * (isPoss ? 1.04 : 1));
       if (H < 2.2) continue;
       var isPoss = !!(st.possess && st.possess.on && st.possess.personId === per.id);
       // 카메라 바로 앞을 가로막는 다른 주민은 건너뛰어 시야 확보
@@ -4144,7 +4329,7 @@
       rec.animT += dt * (moving ? (run ? 13 : 8.5) : 1.7);
       var swing = 0;
       if (per.swingUntil && per.swingUntil > t * 1000) swing = U.clamp(1 - (per.swingUntil - t * 1000) / 480, 0.01, 1);
-      ppl.push({ per: per, pr: pr, H: H, isPoss: isPoss, moving: moving, run: run, animT: rec.animT, swing: swing, jump: jumpH / 0.0136, depth: isPoss ? -1e9 : pr.z });
+      ppl.push({ per: per, pr: pr, H: H, isPoss: isPoss, moving: moving, run: run, animT: rec.animT, swing: swing, jump: jumpH / (rcP * PERSON_H_RC), depth: isPoss ? -1e9 : pr.z });
     }
     ppl.sort(function (a, b) { return b.depth - a.depth; });
     var bubCands = [];
@@ -4160,8 +4345,9 @@
         ctx.restore();
         continue;
       }
-      // 선택/지도자 표식
-      if (isSel || per2.isLeader) {
+      // 선택/지도자 표식 (빙의 중에는 그리지 않는다 — 빙의 대상의 금빛 링 하나만)
+      var anyPossL = !!(st.possess && st.possess.on);
+      if (!anyPossL && (isSel || per2.isLeader)) {
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
         ctx.strokeStyle = isSel ? 'rgba(255,230,160,0.95)' : 'rgba(255,215,106,0.7)';
         ctx.lineWidth = Math.max(1.4, H2 * 0.02);
@@ -4171,7 +4357,7 @@
       }
       drawPerson2D3(ctx, per2, civ, pr2.x, pr2.y, H2, t, { moving: d.moving, run: d.run, animT: d.animT, swing: d.swing, jump: d.jump, possessed: d.isPoss });
       // 이름표
-      var showLab = isSel || per2.isLeader || d.isPoss;
+      var showLab = d.isPoss || (!anyPossL && (isSel || per2.isLeader));
       if (showLab) {
         var ltxt = (per2.isLeader ? '👑 ' + per2.name + ' ' + per2.title : per2.name) + (d.isPoss ? ' · 빙의 중' : '');
         ctx.save();
@@ -4221,8 +4407,9 @@
     var sd = sampleSurf(R.surf, av.lat, av.lon);
     var gy = ll.y + Math.max(0, sd.h - p.sea) * 0.048;
     var size = av.size || 1;
-    var H = 0.022 * size;
-    var jumpH = av.flying ? 0.014 * Math.min(5, size) : 0;
+    var rcA = rcNearPoint(p, av.lat, av.lon);
+    var H = rcA * 0.10 * size;
+    var jumpH = av.flying ? rcA * 0.10 * Math.min(5, size) : 0;
     var pr = projL(cam, ll.x, gy + jumpH, ll.z);
     if (!pr) return;
     var Hpx = pr.s * H;
@@ -4283,18 +4470,19 @@
     var tdef = DATA.TYPE_BY_ID[p.typeId] || DATA.PLANET_TYPES[0];
     var fr = surfFrame(U.clamp(f.lat, -1.45, 1.45), _wrapPi(f.lon));
     R._localFrame = fr;
-    var camDist = Math.max(0.012, (f.dist - 1) * 1.25);
+    var camDist = Math.max(0.007, (f.dist - 1) * 1.25);
     var sea = p.sea || 0;
     var sd0 = sampleSurf(R.surf, f.lat, f.lon);
     var y0 = Math.max(0, sd0.h - sea) * 0.048;
-    var modelH = f.mode === 'god' ? 0.021 * Math.max(1, f.size || 1) : 0.0138;
+    var rcF = rcNearPoint(p, f.lat, f.lon);
+    var modelH = f.mode === 'god' ? rcF * 0.0606 * Math.max(1, f.size || 1) : (f.mode === 'orbit' ? rcF * 0.50 : rcF * 0.060);
     var cam = makeLocalCam(fr, f, camDist, y0, modelH);
     R._localCam = cam; R._localActive = true;
     ensureLocalCmap(st, p, R.surf);
     var _fl = function () { if (R._profFlush) { try { R.ctx.getImageData(0, 0, 1, 1); } catch (e) { } } };
     var _pt0 = performance.now();
     drawLocalSky(R.ctx, p, tdef, t); _fl();
-    var half = U.clamp(camDist * 4.6, 0.085, 1.15);
+    var half = U.clamp(camDist * 4.6, 0.085, f.mode === 'orbit' ? 0.42 : 1.15);
     var N = camDist < 0.12 ? 22 : 18;
     var _pt1 = performance.now();
     drawLocalTerrain(R.ctx, p, view, t, cam, fr, half, N); _fl();
@@ -4320,6 +4508,28 @@
     ctx.closePath();
     if (fill) { ctx.fillStyle = fill; ctx.fill(); }
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); }
+  }
+  // 근평면(카메라 앞) 클리핑 후 투영 — 카메라에 바짝 다가가도 큰 지면·도로가 통째로 사라지지 않게
+  function fillProjClip(ctx, cam, pts3, fill, stroke, lw) {
+    var out = [], n = pts3.length, NEAR = 0.003;
+    for (var i = 0; i < n; i++) {
+      var a = pts3[i], b = pts3[(i + 1) % n];
+      var az = (a[0] - cam.ex) * cam.fx + (a[1] - cam.ey) * cam.fy + (a[2] - cam.ez) * cam.fz;
+      var bz = (b[0] - cam.ex) * cam.fx + (b[1] - cam.ey) * cam.fy + (b[2] - cam.ez) * cam.fz;
+      if (az >= NEAR) out.push(a);
+      if ((az >= NEAR) !== (bz >= NEAR)) {
+        var tt = (NEAR - az) / (bz - az);
+        out.push([a[0] + (b[0] - a[0]) * tt, a[1] + (b[1] - a[1]) * tt, a[2] + (b[2] - a[2]) * tt]);
+      }
+    }
+    if (out.length < 3) return;
+    var pts = [];
+    for (var k = 0; k < out.length; k++) {
+      var pr = projL(cam, out[k][0], out[k][1], out[k][2]);
+      if (!pr) { pts = null; break; }
+      pts.push(pr);
+    }
+    if (pts) _fillProj(ctx, pts, fill, stroke, lw);
   }
   function _drawCircleGround(ctx, cam, cx, cyy, cz, rx, rz, fill, stroke, lw, seg) {
     seg = seg || 16;
@@ -4373,7 +4583,15 @@
     var cdu = (cam.ex - ox) / rc, cdv = (cam.ez - oz) / rc;
     var detail = rcPx >= 34 ? 2 : (rcPx >= 14 ? 1 : 0);
     var winBudget = detail >= 2 ? 260 : 110;
-    function PT(u, v, h) { return projL(cam, ox + u * rc, oy + (h || 0) * rc * HK, oz + v * rc); }
+    if (cam.dist > 0.085) { detail = Math.min(detail, 1); winBudget = Math.min(winBudget, 46); } // 궤도 근접(원거리 도시)에서는 가볍게
+    var _curv0 = Math.sqrt(Math.max(0.03, 1 - ox * ox - oz * oz));
+    function PW(u, v, h) {
+      var px = ox + u * rc, pz = oz + v * rc;
+      var curv = Math.sqrt(Math.max(0.03, 1 - px * px - pz * pz)) - _curv0; // 행성 곡률 보정(도시가 지형 곡면을 따라간다)
+      return [px, oy + curv + (h || 0) * rc * HK, pz];
+    }
+    function PT(u, v, h) { var w = PW(u, v, h); return projL(cam, w[0], w[1], w[2]); }
+    function PClip(list, fill, stroke, lw) { fillProjClip(ctx, cam, list, fill, stroke, lw); }
     function RP(cu, cv, du, dv, ang) { var cs = Math.cos(ang || 0), sn = Math.sin(ang || 0); return [cu + du * cs - dv * sn, cv + du * sn + dv * cs]; }
     function C(u, v, h) { var pr = PT(u, v, h); return pr ? { x: pr.x, y: pr.y, z: pr.z, s: pr.s } : null; }
     function cssC(c, f, a) { return 'rgba(' + Math.min(255, Math.max(0, c[0] * f) | 0) + ',' + Math.min(255, Math.max(0, c[1] * f) | 0) + ',' + Math.min(255, Math.max(0, c[2] * f) | 0) + ',' + (a === undefined ? 1 : a) + ')'; }
@@ -4393,31 +4611,41 @@
       }
       boundary.push(br);
     }
-    function edgeOKc(u, v) {
+    function edgePt(u, v) {
       if (!(sea > 0.008)) return true;
       var rr = Math.hypot(u, v); if (rr < 0.06) return true;
+      if (rr > 0.985) return false;
       var ang = Math.atan2(v, u); if (ang < 0) ang += U.TAU;
       var f = ang / U.TAU * segN, i0 = Math.floor(f) % segN, i1 = (i0 + 1) % segN, tt = f - Math.floor(f);
       var er = boundary[i0] * (1 - tt) + boundary[i1] * tt;
       return rr <= er * 0.93;
+    }
+    function edgeOKc(u, v, hw, hd) {
+      if (!(sea > 0.008)) return true;
+      if (!edgePt(u, v)) return false;
+      if (hw || hd) {
+        hw = hw || 0; hd = hd || 0;
+        if (!edgePt(u - hw, v - hd) || !edgePt(u + hw, v - hd) || !edgePt(u - hw, v + hd) || !edgePt(u + hw, v + hd)) return false;
+      }
+      return true;
     }
     var gcol1, gcol2;
     if (stage <= 2) { gcol1 = [168, 148, 110]; gcol2 = [140, 124, 96]; }
     else if (stage === 3) { gcol1 = [116, 110, 104]; gcol2 = [90, 88, 86]; }
     else if (stage === 4) { gcol1 = [132, 136, 140]; gcol2 = [108, 113, 118]; }
     else { gcol1 = [32, 42, 78]; gcol2 = [18, 26, 54]; }
-    var gpts = [C(0, 0, 0.002)];
+    var gpts3 = [PW(0, 0, 0.002)];
     for (var gi = 0; gi < segN; gi++) {
       var ga = gi / segN * U.TAU, gr = boundary[gi];
-      gpts.push(C(Math.cos(ga) * gr, Math.sin(ga) * gr, 0.002));
+      gpts3.push(PW(Math.cos(ga) * gr, Math.sin(ga) * gr, 0.002));
     }
-    _fillProj(ctx, gpts, cssC(gcol2, 1, stage >= 5 ? 0.88 : 0.84));
-    var inPts = [];
+    PClip(gpts3, cssC(gcol2, 1, stage >= 5 ? 0.88 : 0.84));
+    var inPts3 = [];
     for (var gi2 = 0; gi2 < segN; gi2++) {
       var ga2 = gi2 / segN * U.TAU, gr2 = boundary[gi2] * 0.72;
-      inPts.push(C(Math.cos(ga2) * gr2, Math.sin(ga2) * gr2, 0.0025));
+      inPts3.push(PW(Math.cos(ga2) * gr2, Math.sin(ga2) * gr2, 0.0025));
     }
-    if (detail >= 1) _fillProj(ctx, inPts, cssC(gcol1, 1, 0.55));
+    if (detail >= 1) PClip(inPts3, cssC(gcol1, 1, 0.55));
     if (stage >= 5) {
       var ringPts = [];
       for (var ri2 = 0; ri2 < 28; ri2++) { var ra = ri2 / 28 * U.TAU; ringPts.push(C(Math.cos(ra) * 0.90, Math.sin(ra) * 0.90, 0.003)); }
@@ -4434,12 +4662,15 @@
         ctx.beginPath(); ctx.ellipse((minx + maxx) / 2, (miny + maxy) / 2, Math.max(0.5, (maxx - minx) / 2), Math.max(0.4, (maxy - miny) / 2), 0, 0, TAU);
         ctx.fillStyle = fill; ctx.fill();
         if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); }
+      } else {
+        var p3 = [];
+        for (var i2 = 0; i2 < 20; i2++) { var a2 = i2 / 20 * U.TAU; p3.push(PW(u + Math.cos(a2) * r, v + Math.sin(a2) * r * (sy || 0.86), 0.003)); }
+        PClip(p3, fill, null);
       }
     }
     function groundQuad(cu, cv, w, d, ang, fill, stroke) {
       var a = RP(cu, cv, -w / 2, -d / 2, ang), b = RP(cu, cv, w / 2, -d / 2, ang), c = RP(cu, cv, w / 2, d / 2, ang), e = RP(cu, cv, -w / 2, d / 2, ang);
-      var pts = [PT(a[0], a[1], 0.003), PT(b[0], b[1], 0.003), PT(c[0], c[1], 0.003), PT(e[0], e[1], 0.003)];
-      _fillProj(ctx, pts, fill, stroke, 1);
+      PClip([PW(a[0], a[1], 0.003), PW(b[0], b[1], 0.003), PW(c[0], c[1], 0.003), PW(e[0], e[1], 0.003)], fill, stroke, 1);
       return [a, b, c, e];
     }
     for (var gci = 0; gci < L.grounds.length; gci++) {
@@ -4473,33 +4704,36 @@
             _fillProj(ctx, [PT(p0[0], p0[1], 0.003), PT(p1[0], p1[1], 0.003), PT(p2[0], p2[1], 0.003), PT(p3[0], p3[1], 0.003)], cssC(g.c2, 1, 0.78));
           }
         }
+      } else if (g.k === 'strip') {
+        groundQuad(g.u, g.v, g.w, g.d, 0, cssC(g.col || [236, 240, 246], 1, 0.9), null);
       } else if (g.k === 'road') {
         var rw = g.w, kind = g.kind;
         var base = kind === 'dirt' ? [138, 106, 70] : (kind === 'stone' ? [200, 184, 146] : (kind === 'cobble' ? [144, 136, 124] : [58, 62, 72]));
         if (kind === 'plasma') base = [14, 20, 40];
-        var pcs = [];
-        for (var pi = 0; pi < g.pts.length; pi++) pcs.push(PT(g.pts[pi][0], g.pts[pi][1], 0.004));
-        if (detail >= 1 || kind === 'asphalt' || kind === 'plasma') {
-          for (var seg = 0; seg < g.pts.length - 1; seg++) {
-            var a0 = g.pts[seg], a1 = g.pts[seg + 1];
-            var du = a1[0] - a0[0], dv = a1[1] - a0[1], dl = Math.hypot(du, dv) || 1;
-            var nu = -dv / dl * rw / 2, nv = du / dl * rw / 2;
-            var q0 = PT(a0[0] + nu, a0[1] + nv, 0.004), q1 = PT(a1[0] + nu, a1[1] + nv, 0.004), q2 = PT(a1[0] - nu, a1[1] - nv, 0.004), q3 = PT(a0[0] - nu, a0[1] - nv, 0.004);
-            _fillProj(ctx, [q0, q1, q2, q3], cssC(base, 1, kind === 'plasma' ? 0.95 : 0.97), cssC(kind === 'plasma' ? g.glow : base, kind === 'plasma' ? 1 : 0.6, 0.7), Math.max(1, rcPx * 0.012));
+        var NS = 6;
+        for (var seg = 0; seg < g.pts.length - 1; seg++) {
+          var a0 = g.pts[seg], a1 = g.pts[seg + 1];
+          var du = a1[0] - a0[0], dv = a1[1] - a0[1], dl = Math.hypot(du, dv) || 1;
+          var nu = -dv / dl * rw / 2, nv = du / dl * rw / 2;
+          for (var qs = 0; qs < NS; qs++) {
+            var tt0 = qs / NS, tt1 = (qs + 1) / NS;
+            var b0 = [a0[0] + du * tt0, a0[1] + dv * tt0], b1 = [a0[0] + du * tt1, a0[1] + dv * tt1];
+            var mx = (b0[0] + b1[0]) / 2, my = (b0[1] + b1[1]) / 2;
+            if (!edgeOKc(mx, my)) continue;
+            PClip([PW(b0[0] + nu, b0[1] + nv, 0.004), PW(b1[0] + nu, b1[1] + nv, 0.004), PW(b1[0] - nu, b1[1] - nv, 0.004), PW(b0[0] - nu, b0[1] - nv, 0.004)], cssC(base, 1, kind === 'plasma' ? 0.95 : 0.97), cssC(kind === 'plasma' ? g.glow : base, kind === 'plasma' ? 1 : 0.6, 0.55), Math.max(1, rcPx * 0.010));
             if (kind === 'asphalt') {
-              var lw2 = rw * 0.14;
-              var m0 = PT(a0[0], a0[1], 0.0045), m1 = PT(a1[0], a1[1], 0.0045);
+              var m0 = PT(b0[0], b0[1], 0.0045), m1 = PT(b1[0], b1[1], 0.0045);
               if (m0 && m1) {
-                ctx.save(); ctx.setLineDash([Math.max(2, rcPx * 0.09), Math.max(2, rcPx * 0.08)]);
-                ctx.strokeStyle = 'rgba(244,220,120,0.92)'; ctx.lineWidth = Math.max(1, rcPx * 0.018);
+                ctx.save(); ctx.setLineDash([Math.max(2, rcPx * 0.085), Math.max(2, rcPx * 0.075)]);
+                ctx.strokeStyle = 'rgba(244,220,120,0.92)'; ctx.lineWidth = Math.max(1, rcPx * 0.016);
                 ctx.beginPath(); ctx.moveTo(m0.x, m0.y); ctx.lineTo(m1.x, m1.y); ctx.stroke(); ctx.restore();
               }
             } else if (kind === 'plasma') {
-              var pm0 = PT(a0[0], a0[1], 0.0045), pm1 = PT(a1[0], a1[1], 0.0045);
+              var pm0 = PT(b0[0], b0[1], 0.0045), pm1 = PT(b1[0], b1[1], 0.0045);
               if (pm0 && pm1) {
-                ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.setLineDash([Math.max(2, rcPx * 0.08), Math.max(2, rcPx * 0.06)]);
+                ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.setLineDash([Math.max(2, rcPx * 0.075), Math.max(2, rcPx * 0.060)]);
                 ctx.lineDashOffset = -t * rcPx * 0.7;
-                ctx.strokeStyle = 'rgba(' + g.glow[0] + ',' + g.glow[1] + ',' + g.glow[2] + ',0.95)'; ctx.lineWidth = Math.max(1, rcPx * 0.025);
+                ctx.strokeStyle = 'rgba(' + g.glow[0] + ',' + g.glow[1] + ',' + g.glow[2] + ',0.95)'; ctx.lineWidth = Math.max(1, rcPx * 0.022);
                 ctx.beginPath(); ctx.moveTo(pm0.x, pm0.y); ctx.lineTo(pm1.x, pm1.y); ctx.stroke(); ctx.restore();
               }
             }
@@ -4698,8 +4932,10 @@
     for (var shI = 0; shI < shadowPolys.length; shI++) _fillProj(ctx, shadowPolys[shI], 'rgba(4,8,18,' + (0.28 * (0.6 + 0.4 * Math.max(0.2, sunL[1]))).toFixed(3) + ')');
 
     function drawProp(p) {
-      if (!edgeOKc(p.u, p.v)) return;
-      if (p.col !== undefined && p.col < collapse && p.k !== 'tree' && p.k !== 'lamp' && p.k !== 'fire' && p.k !== 'fountain' && p.k !== 'rock' && p.k !== 'stone') {
+      var _hw = (p.w || (p.r ? p.r * 1.3 : (p.h_length || 0.14))) * 0.5, _hd = (p.d || (p.r ? p.r * 1.3 : 0.12)) * 0.5;
+      if (p.k === 'tree' || p.k === 'lamp' || p.k === 'signal' || p.k === 'fountain') { _hw = 0; _hd = 0; }
+      if (!edgeOKc(p.u, p.v, _hw, _hd)) return;
+      if (p.col !== undefined && p.col < collapse && p.k !== 'tree' && p.k !== 'lamp' && p.k !== 'signal' && p.k !== 'fire' && p.k !== 'fountain' && p.k !== 'rock' && p.k !== 'stone') {
         // 붕괴 잔해
         var prR = PT(p.u, p.v, 0);
         if (!prR) return;
@@ -4721,7 +4957,13 @@
         case 'bld': {
           var w = p.w, d = p.d, h = p.h;
           drawBox(p.u, p.v, w, d, 0, h, p.wc, { rc: p.rc, rt: p.rt, win: p.win, lit: p.lit, beams: detail >= 1 ? p.beams : 0, neon: p.neon, spire: p.spire, rise: p.rise, seed: p.seed, winCol: p.winCol, rot: p.ang || 0 });
-          if (p.ch) { drawBox(p.u + w * 0.24, p.v - d * 0.16, 0.03, 0.03, h, p.ch, [108, 96, 90], { rot: 0 }); if (detail >= 1 && t < (fx.smokeUntil || 0) + 999) { /* smoke below */ } }
+          if (p.ch) { drawBox(p.u + w * 0.24, p.v - d * 0.16, 0.03, 0.03, h, p.ch, [108, 96, 90], { rot: 0 }); }
+          if (p.roof && detail >= 2) {
+            for (var rf = 0; rf < p.roof.length; rf++) {
+              var rfu = p.roof[rf];
+              drawBox(p.u + rfu.du, p.v + rfu.dv, rfu.w, rfu.d, h, rfu.h, rfu.c, { rc: [rfu.c[0] * 0.9, rfu.c[1] * 0.9, rfu.c[2] * 0.95], seed: p.seed + rf, rot: 0 });
+            }
+          }
           break;
         }
         case 'tower': {
@@ -4815,6 +5057,32 @@
             lg.addColorStop(0, 'rgba(255,228,150,0.9)'); lg.addColorStop(1, 'rgba(255,200,90,0)');
             ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lt.x, lt.y, Math.max(3, lt.s * rc * 0.10), 0, TAU); ctx.fill();
             ctx.fillStyle = '#fff2c8'; ctx.beginPath(); ctx.arc(lt.x, lt.y, Math.max(1, rcPx * 0.016), 0, TAU); ctx.fill();
+          }
+          break;
+        }
+        case 'signal': {
+          var sb0 = PT(p.u, p.v, 0), st0 = PT(p.u, p.v, p.h);
+          if (sb0 && st0) {
+            ctx.strokeStyle = cssC([58, 62, 72], 1, 0.95); ctx.lineWidth = Math.max(1.2, rcPx * 0.016); ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(sb0.x, sb0.y); ctx.lineTo(st0.x, st0.y); ctx.stroke();
+            // 신호등 상자 + 3색 불빛
+            var hwS = Math.max(1.6, st0.s * rc * 0.024), hhS = Math.max(2.6, st0.s * rc * 0.048);
+            ctx.fillStyle = 'rgba(20,24,32,0.96)';
+            ctx.fillRect(st0.x - hwS * 0.5, st0.y - hhS, hwS, hhS);
+            var phS = Math.floor(t * 0.8 + (p.seed || 0)) % 3;
+            var colS = phS === 0 ? 'rgba(255,80,70,0.98)' : 'rgba(255,80,70,0.22)';
+            var colA = phS === 1 ? 'rgba(255,200,70,0.98)' : 'rgba(255,200,70,0.22)';
+            var colG = phS === 2 ? 'rgba(90,240,140,0.98)' : 'rgba(90,240,140,0.22)';
+            var lr = Math.max(0.8, hwS * 0.32);
+            ctx.fillStyle = colS; ctx.beginPath(); ctx.arc(st0.x, st0.y - hhS * 0.82, lr, 0, TAU); ctx.fill();
+            ctx.fillStyle = colA; ctx.beginPath(); ctx.arc(st0.x, st0.y - hhS * 0.52, lr, 0, TAU); ctx.fill();
+            ctx.fillStyle = colG; ctx.beginPath(); ctx.arc(st0.x, st0.y - hhS * 0.22, lr, 0, TAU); ctx.fill();
+            if (detail >= 1) {
+              ctx.save(); ctx.globalCompositeOperation = 'lighter';
+              var grS = ctx.createRadialGradient(st0.x, st0.y - hhS * (phS === 0 ? 0.82 : (phS === 1 ? 0.52 : 0.22)), 0, st0.x, st0.y - hhS * 0.5, hwS * 3.2);
+              grS.addColorStop(0, phS === 0 ? 'rgba(255,90,70,0.5)' : (phS === 1 ? 'rgba(255,200,80,0.5)' : 'rgba(100,255,150,0.5)')); grS.addColorStop(1, 'rgba(0,0,0,0)');
+              ctx.fillStyle = grS; ctx.beginPath(); ctx.arc(st0.x, st0.y - hhS * 0.5, hwS * 3.2, 0, TAU); ctx.fill(); ctx.restore();
+            }
           }
           break;
         }
@@ -5065,20 +5333,22 @@
       if (!civ || !civ.alive) continue;
       for (var k = 0; k < civ.cities.length; k++) {
         var ct = civ.cities[k];
-        var size = ct.size || 0.4, rc = 0.0072 + size * 0.0112;
+        var size = ct.size || 0.4, rc = cityRcOf(size);
         var loc = localOf(fr, ct.lat, ct.lon, 1);
         var sdC = sampleSurf(surf, ct.lat, ct.lon);
         var gy = loc.y + Math.max(0, sdC.h - sea) * 0.048;
+        if (Math.hypot(loc.x, loc.y, loc.z) > half * 1.15 + rc) continue; // 지형 패치 밖 먼 도시는 그리지 않는다(공중에 뜬 미니어처 방지)
         var pc = projL(cam, loc.x, gy, loc.z);
         if (!pc) continue;
         var rcPx = pc.s * rc;
         if (pc.x < -320 || pc.x > R.w + 320 || pc.y < -280 || pc.y > R.h + 280) continue;
-        // 해안 판별
+        // 해안 판별 (도시 반지름에 비례)
         var coast = false, coastDir = null;
         if (sea > 0.01) {
+          var prbL = rc * 3.6;
           for (var da = 0; da < 6 && !coast; da++) {
             var aa = da * (U.TAU / 6) + (ct.lat + ct.lon) * 1.7;
-            var la2 = ct.lat + Math.sin(aa) * 0.064, lo2 = ct.lon + Math.cos(aa) * 0.085 / Math.max(0.25, Math.cos(ct.lat));
+            var la2 = ct.lat + Math.sin(aa) * prbL, lo2 = ct.lon + Math.cos(aa) * prbL / Math.max(0.25, Math.cos(ct.lat));
             var sd2 = sampleSurf(surf, la2, lo2);
             if (sd2.h < sea) { coast = true; coastDir = aa; }
           }
@@ -5179,6 +5449,7 @@
   /* ---------- 렌더 ---------- */
   R.render = function (st, view, time, dt) {
     if (!R.ok) return;
+    R._st = st;
     labelRects.length = 0;
     drawBackdrop(view, time);
     if (R.level === 'universe') drawUniverse(st, view, time, dt);
@@ -5244,6 +5515,7 @@
     return { lat: lat, lon: lon };
   };
 
+  R.cityLayout = cityLayout;
   R.setView = function (v) { R._view = v; };
   R.setOffsetY = function (px) { R.cyOff = px || 0; };
   R._pb = PB;

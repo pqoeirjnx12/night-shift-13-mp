@@ -56,6 +56,24 @@
   var $ = U.$, $$ = U.$$;
   var GODCD = {};
   var GOD_POW_CD = { bless: 1500, heal: 900, lightning: 900, shock: 1400 };
+  /* v11: 자유 시점 회전 · 시점 프리셋 · 원탭 진입 배지 · 사람 액션 바 */
+  var LIFE_PITCH_MIN = -0.55, LIFE_PITCH_MAX = 1.38;
+  var VIEW_CYCLE = 0, VIEW_TWEEN = null, ORBIT_CYCLE = 0, BAR_OPEN_T = 0;
+  function cityRcNear(p, lat, lon) {
+    var best = 0.045, bd = 9;
+    if (p && p.civs) {
+      for (var i = 0; i < p.civs.length; i++) {
+        var cv = SIM.civ(st, p.civs[i]); if (!cv || !cv.alive) continue;
+        var cs = cv.cities || [];
+        for (var k = 0; k < cs.length; k++) {
+          var d = Math.sin(lat) * Math.sin(cs[k].lat) + Math.cos(lat) * Math.cos(cs[k].lat) * Math.cos(lon - cs[k].lon);
+          var ag = Math.acos(U.clamp(d, -1, 1));
+          if (ag < bd) { bd = ag; best = (LIFE.cityRcOf ? LIFE.cityRcOf(cs[k].size) : (0.030 + cs[k].size * 0.030)); }
+        }
+      }
+    }
+    return best;
+  }
   var ONBKEY = 'universe-god-onboard-v1';
   var BMKEY = 'universe-god-bm-v1';
   var logFilter = 'all';
@@ -248,6 +266,7 @@
   function enterPlanet(pid, instant) {
     var ref = SIM.planetRef(st, pid);
     if (!ref) return;
+    hidePersonBar();
     endLifeModes();
     VIEW.level = 'planet'; VIEW.pid = pid; VIEW.gid = ref.gal.id; VIEW.sid = ref.sys.id;
     VIEW.dist = planetDist(); VIEW.spin = VIEW.spin || 0;
@@ -557,6 +576,23 @@
     var pFar = $('#phFar'); if (pFar) pFar.addEventListener('click', function () { setLifeZoomPreset('far'); });
     var gNear = $('#ghNear'); if (gNear) gNear.addEventListener('click', function () { setLifeZoomPreset('near'); });
     var gFar = $('#ghFar'); if (gFar) gFar.addEventListener('click', function () { setLifeZoomPreset('far'); });
+    var phv = $('#phView'); if (phv) phv.addEventListener('click', function () { cycleView(); });
+    var ghv = $('#ghView'); if (ghv) ghv.addEventListener('click', function () { cycleView(); });
+    var cbv = $('#camBtn'); if (cbv) cbv.addEventListener('click', function () { cycleView(); });
+    var ebi = $('#ebInfo'); if (ebi) ebi.addEventListener('click', function () { openSheet('nation'); });
+    var ebb = $('#ebBack'); if (ebb) ebb.addEventListener('click', function () {
+      if (VIEW.level === 'planet' && VIEW.sid) enterSystem(VIEW.sid);
+      else if (VIEW.level === 'system') enterGalaxy(VIEW.gid);
+    });
+    var pbp = $('#pbPoss'); if (pbp) pbp.addEventListener('click', function () { var per = selectedPersonObj(); if (per) enterPossess(per); });
+    var pbt = $('#pbTalk'); if (pbt) pbt.addEventListener('click', function () {
+      var per = selectedPersonObj(); if (!per) return;
+      if (!(st.possess && st.possess.on) || st.possess.personId !== per.id) enterPossess(per);
+      hidePersonBar();
+      doPossAct('talk');
+    });
+    var pbi = $('#pbInfo'); if (pbi) pbi.addEventListener('click', function () { var per = selectedPersonObj(); if (per) showPersonCard(per); });
+    var pbx = $('#pbX'); if (pbx) pbx.addEventListener('click', function () { selectedPerson = 0; hidePersonBar(); });
     var prun2 = $('#pbtnRun'); if (prun2) prun2.addEventListener('click', function () { toggleRun(); });
     var pjmp = $('#pbtnJump'); if (pjmp) pjmp.addEventListener('click', function () { doJump(); });
     var pact = $('#pbtnAct'); if (pact) pact.addEventListener('click', function () { interactPoss(); });
@@ -628,6 +664,8 @@
         e.preventDefault();
         return;
       }
+      if (ek === 'q' || ek === 'z') { keys[ek] = true; e.preventDefault(); return; }
+      if (ek === 'c' && VIEW.level === 'planet') { cycleView(); return; }
       if (isPossessOn() && ek === ' ') { e.preventDefault(); doJump(); return; }
       if (isPossessOn() && (ek === 'e' || ek === 'enter')) { e.preventDefault(); interactPoss(); return; }
       if (isAvatarOn() && ek === ' ' && isLifeMode()) { e.preventDefault(); toggleFly(); return; }
@@ -729,7 +767,7 @@
     }
   }
   function minDistFor(level) {
-    if (level === 'planet') return isLifeMode() ? 1.012 : Math.max(1.12, planetDist() * 0.16);
+    if (level === 'planet') return isLifeMode() ? 1.009 : Math.max(1.12, planetDist() * 0.16);
     if (level === 'system') return fitDist(curSysR()) * 0.14;
     if (level === 'galaxy') return fitDist(3.4) * 0.20;
     return fitDist(13.0) * 0.42;
@@ -757,7 +795,7 @@
     var p = pos(e);
     var isTouch = e.pointerType === 'touch';
     var role = 'drag';
-    if (isTouch && lifePointerActive() && JOY.id === null && e.clientX < window.innerWidth * 0.48) role = 'joy';
+    if (isTouch && lifePointerActive() && JOY.id === null && e.clientX < window.innerWidth * 0.46 && e.clientY > window.innerHeight * 0.28) role = 'joy';
     PTRS[e.pointerId] = { x: p.x, y: p.y, sx: e.clientX, sy: e.clientY, t: U.now(), type: e.pointerType || 'mouse', role: role, moved: 0 };
     if (role === 'joy') {
       JOY.id = e.pointerId; JOY.bx = e.clientX; JOY.by = e.clientY; JOY.kx = 0; JOY.ky = 0;
@@ -822,17 +860,18 @@
     DRAG.moved = Math.max(DRAG.moved, Math.hypot(e.clientX - DRAG.sx, e.clientY - DRAG.sy));
     moved = DRAG.moved;
     if (VIEW.level === 'planet') {
-      if (isLifeMode()) {
+      if (isLifeMode() || TG.dist < 1.6) {
         if (DRAG.moved > 3) {
           ORB.yaw -= dx * 0.0060;
-          ORB.pitch = U.clamp(ORB.pitch + dy * 0.0042, -0.12, 1.15);
+          ORB.pitch = U.clamp(ORB.pitch + dy * 0.0042, LIFE_PITCH_MIN, LIFE_PITCH_MAX);
+          VIEW_TWEEN = null;
           LOOK.until = U.now() + 300;
         }
       } else {
         var fpx = ((R.h || window.innerHeight) / 2) / Math.tan(FOV / 2);
         var zk = U.clamp((TG.dist - 1) / fpx, 0.0004, 0.012);
         TG.spin += dx * zk;
-        TG.pitch = U.clamp(TG.pitch + dy * zk * 0.92, -1.15, 1.15);
+        TG.pitch = U.clamp(TG.pitch + dy * zk * 0.92, -1.42, 1.42);
         if (isBrush(STOP.power) && DRAG.moved > 2 && !isPossessOn()) paintAt(p);
       }
     } else {
@@ -895,7 +934,7 @@
     if (VIEW.level === 'universe') {
       var t = pickAt(x, y);
       if (t && t.kind === 'galaxy') { enterGalaxy(t.id); }
-      else if (t && t.kind === 'civ') { focusCiv(t.id); }
+      else if (t && t.kind === 'civ') { focusCiv(t.id, { openPanel: false }); } // 원탭 즉시 진입(카드 없이)
       return;
     }
     if (VIEW.level === 'galaxy') {
@@ -903,14 +942,14 @@
       if (!t2) return;
       if (t2.kind === 'planet') { enterPlanet(t2.id); }
       else if (t2.kind === 'system') { enterSystem(t2.id); }
-      else if (t2.kind === 'civ') { focusCiv(t2.id); }
+      else if (t2.kind === 'civ') { focusCiv(t2.id, { openPanel: false }); }
       return;
     }
     if (VIEW.level === 'system') {
       var t3 = pickAt(x, y);
       if (!t3) return;
       if (t3.kind === 'planet') { enterPlanet(t3.id); }
-      else if (t3.kind === 'civ') { focusCiv(t3.id); }
+      else if (t3.kind === 'civ') { focusCiv(t3.id, { openPanel: false }); }
       return;
     }
     if (VIEW.level === 'planet') {
@@ -924,7 +963,7 @@
         return;
       }
       if (!isLifeMode() && STOP.power === 'observe' && pk0 && pk0.kind === 'city') {
-        focusCiv(pk0.id);
+        focusCiv(pk0.id, { openPanel: false }); // 도시 원탭 즉시 줌인 진입 + 작은 배지
         return;
       }
       var ll = pickLL(x, y);
@@ -936,7 +975,6 @@
           selectedCiv = c.id;
           if (g.GL3D) g.GL3D.selCiv = c.id;
           toast(SPEC_ICON(c.species) + ' ' + c.name + ' · ' + DATA.STAGES[c.stage].name + ' · ' + U.fmtPop(c.pop));
-          openSheet('nation');
         } else {
           var s = SIM.sample(SIM.ensureSurface(ref2.p), ll.lat, ll.lon);
           toast(s.h < ref2.p.sea ? '바다 · 깊이 ' + Math.round((ref2.p.sea - s.h) * 100) : '대지 · 고도 ' + Math.round((s.h - ref2.p.sea) * 100));
@@ -1055,13 +1093,15 @@
     if (g.GL3D) g.GL3D.selCiv = id;
     hidePersonCard();
     followLatLon(c.homeLat, c.homeLon);
-    var targetDist = planetDist() * 0.56;
-    TG.dist = U.clamp(Math.min(same && !isLifeMode() ? TG.dist : targetDist, targetDist), minDist(), maxDist());
+    var targetDist = U.clamp(1.18, minDist(), maxDist());
+    TG.dist = U.clamp(Math.min(same && !isLifeMode() && TG.dist < targetDist ? TG.dist : targetDist, targetDist), minDist(), maxDist());
     if (opt.instant) CAM.dist = TG.dist;
     LOOK.until = 0;
-    toast((c.earthNation ? '🏳️ ' : '🪐 ') + c.name + ' · ' + ref.p.name + (ref.gal.id !== galOrSelf(ref.gal) ? ' (' + ref.gal.name + ')' : '') + '으로 이동');
+    hidePersonBar();
+    toast((c.earthNation ? '🏳️ ' : '🪐 ') + c.name + ' · ' + ref.p.name + (ref.gal.id !== galOrSelf(ref.gal) ? ' (' + ref.gal.name + ')' : '') + ((opt.openPanel === false) ? ' 도시로 진입' : '으로 이동'));
     U.audio.play('tap');
     if (opt.openPanel !== false) openSheet('nation');
+    else closeSheet();
     refreshSheet();
   }
   function galOrSelf(gal) {
@@ -1089,11 +1129,69 @@
     selectedCiv = per.civId; selectedPerson = personId;
     if (g.GL3D) g.GL3D.selCiv = per.civId;
     followLatLon(per.lat, per.lon);
-    TG.dist = U.clamp(1.34, minDist(), maxDist());
+    TG.dist = U.clamp(1.18, minDist(), maxDist());
     CAM.dist = Math.min(CAM.dist, TG.dist);
     LOOK.until = 0;
+    hidePersonBar();
     showPersonCard(per);
     refreshSheet();
+  }
+
+  /* ---------- v11: 사람 컴팩트 액션 바 · 원탭 진입 배지 · 시점 전환 ---------- */
+  function hidePersonBar() { var b = $('#personBar'); if (b) b.classList.add('hide'); }
+  function showPersonBar(per) {
+    var b = $('#personBar'); if (!b) return;
+    $('#pbName').textContent = (per.isLeader ? '👑 ' : '') + per.name;
+    b.classList.remove('hide');
+    BAR_OPEN_T = U.now();
+  }
+  function selectedPersonObj() { var p = currentPlanet(); return (p && selectedPerson) ? LIFE.personById(p, selectedPerson) : null; }
+  function updateEnterBadge() {
+    var el = $('#enterBadge'); if (!el) return;
+    var p = currentPlanet();
+    var cb = $('#camBtn');
+    if (cb) cb.classList.toggle('hide', !(VIEW.level === 'planet' && !isLifeMode() && VIEW.dist < 1.6));
+    if (VIEW.level !== 'planet' || !p || isLifeMode() || VIEW.dist >= 1.65 || !selectedCiv) { el.classList.add('hide'); return; }
+    var c = SIM.civ(st, selectedCiv);
+    if (!c || !c.alive) { el.classList.add('hide'); return; }
+    var ref = SIM.planetRef(st, c.planetId);
+    $('#ebDot').style.background = c.color || '#8fd8ff'; $('#ebDot').style.color = c.color || '#8fd8ff';
+    $('#ebName').textContent = (c.earthNation ? '🏳️ ' : '🪐 ') + c.name;
+    $('#ebSub').textContent = '· ' + (ref ? ref.p.name : '') + ' · ' + DATA.STAGES[c.stage].name + ' · ' + U.fmtPop(c.pop);
+    el.classList.remove('hide');
+  }
+  function cycleView() {
+    if (VIEW.level === 'planet' && (isLifeMode() || TG.dist < 1.6)) {
+      var presets = [
+        { yaw: 0, pitch: 0.30, name: '3인칭 뒤 — 인물 등 뒤에서 빌딩 숲 올려다보기' },
+        { yaw: Math.PI, pitch: 0.10, name: '앞모습 — 인물 얼굴과 옷을 정면에서' },
+        { yaw: 0.62, pitch: -0.36, name: '거리 로우앵글 — 바닥에서 하늘로 솟은 빌딩들' },
+        { yaw: -0.45, pitch: 1.12, name: '위에서 내려다보기 — 도시 전체 탑다운' }
+      ];
+      VIEW_CYCLE = (VIEW_CYCLE + 1) % presets.length;
+      var pr = presets[VIEW_CYCLE];
+      var dyw = pr.yaw - ORB.yaw; while (dyw > Math.PI) dyw -= U.TAU; while (dyw < -Math.PI) dyw += U.TAU;
+      VIEW_TWEEN = { yaw: ORB.yaw + dyw, pitch: pr.pitch };
+      ORB.yaw += dyw * 0.02; ORB.pitch += (pr.pitch - ORB.pitch) * 0.02;
+      LOOK.until = U.now() + 400;
+      toast('🔄 시점: ' + pr.name);
+      U.audio.play('tap');
+      return;
+    }
+    if (VIEW.level === 'planet') {
+      ORBIT_CYCLE = (ORBIT_CYCLE + 1) % 4;
+      var ob = [
+        { pitch: 0.18, dspin: 0, name: '기본 시점' },
+        { pitch: 0.95, dspin: 0.55, name: '위에서 내려다보기' },
+        { pitch: -0.72, dspin: -0.40, name: '남반구 낮은 각도' },
+        { pitch: 0.42, dspin: 1.05, name: '대각선 회전' }
+      ][ORBIT_CYCLE];
+      TG.pitch = ob.pitch; TG.spin += ob.dspin;
+      LOOK.until = U.now() + 400;
+      toast('🔄 시점: ' + ob.name);
+      U.audio.play('tap');
+      return;
+    }
   }
 
   function selectPerson(id) {
@@ -1101,8 +1199,15 @@
     var p = currentPlanet(); if (!p) return;
     var per = LIFE.personById(p, id);
     if (!per) return;
+    // 이미 선택된 사람을 한 번 더 탭하면 바로 빙의!
+    if (selectedPerson === id && !isLifeMode() && U.now() - BAR_OPEN_T > 420) {
+      var pe = per;
+      U.audio.play('tap');
+      enterPossess(pe);
+      return;
+    }
     selectedPerson = id;
-    showPersonCard(per);
+    showPersonBar(per);
     U.audio.play('tap');
   }
   function hidePersonCard() { var c = $('#personCard'); if (c) c.classList.add('hide'); }
@@ -1110,6 +1215,7 @@
   function showPersonCard(per) {
     var p = currentPlanet(); if (!p) return;
     var card = $('#personCard'); if (!card) return;
+    hidePersonBar();
     var civ = SIM.civ(st, per.civId);
     var sp = DATA.SPECIES_BY_ID[per.species] || DATA.SPECIES[0];
     var jb = LIFE.JOBS[per.job] || { name: per.job, icon: '🧑' };
@@ -1150,16 +1256,23 @@
     if (ph) ph.classList.add('hide');
     showPossPad(false);
     VIEW.focus = null;
+    hidePersonBar();
     hideJoy();
     keys = {};
   }
 
   function baseDistForSize(n) {
-    var cd = 0.112 * Math.pow(Math.max(1, n), 0.52);
+    var cd = 0.018 * Math.pow(Math.max(1, n), 0.85);
     return 1 + cd / 1.25;
   }
+  function focusRcNow() {
+    var p = currentPlanet(); if (!p) return 0.05;
+    var f = VIEW.focus;
+    if (f && f.lat !== undefined) return cityRcNear(p, f.lat, f.lon);
+    return 0.05;
+  }
   function lifeCamRange() {
-    var mn = Math.max(0.018, (minDistFor('planet') - 1) * 1.25);
+    var mn = Math.max(0.007, (minDistFor('planet') - 1) * 1.25);
     var mx = Math.max(mn + 0.02, Math.min(0.9, (maxDistFor('planet') - 1) * 1.25));
     return { mn: mn, mx: mx };
   }
@@ -1179,11 +1292,15 @@
     if (!isLifeMode()) return;
     var mn = minDistFor('planet');
     var sz = isAvatarOn() ? (st.avatar.size || 1) : 1;
+    var rcf = focusRcNow(); // 지금 보고 있는 도시의 반지름(rc) 기준으로 거리 산정
     if (mode === 'near') {
-      var cd = isPossessOn() ? 0.042 : (0.062 + 0.022 * Math.pow(sz, 0.6));
+      // 사람 바로 뒤 낮은 어깨 높이(3인칭 TPS)까지 바짝 — 키의 약 2.4~3.7배 거리
+      var cd = isPossessOn() ? rcf * 0.18 : rcf * 0.28 * Math.pow(sz, 0.85);
       TG.dist = Math.max(mn, 1 + cd / 1.25);
     } else {
-      TG.dist = U.clamp(isPossessOn() ? 1.22 : 1.28 + 0.03 * Math.pow(sz, 0.55), mn, maxDist());
+      // 원경: 인물과 함께 도시 전체·하늘로 솟은 빌딩 숲이 보이는 거리 (거인일수록 비례해 물러난다)
+      var cdF = isPossessOn() ? rcf * 0.80 : rcf * (1.15 + 0.16 * Math.pow(sz, 0.85));
+      TG.dist = U.clamp(1 + cdF / 1.25, mn, maxDist());
     }
     CAM.dist = TG.dist;
     LOOK.until = U.now() + 300;
@@ -1208,8 +1325,9 @@
     if (isPossessOn()) {
       var p = currentPlanet(); if (!p) return;
       var per = LIFE.personById(p, st.possess.personId); if (!per) return;
-      if ((per.jumpH || 0) > 0.0005) return;
-      per.jumpV = 0.125; per.jumpH = 0.0001;
+      var jh = (per.rc || 0.045) * 0.075; // 인물 키
+      if ((per.jumpH || 0) > jh * 0.05) return;
+      per.jumpV = Math.sqrt(2 * 0.58 * jh * 0.42); per.jumpH = 0.00008;
       U.audio.play('tap');
       return;
     }
@@ -1236,6 +1354,7 @@
     var anyCiv = p.civs.some(function (cid) { var c = SIM.civ(st, cid); return c && c.alive; });
     if (!anyCiv) { warn('이 행성에는 아직 주민이 없습니다 — 문명을 먼저 만들어 보세요'); return; }
     if (isPossessOn()) exitPossess();
+    hidePersonBar();
     LIFE.ensurePlanet(st, p);
     var lat = null, lon = null;
     if (selectedPerson) { var sp0 = LIFE.personById(p, selectedPerson); if (sp0) { lat = sp0.lat; lon = sp0.lon; } }
@@ -1380,7 +1499,7 @@
     LIFE.startPossess(st, p, per);
     st.flags = st.flags || {}; st.flags.poss = 1; if (per.isLeader) st.flags.leaderPoss = 1; checkAch();
     selectedPerson = per.id;
-    hidePersonCard(); closeSheet();
+    hidePersonBar(); hidePersonCard(); closeSheet();
     setPower('observe');
     document.body.classList.remove('mode-god');
     document.body.classList.add('mode-possess');
@@ -1389,7 +1508,7 @@
     showPossPad(true);
     ORB.yaw = 0.34; ORB.pitch = 0.30; ORB.run = false;
     per.jumpH = 0; per.jumpV = 0; per.moving = 0;
-    TG.dist = 1.052; CAM.dist = TG.dist;
+    TG.dist = 1 + 0.024 / 1.25; CAM.dist = TG.dist;
     updatePossHud(true); syncLifeZoomUI();
     LOOK.until = 0;
     U.audio.play('tap');
@@ -1430,6 +1549,7 @@
       LOOK.until = 0;
       toast('🌌 신으로 돌아왔습니다');
     }
+    hidePersonBar();
     hidePersonCard();
     refreshSheet();
   }
@@ -1485,7 +1605,7 @@
     var dot = $('#phCivDot'); if (dot) { dot.style.background = (civ && civ.color) || '#8fd8ff'; }
     set('#phCiv', (civ && civ.name) || '무소속');
     var moving = per.moving > 0.000001;
-    var actTxt = (per.jumpH || 0) > 0.0005 ? '점프 중' : (moving ? (per._run ? '달리는 중' : '걷는 중') : (per.isLeader ? '결단 대기' : '쉬는 중'));
+    var actTxt = (per.jumpH || 0) > 0.0002 ? '점프 중' : (moving ? (per._run ? '달리는 중' : '걷는 중') : (per.isLeader ? '결단 대기' : '쉬는 중'));
     set('#phAct', actTxt);
     var hp = $('#phHp'); if (hp) hp.style.width = Math.max(0, Math.round(per.hp / per.hpMax * 100)) + '%';
     var md = $('#phMood'); if (md) md.style.width = Math.round(per.mood) + '%';
@@ -1645,11 +1765,12 @@
         if (per) { lat = per.lat; lon = per.lon; jumpH = per.jumpH || 0; }
       } else if (isAvatarOn() && st.avatar.planetId === VIEW.pid) {
         lat = st.avatar.lat; lon = st.avatar.lon; size = st.avatar.size || 1; fly = !!st.avatar.flying;
-        jumpH = fly ? 0.016 * Math.min(5, size) : 0;
+        jumpH = fly ? cityRcNear(ref.p, lat, lon) * 0.10 * Math.min(5, size) : 0;
       }
       VIEW.focus = { lat: lat, lon: lon, yaw: ORB.yaw, pitch: ORB.pitch, dist: TG.dist, jumpH: jumpH, size: size, fly: fly, mode: isPossessOn() ? 'possess' : 'god' };
-    } else if (VIEW.level === 'planet' && VIEW.pid && VIEW.dist < 2.15) {
-      VIEW.focus = { lat: U.clamp(VIEW.pitch, -1.32, 1.32), lon: normLon(-Math.PI / 2 - (VIEW.spin || 0)), yaw: 0, pitch: 0.22, dist: VIEW.dist, jumpH: 0, size: 1, fly: false, mode: 'orbit' };
+    } else if (VIEW.level === 'planet' && VIEW.pid && VIEW.dist < 1.6) {
+      // 행성 근접 확대: 초점 지점 주위를 자유 카메라(요 360°·피치)로 도는 '근접 궤도' 시점
+      VIEW.focus = { lat: U.clamp(VIEW.pitch, -1.32, 1.32), lon: normLon(-Math.PI / 2 - (VIEW.spin || 0)), yaw: ORB.yaw, pitch: ORB.pitch, dist: VIEW.dist, jumpH: 0, size: 1, fly: false, mode: 'orbit' };
     } else VIEW.focus = null;
   }
 
@@ -2219,6 +2340,18 @@
     SIM.step(st, dts);
     if (ZOOM.push > 0) ZOOM.push = Math.max(0, ZOOM.push - dts * ZOOM.decay);
     updateLifeFrame(dts, now);
+    // 시점 프리셋 부드러운 전환 + Q/Z 좌우 회전 (사용자가 돌린 각도를 되돌리지 않는다)
+    if (VIEW_TWEEN && isLifeMode()) {
+      var tw = VIEW_TWEEN, ktw = Math.min(1, dts * 10);
+      ORB.yaw += (tw.yaw - ORB.yaw) * ktw; ORB.pitch += (tw.pitch - ORB.pitch) * ktw;
+      if (Math.abs(tw.yaw - ORB.yaw) < 0.003 && Math.abs(tw.pitch - ORB.pitch) < 0.003) { ORB.yaw = tw.yaw; ORB.pitch = tw.pitch; VIEW_TWEEN = null; }
+    }
+    if (keys.q || keys.z) {
+      var rdir = (keys.z ? 1 : 0) - (keys.q ? 1 : 0);
+      if (VIEW.level === 'planet' && (isLifeMode() || TG.dist < 1.6)) { ORB.yaw -= rdir * dts * 1.8; VIEW_TWEEN = null; LOOK.until = U.now() + 300; }
+      else if (VIEW.level === 'planet') TG.spin -= rdir * dts * 0.45;
+      else TG.yaw -= rdir * dts * 0.9;
+    }
 
     // 카메라 부드럽게
     var k = Math.min(1, dts * 7.5);
@@ -2253,7 +2386,7 @@
     applyViewFx(dts);
 
     if (now - hudT > 140) {
-      hudT = now; updateHUD(); updatePlabel();
+      hudT = now; updateHUD(); updatePlabel(); updateEnterBadge();
       if (isAvatarOn()) updateGodHud();
       if (isPossessOn()) updatePossHud();
       if (sheetTab === 'log' && $('#sheet').classList.contains('open') && st.logDirty) {

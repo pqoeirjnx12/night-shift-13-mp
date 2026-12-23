@@ -13,6 +13,10 @@
     return Math.acos(clamp(Math.sin(lat1) * Math.sin(lat2) + Math.cos(lat1) * Math.cos(lat2) * Math.cos(lon2 - lon1), -1, 1));
   }
   L.angDistLL = angDistLL;
+  // v11 대도시 스케일: rc2d.js의 cityRcOf와 같은 식 (도시 반지름 = 0.024 + size*0.030)
+  function cityRcOf(size) { return 0.024 + clamp(size === undefined ? 0.4 : size, 0.25, 1.25) * 0.030; }
+  L.cityRcOf = cityRcOf;
+  L.PERSON_H_RC = 0.11;
 
   /* ================= 직업 · 성격 ================= */
   L.JOBS = {
@@ -134,6 +138,14 @@
     if (trait === 'peaceful') { per.anger = 2; per.mood = Math.min(100, per.mood + 8); }
     if (job === 'priest') per.faith = Math.max(per.faith, 70);
     per.hp = per.hpMax;
+    // 이 주민이 서 있는 도시의 반지름(rc) — 인물 모델 키(0.11 rc)를 도시 스케일에 맞춘다
+    var rcNear = 0.045, rcBest = 9;
+    var rcCities = (civ.cities && civ.cities.length) ? civ.cities : [{ lat: lat0, lon: lon0, size: 0.4 }];
+    for (var rci = 0; rci < rcCities.length; rci++) {
+      var dqc = angDistLL(lat0, lon0, rcCities[rci].lat, rcCities[rci].lon);
+      if (dqc < rcBest) { rcBest = dqc; rcNear = cityRcOf(rcCities[rci].size); }
+    }
+    per.rc = rcNear;
     p._people.push(per); p._pmap[per.id] = per;
     if (isLeader) civ._leaderId = per.id;
     return per;
@@ -576,7 +588,7 @@
       }
       var arrived = stepTo(per, per.tLat, per.tLon, per.speed * dt);
       if (arrived || Math.random() < dt * 0.15) {
-        var a2 = Math.random() * TAU, r2 = 0.004 + Math.random() * 0.026;
+        var a2 = Math.random() * TAU, r2 = 0.004 + Math.random() * 0.042;
         per.tLat = clamp(per.homeLat + Math.cos(a2) * r2 * 0.72, -1.42, 1.42);
         per.tLon = wrapPi(per.homeLon + Math.sin(a2) * r2 / Math.max(0.25, Math.cos(per.homeLat)));
       }
