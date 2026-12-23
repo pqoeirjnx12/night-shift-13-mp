@@ -78,6 +78,7 @@
   var BMKEY = 'universe-god-bm-v1';
   var logFilter = 'all';
   var jumpQ = '';
+  var jumpEra = -1;
   var confirmCb = null;
   var RESETTING = false;
 
@@ -339,7 +340,7 @@
       }
     }
     st._curObj = cur;
-    $('#objCard').classList.toggle('hide', VIEW.level === 'planet' || VIEW.level === 'system');
+    $('#objCard').classList.toggle('hide', window.__objDismissed || VIEW.level === 'planet' || VIEW.level === 'system');
     if (cur) {
       $('#objTxt').textContent = cur.text;
       $('#objHint').textContent = cur.hint || '';
@@ -532,6 +533,58 @@
     $('#palTitle').textContent = VIEW.level === 'planet' ? '신의 권능' : (VIEW.level === 'galaxy' ? '항성계' : '우주');
   }
 
+  /* ---------- v12 슬림 HUD 토글 · HUD 숨김 ---------- */
+  function isCompactUI() {
+    try {
+      return !!(window.matchMedia && window.matchMedia('(max-width:899px), (max-height:560px)').matches);
+    } catch (e) { return false; }
+  }
+  function setFold(el, collapsed, btn, closedTxt, openTxt) {
+    if (!el) return;
+    el.classList.toggle('collapsed', !!collapsed);
+    if (btn) {
+      btn.textContent = collapsed ? closedTxt : openTxt;
+      btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    }
+  }
+  function toggleGodTools() {
+    var gh = $('#godHud'); if (!gh) return;
+    var col = !gh.classList.contains('collapsed');
+    setFold(gh, col, $('#ghToggle'), '▾ 도구', '▴ 접기');
+    U.audio.play('tap');
+  }
+  function togglePossTools() {
+    var ph = $('#possHud'); if (!ph) return;
+    var col = !ph.classList.contains('collapsed');
+    setFold(ph, col, $('#phToggle'), '▾ 도구', '▴ 접기');
+    U.audio.play('tap');
+  }
+  function togglePalette() {
+    var on = !document.body.classList.contains('pal-collapsed');
+    document.body.classList.toggle('pal-collapsed', on);
+    var b = $('#palToggle'); if (b) { b.textContent = on ? '▴' : '▾'; b.setAttribute('aria-expanded', on ? 'false' : 'true'); }
+    U.audio.play('tap');
+  }
+  function setPaletteCollapsed(on) {
+    document.body.classList.toggle('pal-collapsed', !!on);
+    var b = $('#palToggle'); if (b) { b.textContent = on ? '▴' : '▾'; b.setAttribute('aria-expanded', on ? 'false' : 'true'); }
+  }
+  function toggleTopBar() {
+    var on = !document.body.classList.contains('top-collapsed');
+    document.body.classList.toggle('top-collapsed', on);
+    var b = $('#topToggle'); if (b) b.textContent = on ? '▾' : '▴';
+    resize();
+  }
+  function setHudOff(on) {
+    document.body.classList.toggle('hud-off', !!on);
+    var e = $('#hudEye');
+    if (e) { e.textContent = on ? '🙈' : '👁'; e.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    window.__hudOff = !!on;
+    if (g.GL3D) g.GL3D.hudOff = !!on;
+    if (g.RC2D) g.RC2D.hudOff = !!on;
+  }
+  function toggleHudOff() { setHudOff(!document.body.classList.contains('hud-off')); }
+
   /* ================= 입력 ================= */
   function canvas() { return useGL ? $('#cvGL') : $('#cv2D'); }
 
@@ -603,6 +656,14 @@
       if (zr) zr.addEventListener('input', function () { setLifeZoomFromSlider(parseInt(zr.value, 10) / 100); });
     });
     var pcx = $('#pcX'); if (pcx) pcx.addEventListener('click', function () { selectedPerson = 0; hidePersonCard(); });
+    var objx = $('#objX'); if (objx) objx.addEventListener('click', function (e) { e.stopPropagation(); $('#objCard').classList.add('hide'); window.__objDismissed = true; U.audio.play('tap'); });
+    var ebx = $('#ebX'); if (ebx) ebx.addEventListener('click', function () { $('#enterBadge').classList.add('hide'); window.__ebHidden = selectedCiv; });
+    var ghT = $('#ghToggle'); if (ghT) ghT.addEventListener('click', function (e) { e.stopPropagation(); toggleGodTools(); });
+    var phT = $('#phToggle'); if (phT) phT.addEventListener('click', function (e) { e.stopPropagation(); togglePossTools(); });
+    var palT = $('#palToggle'); if (palT) palT.addEventListener('click', function (e) { e.stopPropagation(); togglePalette(); });
+    var topT = $('#topToggle'); if (topT) topT.addEventListener('click', function (e) { e.stopPropagation(); toggleTopBar(); });
+    var topE = $('#topExpand'); if (topE) topE.addEventListener('click', function (e) { e.stopPropagation(); toggleTopBar(); });
+    var eyeB = $('#hudEye'); if (eyeB) eyeB.addEventListener('click', function (e) { e.stopPropagation(); toggleHudOff(); });
     var pclive = $('#pcLive'); if (pclive) pclive.onclick = function () { if (U.now() - PERSON_CARD_OPEN_T < 320) return; var p = currentPlanet(); var per = p ? LIFE.personById(p, selectedPerson) : null; if (per) enterPossess(per); };
 
     $$('.sp').forEach(function (b) {
@@ -658,6 +719,7 @@
 
     window.addEventListener('keydown', function (e) {
       var ek = (e.key || '').toLowerCase();
+      if (ek === 'h' && !isLifeMode()) { toggleHudOff(); return; }
       if (ek === 'shift') keys.shift = true;
       if (isLifeMode() && (ek === 'w' || ek === 'a' || ek === 's' || ek === 'd' || ek === 'arrowup' || ek === 'arrowdown' || ek === 'arrowleft' || ek === 'arrowright')) {
         keys[ek] = true;
@@ -1090,6 +1152,7 @@
       TG.dist = planetDist();
     }
     selectedCiv = id; selectedPerson = 0;
+    window.__ebHidden = 0;
     if (g.GL3D) g.GL3D.selCiv = id;
     hidePersonCard();
     followLatLon(c.homeLat, c.homeLon);
@@ -1153,11 +1216,12 @@
     if (cb) cb.classList.toggle('hide', !(VIEW.level === 'planet' && !isLifeMode() && VIEW.dist < 1.6));
     if (VIEW.level !== 'planet' || !p || isLifeMode() || VIEW.dist >= 1.65 || !selectedCiv) { el.classList.add('hide'); return; }
     var c = SIM.civ(st, selectedCiv);
-    if (!c || !c.alive) { el.classList.add('hide'); return; }
+    if (!c || !c.alive || window.__ebHidden === selectedCiv) { el.classList.add('hide'); return; }
     var ref = SIM.planetRef(st, c.planetId);
     $('#ebDot').style.background = c.color || '#8fd8ff'; $('#ebDot').style.color = c.color || '#8fd8ff';
     $('#ebName').textContent = (c.earthNation ? '🏳️ ' : '🪐 ') + c.name;
-    $('#ebSub').textContent = '· ' + (ref ? ref.p.name : '') + ' · ' + DATA.STAGES[c.stage].name + ' · ' + U.fmtPop(c.pop);
+    var kd = U.kard(st, c), er = U.eraOf(c);
+    $('#ebSub').textContent = '· ' + (ref ? ref.p.name : '') + ' · ' + er.icon + ' ' + er.name + ' · ' + (kd ? kd.badge + ' · ' : '') + U.fmtPop(c.pop);
     el.classList.remove('hide');
   }
   function cycleView() {
@@ -1351,6 +1415,7 @@
   function enterGodMode() {
     var p = currentPlanet();
     if (!p) { warn('행성에 착륙한 뒤 신 강림을 쓰세요'); return; }
+    window.__objDismissed = window.__objDismissed || false;
     var anyCiv = p.civs.some(function (cid) { var c = SIM.civ(st, cid); return c && c.alive; });
     if (!anyCiv) { warn('이 행성에는 아직 주민이 없습니다 — 문명을 먼저 만들어 보세요'); return; }
     if (isPossessOn()) exitPossess();
@@ -1373,7 +1438,8 @@
     setPower('observe');
     document.body.classList.remove('mode-possess');
     document.body.classList.add('mode-god');
-    var gh = $('#godHud'); if (gh) gh.classList.remove('hide');
+    var gh = $('#godHud'); if (gh) { gh.classList.remove('hide'); setFold(gh, true, $('#ghToggle'), '▾ 도구', '▴ 접기'); }
+    setPaletteCollapsed(true);
     showPossPad(false);
     ORB.yaw = 0.28; ORB.pitch = 0.30; ORB.run = false;
     TG.dist = baseDistForSize(1); CAM.dist = TG.dist;
@@ -1391,6 +1457,7 @@
     st.avatar = null;
     document.body.classList.remove('mode-god');
     var gh = $('#godHud'); if (gh) gh.classList.add('hide');
+    setPaletteCollapsed(isCompactUI());
     hideJoy(); keys = {};
     showPossPad(false); VIEW.focus = null;
     followLatLon(av.lat, av.lon);
@@ -1504,7 +1571,7 @@
     document.body.classList.remove('mode-god');
     document.body.classList.add('mode-possess');
     var gh = $('#godHud'); if (gh) gh.classList.add('hide');
-    var ph = $('#possHud'); if (ph) ph.classList.remove('hide');
+    var ph = $('#possHud'); if (ph) { ph.classList.remove('hide'); setFold(ph, true, $('#phToggle'), '▾ 도구', '▴ 접기'); }
     showPossPad(true);
     ORB.yaw = 0.34; ORB.pitch = 0.30; ORB.run = false;
     per.jumpH = 0; per.jumpV = 0; per.moving = 0;
@@ -1514,7 +1581,9 @@
     U.audio.play('tap');
     toast('✨ ' + LIFE.personLabel(per) + ' — 이제 ' + per.name + '(으)로 살아갑니다');
     if (msgTimer) clearTimeout(msgTimer);
-    setMsg('💬 WASD/방향키(카메라 기준)·Shift 달리기·Space 점프·E 상호작용 · 오른쪽 드래그로 시점 회전 · 버튼으로 행동하세요.');
+    var touchDev = false;
+    try { touchDev = window.matchMedia && window.matchMedia('(hover: none), (pointer: coarse)').matches; } catch (e) { touchDev = false; }
+    setMsg(touchDev ? '👆 왼쪽 아래 드래그=이동 · 오른쪽 드래그=시점 · 버튼으로 행동하세요.' : '💬 WASD/방향키(카메라 기준)·Shift 달리기·Space 점프·E 상호작용 · 오른쪽 드래그로 시점 회전 · 버튼으로 행동하세요.');
   }
 
   function exitPossess() {
@@ -1534,7 +1603,7 @@
       SIM.addEffect(st, { type: 'descend', planetId: p.id, lat: lat, lon: lon, dur: 3.2, color: '#ffe6a0' });
       flash(); U.audio.play('bless');
       document.body.classList.add('mode-god');
-      var gh = $('#godHud'); if (gh) gh.classList.remove('hide');
+      var gh = $('#godHud'); if (gh) { gh.classList.remove('hide'); setFold(gh, true, $('#ghToggle'), '▾ 도구', '▴ 접기'); }
       selectedCiv = per.civId;
       ORB.yaw = 0.28; ORB.pitch = 0.30; ORB.run = false;
       TG.dist = baseDistForSize(1); CAM.dist = TG.dist;
@@ -1817,8 +1886,12 @@
     for (var i = 0; i < stats.length; i++) if (stats[i].civ.id === c.id) mine = stats[i];
     d.innerHTML =
       '<div class="cv-hd"><span class="dot" style="background:' + c.color + ';color:' + c.color + '"></span>' +
-      '<b>' + c.name + '</b><span class="cv-sub">' + sp.icon + ' ' + sp.name + ' · ' + DATA.STAGES[c.stage].name + '</span>' +
+      '<b>' + c.name + '</b><span class="cv-sub">' + sp.icon + ' ' + sp.name + '</span>' +
       '<span class="dip ' + di.code + '">' + di.icon + ' ' + di.label + '</span></div>' +
+      '<div class="cv-era" style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;align-items:center">' + U.eraBadgeHtml(st, c, { long: true }) +
+      '<span class="erab ' + U.eraOf(c).cls + '">' + (U.kard(st, c) ? U.kard(st, c).tname : '') + '</span></div>' +
+      '<div class="cv-kbar" style="height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden;margin:5px 0 2px"><i style="display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#7fe6ff,#a98bff 55%,#e9c583);width:' + Math.round((U.kard(st, c) ? Math.min(1, U.kard(st, c).k / 3.0) : 0) * 100) + '%"></i></div>' +
+      '<div style="font-size:8.5px;color:#8fa0c0;margin-bottom:5px">카르다쉬프 척도 ' + (U.kard(st, c) ? 'K' + U.kard(st, c).k.toFixed(2) + '형 · ' + U.kard(st, c).tname : '-') + '</div>' +
       '<div class="cv-loc">' + (ref ? ref.gal.name + ' › ' + ref.sys.name + ' › ' + ref.p.name : '') + ' · ' + (c.earthNation ? '국가' : '문명') + '</div>' +
       '<div class="cv-grid">인구 <b>' + U.fmt(c.pop) + '</b> · 발전도 <b>' + Math.round(c.tech * 100) + '%</b> · 영토 <b>' + (mine ? mine.share.toFixed(1) : '0') + '%</b> · 번영도 <b>' + Math.round(c.prosperity) + '</b></div>' +
       barRow('신앙심', c.faith, 'g2') + barRow('공포도', c.fear, 'red') + barRow('분노', c.anger || 0, 'orange') +
@@ -1886,7 +1959,7 @@
         '<span class="dip ' + dip.code + '">' + dip.icon + ' ' + dip.label + '</span>' +
         '<span class="pct">' + s.share.toFixed(1) + '%</span></div>' +
         '<div class="nbar"><i style="width:' + Math.max(2, s.cells / maxCells * 100) + '%;background:' + c.color + '"></i></div>' +
-        '<div class="n2">' + SPEC_ICON(c.species) + ' ' + DATA.STAGES[c.stage].name + ' · ' + U.fmt(c.pop) + '명 · 영토 ' + s.cells + '칸' +
+        '<div class="n2">' + SPEC_ICON(c.species) + ' ' + DATA.STAGES[c.stage].name + ' · ' + (U.kard(st, c) ? U.kard(st, c).short + ' · ' : '') + U.fmt(c.pop) + '명 · 영토 ' + s.cells + '칸' +
         (wnames ? ' · <b style="color:#ff9a7a">⚔ ' + wnames + '</b>' : '') +
         (anames ? ' · <b style="color:#8ef2c8">🤝 ' + anames + '</b>' : '') + '</div>';
       row.addEventListener('click', function () { selectCiv(c.id); });
@@ -1910,7 +1983,9 @@
     var head = document.createElement('div');
     head.className = 'kv';
     var nSpace = list.filter(function (c) { return c.stage >= 5; }).length;
-    head.innerHTML = '<span>' + (st.godName || '신') + '의 세계</span><b>' + list.length + '개 문명 · 우주시대 ' + nSpace + '</b>';
+    var eras = {}; list.forEach(function (c) { eras[c.stage] = (eras[c.stage] || 0) + 1; });
+    var ehtml = ''; for (var ee = 0; ee < 6; ee++) if (eras[ee]) ehtml += '<span style="margin-left:4px">' + DATA.STAGES[ee].icon + ' ' + DATA.STAGES[ee].name + ' <b>' + eras[ee] + '</b></span>';
+    head.innerHTML = '<span>' + (st.godName || '신') + '의 세계</span><b>' + list.length + '개 문명 · 우주시대 ' + nSpace + '</b>' + (ehtml ? '<div style="flex-basis:100%;font-size:8.5px;color:#8fa0c0;padding-top:3px">' + ehtml + '</div>' : '');
     box.appendChild(head);
     if (!list.length) {
       box.innerHTML += '<div class="empty">아직 문명이 없습니다.<br>지구로 가서 ✨ 문명 창조로 인류를 불러보세요.</div>';
@@ -1922,7 +1997,7 @@
       row.className = 'row tap';
       row.innerHTML = '<span class="dot" style="background:' + c.color + ';color:' + c.color + '"></span>' +
         '<span class="nm">' + SPEC_ICON(c.species) + ' ' + c.name + '</span>' +
-        '<span class="st">' + DATA.STAGES[c.stage].name + '</span>' +
+        '<span class="st">' + U.eraBadgeHtml(st, c) + '</span>' +
         '<span class="sub">' + U.fmt(c.pop) + '</span>';
       row.addEventListener('click', function () {
         focusCiv(c.id);
@@ -2003,7 +2078,7 @@
         row.className = 'row tap';
         row.innerHTML = '<span class="dot" style="background:' + c.color + ';color:' + c.color + '"></span>' +
           '<span class="nm">' + SPEC_ICON(c.species) + ' ' + c.name + '</span>' +
-          '<span class="st">' + DATA.STAGES[c.stage].name + '</span><span class="sub">' + U.fmt(c.pop) + '명 · 영토 ' + stt.share.toFixed(1) + '%</span>';
+          '<span class="st">' + U.eraBadgeHtml(st, c, { kShort: true }) + '</span><span class="sub">' + U.fmt(c.pop) + '명 · 영토 ' + stt.share.toFixed(1) + '%</span>';
         row.addEventListener('click', function () { focusCiv(c.id); });
         box.appendChild(row);
         var bar = document.createElement('div');
@@ -2224,7 +2299,7 @@
     row.setAttribute('data-civ', c.id);
     row.innerHTML = '<span class="ic">' + (c.earthNation ? '🏳️' : SPEC_ICON(c.species)) + '</span>' +
       '<span class="nm">' + highlightName(c.name, q) + '</span>' +
-      '<span class="tag">' + DATA.STAGES[c.stage].name + '</span>' +
+      '<span class="tag">' + U.eraBadgeHtml(st, c) + '</span>' +
       '<span class="sub">' + (ref ? escHtml(ref.p.name) + ' · ' : '') + U.fmt(c.pop) + '</span>';
     row.addEventListener('click', function () { focusCiv(c.id); });
     return row;
@@ -2234,6 +2309,14 @@
     resEl.innerHTML = '';
     q = (q || '').trim();
     if (!q) {
+      if (jumpEra >= 0) {
+        var etxt = '시대 문명 · ' + DATA.STAGES[jumpEra].icon + ' ' + DATA.STAGES[jumpEra].name;
+        var elist = st.civs.filter(function (c) { return c.alive && (c.stage | 0) === jumpEra; }).sort(function (a, b) { return b.pop - a.pop; });
+        var secE = document.createElement('div'); secE.className = 'jump-sec'; secE.textContent = etxt + ' (' + elist.length + ')'; resEl.appendChild(secE);
+        if (!elist.length) { var em = document.createElement('div'); em.className = 'jump-empty'; em.textContent = '이 시대의 문명이 없습니다.'; resEl.appendChild(em); return; }
+        elist.slice(0, 30).forEach(function (c) { resEl.appendChild(jumpCivRow(c, '')); });
+        return;
+      }
       var sec = document.createElement('div'); sec.className = 'jump-sec'; sec.textContent = '가장 큰 문명 8'; resEl.appendChild(sec);
       st.civs.filter(function (c) { return c.alive; }).sort(function (a, b) { return b.pop - a.pop; }).slice(0, 8).forEach(function (c) { resEl.appendChild(jumpCivRow(c, '')); });
       return;
@@ -2306,6 +2389,22 @@
     });
     c4.id = 'jumpGod'; c4.setAttribute('data-jump', 'god');
     box.appendChild(presets);
+    // v12: 시대별 문명 수 요약 · 클릭하면 해당 시대로 바로 찾아가기
+    var cnt = [0, 0, 0, 0, 0, 0];
+    st.civs.forEach(function (c) { if (c.alive) cnt[U.clamp(c.stage | 0, 0, 5)]++; });
+    var erSec = document.createElement('div'); erSec.className = 'jump-sec'; erSec.textContent = '시대별 문명 (탭하면 그 시대로 이동)'; box.appendChild(erSec);
+    var eChips = document.createElement('div'); eChips.className = 'jump-chips'; eChips.id = 'jumpEraChips';
+    var allB = document.createElement('button'); allB.className = 'jchip' + (jumpEra < 0 ? ' gold' : ''); allB.textContent = '전체 ' + cnt.reduce(function (a, b) { return a + b; }, 0);
+    allB.addEventListener('click', function () { jumpEra = -1; refreshSheet(); }); eChips.appendChild(allB);
+    for (var ei = 0; ei < 6; ei++) {
+      (function (e2) {
+        var b = document.createElement('button'); b.className = 'jchip' + (jumpEra === e2 ? ' gold' : '') + (cnt[e2] ? '' : ' no'); b.setAttribute('data-era', e2);
+        b.textContent = DATA.STAGES[e2].icon + ' ' + DATA.STAGES[e2].name + ' ' + cnt[e2];
+        b.addEventListener('click', function () { jumpEra = (jumpEra === e2 ? -1 : e2); refreshSheet(); });
+        eChips.appendChild(b);
+      })(ei);
+    }
+    box.appendChild(eChips);
     var sh = document.createElement('div'); sh.className = 'jump-sec'; sh.textContent = '검색'; box.appendChild(sh);
     var inp = document.createElement('input');
     inp.className = 'jump-search'; inp.id = 'jumpSearch'; inp.type = 'search';
@@ -2348,7 +2447,7 @@
     }
     if (keys.q || keys.z) {
       var rdir = (keys.z ? 1 : 0) - (keys.q ? 1 : 0);
-      if (VIEW.level === 'planet' && (isLifeMode() || TG.dist < 1.6)) { ORB.yaw -= rdir * dts * 1.8; VIEW_TWEEN = null; LOOK.until = U.now() + 300; }
+      if (VIEW.level === 'planet' && (isLifeMode() || TG.dist < 1.6)) { ORB.yaw -= rdir * dts * 2.1; VIEW_TWEEN = null; LOOK.until = U.now() + 300; }
       else if (VIEW.level === 'planet') TG.spin -= rdir * dts * 0.45;
       else TG.yaw -= rdir * dts * 0.9;
     }

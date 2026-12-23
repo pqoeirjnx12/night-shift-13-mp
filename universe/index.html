@@ -17,8 +17,9 @@
   html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--ink);
     font-family:Pretendard,system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;
     overflow:hidden; overscroll-behavior:none;}
-  body{touch-action:none; user-select:none; -webkit-user-select:none;}
+  body{touch-action:manipulation; user-select:none; -webkit-user-select:none;overscroll-behavior:none;}
   canvas{position:fixed;inset:0;display:block;touch-action:none;}
+  button,.pw,.spc,.tool,.zb,.crumb,.tab,.jchip,.gb,.pb,.pbb,.eb-btn,.nbtn,.mini-tgl,.mini-x,.hud-eye{touch-action:manipulation;cursor:pointer;}
   #cvGL,#cv2D{width:100%;height:100%;}
   .hide{display:none !important;}
 
@@ -26,7 +27,12 @@
     background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 42%,rgba(0,0,0,.55) 100%);
     z-index:1;}
   #ui{position:fixed;inset:0;z-index:5;pointer-events:none;}
-  .obj,.sheet,.modal,.crumb,.fabgod,.pauseov,.onboard,.cfm,.speeds,.pal,.speciesrow,.tool,.zb{pointer-events:auto;}
+  .obj,.sheet,.modal,.crumb,.fabgod,.pauseov,.onboard,.cfm,.speeds,.pal,.speciesrow,.tool,.zb,.hud,.pbar,.pcard,.ebadge,.toast.on,.hud-eye{pointer-events:auto;}
+  #ui > .hud,#ui > .pbar,#ui > .pcard,#ui > .ebadge,#ui > .hud-eye{z-index:22;}
+  /* 스크롤 가능한 가로 목록은 터치 팬 허용(가로 흔들림에도 탭 유지) */
+  .pal,.speciesrow,.tabs,.jump-chips,.logf,.sheet .body{touch-action:pan-x pan-y;}
+  .pal{touch-action:pan-x;}
+  .speciesrow,.tabs,.logf{touch-action:pan-x;}
   button, .pw, .spc, .tab, .jchip, .nbtn, .gb, .pb, .ph-return, .pc-x, .onb-later, .cfm-act button, input[type=range]{touch-action:manipulation;}
   .plabel{pointer-events:none;}
 
@@ -81,6 +87,23 @@
     max-width:min(56vw,230px);background:var(--glass);border:1px solid var(--line);border-radius:10px;
     padding:6px 8px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);}
   .obj .t{font-size:7.5px;letter-spacing:.2em;color:var(--gold2);margin-bottom:2px;}
+  .obj-hd{display:flex;align-items:center;justify-content:space-between;gap:6px;}
+  .obj-x{width:20px;height:20px;min-width:20px;min-height:20px;font-size:10px;border-radius:6px;}
+  .obj-x::after{inset:-11px;}
+  .era-sum{position:absolute;left:50%;top:calc(var(--sat) + 54px);transform:translateX(-50%);z-index:9;display:none;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center;
+    max-width:calc(100vw - 120px);padding:3px 8px;border-radius:10px;background:rgba(8,12,26,.72);border:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-size:8.5px;color:#c7d5ec;pointer-events:auto;}
+  .era-sum.on{display:flex;}
+  .era-sum .es{display:inline-flex;align-items:center;gap:2px;padding:2px 5px;border-radius:7px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);cursor:pointer;white-space:nowrap;}
+  .era-sum .es:active{background:rgba(233,197,131,.22);}
+  .era-sum .es b{color:#ffe6a8;font-weight:700;}
+  .erab{display:inline-flex;align-items:center;gap:2px;padding:0 4px;border-radius:5px;font-size:8.5px;line-height:1.5;border:1px solid rgba(255,255,255,.14);white-space:nowrap;vertical-align:middle;}
+  .erab.k{font-variant-numeric:tabular-nums;}
+  .erab.s0{color:#c9b48f;background:rgba(160,130,90,.16);border-color:rgba(160,130,90,.4);}
+  .erab.s1{color:#e8cf9a;background:rgba(190,150,80,.16);border-color:rgba(190,150,80,.4);}
+  .erab.s2{color:#bfe1ff;background:rgba(110,150,220,.16);border-color:rgba(110,150,220,.4);}
+  .erab.s3{color:#ffd0a0;background:rgba(220,120,70,.16);border-color:rgba(220,120,70,.4);}
+  .erab.s4{color:#9ff0ff;background:rgba(80,200,240,.15);border-color:rgba(80,200,240,.42);}
+  .erab.s5{color:#d7b6ff;background:rgba(170,120,255,.16);border-color:rgba(170,120,255,.46);}
   .obj .n{font-size:10.5px;color:#e6eeff;line-height:1.3;}
   .obj .n s{opacity:.45;}
   .obj .g{font-size:8.5px;color:var(--cyan);margin-top:1px;line-height:1.3;}
@@ -537,8 +560,122 @@
     .pauseov{bottom:calc(var(--sab) + 86px);min-height:32px;padding:6px 12px;font-size:10px;}
     body.paused .toast{bottom:calc(var(--sab) + 128px);}
   }
+  /* ---------- v12 슬림 HUD · 패널 토글 · HUD 숨김 · 가로(랜드스케이프) ---------- */
+  .mini-tgl,.mini-x{flex:0 0 auto;width:30px;height:30px;min-width:30px;min-height:30px;border-radius:9px;border:1px solid rgba(255,255,255,.16);
+    background:rgba(255,255,255,.06);color:#d6e3fa;font-size:13px;line-height:1;display:inline-flex;align-items:center;justify-content:center;font-family:Pretendard,sans-serif;padding:0;position:relative;}
+  .mini-tgl::after,.mini-x::after{content:'';position:absolute;inset:-7px;}
+  .mini-tgl:active,.mini-x:active{background:rgba(233,197,131,.28);}
+  .top{pointer-events:none;}
+  .topToggle{pointer-events:auto;}
+  .top-expand{display:none;pointer-events:auto;padding:5px 10px;min-height:34px;border-radius:10px;border:1px solid var(--line);background:rgba(10,14,30,.75);color:#ffe6a8;font-family:Hahmlet,serif;font-size:11px;letter-spacing:.08em;}
+  body.top-collapsed .top{gap:4px;padding:calc(var(--sat) + 3px) 6px 3px;background:none;}
+  body.top-collapsed .top .brand,body.top-collapsed .top .clock,body.top-collapsed .top .speeds{display:none;}
+  body.top-collapsed .top-expand{display:inline-flex;align-items:center;gap:4px;}
+  body.top-collapsed .topsp{display:none;}
+  body.top-collapsed .topToggle{order:9;margin-left:auto;width:34px;height:30px;}
+  /* 권능 독 바 접기 */
+  .paltitle{padding-right:6px;}
+  .pal-toggle{margin-left:4px;width:28px;height:26px;min-width:28px;min-height:26px;font-size:11px;}
+  body.pal-collapsed .pal-body{display:none;}
+  body.pal-collapsed .palw{padding:3px 0 calc(var(--sab) + 3px);background:linear-gradient(0deg,rgba(4,6,16,.86),rgba(4,6,16,.3) 80%,rgba(4,6,16,0));}
+  body.pal-collapsed .paltitle{padding:2px 10px 2px;}
+  body.mode-god .palw{display:none !important;}
+  /* 신 강림 HUD: 상단 슬림 바 + 접히는 상세 도구 */
+  #godHud{width:auto;max-width:min(96vw,640px);padding:5px 7px;gap:4px;}
+  .gh-main{flex-wrap:nowrap;gap:4px;}
+  .gh-chips{display:flex;gap:3px;flex:0 0 auto;}
+  .gh-chips .gb{padding:5px 7px;min-height:30px;font-size:9.5px;}
+  .gh-tgl{padding:5px 8px;min-height:30px;font-size:9.5px;border-color:rgba(127,230,255,.4);color:#c8f2ff;}
+  #ghBack{padding:5px 8px;min-height:30px;font-size:9.5px;}
+  #godHud .gh-title{font-size:11px;}
+  .gh-tools{display:flex;flex-direction:column;gap:5px;}
+  #godHud.collapsed .gh-tools{display:none;}
+  #godHud.collapsed{width:auto;}
+  .gh-hintrow{display:none;}
+  @media (hover:hover) and (pointer:fine){ .gh-hintrow{display:flex;} }
+  /* 빙의 HUD: 슬림 + 접히는 행동 도구 */
+  #possHud{width:auto;max-width:min(96vw,620px);padding:5px 7px;gap:4px;}
+  .ph-top{flex-wrap:wrap;row-gap:3px;gap:5px;}
+  .ph-info{min-width:90px;}
+  .ph-top .ph-bars{margin-left:auto;}
+  .ph-tgl{padding:5px 8px;min-height:30px;font-size:9.5px;border-color:rgba(127,230,255,.4);color:#c8f2ff;}
+  .ph-return{padding:5px 8px;min-height:30px;font-size:9.5px;}
+  .ph-cam{display:flex;gap:4px;flex-wrap:nowrap;}
+  @media (max-width:560px){
+    #possHud{width:calc(100vw - 20px);}
+    #possHud .ph-bars{display:none;}
+    #possHud .ph-top{flex-wrap:nowrap;}
+    #possHud .ph-info{min-width:0;overflow:hidden;}
+    #possHud .ph-return{padding:5px 7px;}
+    #godHud{width:calc(100vw - 20px);}
+    #godHud .gh-main{flex-wrap:wrap;justify-content:center;row-gap:3px;}
+    #godHud .gh-title{flex:1 1 100%;text-align:center;}
+  }
+  .ph-cam .pb{padding:5px 8px;min-height:30px;font-size:9.5px;}
+  #possHud.collapsed .ph-acts,#possHud.collapsed .ph-msg{display:none;}
+  .ph-acts .pb{padding:6px 8px;min-height:32px;font-size:9.5px;}
+  /* 전체 HUD 숨김(화면만 보기) */
+  .hud-eye{position:absolute;right:calc(var(--sar) + 4px);top:50%;transform:translateY(-50%);z-index:42;width:38px;height:38px;border-radius:50%;
+    border:1px solid rgba(233,197,131,.42);background:rgba(8,12,26,.55);color:#ffe6a8;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;
+    opacity:.62;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}
+  .hud-eye:active{opacity:1;background:rgba(233,197,131,.3);}
+  body.hud-off #ui > *:not(#hudEye){display:none !important;}
+  body.hud-off #joy,body.hud-off #possPad{display:none !important;}
+  body.hud-off .hud-eye{opacity:.5;}
+  .eb-x{padding:6px 7px;min-height:32px;}
+  /* 가로(모바일 랜드스케이프) — 낮은 높이에서 시야 확보 */
+  @media (max-height:560px) and (orientation:landscape){
+    .top{padding:calc(var(--sat) + 3px) 8px 2px;gap:5px;}
+    .brand{font-size:11px;letter-spacing:.12em;}
+    .brand i{font-size:6px;display:inline;margin-left:4px;letter-spacing:.16em;}
+    .clock{font-size:8.5px;line-height:1.15;}
+    .sp{min-height:24px;padding:2px 5px;min-width:24px;font-size:9px;}
+    .topToggle{width:32px;height:28px;min-height:28px;}
+    #godHud{top:calc(var(--sat) + 30px);width:auto;max-width:calc(100vw - 78px);padding:4px 6px;gap:3px;}
+    #godHud .gh-title{font-size:10px;max-width:26vw;}
+    .gh-chips .gb,#ghBack,.gh-tgl{padding:4px 6px;min-height:28px;font-size:9px;}
+    .gh-tools .gb{min-height:28px;padding:4px 7px;font-size:9px;}
+    .gh-hintrow{display:none !important;}
+    #possHud{top:calc(var(--sat) + 30px);width:auto;max-width:calc(100vw - 78px);padding:4px 6px;gap:3px;}
+    .ph-ava{width:26px;height:26px;font-size:14px;border-radius:8px;}
+    .ph-n1{font-size:10.5px;}
+    .ph-n2{font-size:8.5px;}
+    .ph-bars{font-size:8px;gap:6px;}
+    .ph-b .i,.ph-b i{width:34px;}
+    .ph-return,.ph-tgl{padding:4px 7px;min-height:28px;font-size:9px;}
+    .ph-cam .pb{padding:4px 7px;min-height:28px;font-size:9px;}
+    .ph-top .ph-bars{display:flex;}
+    .paltitle{font-size:7.5px;padding:1px 8px 1px;}
+    .palw{padding:3px 0 calc(var(--sab) + 3px);}
+    .pw{width:42px;padding:3px 1px 2px;border-radius:10px;}
+    .pw .ic{font-size:13px;}
+    .pw .nm{font-size:7px;}
+    .pw .cost{font-size:6.5px;}
+    .hud-eye{width:34px;height:34px;font-size:14px;right:calc(var(--sar) + 3px);}
+    .ebadge{top:calc(var(--sat) + 28px);padding:3px 6px 3px 8px;gap:4px;}
+    .ebadge .eb-name{font-size:10px;}
+    .ebadge .eb-sub{font-size:8px;}
+    .ebadge .eb-btn{padding:4px 6px;min-height:28px;font-size:9px;}
+    .pbar{bottom:calc(var(--sab) + 88px);padding:4px 6px;}
+    .pcard{bottom:calc(var(--sab) + 56px);max-height:74vh;overflow-y:auto;}
+    .tools{top:calc(var(--sat) + 30px);}
+    .obj{top:calc(var(--sat) + 64px);}
+    .crumbs{top:calc(var(--sat) + 34px);font-size:9px;}
+    .plabel{top:calc(var(--sat) + 56px);}
+    .plabel .box{padding:3px 12px 4px;}
+    .plabel .nm{font-size:13px;}
+    .poss-pad .pp-btns{grid-template-columns:repeat(3, 42px);gap:4px;}
+    .ppb{width:42px;height:42px;font-size:14px;border-radius:12px;}
+    .ppb span{font-size:6.5px;}
+    .poss-pad{gap:3px;bottom:calc(var(--sab) + 4px);}
+    .pp-zoom{width:132px;padding:2px 6px;font-size:9px;}
+    .pauseov{bottom:calc(var(--sab) + 46px);}
+    body.paused .toast{bottom:calc(var(--sab) + 86px);}
+    body.mode-god .toast,body.mode-possess .toast{bottom:auto;top:calc(var(--sat) + 66px);}
+  }
   @media (min-width:900px){
     body{--sat:6px;}
+    .renderbadge{bottom:calc(var(--sab) + 176px);}
     .brand{font-size:17px;}
     .sheet{left:auto;right:14px;bottom:14px;width:380px;max-height:74vh;border-radius:16px;border:1px solid var(--line);}
     .pal{justify-content:center;flex-wrap:wrap;overflow:visible;}
@@ -549,7 +686,7 @@
     body.mode-god .toast, body.mode-possess .toast{top:calc(var(--sat) + 230px);}
     body.paused .toast{top:calc(var(--sat) + 172px);bottom:auto;}
     body.mode-god.paused .toast, body.mode-possess.paused .toast{top:calc(var(--sat) + 230px);}
-    .renderbadge{bottom:calc(var(--sab) + 162px);}
+    .renderbadge{bottom:calc(var(--sab) + 186px);}
     .pauseov{top:calc(var(--sat) + 214px);bottom:auto;}
     .zhint{bottom:calc(var(--sab) + 122px);}
   }
@@ -564,7 +701,9 @@
 
 <div id="ui">
   <div class="topline"><i id="powFill"></i></div>
-  <div class="top">
+  <div class="top" id="topBar">
+    <button class="mini-tgl topToggle" id="topToggle" aria-label="상단 바 접기/펼치기">▾</button>
+    <button class="top-expand" id="topExpand">창세록 ▴</button>
     <div class="brand">창세록<i>은하의 신</i></div>
     <div class="topsp"></div>
     <div class="clock"><b id="yr">창세 0년</b> · <em id="powTxt">55</em><br><span id="eraTxt">원시</span></div>
@@ -575,11 +714,13 @@
       <button class="sp" data-sp="5">5×</button>
     </div>
   </div>
+  <button class="hud-eye" id="hudEye" aria-label="HUD 숨기기 또는 보이기" title="HUD 숨기기/보이기 (H)">👁</button>
+  <div class="era-sum" id="eraSum"></div>
 
   <div class="crumbs" id="crumbs"></div>
 
   <div class="obj" id="objCard">
-    <div class="t">신의 목표</div>
+    <div class="obj-hd"><div class="t">신의 목표</div><button class="mini-x obj-x" id="objX" aria-label="목표 카드 닫기">✕</button></div>
     <div class="n" id="objTxt">우주를 살펴보세요</div>
     <div class="g" id="objHint"></div>
   </div>
@@ -603,53 +744,70 @@
   <div class="zhint" id="zhint"></div>
 
   <div class="palw" id="palw">
-    <div class="paltitle"><span id="palTitle">신의 권능</span><span class="hint" id="palHint"></span></div>
-    <div class="speciesrow hide" id="speciesRow"></div>
-    <div class="pal" id="pal"></div>
+    <div class="paltitle"><span id="palTitle">신의 권능</span><span class="hint" id="palHint"></span><button class="mini-tgl pal-toggle" id="palToggle" aria-label="권능 바 접기/펼치기">▾</button></div>
+    <div class="pal-body" id="palBody">
+      <div class="speciesrow hide" id="speciesRow"></div>
+      <div class="pal" id="pal"></div>
+    </div>
   </div>
 
   <div class="renderbadge" id="badge"></div>
   <div class="toast" id="toast"></div>
 
   <!-- 신 강림 HUD -->
-  <div class="hud hide" id="godHud">
-    <div class="gh-row">
+  <div class="hud hide collapsed" id="godHud">
+    <div class="gh-row gh-main">
       <div class="gh-title">✨ 신 강림 <span id="ghSub"></span></div>
-      <button class="gb" id="ghBack">⏏ 신 강림 해제</button>
+      <div class="gh-chips">
+        <button class="gb gsz on" data-size="1">×1<span class="sz-long"> 일반</span></button>
+        <button class="gb gsz" data-size="4">×4<span class="sz-long"> 거인</span></button>
+        <button class="gb gsz" data-size="12">×12<span class="sz-long"> 초거대</span></button>
+      </div>
+      <button class="gb gh-tgl" id="ghToggle" aria-label="상세 도구 접기/펼치기">▾ 도구</button>
+      <button class="gb" id="ghBack">⏏ <span class="sz-long">신 강림 </span>해제</button>
     </div>
-    <div class="gh-row gh-acts">
-      <button class="gb gp" data-p="bless">🌟 축복</button>
-      <button class="gb gp" data-p="heal">💫 치유</button>
-      <button class="gb gp" data-p="lightning">⚡ 번개</button>
-      <button class="gb" id="ghShock">💥 충격파</button>
-      <button class="gb" id="ghFly">✈ 비행</button>
+    <div class="gh-tools" id="ghTools">
+      <div class="gh-row gh-acts">
+        <button class="gb gp" data-p="bless">🌟 축복</button>
+        <button class="gb gp" data-p="heal">💫 치유</button>
+        <button class="gb gp" data-p="lightning">⚡ 번개</button>
+        <button class="gb" id="ghShock">💥 충격파</button>
+        <button class="gb" id="ghFly">✈ 비행</button>
+      </div>
+      <div class="gh-row gh-sizes">
+        <span class="gh-lab">크기</span>
+        <button class="gb gsz on" data-size="1">×1 일반</button>
+        <button class="gb gsz" data-size="4">×4 거인</button>
+        <button class="gb gsz" data-size="12">×12 초거대</button>
+      </div>
+      <div class="gh-row gh-zoomrow"><span class="gh-lab">확대</span><button class="gb" id="ghNear">🔍 근접</button><button class="gb" id="ghFar">🔭 원경</button><button class="gb" id="ghView">🔄 시점</button><input class="zr" id="godZoom" type="range" min="0" max="100" value="72" aria-label="확대"></div>
+      <div class="gh-row gh-hintrow"><span class="gh-hint">WASD 이동 · Shift 달리기 · Space 비행/점프 · 오른쪽 드래그 시점 · F 비행 · J 충격파</span></div>
     </div>
-    <div class="gh-row gh-sizes">
-      <span class="gh-lab">크기</span>
-      <button class="gb gsz on" data-size="1">×1 일반</button>
-      <button class="gb gsz" data-size="4">×4 거인</button>
-      <button class="gb gsz" data-size="12">×12 초거대</button>
-    </div>
-    <div class="gh-row gh-zoomrow"><span class="gh-lab">확대</span><button class="gb" id="ghNear">🔍 근접</button><button class="gb" id="ghFar">🔭 원경</button><button class="gb" id="ghView">🔄 시점</button><input class="zr" id="godZoom" type="range" min="0" max="100" value="72" aria-label="확대"></div>
-    <div class="gh-row gh-hintrow"><span class="gh-hint">WASD 이동 · Shift 달리기 · Space 비행/점프 · 오른쪽 드래그 시점 · F 비행 · J 충격파</span></div>
   </div>
 
   <!-- 빙의 HUD -->
-  <div class="hud hide" id="possHud">
+  <div class="hud hide collapsed" id="possHud">
     <div class="ph-top">
       <span class="ph-ava" id="phAva">🧑</span>
       <div class="ph-info">
         <div class="ph-n1"><b id="phName">이름</b> <span class="ph-job" id="phJob">농부</span></div>
         <div class="ph-n2"><i class="ph-dot" id="phCivDot"></i><span id="phCiv">대한민국</span> · <span id="phAct">걷는 중</span></div>
       </div>
-      <button class="ph-return" id="phReturn">⏏ 빙의 해제</button>
+      <div class="ph-bars">
+        <span class="ph-b">❤ <i><b id="phHp"></b></i></span>
+        <span class="ph-b">😊 <i><b id="phMood" class="blue"></b></i></span>
+        <span class="ph-b">💰 <b id="phMoney">0</b></span>
+      </div>
+      <button class="pb ph-tgl" id="phToggle" aria-label="행동 도구 접기/펼치기">▾ 도구</button>
+      <button class="ph-return" id="phReturn">⏏ <span class="sz-long">빙의 </span>해제</button>
     </div>
-    <div class="ph-bars">
-      <span class="ph-b">❤ <i><b id="phHp"></b></i></span>
-      <span class="ph-b">😊 <i><b id="phMood" class="blue"></b></i></span>
-      <span class="ph-b">💰 <b id="phMoney">0</b></span>
+    <div class="ph-cam">
+      <button class="pb" id="phNear">🔍 근접</button>
+      <button class="pb" id="phFar">🔭 원경</button>
+      <button class="pb" id="phView">🔄 시점</button>
+      <button class="pb ph-run" id="phRun">🏃 달리기</button>
     </div>
-    <div class="ph-acts">
+    <div class="ph-acts" id="phActs">
       <button class="pb" data-act="talk">💬 대화</button>
       <button class="pb" data-act="work">🔨 일하기</button>
       <button class="pb" data-act="rest">🛏 쉬기</button>
@@ -658,10 +816,6 @@
       <button class="pb ph-leader hide" data-act="tax">💰 세금/복지</button>
       <button class="pb ph-leader hide" data-act="diplomacy">🤝 외교</button>
       <button class="pb ph-leader hide" data-act="war">⚔ 전쟁 선포</button>
-      <button class="pb ph-run" id="phRun">🏃 달리기</button>
-      <button class="pb" id="phNear">🔍 근접</button>
-      <button class="pb" id="phFar">🔭 원경</button>
-      <button class="pb" id="phView">🔄 시점</button>
     </div>
     <div class="ph-msg" id="phMsg"></div>
   </div>
@@ -671,6 +825,7 @@
     <i class="eb-dot" id="ebDot"></i><span class="eb-name" id="ebName"></span><span class="eb-sub" id="ebSub"></span>
     <button class="eb-btn" id="ebInfo">ⓘ 상세</button>
     <button class="eb-btn back" id="ebBack">← 항성계로</button>
+    <button class="eb-btn eb-x" id="ebX" aria-label="배지 닫기">✕</button>
   </div>
   <div class="pbar hide" id="personBar">
     <span class="pb-name" id="pbName"></span>
@@ -766,12 +921,12 @@
 </div>
 
 <script src="js/vendor/three.min.js"></script>
-<script src="js/util.js?v=11"></script>
-<script src="js/data.js?v=11"></script>
-<script src="js/sim.js?v=11"></script>
-<script src="js/life.js?v=11"></script>
-<script src="js/gl3d.js?v=11"></script>
-<script src="js/rc2d.js?v=11"></script>
-<script src="js/ui.js?v=11"></script>
+<script src="js/util.js?v=12"></script>
+<script src="js/data.js?v=12"></script>
+<script src="js/sim.js?v=12"></script>
+<script src="js/life.js?v=12"></script>
+<script src="js/gl3d.js?v=12"></script>
+<script src="js/rc2d.js?v=12"></script>
+<script src="js/ui.js?v=12"></script>
 </body>
 </html>

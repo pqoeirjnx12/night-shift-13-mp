@@ -161,5 +161,49 @@
     }
   };
 
+  /* ---------- v12 문명 시대 배지 · 카르다쉬프 척도 ----------
+     시대(원시~우주)와 기술/인구/식민지 수로 0형~III형 사이의 K값을 일관되게 계산한다. */
+  U.kard = function (st, civ) {
+    if (!civ) return null;
+    var s = U.clamp(civ.stage | 0, 0, 5), tech = civ.tech || 0, pop = civ.pop || 0;
+    var k;
+    if (s < 5) {
+      var starts = [0.10, 0.24, 0.38, 0.52, 0.68], ends = [0.22, 0.36, 0.50, 0.66, 0.86];
+      var startT = [0, 0.12, 0.28, 0.48, 0.68], nextT = [0.12, 0.28, 0.48, 0.68, 0.88];
+      var fr = U.clamp((tech - startT[s]) / Math.max(0.01, nextT[s] - startT[s]), 0, 1);
+      k = starts[s] + (ends[s] - starts[s]) * fr;
+      k += Math.min(0.05, Math.max(0, Math.log10(Math.max(1, pop) / 1e5)) * 0.018);
+      k = Math.min(0.88, k);
+    } else {
+      var t5 = U.clamp((tech - 0.88) / 0.47, 0, 1);
+      k = 0.90 + t5 * 0.50; // 우주 시대 초기 0.90 ~ 1.40 (I형 행성급)
+      var cols = 0;
+      if (st && st.civs) for (var i = 0; i < st.civs.length; i++) { var cc = st.civs[i]; if (cc && cc.alive && cc.parent === civ.id) cols++; }
+      k += Math.min(0.30, cols * 0.06);
+      k += Math.min(0.30, Math.max(0, Math.log10(Math.max(1, pop) / 8e7)) * 0.10);
+      k += Math.min(0.20, Math.max(0, (civ.cities ? civ.cities.length : 1) - 3) * 0.01);
+      if (civ.parent) k += 0.05;
+      if (tech > 1.2) k += Math.min(0.30, (tech - 1.2) * 1.2); // 초고도 기술 → II/III형
+      k = U.clamp(k, 0.90, 3.0);
+    }
+    var type = k < 0.9 ? 0 : (k < 1.5 ? 1 : (k < 2.5 ? 2 : 3));
+    var tname = type === 0 ? '0형 · 행성 전 단계' : (type === 1 ? 'I형 · 행성급 문명' : (type === 2 ? 'II형 · 항성급 문명' : 'III형 · 은하급 문명'));
+    var tshort = type === 0 ? '0형' : (type === 1 ? 'I형' : (type === 2 ? 'II형' : 'III형'));
+    return { k: k, type: type, tname: tname, tshort: tshort, badge: 'K' + k.toFixed(1) + '형', short: 'K' + k.toFixed(1) + ' ' + tshort };
+  };
+  U.eraOf = function (civ) {
+    var s = U.clamp((civ && civ.stage) | 0, 0, 5);
+    var d = (g.DATA && g.DATA.STAGES) ? g.DATA.STAGES[s] : { name: '원시', icon: '🪨' };
+    return { s: s, icon: d.icon, name: d.name, full: d.name + ' 문명', cls: 's' + s };
+  };
+  U.eraBadgeHtml = function (st, civ, opts) {
+    if (!civ) return '';
+    opts = opts || {};
+    var e = U.eraOf(civ), kd = U.kard(st, civ);
+    var h = '<span class="erab ' + e.cls + '">' + e.icon + ' ' + e.name + (opts.long ? ' 문명' : '') + '</span>';
+    if (!opts.noK && kd) h += ' <span class="erab k ' + e.cls + '">' + (opts.kShort ? 'K' + kd.k.toFixed(1) : kd.badge) + '</span>';
+    return h;
+  };
+
   g.U = U;
 })(window);

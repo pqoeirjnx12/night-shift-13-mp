@@ -164,7 +164,7 @@
       makePerson(st, p, c, anchor.lat, anchor.lon, rng, { leader: true });
       for (var k = 0; k < 5; k++) makePerson(st, p, c, anchor.lat, anchor.lon, rng, {});
     }
-    for (var pi = 0; pi < list.length; pi++) snapPersonToLand(p, list[pi]);
+    for (var pi = 0; pi < list.length; pi++) snapPersonToLand(p, list[pi], st);
     return list;
   };
 
@@ -204,7 +204,7 @@
         la = clamp(lat + Math.cos(a) * d * 0.72, -1.42, 1.42);
         lo = wrapPi(lon + Math.sin(a) * d / Math.max(0.25, Math.cos(lat)));
         var sd = SIM.sample(s, la, lo);
-        if (sd.h > p.sea + 0.004) placed = true;
+        if (sd.h > p.sea + 0.004 && !(g.RC2D && g.RC2D.blockedAt && g.RC2D.blockedAt(st, p, la, lo))) placed = true;
       }
       if (placed) { pr.lat = la; pr.lon = lo; pr.tLat = la; pr.tLon = lo; pr.homeLat = la; pr.homeLon = lo; }
       out.push(pr);
@@ -382,6 +382,7 @@
 
   /* ================= 이동 도우미 ================= */
   var _walkP = null;
+  var _walkSt = null;
   function walkOK(lat, lon) {
     if (!_walkP) return true;
     if (lat < -1.42 || lat > 1.42) return false;
@@ -389,6 +390,8 @@
       var s = SIM.ensureSurface(_walkP);
       var sd = SIM.sample(s, lat, lon);
       if (_walkP.sea > 0.008 && sd.h < _walkP.sea + 0.006) return false;
+      // v12: 건물 footprint 안으로는 걷지 않는다 (도시 도로·광장 위로 동선 제한)
+      if (_walkSt && g.RC2D && g.RC2D.blockedAt && g.RC2D.blockedAt(_walkSt, _walkP, lat, lon)) return false;
       return true;
     } catch (e) { return true; }
   }
@@ -425,18 +428,26 @@
     }
     per.lat = nLat; per.lon = nLon;
   }
-  function snapPersonToLand(p, per) {
-    if (!p || p.gas || !(p.sea > 0.008)) return;
-    var surf = SIM.ensureSurface(p), sea = p.sea;
-    function okLand(la, lo) { return SIM.sample(surf, la, lo).h > sea + 0.008; }
-    if (okLand(per.lat, per.lon)) return;
+  function snapPersonToLand(p, per, st) {
+    if (!p || p.gas || !(p.sea > 0.008)) {
+      if (st && g.RC2D && g.RC2D.blockedAt && g.RC2D.blockedAt(st, p, per.lat, per.lon)) {
+        // 물이 없는 행성이어도 건물 안이면 가까운 빈 터로
+      } else return;
+    }
+    var surf = SIM.ensureSurface(p), sea = p.sea || 0;
+    function freeAt(la, lo) {
+      if (sea > 0.008 && !(SIM.sample(surf, la, lo).h > sea + 0.008)) return false;
+      if (st && g.RC2D && g.RC2D.blockedAt && g.RC2D.blockedAt(st, p, la, lo)) return false;
+      return true;
+    }
+    if (freeAt(per.lat, per.lon)) return;
     var rr = [0.004, 0.009, 0.016, 0.026, 0.04, 0.06, 0.085, 0.12, 0.17];
     for (var k = 0; k < rr.length; k++) {
       for (var a = 0; a < 16; a++) {
         var an = a / 16 * Math.PI * 2;
         var la = clamp(per.lat + Math.sin(an) * rr[k], -1.42, 1.42);
         var lo = wrapPi(per.lon + Math.cos(an) * rr[k] / Math.max(0.25, Math.cos(per.lat)));
-        if (okLand(la, lo)) { per.lat = la; per.lon = lo; per.tLat = la; per.tLon = lo; per.homeLat = la; per.homeLon = lo; return; }
+        if (freeAt(la, lo)) { per.lat = la; per.lon = lo; per.tLat = la; per.tLon = lo; per.homeLat = la; per.homeLon = lo; return; }
       }
     }
   }
@@ -458,7 +469,7 @@
   L.update = function (st, p, dt, now) {
     if (!p || !p._people || !p._people.length) return;
     if (dt > 0.1) dt = 0.1;
-    _walkP = p;
+    _walkP = p; _walkSt = st;
     var people = p._people;
     var av = (st.avatar && st.avatar.on && st.avatar.planetId === p.id) ? st.avatar : null;
     var me = (st.possess && st.possess.on && st.possess.planetId === p.id) ? p._pmap[st.possess.personId] : null;

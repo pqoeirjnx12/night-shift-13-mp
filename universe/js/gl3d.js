@@ -458,6 +458,7 @@
     while (G.gal.children.length) { var c = G.gal.children.pop(); disposeTree(c); }
     G.pickables = [];
     G._galMarks = [];
+    G._galHudLabels = [];
     G.shipGroup = null;
     var SC_G = 2.4 / gal.radius;
     G.galScale = SC_G;
@@ -498,6 +499,15 @@
           G.gal.add(mk);
           G._galMarks.push({ civId: top0.id, planetId: p.id, sprite: mk, p: p });
           G.pickables.push({ kind: 'civ', id: top0.id, obj: mk, r: 0.06 });
+          // v12: 행성 옆에 문명 시대 + 카르다쉬프 배지
+          var er0 = U.eraOf(top0), kd0 = U.kard(st, top0);
+          var bt0 = labelTex(er0.icon + ' ' + er0.name + ' · ' + (kd0 ? kd0.badge : ''), 'rgba(255,226,170,0.95)');
+          var bs0 = new THREE.Sprite(new THREE.SpriteMaterial({ map: bt0.tex, transparent: true, depthWrite: false, depthTest: false, opacity: 0.95, sizeAttenuation: false }));
+          bs0.scale.set(0.019 * Math.min(1.6, bt0.aspect * 0.42), 0.019, 1);
+          bs0.position.set(pm.position.x + 0.055, pm.position.y + 0.045, pm.position.z);
+          bs0.userData = { planetId: p.id, off: 0.045 };
+          G.gal.add(bs0);
+          G._galHudLabels.push(bs0);
         }
         G.pickables.push({ kind: 'planet', id: p.id, obj: pm, r: 0.05 });
       });
@@ -508,11 +518,16 @@
         hl.position.copy(sp.position);
         G.gal.add(hl);
       }
-      var lb = sys.sol ? labelTex2('☀ 태양계', '우리 태양계 · 행성 8개', '#ffe6a8', '#9fe4ff') : labelTex(sys.name, 'rgba(200,220,255,0.8)');
-      var ls = new THREE.Sprite(new THREE.SpriteMaterial({ map: lb.tex, transparent: true, depthWrite: false, depthTest: false, opacity: sys.sol ? 0.95 : 0.72, sizeAttenuation: false }));
-      ls.scale.set((sys.sol ? 0.036 : 0.028) * lb.aspect, sys.sol ? 0.036 : 0.028, 1);
+      var topSysCiv = null;
+      sys.planets.forEach(function (pp0) { pp0.civs.forEach(function (cid0) { var cc0e = SIM.civ(st, cid0); if (cc0e && cc0e.alive && (!topSysCiv || cc0e.pop > topSysCiv.pop)) topSysCiv = cc0e; }); });
+      var subSys = '';
+      if (topSysCiv) { var erG = U.eraOf(topSysCiv), kdG = U.kard(st, topSysCiv); subSys = erG.icon + ' ' + erG.name + ' · ' + (kdG ? kdG.badge : '') + ' · 문명 ' + sys.planets.reduce(function (a, pp1) { return a + pp1.civs.length; }, 0); }
+      var lb = sys.sol ? labelTex2('☀ 태양계', '우리 태양계 · 행성 8개', '#ffe6a8', '#9fe4ff') : (subSys ? labelTex2(sys.name, subSys, 'rgba(200,220,255,0.86)', 'rgba(255,222,160,0.95)') : labelTex(sys.name, 'rgba(200,220,255,0.8)'));
+      var ls = new THREE.Sprite(new THREE.SpriteMaterial({ map: lb.tex, transparent: true, depthWrite: false, depthTest: false, opacity: sys.sol ? 0.95 : 0.82, sizeAttenuation: false }));
+      ls.scale.set((sys.sol ? 0.036 : 0.026) * lb.aspect, sys.sol ? 0.036 : 0.026, 1);
       ls.position.set(sys.x * SC_G, sys.y * SC_G - (sys.sol ? 0.24 : 0.18), sys.z * SC_G);
       G.gal.add(ls);
+      G._galHudLabels.push(ls);
     });
     G.level = 'galaxy';
     G.galGalaxy = gal;
@@ -1079,7 +1094,7 @@
       ccol.push(Math.min(255, rgb[0] * 0.45 + 150) / 255, Math.min(255, rgb[1] * 0.45 + 150) / 255, Math.min(255, rgb[2] * 0.45 + 150) / 255);
       var cen = T.centroid[c.id];
       if (!cen) continue;
-      var lb = labelTex2(c.name, '영토 ' + stats[i].share.toFixed(1) + '%', '#ffffff', lightHex(c.color || '#8fd8ff'));
+      var lb = labelTex2(c.name, U.eraOf(c).icon + ' ' + U.eraOf(c).name + ' · ' + (U.kard(st, c) ? U.kard(st, c).badge : '') + ' · 영토 ' + stats[i].share.toFixed(1) + '%', '#ffffff', lightHex(c.color || '#8fd8ff'));
       var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: lb.tex, transparent: true, depthWrite: false, depthTest: true, opacity: 0.96, sizeAttenuation: true }));
       sp.position.copy(llPos(cen.lat, cen.lon, 1.075));
       sp.userData = { aspect: lb.aspect, civId: c.id };
@@ -1151,7 +1166,11 @@
         root.add(mm);
         moons.push({ mesh: mm, data: m });
       });
-      var lb = labelTex(p.name, p.earth ? '#bfe8ff' : '#e8f0ff');
+      var topS = null;
+      for (var tsi = 0; tsi < p.civs.length; tsi++) { var ctsi = SIM.civ(st, p.civs[tsi]); if (ctsi && ctsi.alive && (!topS || ctsi.pop > topS.pop)) topS = ctsi; }
+      var subS = '';
+      if (topS) { var erP = U.eraOf(topS), kdP = U.kard(st, topS); subS = erP.icon + ' ' + erP.name + ' · ' + (kdP ? kdP.badge : ''); }
+      var lb = subS ? labelTex2(p.name, subS, p.earth ? '#bfe8ff' : '#e8f0ff', 'rgba(255,222,160,0.95)') : labelTex(p.name, p.earth ? '#bfe8ff' : '#e8f0ff');
       var ls = new THREE.Sprite(new THREE.SpriteMaterial({ map: lb.tex, transparent: true, depthWrite: false, depthTest: true, opacity: 0.92, sizeAttenuation: true }));
       ls.userData = { aspect: lb.aspect };
       root.add(ls);
@@ -1673,23 +1692,39 @@
      격자 도로·횡단보도·광장·공원·고층 빌딩·옥상 설비·간판·신호등·가로등·나무·분수까지
      rc2d와 똑같은 도시 배치(L)를 그대로 3D로 세운다 → 2D/3D 충돌(blockedAt) 일치. */
   function c255(c) { return [c[0] / 255, c[1] / 255, c[2] / 255]; }
-  function b3winLit(cx, baseY, cz, sx, sy, sz, winCol, cols, rows, seed, litP) {
+  function b3winLit(cx, baseY, cz, sx, sy, sz, winCol, cols, rows, seed, litP, nFaces) {
     var hx = sx / 2, hz = sz / 2;
     var startY = baseY + sy * 0.12, spanY = sy * 0.80;
-    var wh = spanY / rows * 0.44, wf = 0.52;
+    var wh = spanY / rows * 0.46, wf = 0.56;
     var faces = [
       { a: [hx, hz], b: [-hx, hz], n: [0, 1] },
-      { a: [hx, -hz], b: [hx, hz], n: [1, 0] }
+      { a: [hx, -hz], b: [hx, hz], n: [1, 0] },
+      { a: [-hx, -hz], b: [hx, -hz], n: [0, -1] },
+      { a: [-hx, hz], b: [-hx, -hz], n: [-1, 0] }
     ];
     var off = 0.006 * Math.min(sx, sz) + 0.00002;
-    for (var f = 0; f < faces.length; f++) {
+    var nf = Math.min(faces.length, nFaces || faces.length);
+    // 기본은 두 면만(삼각형 절약): 씨드에 따라 남/동 또는 북/서 → 건물마다 보이는 면이 달라 도시가 입체적으로 보인다
+    var fpA = (nf >= 4) ? 0 : (seed & 1) ? 0 : 2;
+    var fList = (nf >= 4) ? [0, 1, 2, 3] : [fpA, fpA + 1];
+    for (var fi2 = 0; fi2 < fList.length; fi2++) {
+      var f = fList[fi2];
       var fc = faces[f];
       for (var r = 0; r < rows; r++) {
         for (var c = 0; c < cols; c++) {
           var hv = ((seed * 31 + f * 17 + r * 13 + c * 7 + 3) % 100) / 100;
-          if (hv > litP) continue;
-          var mult = 0.80 + 0.20 * hv;
-          var cc = [Math.min(1, winCol[0] * mult), Math.min(1, winCol[1] * mult), Math.min(1, winCol[2] * mult)];
+          var cc;
+          if (hv > litP) {
+            // 어두운 창(유리 반사·반사광) — 일부만 그려 삼각형 수를 줄이면서도 벽면이 빈 판처럼 보이지 않게
+            if (rows <= 4) continue;
+            if (((seed * 7 + r * 13 + c * 5 + f * 3) % 10) < 5) continue;
+            var dk = 0.72 + 0.28 * hv;
+            var isGlass = (winCol[2] - winCol[0]) > 0.18;
+            cc = isGlass ? [Math.min(1, 0.28 * dk), Math.min(1, 0.40 * dk), Math.min(1, 0.58 * dk)] : [Math.min(1, 0.20 * dk), Math.min(1, 0.19 * dk), Math.min(1, 0.20 * dk)];
+          } else {
+            var mult = 0.80 + 0.20 * hv;
+            cc = [Math.min(1, winCol[0] * mult), Math.min(1, winCol[1] * mult), Math.min(1, winCol[2] * mult)];
+          }
           var t0 = (c + (1 - wf) / 2) / cols, t1 = (c + (1 + wf) / 2) / cols;
           var x0 = fc.a[0] + (fc.b[0] - fc.a[0]) * t0, z0 = fc.a[1] + (fc.b[1] - fc.a[1]) * t0;
           var x1 = fc.a[0] + (fc.b[0] - fc.a[0]) * t1, z1 = fc.a[1] + (fc.b[1] - fc.a[1]) * t1;
@@ -1779,24 +1814,43 @@
     for (pi = 0; pi < L.props.length; pi++) {
       p = L.props[pi];
       var pu = p.u * rc, pv = p.v * rc;
-      var pBy = gy(p.u, p.v) + yBase * 0.9;
+      var pBy = gy(p.u, p.v) + yBase * 1.22;
       switch (p.k) {
         case 'bld': {
           if (!footOK(p.u, p.v, p.w, p.d)) break;
           var w = p.w * rc, d = p.d * rc, h = p.h * rc * HK;
-          b3box(pu, pBy, pv, w, h, d, c255(p.wc), 0);
+          // v12 접지: AO 그림자 쿼드 + 기단(plinth) + 본체 → 지면과 자연스럽게 이어짐
+          b3quad(pu, pBy - yBase * 0.04, pv, w * 1.30 + rc * 0.006, d * 1.30 + rc * 0.006, [0.075, 0.085, 0.105], 0);
+          var wcC = c255(p.wc);
+          var darkC = [wcC[0] * 0.62, wcC[1] * 0.62, wcC[2] * 0.66];
+          var plinthH = p.h > 0.3 ? (rc * 0.012 + h * 0.03) : 0;
+          if (plinthH > 0) b3box(pu, pBy, pv, w * 1.07, plinthH, d * 1.07, darkC, 0);
+          var bY = pBy + plinthH;
+          b3box(pu, bY, pv, w, h, d, wcC, 0);
           var winC = stage >= 5 ? c255(p.neon || [140, 235, 255]) : (p.winCol ? c255(p.winCol) : [1.0, 0.86, 0.52]);
-          var cols = Math.max(2, Math.min(3, Math.round(p.w / 0.070)));
-          var rows = Math.max(1, Math.min(7, Math.round(p.h / 0.11)));
-          b3winLit(pu, pBy, pv, w, h, d, winC, cols, rows, p.seed || 1, p.lit === undefined ? 0.5 : p.lit);
+          var cols = Math.max(2, Math.min(3, Math.round(p.w / 0.062)));
+          var rows = Math.max(2, Math.min(5, Math.round(p.h / 0.135)));
+          b3winLit(pu, bY, pv, w, h, d, winC, cols, rows, p.seed || 1, (p.lit === undefined ? 0.5 : p.lit) * 0.92, p.h > 1.2 ? 4 : 2);
+          // 층 구분 밴드(마천루에 수직 디테일)
+          if (p.h > 1.0) {
+            var bandN = Math.min(2, Math.floor(p.h / 0.5));
+            for (var fb = 1; fb <= bandN; fb++) {
+              b3box(pu, bY + h * fb / (bandN + 1) - rc * 0.004, pv, w * 1.012, rc * 0.007, d * 1.012, [wcC[0] * 0.70, wcC[1] * 0.72, wcC[2] * 0.78], 0);
+            }
+          }
           if (p.roof) for (var rfi = 0; rfi < p.roof.length; rfi++) {
             var rf = p.roof[rfi];
-            b3box(pu + rf.du * rc, pBy + h, pv + rf.dv * rc, rf.w * rc, rf.h * rc * HK, rf.d * rc, c255(rf.c), 0);
+            b3box(pu + rf.du * rc, bY + h, pv + rf.dv * rc, rf.w * rc, rf.h * rc * HK, rf.d * rc, c255(rf.c), 0);
           }
-          if (p.neon) b3box(pu, pBy + h - 0.022 * rc, pv, w * 1.02, 0.020 * rc, d * 1.02, c255(p.neon).map(function (x) { return x * 0.88; }), 0);
+          if (p.neon) {
+            b3box(pu, bY + h - 0.022 * rc, pv, w * 1.02, 0.020 * rc, d * 1.02, c255(p.neon).map(function (x) { return x * 0.88; }), 0);
+            if (p.h > 0.55) b3box(pu + w * 0.34, bY + h * 0.52, pv + d * 0.505, w * 0.10, h * 0.34, rc * 0.006, c255(p.neon).map(function (x) { return x * 0.95; }), 0);
+          }
+          // 헬리패드 / 옥상 안테나
+          if (p.h > 0.95 && ((p.seed || 0) % 4 === 0)) b3disc(pu, bY + h + 0.0003, pv, Math.min(w, d) * 0.26, [0.30, 0.34, 0.40], 10);
           if (p.spire) {
-            b3box(pu, pBy + h, pv, 0.030 * rc, p.spire * rc * HK * 0.62, 0.030 * rc, c255(p.wc), 0);
-            b3box(pu, pBy + h + p.spire * rc * HK * 0.62, pv, 0.016 * rc, p.spire * rc * HK * 0.38, 0.016 * rc, p.neon ? c255(p.neon) : [1.0, 0.34, 0.30], 0);
+            b3box(pu, bY + h, pv, 0.030 * rc, p.spire * rc * HK * 0.62, 0.030 * rc, wcC, 0);
+            b3box(pu, bY + h + p.spire * rc * HK * 0.62, pv, 0.016 * rc, p.spire * rc * HK * 0.38, 0.016 * rc, p.neon ? c255(p.neon) : [1.0, 0.34, 0.30], 0);
           }
           break;
         }
@@ -1833,7 +1887,7 @@
           for (var sg2 = 0; sg2 < 3; sg2++) {
             var ww3 = (0.135 - sg2 * 0.030) * rc, h0l = lh * sg2 / 3, h1l = lh * (sg2 + 1) / 3;
             b3box(pu, pBy + h0l, pv, ww3, h1l - h0l, ww3 * 0.9, c255(p.c), 0);
-            b3winLit(pu, pBy + h0l, pv, ww3, h1l - h0l, ww3 * 0.9, [0.55, 0.90, 1.0], 2, 4, (p.seed || 1) + sg2, 0.75);
+            b3winLit(pu, pBy + h0l, pv, ww3, h1l - h0l, ww3 * 0.9, [0.55, 0.90, 1.0], 3, 5, (p.seed || 1) + sg2, 0.62);
           }
           b3cyl(pu, pBy + lh, pv, 0.012 * rc, 0.30 * rc, [0.72, 0.78, 0.86], 5, 0.004 * rc);
           b3box(pu, pBy + lh + 0.26 * rc, pv, 0.05 * rc, 0.05 * rc, 0.05 * rc, [0.55, 0.95, 1.0], 0);
@@ -1912,6 +1966,8 @@
     }
     if (G.citySmokes) { for (var si = 0; si < G.citySmokes.length; si++) { var sm = G.citySmokes[si]; if (sm.parent) sm.parent.remove(sm); sm.material.dispose(); } }
     G.citySmokes = [];
+    if (G.cityLabels) { G.cityLabels.forEach(function (s) { if (s.parent) s.parent.remove(s); if (s.material.map) s.material.map.dispose(); s.material.dispose(); }); }
+    G.cityLabels = [];
     G.cityG = new THREE.Group();
     G.surfGroup.add(G.cityG);
     G.cityList = [];
@@ -1960,11 +2016,11 @@
         var segN = 36, edgeR = [];
         for (var sIdx = 0; sIdx < segN; sIdx++) {
           var ang = sIdx / segN * U.TAU;
-          var rOk = 0.94;
+          var rOk = 1.28;
           if (safeCoast) {
             rOk = 0;
             var cau = Math.cos(ang), sau = Math.sin(ang);
-            for (var rr = 0.10; rr <= 0.965; rr += 0.06) {
+            for (var rr = 0.10; rr <= 1.32; rr += 0.06) {
               if (landAt(cau * rr, sau * rr)) rOk = rr; else break;
             }
           }
@@ -2029,7 +2085,7 @@
         var gMesh = new THREE.Mesh(gGeo, gMat);
         // ---- 건물: 해안·물속 자리는 건너뛰고 지형 높이에 맞춤 ----
         b3reset([0.8, 0.8, 0.8]);
-        var maxR = Math.max(0.35, Math.min(0.92, edgeS.reduce(function (a, b) { return Math.max(a, b); }, 0) * 0.96));
+        var maxR = Math.max(0.35, Math.min(1.30, edgeS.reduce(function (a, b) { return Math.max(a, b); }, 0) * 0.96));
         // 해안 연결 영역(중심에서 이어진 육지 다각형) 밖의 섬·건너편 육지에는 건물을 두지 않는다
         function edgeOK(u, v) {
           if (!safeCoast) return true;
@@ -2077,6 +2133,17 @@
         grp.add(sMesh);
         G.cityG.add(grp);
         var key = 'c' + Math.round(ct.lat * 1e4) + '_' + Math.round(ct.lon * 1e4);
+        // v12: 도시 이름 + 시대·카르다쉬프 배지 라벨
+        if (g.RC2D) {
+          var erC = U.eraOf(civ), kdC = U.kard(st, civ);
+          var lblC = labelTex2(civ.name, erC.icon + ' ' + erC.name + ' · ' + (kdC ? kdC.badge : ''), '#ffffff', 'rgba(255,222,160,0.95)');
+          var clsC = new THREE.Sprite(new THREE.SpriteMaterial({ map: lblC.tex, transparent: true, depthWrite: false, depthTest: false, opacity: 0.92, sizeAttenuation: false }));
+          clsC.scale.set(0.023 * lblC.aspect, 0.021, 1);
+          clsC.position.copy(llPos(ct.lat, ct.lon, baseR + rc * 1.0));
+          clsC.userData = { cityKey: key };
+          G.surfGroup.add(clsC);
+          G.cityLabels.push(clsC);
+        }
         var fx = G.cityFx3 && G.cityFx3[key];
         if (!fx) fx = G.cityFx3[key] = { seen: {}, shakeUntil: 0, shakeAmp: 0, collapse: 0, smokeUntil: 0, seed: (ct.lat * 7919) | 0 };
         G.cityList.push({ grp: grp, gMat: gMat, sMat: sMat, n: n.clone(), east: east.clone(), south: south.clone(), rc: rc, lat: ct.lat, lon: ct.lon, size: ct.size || 0.4, key: key, fx: fx, smoke: null, baseR: baseR, civId: civ.id, stage: stage, elev: elevFn, L: layoutL });
@@ -2180,7 +2247,8 @@
     for (var di = 0; di < L.dyn.length; di++) {
       var dy = L.dyn[di];
       if (dy.k === 'car') {
-        var s = ((dy.phase + time * dy.speed) % 1 + 1) % 1, pos = -1.05 + s * 2.1;
+        var spanT = dy.span || 1.05;
+        var s = ((dy.phase + time * dy.speed) % 1 + 1) % 1, pos = -spanT + s * 2 * spanT;
         if (dy.dir < 0) pos = -pos;
         var u = dy.axis === 0 ? pos : dy.lane, vv = dy.axis === 0 ? dy.lane : pos;
         items.push({ u: u, v: vv, hv: dy.hover ? 0.10 : 0, w: (dy.big ? 0.085 : 0.062), d: (dy.big ? 0.042 : 0.030), h: dy.hover ? 0.018 : 0.030, c: dy.c, rot: dy.axis === 0 ? 0 : Math.PI / 2 });
@@ -2809,7 +2877,7 @@
         // 이름표
         var labText = (per.isLeader ? '👑 ' + per.name + ' ' + per.title : per.name) + (isPoss ? ' · 빙의 중' : '');
         var focalLife = !!v.focus;
-        var showLab = !down && (per.id === selId || isPoss || per.isLeader || (!focalLife && v.dist < 2.7));
+        var showLab = !down && !G.hudOff && (per.id === selId || isPoss || per.isLeader || (!focalLife && v.dist < 2.7));
         rec.lab.visible = showLab;
         if (showLab) {
           var lk = labText + (isPoss ? 'g' : (per.isLeader ? 'y' : 'w'));
@@ -2825,7 +2893,7 @@
           rec.lab.position.copy(_footV).addScaledVector(tmpN, modelH * 1.42);
         }
         // 말풍선
-        if (per.bubbleT > 0 && per.bubble && v.dist < 2.5) {
+        if (!G.hudOff && per.bubbleT > 0 && per.bubble && v.dist < 2.5) {
           if (rec.bubKey !== per.bubble) {
             rec.bubKey = per.bubble;
             var bt = bubbleSprite(per.bubble, 'rgba(233,197,131,0.85)');
@@ -2990,6 +3058,18 @@
       if (G._galMarks) G._galMarks.forEach(function (mk) {
         if (mk.p && mk.p._mesh) mk.sprite.position.set(mk.p._mesh.position.x + 0.05, mk.p._mesh.position.y + 0.045, mk.p._mesh.position.z);
       });
+      if (G._galHudLabels) {
+        for (var gli = 0; gli < G._galHudLabels.length; gli++) {
+          var glb = G._galHudLabels[gli];
+          glb.visible = !G.hudOff;
+          if (glb.userData && glb.userData.planetId) {
+            for (var gmi = 0; gmi < G._galMarks.length; gmi++) {
+              var gmk = G._galMarks[gmi];
+              if (gmk.planetId === glb.userData.planetId && gmk.p._mesh) { glb.position.set(gmk.p._mesh.position.x + 0.055, gmk.p._mesh.position.y + glb.userData.off, gmk.p._mesh.position.z); break; }
+            }
+          }
+        }
+      }
     }
     if (G.level === 'system' && G.sys) {
       for (var si = 0; si < G.sysPlanets.length; si++) {
@@ -3001,7 +3081,7 @@
         rec.label.position.set(sx2, sy2 + rec.R3 + 0.14, sz2);
         var lk = U.clamp(dist / 7.5, 0.5, 2.8);
         rec.label.scale.set(0.115 * lk * rec.label.userData.aspect, 0.115 * lk, 1);
-        rec.label.visible = dist < 26;
+        rec.label.visible = dist < 26 && !G.hudOff;
         for (var mi = 0; mi < rec.moons.length; mi++) {
           var mm = rec.moons[mi], md = mm.data;
           var ma = md.phase + time * md.speed * 0.8;
@@ -3112,10 +3192,11 @@
           var ls = G.terrLabels[li], asp = ls.userData.aspect;
           var hh = lpx * Math.max(0.04, v.dist - 1) / fpxL;
           ls.scale.set(hh * asp, hh, 1);
-          ls.visible = showLabels && topIds[ls.userData.civId];
+          ls.visible = showLabels && topIds[ls.userData.civId] && !G.hudOff;
         }
       }
       updateConvoys(st, pl, time);
+      if (G.cityLabels) { var showCL = !G.hudOff && v.dist < 1.72; for (var cli0 = 0; cli0 < G.cityLabels.length; cli0++) G.cityLabels[cli0].visible = showCL; }
       (G.moons || []).forEach(function (m) {
         var a = m.data.phase + time * m.data.speed * 0.25;
         var mr2 = Math.max(1.25, m.data.dist * 0.62);
