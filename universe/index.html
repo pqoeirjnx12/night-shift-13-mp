@@ -987,6 +987,43 @@
     .pauseov{top:calc(var(--sat) + 214px);bottom:auto;}
     .zhint{bottom:calc(var(--sab) + 122px);}
   }
+
+  /* ---------- v13: 터치 막힘·겹침 수정 ---------- */
+  /* 접이식 토글(권능 바 접기 ▾ 등)은 #ui 의 pointer-events:none 을 물려받아 터치가 캔버스로 빠지던 문제 */
+  .mini-tgl,.mini-x,.cambtn{pointer-events:auto;}
+  body{-webkit-touch-callout:none;}
+  /* 진입 배지가 오른쪽 도구 열/행을 덮지 않게 — 왼쪽 정렬 + 남는 폭만 사용 */
+  @media (max-width:899px){
+    .ebadge{left:calc(var(--sal) + 8px); right:auto; transform:none; max-width:calc(100vw - var(--sal) - var(--sar) - 58px);}
+    .ebadge .eb-name{max-width:26vw;}
+    .ebadge .eb-sub{flex:0 1 auto; min-width:0;}
+  }
+  @media (max-height:560px) and (orientation:landscape){
+    .ebadge{top:calc(var(--sat) + 35px); left:calc(var(--sal) + 8px); right:auto; transform:none; max-width:calc(100vw - var(--sal) - var(--sar) - 258px);}
+  }
+  /* 가로(낮은 높이)에서 첫 화면(시작 모달·온보딩)의 버튼이 스크롤 아래로 숨지 않게 압축 */
+  @media (max-height:560px) and (orientation:landscape){
+    .card{padding:12px 14px; max-height:96vh;}
+    .card h1{font-size:17px;} .card h1 em{font-size:9px; margin-top:2px;}
+    .card .lines{margin:6px auto;} .card p{margin:6px 0; font-size:10.5px; line-height:1.45;}
+    .card .tips{display:none;}
+    .card .inp{padding:8px 10px;} .card .go{margin-top:8px; padding:10px;}
+    .onboard{padding:calc(var(--sat) + 6px) 10px calc(var(--sab) + 6px);}
+    .onb-card{padding:10px 12px;}
+    .onb-kicker{display:none;}
+    .onb-title{font-size:15px; margin:0 0 2px;}
+    .onb-sub{margin-bottom:6px; font-size:9.5px;}
+    .onb-row{padding:5px 8px; margin-bottom:4px; gap:7px;}
+    .onb-ic{width:24px; height:24px; font-size:13px; border-radius:8px;}
+    .onb-tx b{font-size:10.5px;} .onb-tx span{font-size:9px; line-height:1.35;}
+    .onb-act{margin-top:6px;}
+  }
+  /* 시점 버튼: 줌 버튼·도구 열과 정확히 겹치던 자리 → 모바일은 왼쪽 가운데, PC는 도구 열 왼쪽으로 */
+  .cambtn{left:calc(var(--sal) + 6px); right:auto; top:50%; bottom:auto; transform:translateY(-50%);}
+  @media (min-width:900px){
+    .cambtn{left:auto; right:calc(var(--sar) + 54px); top:calc(var(--sat) + 268px); bottom:auto; transform:none;}
+    .hud-eye{left:calc(var(--sal) + 6px); right:auto;}
+  }
 </style>
 </head>
 <body>
@@ -1218,12 +1255,12 @@
 </div>
 
 <script src="js/vendor/three.min.js"></script>
-<script src="js/util.js?v=12"></script>
-<script src="js/data.js?v=12"></script>
-<script src="js/sim.js?v=12"></script>
-<script src="js/life.js?v=12"></script>
-<script src="js/gl3d.js?v=12"></script>
-<script src="js/rc2d.js?v=12"></script>
-<script src="js/ui.js?v=12"></script>
+<script src="js/util.js?v=13"></script>
+<script src="js/data.js?v=13"></script>
+<script src="js/sim.js?v=13"></script>
+<script src="js/life.js?v=13"></script>
+<script src="js/gl3d.js?v=13"></script>
+<script src="js/rc2d.js?v=13"></script>
+<script src="js/ui.js?v=13"></script>
 </body>
 </html>

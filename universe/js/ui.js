@@ -98,9 +98,12 @@
       try {
         var cv = $('#cvGL');
         cv.classList.remove('hide');
-        if (GL3D.init(cv)) { useGL = true; R = GL3D; }
-        else cv.classList.add('hide');
-      } catch (e) { useGL = false; }
+        if (GL3D.init(cv)) {
+          useGL = true; R = GL3D;
+          // v13: 아이폰 사파리는 메모리 압박으로 WebGL 컨텍스트를 잃을 수 있다 → 고정된 화면 대신 2D 폴백으로 자동 전환
+          cv.addEventListener('webglcontextlost', function (ev) { try { ev.preventDefault(); } catch (e) { } toast('⚠️ 3D 그리기 장치가 끊겨 2D 화면으로 자동 전환합니다'); switchTo2D(); }, false);
+        } else cv.classList.add('hide');
+      } catch (e) { useGL = false; try { $('#cvGL').classList.add('hide'); } catch (e2) { } }
     }
     if (!useGL) {
       var cv2 = $('#cv2D');
@@ -126,6 +129,7 @@
       var og = oldGodName();
       if (og) st.godName = og;
     }
+    initQuality();
     resize();
     buildPalette();
     bindUI();
@@ -202,11 +206,29 @@
   }
 
   /* ================= 화면 ================= */
+  /* v13: 기기 성능에 맞춰 캔버스 해상도를 자동 조절 — 느린 폰에서 해상도를 낮춰 회전·터치 반응을 지킨다 */
+  var QUAL = { base: 2, dpr: 2, avg: 0, checkT: 0, level: 0, t0: 0 };
   function resize() {
     var w = window.innerWidth, h = window.innerHeight;
-    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var dpr = Math.max(1, Math.min(QUAL.base, QUAL.dpr));
     if (R) R.resize(w, h, dpr);
     document.documentElement.setAttribute('data-wide', w > 900 ? '' : '');
+  }
+  function initQuality() {
+    var b = Math.min(2, window.devicePixelRatio || 1);
+    QUAL.base = b > 1 ? b : 1; QUAL.dpr = QUAL.base; QUAL.avg = 0; QUAL.checkT = 0; QUAL.level = 0; QUAL.t0 = U.now();
+  }
+  function tuneQuality(now, dt) {
+    if (!(dt > 0) || dt > 1.5) return;      // 탭 전환 등 큰 공백은 무시
+    QUAL.avg = QUAL.avg ? (QUAL.avg * 0.88 + dt * 0.12) : dt;
+    if (now - QUAL.checkT < 1200) return;
+    QUAL.checkT = now;
+    if (QUAL.avg > 0.075) {                  // 13fps 미만 → 해상도 한 단계 낮춤
+      if (QUAL.dpr > 1.01) { QUAL.dpr = Math.max(1, QUAL.dpr - 0.5); resize(); }
+      else if (QUAL.level < 2) { QUAL.level = 2; if (g.RC2D) g.RC2D.lowDetail = true; if (g.GL3D) g.GL3D.lowDetail = true; }
+    } else if (QUAL.avg < 0.032 && QUAL.dpr < QUAL.base - 0.01 && QUAL.level === 0) {
+      QUAL.dpr = Math.min(QUAL.base, QUAL.dpr + 0.25); resize();
+    }
   }
   function refit() {
     if (VIEW.level === 'universe') { TG.dist = fitDist(12.6); CAM.dist = TG.dist; }
@@ -594,19 +616,17 @@
     document.addEventListener('visibilitychange', function () { if (document.hidden) save(); });
     window.addEventListener('pagehide', save);
 
-    var cv = canvas();
-    cv.addEventListener('pointerdown', onDown, { passive: false });
-    cv.addEventListener('pointermove', onMove, { passive: false });
-    cv.addEventListener('pointerup', onUp, { passive: false });
-    cv.addEventListener('pointercancel', onCancel, { passive: false });
-    cv.addEventListener('wheel', onWheel, { passive: false });
-    cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    bindCanvasInput(canvas());
+    // 창 밖에서 손을 뗀 경우 등 캔버스로 pointerup 이 오지 않아도 드래그 잠금이 풀리도록
+    window.addEventListener('pointerup', function (e) { if (e.pointerType === 'touch' && TOUCH_EV) return; if (PTRS[e.pointerId]) endPointer(e, false); });
+    window.addEventListener('pointercancel', function (e) { if (e.pointerType === 'touch' && TOUCH_EV) return; if (PTRS[e.pointerId]) endPointer(e, true); });
+    window.addEventListener('blur', function () { keys = {}; resetPointers(); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) resetPointers(); });
 
     window.addEventListener('keyup', function (e) {
       var k = (e.key || '').toLowerCase();
       keys[k] = false;
     });
-    window.addEventListener('blur', function () { keys = {}; });
     window.addEventListener('resize', function () { if (isLifeMode() && st && st.avatar) updateGodHud(); });
 
     var gb = $('#pgodbtn'); if (gb) gb.addEventListener('click', function () { enterGodMode(); });
@@ -848,17 +868,64 @@
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
+  /* ================= 입력 어댑터 (v13) =================
+     iOS Safari/WKWebView 는 touch-action:none 만으로는 부족하고, 터치 이벤트의 기본 동작을
+     직접 막지 않으면 손가락이 조금만 움직여도 브라우저가 제스처로 가로채 pointercancel 을 보낸다.
+     그 순간 pointermove 가 끊기고(회전 멈춤) pointerup 이 오지 않아 탭도 성립하지 않는다.
+     → 터치는 Touch Events 로 직접 구동하고(touchstart/touchmove 에서 preventDefault),
+       마우스·펜만 Pointer Events 로 처리한다. 두 경로가 같은 onDown/onMove/endPointer 를 쓴다. */
+  var TOUCH_EV = ('ontouchstart' in window) || ((navigator && navigator.maxTouchPoints) > 0);
+  var INPUT_BOUND = {};
+  function ptFromTouch(t, ts) {
+    // ts = 터치 이벤트가 실제로 발생한 시각(핸들러가 늦게 돌아도 탭 시간 판정이 왜곡되지 않게)
+    return { pointerId: 'T' + t.identifier, clientX: t.clientX, clientY: t.clientY, pointerType: 'touch', _touch: true, cancelable: false, ts: ts, preventDefault: function () { } };
+  }
+  function resetPointers() {
+    PTRS = {}; ptrs = PTRS;
+    JOY.id = null; JOY.kx = 0; JOY.ky = 0;
+    var je = $('#joy'); if (je) je.classList.add('hide');
+    DRAG.id = null; PINCH.a = null; PINCH.b = null; PINCH.d = 0; dragging = false; moved = 0;
+  }
+  function bindCanvasInput(cv) {
+    if (!cv || INPUT_BOUND[cv.id || 'c']) return;
+    INPUT_BOUND[cv.id || 'c'] = 1;
+    cv.addEventListener('pointerdown', function (e) { if (TOUCH_EV && e.pointerType === 'touch') return; onDown(e); }, { passive: false });
+    cv.addEventListener('pointermove', function (e) { if (TOUCH_EV && e.pointerType === 'touch') return; onMove(e); }, { passive: false });
+    cv.addEventListener('pointerup', function (e) { if (TOUCH_EV && e.pointerType === 'touch') return; onUp(e); }, { passive: false });
+    cv.addEventListener('pointercancel', function (e) { if (TOUCH_EV && e.pointerType === 'touch') return; onCancel(e); }, { passive: false });
+    cv.addEventListener('wheel', onWheel, { passive: false });
+    cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    cv.addEventListener('touchstart', function (e) {
+      if (e.cancelable) { try { e.preventDefault(); } catch (err) { } }
+      var ts = e.changedTouches || [], ets = e.timeStamp;
+      for (var i = 0; i < ts.length; i++) onDown(ptFromTouch(ts[i], ets));
+    }, { passive: false });
+    cv.addEventListener('touchmove', function (e) {
+      if (e.cancelable) { try { e.preventDefault(); } catch (err) { } }
+      var ts = e.changedTouches || [], ets = e.timeStamp;
+      for (var i = 0; i < ts.length; i++) onMove(ptFromTouch(ts[i], ets));
+    }, { passive: false });
+    cv.addEventListener('touchend', function (e) {
+      if (e.cancelable) { try { e.preventDefault(); } catch (err) { } }
+      var ts = e.changedTouches || [], ets = e.timeStamp;
+      for (var i = 0; i < ts.length; i++) onUp(ptFromTouch(ts[i], ets));
+    }, { passive: false });
+    cv.addEventListener('touchcancel', function (e) {
+      var ts = e.changedTouches || [], ets = e.timeStamp;
+      for (var i = 0; i < ts.length; i++) onCancel(ptFromTouch(ts[i], ets));
+    }, { passive: false });
+  }
+
   function lifePointerActive() { return VIEW.level === 'planet' && isLifeMode(); }
   function onDown(e) {
     U.audio.init(); U.audio.resume();
-    // 터치에서는 합성 click이 뒤따라 카드 열림 직후 버튼을 잘못 누르지 않도록 차단
-    if (e.pointerType === 'touch' && e.cancelable) { try { e.preventDefault(); } catch (err) { } }
-    try { canvas().setPointerCapture(e.pointerId); } catch (err) { }
+    if (!e._touch) { try { canvas().setPointerCapture(e.pointerId); } catch (err) { } }
     var p = pos(e);
     var isTouch = e.pointerType === 'touch';
+    var evT = (typeof e.ts === 'number' && e.ts > 0) ? e.ts : U.now();
     var role = 'drag';
     if (isTouch && lifePointerActive() && JOY.id === null && e.clientX < window.innerWidth * 0.46 && e.clientY > window.innerHeight * 0.28) role = 'joy';
-    PTRS[e.pointerId] = { x: p.x, y: p.y, sx: e.clientX, sy: e.clientY, t: U.now(), type: e.pointerType || 'mouse', role: role, moved: 0 };
+    PTRS[e.pointerId] = { x: p.x, y: p.y, sx: e.clientX, sy: e.clientY, t: evT, type: e.pointerType || 'mouse', role: role, moved: 0 };
     if (role === 'joy') {
       JOY.id = e.pointerId; JOY.bx = e.clientX; JOY.by = e.clientY; JOY.kx = 0; JOY.ky = 0;
       var je = $('#joy');
@@ -871,7 +938,7 @@
     }
     if (DRAG.id === null && !PINCH.a) {
       DRAG.id = e.pointerId; DRAG.sx = e.clientX; DRAG.sy = e.clientY; DRAG.lx = p.x; DRAG.ly = p.y;
-      DRAG.moved = 0; DRAG.t = U.now(); DRAG.type = e.pointerType || 'mouse';
+      DRAG.moved = 0; DRAG.t = evT; DRAG.type = e.pointerType || 'mouse';
       dragging = true; moved = 0; downX = e.clientX; downY = e.clientY; downT = U.now();
       if (VIEW.level === 'planet' && isBrush(STOP.power) && !isPossessOn() && !isLifeMode()) paintAt(p);
     } else {
@@ -954,13 +1021,16 @@
     var p = pos(e); rec.x = p.x; rec.y = p.y;
     delete PTRS[e.pointerId];
     if (DRAG.id === e.pointerId) {
-      var dur = U.now() - DRAG.t;
+      var evT2 = (typeof e.ts === 'number' && e.ts > 0) ? e.ts : U.now();
+      var dur = evT2 - DRAG.t;
       var dist = Math.hypot(e.clientX - DRAG.sx, e.clientY - DRAG.sy);
       var touch = rec.type === 'touch' || e.pointerType === 'touch';
-      var thr = touch ? 18 : 9;
-      var maxDur = touch ? 680 : 520;
+      // v13: 아이폰 손가락은 탭할 때도 8~15px 흔들린다 → 터치 판정을 넉넉히.
+      //      렌더가 느려 터치 이벤트 핸들러가 늦게 돌아도(수 초) 손가락이 거의 안 움직였으면 탭으로 인정한다.
+      var thr = touch ? 26 : 9;
+      var maxDur = touch ? 2500 : 520;
       DRAG.id = null; dragging = false; moved = 0;
-      if (!canceled && dur < maxDur && dist < thr) onTap(p.x, p.y);
+      if (!canceled && !(dur >= maxDur) && dist < thr && (DRAG.moved || 0) < thr) onTap(p.x, p.y);
     }
     var ids = Object.keys(PTRS).filter(function (id) { return PTRS[id].role === 'drag'; });
     if (ids.length < 2) { PINCH.a = null; PINCH.b = null; PINCH.d = 0; if (ids.length === 1 && DRAG.id === null) { var rem = PTRS[ids[0]]; DRAG.id = ids[0]; DRAG.sx = rem.sx; DRAG.sy = rem.sy; DRAG.lx = rem.x; DRAG.ly = rem.y; DRAG.moved = rem.moved || 0; DRAG.t = rem.t; DRAG.type = rem.type; dragging = true; } }
@@ -989,6 +1059,34 @@
   }
   function pickAt(x, y) {
     return useGL ? GL3D.pick(x, y) : RC2D.pick(x, y);
+  }
+
+  /* v13: 3D 렌더러가 죽었을 때(컨텍스트 손실·렌더 예외 반복) 충돌 없이 2D 캔버스로 갈아탄다.
+     입력·뷰 상태는 그대로라 플레이가 끊기지 않는다. */
+  var SWITCHED_2D = false;
+  function switchTo2D() {
+    if (!useGL || SWITCHED_2D) return;
+    SWITCHED_2D = true;
+    try { if (g.GL3D && GL3D.dispose) GL3D.dispose(); } catch (e) { }
+    var gl = $('#cvGL'), cv2 = $('#cv2D');
+    if (gl) gl.classList.add('hide');
+    if (!cv2) return;
+    cv2.classList.remove('hide');
+    try { if (!RC2D.init(cv2)) return; } catch (e2) { return; }
+    useGL = false; R = RC2D;
+    if (RC2D.hudOff !== undefined && window.__hudOff !== undefined) RC2D.hudOff = !!window.__hudOff;
+    var b = $('#badge'); if (b) b.textContent = 'CANVAS 2D · 자동 전환';
+    bindCanvasInput(cv2);
+    resize();
+    try {
+      if (VIEW.level === 'universe') { RC2D.buildUniverse(st); }
+      else if (VIEW.level === 'galaxy') { var gal = SIM.galaxy(st, VIEW.gid); if (gal) RC2D.buildGalaxy(st, gal); }
+      else if (VIEW.level === 'system') { var sref = SIM.systemRef(st, VIEW.sid); if (sref) RC2D.buildSystem(st, sref.sys, sref.gal); }
+      else if (VIEW.level === 'planet' && VIEW.pid) { var pref = SIM.planetRef(st, VIEW.pid); if (pref) RC2D.buildPlanet(st, pref.p); }
+      RC2D.setView(VIEW);
+      if (RC2D.invalidateSurface) RC2D.invalidateSurface();
+    } catch (e3) { }
+    resetPointers();
   }
 
   function onTap(x, y) {
@@ -2431,16 +2529,26 @@
   }
 
   /* ================= 루프 ================= */
+  var RENDER_FAILS = 0;
+  function loopErr(tag, e) {
+    if (!frame['_' + tag]) { frame['_' + tag] = 1; try { console.error(tag, e); } catch (e2) { } }
+  }
   function frame(now) {
+    // v13: 다음 프레임을 가장 먼저 예약한다. 어느 구역에서 예외가 나도 그리기 루프가 죽지 않는다.
+    U.raf(frame);
+    try { frameBody(now); } catch (e) { loopErr('frame', e); }
+  }
+  function frameBody(now) {
     var dt = (now - last) / 1000;
     if (!(dt > 0)) dt = 0.016;
     last = now;
+    try { tuneQuality(now, dt); } catch (eq) { }
     var dts = Math.min(0.1, dt);
-    SIM.step(st, dts);
+    try { SIM.step(st, dts); } catch (eS) { loopErr('step', eS); }
     if (ZOOM.push > 0) ZOOM.push = Math.max(0, ZOOM.push - dts * ZOOM.decay);
-    updateLifeFrame(dts, now);
+    try { updateLifeFrame(dts, now); } catch (eL) { loopErr('life', eL); }
     // 시점 프리셋 부드러운 전환 + Q/Z 좌우 회전 (사용자가 돌린 각도를 되돌리지 않는다)
-    if (VIEW_TWEEN && isLifeMode()) {
+    if (VIEW_TWEEN && (isLifeMode() || (VIEW.level === 'planet' && TG.dist < 1.6))) {
       var tw = VIEW_TWEEN, ktw = Math.min(1, dts * 10);
       ORB.yaw += (tw.yaw - ORB.yaw) * ktw; ORB.pitch += (tw.pitch - ORB.pitch) * ktw;
       if (Math.abs(tw.yaw - ORB.yaw) < 0.003 && Math.abs(tw.pitch - ORB.pitch) < 0.003) { ORB.yaw = tw.yaw; ORB.pitch = tw.pitch; VIEW_TWEEN = null; }
@@ -2479,37 +2587,45 @@
       }
     }
 
-    syncFocus();
+    try { syncFocus(); } catch (eF) { loopErr('focus', eF); }
     if (R.setView) R.setView(VIEW);
-    try { R.render(st, VIEW, now / 1000, dts); } catch (e) { if (!frame._err) { frame._err = 1; console.error('render', e); } }
-    applyViewFx(dts);
+    try {
+      R.render(st, VIEW, now / 1000, dts);
+      RENDER_FAILS = 0;
+    } catch (eR) {
+      RENDER_FAILS++;
+      if (RENDER_FAILS === 1) loopErr('render', eR);
+      if (RENDER_FAILS >= 4) { if (useGL) switchTo2D(); RENDER_FAILS = 0; }
+    }
+    try { applyViewFx(dts); } catch (eV) { loopErr('fx', eV); }
 
     if (now - hudT > 140) {
-      hudT = now; updateHUD(); updatePlabel(); updateEnterBadge();
-      if (isAvatarOn()) updateGodHud();
-      if (isPossessOn()) updatePossHud();
-      if (sheetTab === 'log' && $('#sheet').classList.contains('open') && st.logDirty) {
-        st.logDirty = false;
-        var lb = $('#sheetBody'); if (lb) { lb.innerHTML = ''; renderLog(lb); }
-      }
-      if (sheetTab === 'ach' && $('#sheet').classList.contains('open') && st.achDirty) {
-        st.achDirty = false;
-        var ab = $('#sheetBody'); if (ab) { ab.innerHTML = ''; renderAch(ab); }
-      }
-      if (sheetTab === 'jump' && $('#sheet').classList.contains('open')) {
-        var jg = $('#jumpGod');
-        if (jg) {
-          var cang = false;
-          if (VIEW.level === 'planet' && VIEW.pid) { var rj = SIM.planetRef(st, VIEW.pid); if (rj) cang = rj.p.civs.some(function (cid) { var cc = SIM.civ(st, cid); return cc && cc.alive; }); }
-          if (!cang && st.earthId) { var rej = SIM.planetRef(st, st.earthId); if (rej) cang = rej.p.civs.some(function (cid) { var cc = SIM.civ(st, cid); return cc && cc.alive; }); }
-          jg.classList.toggle('no', !cang);
+      hudT = now;
+      try {
+        updateHUD(); updatePlabel(); updateEnterBadge();
+        if (isAvatarOn()) updateGodHud();
+        if (isPossessOn()) updatePossHud();
+        if (sheetTab === 'log' && $('#sheet').classList.contains('open') && st.logDirty) {
+          st.logDirty = false;
+          var lb = $('#sheetBody'); if (lb) { lb.innerHTML = ''; renderLog(lb); }
         }
-      }
+        if (sheetTab === 'ach' && $('#sheet').classList.contains('open') && st.achDirty) {
+          st.achDirty = false;
+          var ab = $('#sheetBody'); if (ab) { ab.innerHTML = ''; renderAch(ab); }
+        }
+        if (sheetTab === 'jump' && $('#sheet').classList.contains('open')) {
+          var jg = $('#jumpGod');
+          if (jg) {
+            var cang = false;
+            if (VIEW.level === 'planet' && VIEW.pid) { var rj = SIM.planetRef(st, VIEW.pid); if (rj) cang = rj.p.civs.some(function (cid) { var cc = SIM.civ(st, cid); return cc && cc.alive; }); }
+            if (!cang && st.earthId) { var rej = SIM.planetRef(st, st.earthId); if (rej) cang = rej.p.civs.some(function (cid) { var cc = SIM.civ(st, cid); return cc && cc.alive; }); }
+            jg.classList.toggle('no', !cang);
+          }
+        }
+      } catch (eH) { loopErr('hud', eH); }
     }
     saveT += dts;
-    if (saveT > 12) { saveT = 0; save(); }
-
-    U.raf(frame);
+    if (saveT > 12) { saveT = 0; try { save(); } catch (eSv) { loopErr('save', eSv); } }
   }
 
   /* ================= 시작 ================= */

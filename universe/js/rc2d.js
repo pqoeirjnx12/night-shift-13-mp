@@ -227,6 +227,7 @@
     R.csspin = 0;
     R.detail = null;
     R._fillKey = null; R._fillGeo = null; R._terrBlur = null;
+    RM.sig = ''; RM.row = 0; RM.cm = null;
   };
 
   /* ---------- 부드러운 지형 셰이딩용 타일 노이즈 텍스처 ---------- */
@@ -497,6 +498,172 @@
     };
   }
 
+  /* ---------- v13: 바위 행성 색상 맵(적도 좌표계) ----------
+     기존엔 행성을 돌릴 때마다 화면 픽셀 전부(수만~수십만 픽셀)에 노이즈·지형 셰이딩을 다시 계산해
+     한 프레임에 100ms 이상이 걸렸다(폰에서는 회전이 아예 안 되는 것처럼 느껴짐).
+     행성 색은 회전과 무관하므로 적도 좌표 색상 맵을 한 번 만들어 두고(프레임당 예산만큼 나눠 빌드),
+     매 프레임은 가스 행성처럼 싼 조회만 한다. */
+  var RCW = 512, RCH = 256;
+  var RM = { sig: '', cm: null, row: 0, c: null };
+  function rockMapSig(st, p, surf) {
+    // surf.lv·st.idc 는 수시로 올라가므로 서명에 넣지 않는다(지형·영토가 실제로 바뀔 때만 다시 굽는다)
+    return p.id + '_' + (p.edits ? p.edits.length : 0) + '_' + ((p.terr && p.terr.version) || 0) + '_' + p.sea + '_' + p.typeId + '_' + (p.earth ? 1 : 0);
+  }
+  function ensureRockMap(st, p, surf, tdef, budgetMs) {
+    var sig = rockMapSig(st, p, surf);
+    if (RM.sig !== sig) {
+      RM.sig = sig; RM.cm = new Uint8ClampedArray(RCW * RCH * 4); RM.row = 0;
+      RM.c = { sw: surf.w, sh: surf.h, hc: surf.hgt, vc: surf.v, sea: p.sea, isE: !!p.earth, E: p.earth ? earthCols() : null, layers: (p.earth ? DATA.EARTH_PALETTE : (tdef.layers || [])).map(U.hexC) };
+      ensureNoise();
+    }
+    if (RM.row >= RCH) return RM.cm;
+    var t0 = performance.now();
+    var c = RM.c, cm = RM.cm, sw = c.sw, shh = c.sh, hc = c.hc, vc = c.vc, sea = c.sea, isE = c.isE, E = c.E, layers = c.layers;
+    while (RM.row < RCH) {
+      var ys = RM.row, ye = Math.min(RCH, RM.row + 4);
+      for (var my = ys; my < ye; my++) {
+        var vrF = (my + 0.5) / RCH * CH;
+        var latP = (0.5 - vrF / CH) * PI_;
+        var fy = (vrF / CH) * shh;
+        var y0 = fy | 0; if (y0 < 0) y0 = 0; else if (y0 > shh - 2) y0 = shh - 2;
+        var tyy = fy - y0; if (tyy < 0) tyy = 0; else if (tyy > 1) tyy = 1;
+        var y1 = y0 + 1;
+        var nty = (vrF / CH) * 128 + 512;
+        for (var mx = 0; mx < RCW; mx++) {
+          var lon = ((mx + 0.5) / RCW) * TAU - PI_;
+          var fx = ((mx + 0.5) / RCW) * sw;
+          var x0 = Math.floor(fx), txx = fx - x0;
+          x0 = x0 % sw; if (x0 < 0) x0 += sw;
+          var x1 = x0 + 1; if (x1 >= sw) x1 = 0;
+          var i00 = y0 * sw + x0, i10 = y0 * sw + x1, i01 = y1 * sw + x0, i11 = y1 * sw + x1;
+          var tqb = 0;
+          var ntx = ((lon + PI_) / TAU) * 256;
+          var nA = sampleN(NT, ntx, nty);
+          var nB = sampleN(NT2, ntx, nty);
+          var nM = sampleN(NT, ntx * 4, nty * 4);
+          var nF = sampleN(NT2, ntx * 16, nty * 16);
+          var cr, cg, cb;
+        var h00 = hc[i00], h10 = hc[i10], h01 = hc[i01], h11 = hc[i11];
+        var txs = txx * txx * (3 - 2 * txx), tys = tyy * tyy * (3 - 2 * tyy);
+        var hA = h00 + (h10 - h00) * txs, hB = h01 + (h11 - h01) * txs;
+        var h = hA + (hB - hA) * tys;
+        var v00 = vc[i00], v10 = vc[i10], v01 = vc[i01], v11 = vc[i11];
+        var vA = v00 + (v10 - v00) * txs, vB2 = v01 + (v11 - v01) * txs;
+        var veg = vA + (vB2 - vA) * tys;
+        // 이음매 없는 다중 스케일 노이즈
+        var ntx = ((lon + PI_) / TAU) * 256;
+        var nty = (vrF / CH) * 128 + 512;
+        var nA = sampleN(NT, ntx, nty);
+        var nB = sampleN(NT2, ntx, nty);
+        var nM = sampleN(NT, ntx * 4, nty * 4);
+        var nF = sampleN(NT2, ntx * 16, nty * 16);
+        var cr, cg, cb;
+        var latP = (0.5 - vrF / CH) * PI_;
+        // 해안선을 자연스럽게 흔드는 다중 스케일 디테일 (격자 계단 제거)
+        var hd = h + (nM - 0.5) * 0.011 + (nF - 0.5) * 0.005;
+        if (hd < sea) {
+          // ----- 바다 -----
+          var depth = U.sat((sea - hd) / Math.max(0.05, sea));
+          if (isE) {
+            var d1 = U.sat(depth * 1.7);
+            cr = E.shallow[0] + (E.sea[0] - E.shallow[0]) * d1;
+            cg = E.shallow[1] + (E.sea[1] - E.shallow[1]) * d1;
+            cb = E.shallow[2] + (E.sea[2] - E.shallow[2]) * d1;
+            var d2 = U.sat((depth - 0.22) / 0.62);
+            cr += (E.deep[0] - cr) * d2; cg += (E.deep[1] - cg) * d2; cb += (E.deep[2] - cb) * d2;
+          } else {
+            rampAt(layers, depth * 0.30);
+            cr = _RC[0]; cg = _RC[1]; cb = _RC[2];
+          }
+          // 연안 얕은 물빛
+          var shelf = 1 - U.sat((sea - hd) / 0.028);
+          cr += (92 - cr) * shelf * 0.28; cg += (196 - cg) * shelf * 0.28; cb += (208 - cb) * shelf * 0.28;
+          // 물결 반짝임 (느리게 애니메이션)
+          var wv = Math.sin(lon * 150 + latP * 120 + nM * 11.0 + tqb * 1.3) * 0.5 +
+            Math.sin(latP * 210 - lon * 90 + nF * 13.0 - tqb * 1.9 + nB * 5.0) * 0.5;
+          var glint = U.sat((wv + nF * 0.5 - 0.86) / 0.26) * 0.60;
+          cr += 70 * glint; cg += 90 * glint; cb += 110 * glint;
+          // 해안 포말선
+          var cf = 1 - U.sat((sea - hd) / (0.0035 + nB * 0.004));
+          var foam = U.sat((cf * (0.55 + nF * 0.75) - 0.45) / 0.3);
+          cr += (232 - cr) * foam * 0.60; cg += (246 - cg) * foam * 0.60; cb += (255 - cb) * foam * 0.60;
+        } else {
+          // ----- 육지 -----
+          var m = (hd - sea) / Math.max(0.001, 1 - sea);
+          if (isE) {
+            var dry = 1 - U.sat((veg + (nA - 0.5) * 0.22 - 0.10) / 0.5);
+            var vg = U.sat((veg + (nM - 0.5) * 0.18 - 0.18) / 0.62);
+            cr = E.grass[0] + (E.forest[0] - E.grass[0]) * vg;
+            cg = E.grass[1] + (E.forest[1] - E.grass[1]) * vg;
+            cb = E.grass[2] + (E.forest[2] - E.grass[2]) * vg;
+            var clump = U.sat((nM * 0.6 + nF * 0.4 - 0.50) / 0.28) * (1 - dry);
+            cr += (E.grass2[0] - cr) * clump * 0.55; cg += (E.grass2[1] - cg) * clump * 0.55; cb += (E.grass2[2] - cb) * clump * 0.55;
+            cr += (E.sand[0] - cr) * dry * 0.76; cg += (E.sand[1] - cg) * dry * 0.76; cb += (E.sand[2] - cb) * dry * 0.76;
+            // 산악 암석
+            var rk = U.sat((m + (nB - 0.5) * 0.14 - 0.40) / 0.24);
+            if (rk > 0) {
+              var rr2 = U.sat((m - 0.55 + (nM - 0.5) * 0.10) / 0.20);
+              var rkr = E.rock[0] + (E.rock2[0] - E.rock[0]) * rr2;
+              var rkg = E.rock[1] + (E.rock2[1] - E.rock[1]) * rr2;
+              var rkb = E.rock[2] + (E.rock2[2] - E.rock[2]) * rr2;
+              cr += (rkr - cr) * rk * 0.86; cg += (rkg - cg) * rk * 0.86; cb += (rkb - cb) * rk * 0.86;
+            }
+            // 설선·만년설
+            var sn = U.sat((m + (nA - 0.5) * 0.10 - 0.66) / 0.10);
+            if (sn > 0) { cr += (E.snow[0] - cr) * sn; cg += (E.snow[1] - cg) * sn; cb += (E.snow[2] - cb) * sn; }
+            // 해변 모래
+            if (sea > 0.001) {
+              var bch = 1 - U.sat((hd - sea - (0.004 + nA * 0.012)) / 0.022);
+              if (bch > 0) {
+                cr += (E.sandL[0] - cr) * bch * 0.88; cg += (E.sandL[1] - cg) * bch * 0.88; cb += (E.sandL[2] - cb) * bch * 0.88;
+              }
+            }
+            // 극지 빙상
+            var ice = U.sat((Math.abs(latP) - 1.10 + (nA - 0.5) * 0.12) / 0.16);
+            if (ice > 0) { cr += (228 - cr) * ice * 0.95; cg += (240 - cg) * ice * 0.95; cb += (252 - cb) * ice * 0.95; }
+          } else {
+            var tt = 0.30 + Math.pow(U.sat(m), 0.45) * 0.70 + (veg - 0.5) * 0.05;
+            rampAt(layers, tt);
+            cr = _RC[0]; cg = _RC[1]; cb = _RC[2];
+            var vg2 = U.sat((hd - sea) / 0.05) * veg;
+            rampAt(layers, 0.40 + veg * 0.26);
+            var mixv = vg2 * 0.62;
+            cr += (_RC[0] - cr) * mixv; cg += (_RC[1] - cg) * mixv; cb += (_RC[2] - cb) * mixv;
+            var bch2 = 1 - U.sat((hd - sea - (0.004 + nA * 0.010)) / 0.03);
+            if (bch2 > 0 && sea > 0.001) { cr += (226 - cr) * bch2 * 0.55; cg += (208 - cg) * bch2 * 0.55; cb += (166 - cb) * bch2 * 0.55; }
+            var sn2 = U.sat((m + (nA - 0.5) * 0.10 - 0.70) / 0.12);
+            if (sn2 > 0) { cr += (238 - cr) * sn2 * 0.9; cg += (242 - cg) * sn2 * 0.9; cb += (248 - cb) * sn2 * 0.9; }
+          }
+          // 풀결·바위결 미세 입자
+          var grain = 1 + (nF - 0.5) * 0.20 + (nM - 0.5) * 0.10;
+          cr *= grain; cg *= grain; cb *= grain;
+          // 등고선
+          if (isE) {
+            var cbnd = m * 34 + nA * 0.35;
+            var cfr = Math.abs(cbnd - Math.round(cbnd));
+            var cln = 1 - U.sat(cfr / 0.055);
+            if (cln > 0) { cr *= 1 - cln * 0.13; cg *= 1 - cln * 0.13; cb *= 1 - cln * 0.13; }
+          }
+          // 기복 음영: 부드러운 노이즈 미세 음영 + 완만한 지형 경사 (격자 블록 없음)
+          var dhx = (h10 - h00) + ((h11 - h01) - (h10 - h00)) * tyy;
+          var dhy = (h01 - h00) + ((h11 - h10) - (h01 - h00)) * txx;
+          var nMs = sampleN(NT, ntx + 9, nty + 6);
+          var nFs = sampleN(NT2, ntx * 16 + 48, nty * 16 + 30);
+          var lit = (dhx * 0.95 + dhy * 0.72) * 4.5 + (nMs - nM) * 3.2 + (nFs - nF) * 1.4;
+          lit = lit < -0.17 ? -0.17 : (lit > 0.18 ? 0.18 : lit);
+          var lk = 1 + lit * U.sat((hd - sea) / 0.025);
+          cr *= lk; cg *= lk; cb *= lk;
+        }
+          var mo = (my * RCW + mx) * 4;
+          cm[mo] = cr; cm[mo + 1] = cg; cm[mo + 2] = cb; cm[mo + 3] = 255;
+        }
+      }
+      RM.row = ye;
+      if (performance.now() - t0 > budgetMs) break;
+    }
+    return RM.row >= RCH ? RM.cm : null;
+  }
+
   function drawPlanetSphere(st, p, view, t) {
     var surf = R.surf;
     var tdef = DATA.TYPE_BY_ID[p.typeId] || DATA.PLANET_TYPES[0];
@@ -540,9 +707,67 @@
     var data = PB.data, ins = g.ins, uu = g.u, vv = g.v, ssh = g.sh, nni = g.ni;
     var spin = view.spin || 0;
     var N = g.w * g.h;
-    var fillKey = Math.round(spin * 6000) + '|' + Math.floor(t * 7) + '|' + (surf.lv || 0) + '|' + (p.terr ? p.terr.version : 0) + '|' + (st.idc || 0);
+    var rockCm = tdef.gas ? null : ensureRockMap(st, p, surf, tdef, 5);
+    var fillKey = Math.round(spin * 6000) + '|' + (rockCm ? 'rm' : Math.floor(t * 7)) + '|' + (surf.lv || 0) + '|' + (p.terr ? p.terr.version : 0) + '|' + (st.idc || 0);
     if (R._fillGeo === g && R._fillKey === fillKey) {
       // 같은 회전·지형이면 캐시된 픽셀 재사용
+    } else if (rockCm) {
+      // v13: 미리 구워둔 적도 좌표 색상 맵 조회 (매 회전마다 픽셀 셰이더를 다시 돌리던 비용 제거)
+      var rcm = rockCm;
+      var rSpinU = (spin / TAU) * CW;
+      var rsw = surf.w, rsh = surf.h, rlc = surf.light, rvfa = g.vf;
+      var rTerrB = (p.terr && p.terr._land && p.terr.claimed) ? ensureTerrBlur(st, p) : null;
+      var rTFade = U.clamp((d - 1.12) / 0.55, 0, 1) * 0.38;
+      var rTw = rTerrB ? rTerrB.w : 0, rTh = rTerrB ? rTerrB.h : 0;
+      var rUseTerr = !!(rTerrB && rTFade > 0.01);
+      for (var ri2 = 0; ri2 < N; ri2++) {
+        var ro = ri2 * 4;
+        if (!ins[ri2]) { data[ro + 3] = 0; continue; }
+        var ru = uu[ri2] - rSpinU;
+        ru = ru - CW * Math.floor(ru / CW);
+        var rui = ((ru / CW) * RCW) | 0; if (rui >= RCW) rui = RCW - 1; if (rui < 0) rui = 0;
+        var rvi = ((vv[ri2] * RCH / CH) | 0); if (rvi >= RCH) rvi = RCH - 1; if (rvi < 0) rvi = 0;
+        var rci = (rvi * RCW + rui) * 4;
+        var rcr = rcm[rci], rcg = rcm[rci + 1], rcb = rcm[rci + 2];
+        var rvf = rvfa ? rvfa[ri2] : (vv[ri2] + 0.5);
+        if (rUseTerr) {
+          var rtxf = (ru / CW) * rTw;
+          var rtx0 = Math.floor(rtxf), rtfx = rtxf - rtx0;
+          rtx0 = ((rtx0 % rTw) + rTw) % rTw; var rtx1 = rtx0 + 1; if (rtx1 >= rTw) rtx1 = 0;
+          var rtyf = (rvf / CH) * rTh;
+          var rty0 = rtyf | 0; if (rty0 < 0) rty0 = 0; else if (rty0 > rTh - 2) rty0 = rTh - 2;
+          var rtfy = rtyf - rty0; if (rtfy < 0) rtfy = 0; else if (rtfy > 1) rtfy = 1;
+          var rty1 = rty0 + 1;
+          var rj00 = rty0 * rTw + rtx0, rj10 = rty0 * rTw + rtx1, rj01 = rty1 * rTw + rtx0, rj11 = rty1 * rTw + rtx1;
+          var rta = rTerrB.a;
+          var raA = rta[rj00] + (rta[rj10] - rta[rj00]) * rtfx, raB = rta[rj01] + (rta[rj11] - rta[rj01]) * rtfx;
+          var raa = (raA + (raB - raA) * rtfy) * rTFade;
+          if (raa > 0.004) {
+            var rtr = rTerrB.r, rtg = rTerrB.g, rtb = rTerrB.b;
+            var rr1 = rtr[rj00] + (rtr[rj10] - rtr[rj00]) * rtfx, rr2b = rtr[rj01] + (rtr[rj11] - rtr[rj01]) * rtfx;
+            var rg1 = rtg[rj00] + (rtg[rj10] - rtg[rj00]) * rtfx, rg2b = rtg[rj01] + (rtg[rj11] - rtg[rj01]) * rtfx;
+            var rb1 = rtb[rj00] + (rtb[rj10] - rtb[rj00]) * rtfx, rb2b = rtb[rj01] + (rtb[rj11] - rtb[rj01]) * rtfx;
+            rcr += ((rr1 + (rr2b - rr1) * rtfy) - rcr) * raa;
+            rcg += ((rg1 + (rg2b - rg1) * rtfy) - rcg) * raa;
+            rcb += ((rb1 + (rb2b - rb1) * rtfy) - rcb) * raa;
+          }
+        }
+        var rsh2 = ssh[ri2], rni2 = nni[ri2];
+        var rr3 = rcr * rsh2 + 15 * (1 - rsh2);
+        var rg3 = rcg * rsh2 + 20 * (1 - rsh2);
+        var rb3 = rcb * rsh2 + 32 * (1 - rsh2);
+        // 도시 불빛 (가장 가까운 격자값으로 싼 조회)
+        var rlx = ((ru / CW) * rsw) | 0; if (rlx >= rsw) rlx = rsw - 1;
+        var rly = ((rvf / CH) * rsh) | 0; if (rly < 0) rly = 0; else if (rly > rsh - 1) rly = rsh - 1;
+        var rli = rlc[rly * rsw + rlx];
+        if (rli > 2) {
+          var radd = (rli < 200 ? rli : 200) * rni2 * 0.95;
+          rr3 += radd; rg3 += radd * 0.80; rb3 += radd * 0.42;
+        }
+        data[ro] = rr3; data[ro + 1] = rg3; data[ro + 2] = rb3; data[ro + 3] = 255;
+      }
+      PB.ctx.putImageData(PB.img, g.x0, g.y0);
+      R._fillGeo = g; R._fillKey = fillKey;
     } else if (tdef.gas) {
       var cm = R.cmap;
       var spinU = (spin / TAU) * CW;
@@ -5702,7 +5927,7 @@
   R.setOffsetY = function (px) { R.cyOff = px || 0; };
   R._pb = PB;
 
-  R.invalidateSurface = function () { R.cmap = null; R._fillKey = null; R._fillGeo = null; };
+  R.invalidateSurface = function () { R.cmap = null; R._fillKey = null; R._fillGeo = null; RM.sig = ''; RM.row = 0; RM.cm = null; };
 
   R.dispose = function () { R.ok = false; galSprites = {}; PB.geo = null; PB.img = null; R.cmap = null; };
 
