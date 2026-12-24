@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>왜곡</title>
-<link rel="stylesheet" href="css/game.css?v=20261222a">
+<link rel="stylesheet" href="css/game.css?v=20261224a">
 </head>
 <body>
 <div id="app">
@@ -24,6 +24,13 @@
     <div id="vfx-flash"></div>
     <div id="vfx-black"></div>
     <div id="vfx-fear"></div>
+    <div id="vfx-warp"></div>
+  </div>
+
+  <!-- ══════════════ 사물함 은신 시야 (슬랫 너머) ══════════════ -->
+  <div id="hideview" aria-hidden="true">
+    <div class="hv-mask"></div>
+    <div class="hv-label">사물함 안 · Shift(버튼) 길게 = 숨참기 · F(조사) = 나오기</div>
   </div>
 
   <!-- ══════════════ 점프스케어 클로즈업 · 실루엣 ══════════════ -->
@@ -87,6 +94,7 @@
     <!-- 목표 길잡이 (방향 · 거리 힌트 토글) -->
 
     <div id="prompt" class="hidden"><kbd id="prompt-key">F</kbd><span id="prompt-text"></span></div>
+    <div id="subtitle" aria-live="polite"></div>
     <div id="channel" class="hidden"><div class="ch-ring"><i id="ch-fill"></i></div><span id="ch-label"></span></div>
 
     <div id="hp-row"></div>
@@ -99,6 +107,12 @@
 
     <div class="gauges">
       <div class="gauge"><span>기력</span><div class="gbar"><div id="stam-fill"></div></div></div>
+      <div class="gauge"><span>전지</span><div class="gbar"><div id="batt-fill" class="cell"></div></div></div>
+    </div>
+
+    <div id="breath-wrap" class="hidden" aria-live="polite">
+      <div class="br-row"><span>호흡</span><div class="gbar br"><div id="breath-fill"></div></div></div>
+      <div class="br-row"><span>발각</span><div class="gbar det"><div id="hide-detect"></div></div></div>
     </div>
 
     <!-- 터치 컨트롤 -->
@@ -119,6 +133,14 @@
           <svg viewBox="0 0 24 24"><path d="M8 13.5V7a1.6 1.6 0 0 1 3.2 0v5"/><path d="M11.2 11V5.8a1.6 1.6 0 0 1 3.2 0V11"/><path d="M14.4 11.4V7.6a1.5 1.5 0 0 1 3 0v7.6c0 3.2-2.2 5.3-5.2 5.3-2.4 0-3.6-1-5-3.2L5 13.6c-.7-1.1.6-2.3 1.6-1.4L8 13.5"/></svg>
           <span class="tlbl">조사</span>
         </button>
+        <button class="tbtn small" id="btn-hide" aria-label="사물함에 숨기">
+          <svg viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="1.2"/><path d="M9 8h6M9 11.5h6M11 16.2h2"/></svg>
+          <span class="tlbl">숨기</span>
+        </button>
+        <button class="tbtn breath hidden" id="btn-breath" aria-label="숨참기 (길게 누르기)">
+          <svg viewBox="0 0 24 24"><path d="M4 12h4l2-5 3 10 2-5h5"/></svg>
+          <span class="tlbl">숨참기</span>
+        </button>
         <button class="tbtn tails" id="btn-tails" aria-label="부적 퇴마">
           <svg viewBox="0 0 24 24"><path d="M9 3.5h6v17H9z"/><path d="M12 7v10M9.8 9.5h4.4M9.8 14.5h4.4"/><path d="M12 3.5v-1.5"/></svg>
           <span class="tlbl">부적</span>
@@ -127,8 +149,8 @@
     </div>
 
     <div id="ally-tags"></div>
-    <div id="hint-pc">WASD 이동 · Shift 달리기 · 마우스 드래그/클릭 시점 · F 조사 · Q 부적 퇴마 · R 손전등 · J 수첩 · T 자동 · Esc 일시정지</div>
-    <div id="hint-touch" class="touch-only">왼쪽 아무 곳이나 드래그해 이동 · 오른쪽 드래그로 시점 · 대상을 보면 조사</div>
+    <div id="hint-pc">WASD 이동 · Shift 달리기(은신 중 숨참기) · 마우스 시점 · F 조사 · Q 부적 · R 손전등 · C 사물함 은신 · J 수첩 · Esc 일시정지</div>
+    <div id="hint-touch" class="touch-only">왼쪽 드래그 이동 · 오른쪽 드래그 시점 · 대상 앞에서 조사 · 사물함 앞에서 숨기 버튼</div>
     <div id="crosshair"></div>
   </div>
 
@@ -206,6 +228,12 @@
         <button id="set-flash" class="pill on">켜짐</button>
         <label>길잡이</label>
         <button id="set-guide" class="pill on">켜짐</button>
+      </div>
+      <div class="setting row">
+        <label>갑작스러운 스팅어</label>
+        <button id="set-stinger" class="pill on">켜짐</button>
+        <label>이상현상 힌트</label>
+        <button id="set-anomaly-hint" class="pill on">켜짐</button>
       </div>
       <div class="ai-panel" id="pause-ai">
         <div class="ai-head"><b>AI 자동 플레이 학습 현황</b><button id="pause-ai-reset" class="ghost-btn small" type="button">↺ 초기화</button></div>
@@ -342,11 +370,19 @@
         <div class="help hidden" id="help">
           <div class="help-card">
             <div class="hc-tag">PC</div>
-            <div class="hc-body"><kbd>WASD</kbd> 이동 · <kbd>Shift</kbd> 달리기 · 마우스 드래그/클릭 시점 · <kbd>F</kbd> 조사 · <kbd>Q</kbd> 부적 · <kbd>R</kbd> 손전등 · <kbd>J</kbd> 수첩 · <kbd>T</kbd> 자동 · <kbd>Esc</kbd> 일시정지</div>
+            <div class="hc-body"><kbd>WASD</kbd> 이동 · <kbd>Shift</kbd> 달리기(숨었을 땐 숨참기) · 마우스 시점 · <kbd>F</kbd> 조사 · <kbd>Q</kbd> 부적 · <kbd>R</kbd> 손전등 · <kbd>C</kbd> 사물함 은신 · <kbd>J</kbd> 수첩 · <kbd>T</kbd> 자동 · <kbd>Esc</kbd> 일시정지</div>
           </div>
           <div class="help-card">
             <div class="hc-tag">모바일</div>
-            <div class="hc-body">왼쪽 아무 곳이나 드래그해 이동 · 오른쪽 드래그로 시점 · 원형 버튼(달리기/라이트/조사/부적) · 오른쪽 위 전체화면</div>
+            <div class="hc-body">왼쪽 아무 곳이나 드래그해 이동 · 오른쪽 드래그로 시점 · 원형 버튼(달리기/라이트/조사/부적/숨기) · 숨은 상태에서 숨참기 버튼을 길게 누르면 숨을 참는다 · 오른쪽 위 전체화면</div>
+          </div>
+          <div class="help-card">
+            <div class="hc-tag">왜곡 · 이상현상 · 은신</div>
+            <div class="hc-body"><b>이상현상</b>: 보고 있지 않았을 때 교실·복도의 무언가가 뒤틀린다(뒤집힌 칠판, 복도 끝 그림자, 천장에 매달린 책상, 벽의 눈, 떠 있는 은반지). 가까이에서 <b>조사</b>해 <b>바로잡기</b>를 누르면 부적 +1, 주변 왜곡이 잦아든다. 남은 이상현상이 많을수록 화면이 일그러지고 기척이 가까워진다.</div>
+          </div>
+          <div class="help-card">
+            <div class="hc-tag">은신 · 숨참기 · 손전등</div>
+            <div class="hc-body"><b>사물함</b> 앞에서 <b>숨기(C)</b>로 들어가면 괴물의 시야에서 벗어나고 화면이 사물함 틈으로 바뀐다. 괴물이 가까우면 <b>숨참기</b>(Shift/버튼 길게)로 숨소리를 죽이고, 너무 오래 참으면 숨이 터져 발각된다. 손전등을 켜면 보지만 배터리가 줄고 괴물이 더 멀리서 발견한다. 끄면 발각 위험은 줄지만 어둠 속에서 왜곡과 공포가 쌓인다. 예비 배터리를 주우면 +50%.</div>
           </div>
           <div class="help-card hc-ch1">
             <div class="hc-tag">1장 조작 카드</div>
@@ -367,6 +403,20 @@
         </div>
       </div>
       <div class="lobby-ver">WEBGL 3D · 2D FALLBACK · 6 CHAPTERS · UP TO 30 PLAYERS</div>
+    </div>
+  </div>
+
+  <!-- ══════════════ 이상현상 조사 확대 모달 ══════════════ -->
+  <div id="examine" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="panel ex-panel">
+      <div class="panel-tag" id="ex-tag">이상현상 · 歪曲</div>
+      <div class="ex-art" id="ex-art"></div>
+      <h2 id="ex-title">이상현상</h2>
+      <p class="ex-text" id="ex-text"></p>
+      <div class="ex-btns">
+        <button id="ex-fix" class="start small" type="button">바로잡기</button>
+        <button id="ex-close" class="ghost-btn" type="button">눈을 돌린다</button>
+      </div>
     </div>
   </div>
 
@@ -403,20 +453,21 @@
   </div>
 </div>
 
-<script src="js/vendor/three.min.js?v=20261222a"></script>
-<script src="js/vendor/peerjs.min.js?v=20261222a"></script>
-<script src="js/util.js?v=20261222a"></script>
-<script src="js/story.js?v=20261222a"></script>
-<script src="js/tex.js?v=20261222a"></script>
-<script src="js/worlds.js?v=20261222a"></script>
-<script src="js/models.js?v=20261222a"></script>
-<script src="js/models_boss.js?v=20261222a"></script>
-<script src="js/gl3d.js?v=20261222a"></script>
-<script src="js/rc2d.js?v=20261222a"></script>
-<script src="js/audio.js?v=20261222a"></script>
-<script src="js/net.js?v=20261222a"></script>
-<script src="js/game.js?v=20261222a"></script>
-<script src="js/auto.js?v=20261222a"></script>
-<script src="js/ui.js?v=20261222a"></script>
+<script src="js/vendor/three.min.js?v=20261224a"></script>
+<script src="js/vendor/peerjs.min.js?v=20261224a"></script>
+<script src="js/util.js?v=20261224a"></script>
+<script src="js/story.js?v=20261224a"></script>
+<script src="js/tex.js?v=20261224a"></script>
+<script src="js/worlds.js?v=20261224a"></script>
+<script src="js/models.js?v=20261224a"></script>
+<script src="js/models_boss.js?v=20261224a"></script>
+<script src="js/gl3d.js?v=20261224a"></script>
+<script src="js/rc2d.js?v=20261224a"></script>
+<script src="js/audio.js?v=20261224a"></script>
+<script src="js/net.js?v=20261224a"></script>
+<script src="js/game.js?v=20261224a"></script>
+<script src="js/auto.js?v=20261224a"></script>
+<script src="js/ui.js?v=20261224a"></script>
+<script src="js/horror.js?v=20261224a"></script>
 </body>
 </html>

@@ -445,7 +445,7 @@
       { id: 'st0', type: 'station', variant: 'breaker', x: 2.55, z: 2.2, rot: PI / 2, label: '배전반 작동', channel: 1.2 },
       { id: 'st1', type: 'station', variant: 'altar', x: 28.45, z: 2.2, rot: -PI / 2, label: '퇴마 제단 작동', channel: 1.2 },
       { id: 'st2', type: 'station', variant: 'altar', x: 2.55, z: 20.7, rot: PI / 2, label: '퇴마 제단 작동', channel: 1.2 },
-      { type: 'sign', x: 15.5, z: 1.04, rot: 0, y: 2.5, w: 4.2, h: 0.6, text: '한 솔 고 등 학 교  수 영 장' },
+      { type: 'sign', x: 15.5, z: 1.04, rot: 0, y: 2.5, w: 4.2, h: 0.6, text: '월 야 고 등 학 교  수 영 장' },
       { type: 'window', x: 6.0, z: 1.04, rot: 0, y: 1.75, w: 2.2, h: 1.2, tint: 0x3a6a9a },
       { type: 'window', x: 10.5, z: 1.04, rot: 0, y: 1.75, w: 2.2, h: 1.2, tint: 0x3a6a9a },
       { type: 'window', x: 20.5, z: 1.04, rot: 0, y: 1.75, w: 2.2, h: 1.2, tint: 0x3a6a9a },

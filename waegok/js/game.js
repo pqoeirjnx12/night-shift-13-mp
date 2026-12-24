@@ -104,7 +104,7 @@
     const cp = {
       v: 1, ch: G.ch, t: Math.round((G.t || 0) * 10) / 10, at: Date.now(),
       player: { x: +G.player.x.toFixed(2), z: +G.player.z.toFixed(2), a: +G.player.a.toFixed(3), pitch: +(G.player.pitch || 0).toFixed(3) },
-      hp: G.hp, ammo: G.ammo, talismans: G.talismans,
+      hp: G.hp, ammo: G.ammo, talismans: G.talismans, battery: G.battery != null ? +G.battery.toFixed(3) : 1,
       keys: Object.assign({}, G.keys),
       doors: doors, props: props, collected: collected,
       chState: {
@@ -143,6 +143,7 @@
       G.hp = U.clamp(cp.hp != null ? cp.hp : G.maxHp, 1, G.maxHp);
       G.ammo = cp.ammo != null ? cp.ammo : G.ammo;
       G.talismans = cp.talismans || 0;
+      if (cp.battery != null && WG.HX && WG.HX.setBattery) WG.HX.setBattery(cp.battery);
       if (cp.player && G.player) {
         if (canStand(cp.player.x, cp.player.z, 0.28)) { G.player.x = cp.player.x; G.player.z = cp.player.z; }
         G.player.a = cp.player.a || 0; G.player.pitch = cp.player.pitch || 0;
@@ -301,6 +302,7 @@
       }
     }
     if (WG.GLBoss) WG.GLBoss.reset();
+    if (WG.HX && WG.HX.setup) { try { WG.HX.setup(); } catch (e) { console.warn('hx setup', e); } }
   };
 
   // ── 상호작용 대상 ────────────────────────────────────────
@@ -473,6 +475,8 @@
       WG.UI.toast('🔑 ' + (it.name || KEY_NAMES[it.id] || '열쇠') + ' 획득', 'key');
       WG.Audio.play('pickup', 0.85);
       if (WG.GL && WG.GL.ok) WG.GL.burst('pickup', it.x, it.z, 0xffd24a, 1.0);
+    } else if (it.type === 'battery') {
+      if (WG.HX && WG.HX.pickupBattery) WG.HX.pickupBattery(it);
     } else if (it.type === 'talisman') {
       G.talismans++;
       G.ammo = Math.min(9, G.ammo + 2);
@@ -497,6 +501,8 @@
 
   // ── 상호작용 실행 ───────────────────────────────────────
   G.interact = function () {
+    // 이상현상 조사 · 사물함 은신(나오기)이 더 가까우면 그쪽이 먼저다
+    if (WG.HX && WG.HX.tryInteract) { try { if (WG.HX.tryInteract()) return; } catch (e) { console.warn('hx interact', e); } }
     const o = nearestInteract();
     if (!o) return;
     if (o.kind === 'item') {
@@ -646,7 +652,7 @@
     G.t = 0;
     G.phase = skipIntro ? 'play' : 'intro';
     WG.UI.enterGame(ch, skipIntro);
-    if (WG.GL && WG.GL.ok) WG.GL.build(ch);
+    if (WG.GL && WG.GL.ok) { WG.GL.build(ch); if (WG.GL.rebuildAnomalies) WG.GL.rebuildAnomalies(); }
     WG.Audio.bgm(true, ch);
     if (WG.Audio.setTension) WG.Audio.setTension(0);
     WG.UI.updateHud();
@@ -858,6 +864,7 @@
   // ── 피해 ────────────────────────────────────────────────
   G.hurt = function (amount, srcX, srcZ) {
     if (G.phase !== 'play' || G.invuln > 0) return;
+    if (WG.HX && WG.HX.blockHurt && WG.HX.blockHurt()) return;
     G.hp -= (amount || 1);
     G.invuln = 1.25;
     G.fx.danger = 1;
@@ -1002,6 +1009,8 @@
     // 히트스톱: 명중 순간 시간이 늘어지며 타격감을 만든다
     if (G.hitstop > 0) { G.hitstop -= realDt; dt = dt * 0.2; }
     G.t += dt;
+    // v2 공포 확장: 배터리 · 이상현상 · 은신/숨참기 · 왜곡도
+    if (WG.HX && WG.HX.update) { try { WG.HX.update(realDt); } catch (e) { console.warn('hx update', e); } }
     const p = G.player;
     if (G.invuln > 0) G.invuln -= realDt;
     // FX 감쇠
@@ -1232,8 +1241,10 @@
     }
     if (e.winceT > 0) e.winceT = 0;
     const d = U.dist(p.x, p.z, e.x, e.z);
-    const canSee = d < e.sight && losClear(e.x, e.z, p.x, p.z);
-    if (canSee && d < e.sight) { e.lastSeen = 3.5; e.target = { x: p.x, z: p.z }; }
+    // 빛(손전등)·소리(달리기)·은신 여부로 손박령의 시야 반경이 달라진다
+    const sightR = e.sight * (WG.HX && WG.HX.sightMul ? WG.HX.sightMul(e) : 1);
+    const canSee = d < sightR && losClear(e.x, e.z, p.x, p.z);
+    if (canSee && d < sightR) { e.lastSeen = 3.5; e.target = { x: p.x, z: p.z }; }
     else e.lastSeen -= dt;
     if (e.lastSeen <= 0) e._scared = false;
     if (canSee && d < 6.5 && !e._scared && e.stun <= 0 && (e.lungeT || 0) <= 0 && !e.winceT) {
@@ -1289,7 +1300,7 @@
         WG.Audio.play('scratch', 0.6, 1.1);
         if (WG.GL && WG.GL.ok) WG.GL.burst('scratch', e.x, e.z, 0xff4060, 1.2);
       } else e.scratchT -= dt;
-      if (d < 1.5) { G.hurt(1); e.lungeT = 0; e.lungeDir = null; e.enraged = 1.2; }
+      if (d < 1.5 && !(G.hide && G.hide.on)) { G.hurt(1); e.lungeT = 0; e.lungeDir = null; e.enraged = 1.2; }
       return;
     }
     if (e.enraged > 0) e.enraged -= dt * 0.35;
@@ -1321,7 +1332,7 @@
 
     if (e.lastSeen > 0) {
       e.state = 'chase';
-      if (d < 1.35) { G.hurt(1); e.lastSeen = 1.2; e.stun = 1.1; }
+      if (d < 1.35 && !(G.hide && G.hide.on)) { G.hurt(1); e.lastSeen = 1.2; e.stun = 1.1; }
     } else {
       e.state = 'patrol';
     }

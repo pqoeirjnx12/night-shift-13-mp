@@ -88,6 +88,9 @@
     creak: [1.2, (t, d) => { const f = 180 * Math.exp(-t * 0.9) + 60; return (Math.sign(Math.sin(2 * Math.PI * f * t)) * 0.18 + Math.sin(2 * Math.PI * f * 2 * t) * 0.08) * Math.sin(Math.PI * t / d); }],
     bell: [2.2, (t, d) => { const e = Math.pow(1 - t / d, 1.2); return (Math.sin(2 * Math.PI * 146.8 * t) * 0.36 + Math.sin(2 * Math.PI * 293.7 * t) * 0.24 + Math.sin(2 * Math.PI * 440 * t) * 0.16 + Math.sin(2 * Math.PI * 831 * t) * 0.08) * e; }],
     whoosh: [0.5, (t, d) => { const e = Math.sin(Math.PI * t / d); return ((Math.random() * 2 - 1) * 0.4 * (0.4 + 0.6 * Math.sin(Math.PI * t / d)) + Math.sin(2 * Math.PI * 60 * t) * 0.2) * e; }],
+    static: [0.4, (t, d) => { const e = Math.pow(1 - t / d, 0.7); return ((Math.random() * 2 - 1) * 0.42 + Math.sign(Math.sin(2 * Math.PI * 110 * t)) * 0.14) * e; }],
+    gasp: [0.36, (t, d) => { const e = Math.pow(1 - t / d, 0.8); return ((Math.random() * 2 - 1) * 0.4 + Math.sin(2 * Math.PI * (240 - 300 * t / d) * t) * 0.12) * e; }],
+    paChime: [1.4, (t, d) => { const f = t < 0.3 ? 784 : 587.3; const tt = t < 0.3 ? t : t - 0.3; return (Math.sin(2 * Math.PI * f * tt) + Math.sin(2 * Math.PI * f * 2 * tt) * 0.25) * 0.3 * Math.exp(-tt * 3.2); }],
   };
 
   function dataUrl(name) {
@@ -391,6 +394,27 @@
       case 'cineType': tone('square', 1500 + Math.random() * 300, 1400, 0.03, v * 0.05); break;
       case 'click': tone('sine', 900, 700, 0.06, v * 0.14); break;
       case 'win': [392, 523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, 0.3, v * 0.2, i * 0.14)); break;
+      // ── v2 공포 확장 절차 음향 ──
+      case 'static':
+        swp(0.45, v * 0.4, 1800, 3200, 1.2, 0); noise(0.42, v * 0.18, 0, 2600);
+        tone('sawtooth', 120, 118, 0.3, v * 0.05); if (Math.random() < 0.6) swp(0.12, v * 0.3, 900, 2400, 2, 0.24); break;
+      case 'warpSwell':
+        tone('sine', 44, 30, 1.5, v * 0.3); tone('sawtooth', 62, 58, 1.4, v * 0.08, 0.1);
+        tone('sine', 440, 466, 1.2, v * 0.04, 0.15); noise(1.3, v * 0.12, 0, null, 420);
+        swp(0.9, v * 0.14, 300, 1400, 4, 0.1); break;
+      case 'knock':
+        [0, 0.26, 0.52].forEach(function (d, i) { tone('sine', 94 - i * 6, 52, 0.16, v * 0.5, d); noise(0.08, v * 0.22, d, null, 260); }); break;
+      case 'stepFar':
+        noise(0.14, v * 0.2, 0, null, 190); tone('sine', 58 * r, 40, 0.14, v * 0.26); noise(0.1, v * 0.08, 0.02, 600); break;
+      case 'gasp':
+        swp(0.16, v * 0.55, 500, 2400, 1.6, 0); swp(0.32, v * 0.4, 1900, 700, 1.4, 0.12); tone('sine', 210, 130, 0.2, v * 0.12, 0.02); break;
+      case 'lockerIn':
+        noise(0.16, v * 0.4, 0, 900); tone('square', 260, 180, 0.12, v * 0.16); tone('sawtooth', 170, 90, 0.5, v * 0.12, 0.06); swp(0.4, v * 0.16, 800, 420, 6, 0.08); break;
+      case 'battPick':
+        tone('triangle', 620, 760, 0.1, v * 0.22); tone('triangle', 760, 1040, 0.16, v * 0.2, 0.09); tone('sine', 120, 90, 0.12, v * 0.16); break;
+      case 'paChime':
+        tone('sine', 784, 784, 0.9, v * 0.24, 0); tone('sine', 587.3, 587.3, 1.2, v * 0.22, 0.34);
+        tone('sine', 1568, 1568, 0.5, v * 0.07, 0.02); noise(0.25, v * 0.07, 0, 2600); break;
       default: return false;
     }
     return true;
@@ -423,7 +447,9 @@
 
   A.play = function (name, vol, rate) {
     if (A.muted) return;
-    const g = vol == null ? 0.6 : vol;
+    let g = vol == null ? 0.6 : vol;
+    // 갑작스러운 스팅어/점프스케어 음향 토글 (과하지 않게)
+    if (A.stingerOn === false && (name === 'stinger' || name === 'jumpscare')) g *= 0.12;
     // 1) 절차 합성 파일이 있으면 우선 재생 (아이폰 <audio> 포함)
     if (SFX_FILES[name] && fileErr[name] !== true && (FILE_FIRST[name] || !A.ctx)) {
       if (playFile(name, g, rate)) return;

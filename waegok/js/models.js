@@ -1301,6 +1301,16 @@
       const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), T.sprite(T.glow(), 0xffd24a, 0.4, true));
       g.add(glow); glow.userData.billboard = true;
       g.userData.anim = function (t) { g.position.y = baseY + Math.sin(t * 2.3 + item.x) * 0.05; g.rotation.y = t * 1.6; glow.material.opacity = 0.3 + 0.12 * Math.sin(t * 4); };
+    } else if (item.type === 'battery') {
+      // 예비 배터리 (손전등 충전)
+      const body = T.lam(0x24343a, { roughness: 0.4, metalness: 0.6 });
+      T.cyl(0.075, 0.075, 0.24, body, 0, 0, 0, g, 12);
+      const band = T.lam(0xb8f08a, { emissive: 0x3a6a20 });
+      T.cyl(0.079, 0.079, 0.07, band, 0, 0.02, 0, g, 12);
+      T.cyl(0.03, 0.03, 0.035, T.lam(0xd8f0c0), 0, 0.138, 0, g, 8);
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), T.sprite(T.glow(), 0x9fe870, 0.34, true));
+      g.add(glow); glow.userData.billboard = true;
+      g.userData.anim = function (t) { g.position.y = baseY + Math.sin(t * 2.4 + item.x) * 0.05; g.rotation.y = t * 1.4; glow.material.opacity = 0.28 + 0.1 * Math.sin(t * 3.6 + item.z); };
     } else {
       const of = notePlane(0.24, 0.52, T.ofuda('red'), 0xffffff, 1);
       of.position.y = 0.06; g.add(of);

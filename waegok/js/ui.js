@@ -255,6 +255,7 @@
     if (fr) fr.style.opacity = String(Math.min(0.5, (G.slowT || 0) * 0.55));
     const bl = $('#vfx-black');
     if (bl) bl.style.opacity = String(Math.min(1, G.fx.blackout));
+    if (WG.HX && WG.HX.hudLight) { try { WG.HX.hudLight(); } catch (e) {} }
     if (G.phase === 'play') {
       const o = G.objective();
       if (o !== UI._lastObj) { UI._lastObj = o; $('#obj-text').textContent = o; objShow(); }
@@ -833,7 +834,7 @@
     // 아이템
     G.items.forEach(function (it) {
       if (it.collected || it.hidden) return;
-      d.fillStyle = it.type === 'key' ? '#ffd24a' : it.type === 'talisman' ? '#ff7a5a' : '#f0e0b0';
+      d.fillStyle = it.type === 'key' ? '#ffd24a' : it.type === 'talisman' ? '#ff7a5a' : it.type === 'battery' ? '#9fe870' : '#f0e0b0';
       d.beginPath(); d.arc((it.x - px) * S, (it.z - pz) * S, 2.1, 0, 7); d.fill();
     });
     // 적
@@ -869,9 +870,9 @@
     if (G.ch === 3 && G.talismans >= 3) return { x: 13.5, z: 11.5, label: '차원문' };
     if (G.ch === 4 && G.chState.altars >= 3) return { x: 13.5, z: 1.95, label: '귀환 문' };
     if (G.ch === 6 && G.chState.stations >= 3) return { x: 15.5, z: 11.5, label: '수달귀' };
-    var it = G.items.find(function (i) { return !i.collected && !i.hidden; });
+    var it = G.items.find(function (i) { return !i.collected && !i.hidden && i.type !== 'battery'; });
     if (it) {
-      var il = it.type === 'key' ? '열쇠' : it.type === 'talisman' ? '봉인 부적' : '단서';
+      var il = it.type === 'key' ? '열쇠' : it.type === 'talisman' ? '봉인 부적' : it.type === 'battery' ? '예비 배터리' : '단서';
       return { x: it.x, z: it.z, label: il };
     }
     if (G.interactList) {
@@ -907,6 +908,7 @@
         if (k === 'Escape') { UI._cutEnd(); return; }
       }
       if (k === 'Escape') {
+        if (UI._exOpen && UI._exOpen()) { if (UI._exClose) UI._exClose(); return; }
         if (UI.confirmOpen && UI.confirmOpen()) { UI.closeConfirm(); return; }
         if (!$('#noteview').classList.contains('hidden')) { if (UI._closeNote) UI._closeNote(); return; }
         if (!$('#journal').classList.contains('hidden')) { $('#journal').classList.add('hidden'); if (UI.inGame) G.paused = false; return; }
@@ -923,7 +925,10 @@
       if (k === 'ShiftLeft' || k === 'ShiftRight') G.input.run = true;
       if (k === 'KeyF' || k === 'KeyE') { if (G.phase === 'play') G.interact(); }
       if (k === 'KeyQ') { if (G.phase === 'play') G.throwTalisman(); }
-      if (k === 'KeyR') { G.flashOn = !G.flashOn; WG.Audio.unlock(); WG.Audio.play('click', 0.5); UI.updateHudLight(); }
+      if (k === 'KeyR') {
+        if (WG.HX && WG.HX.toggleFlash) { WG.HX.toggleFlash(); } else { G.flashOn = !G.flashOn; WG.Audio.unlock(); WG.Audio.play('click', 0.5); UI.updateHudLight(); }
+        $('#set-flash') && ($('#set-flash').textContent = G.flashOn ? '켜짐' : '꺼짐');
+      }
       if (k === 'KeyJ') openJournal();
       if (k === 'Space') { e.preventDefault(); if (G.phase === 'play') G.interact(); }
     });
@@ -1123,7 +1128,7 @@
       $('#btn-run').classList.toggle('on', G.input.run);
     });
     tapBtn('#btn-flash', function () {
-      G.flashOn = !G.flashOn;
+      if (WG.HX && WG.HX.toggleFlash) { WG.HX.toggleFlash(); } else { G.flashOn = !G.flashOn; }
       $('#btn-flash').classList.toggle('off', !G.flashOn);
     });
   }
@@ -1418,7 +1423,9 @@
       $('#set-quality').textContent = next > 1.1 ? '높음' : (next > 0.6 ? '보통' : '낮음');
     });
     $('#set-flash').addEventListener('click', function () {
-      G.flashOn = !G.flashOn;
+      if (G.flashOn) { G.flashOn = false; }
+      else if (WG.HX && WG.HX.toggleFlash) { WG.HX.toggleFlash(); }
+      else { G.flashOn = true; }
       $('#set-flash').textContent = G.flashOn ? '켜짐' : '꺼짐';
       $('#set-flash').classList.toggle('on', G.flashOn);
     });

@@ -20,6 +20,7 @@
   let rainOutside = null;
   let fixtures = [], volCone = null, volMat = null, dustPts = null, dustData = null;
   let fovCur = 72, eyeSmooth = null;
+  let anomalyObjs = {};
 
   GL.init = function (cv) {
     canvas = cv;
@@ -137,6 +138,7 @@
     fxLive = []; waterMat = null; skyStars = null; skyMoon = null; warnRing = null; warnMat = null;
     causticPlanes = []; ghosts = []; sealPops = []; ripples = []; lightningLight = null; boltLight = 0; rainOutside = null; windowMats = [];
     fixtures = []; volCone = null; volMat = null; dustPts = null; dustData = null; eyeSmooth = null;
+    anomalyObjs = {};
     // 카메라에 붙은 지난 챕터 오브젝트(손·핫스팟·콘) 정리
     if (camera) {
       for (let i = camera.children.length - 1; i >= 0; i--) {
@@ -502,6 +504,8 @@
     GL.scene = scene; GL.renderer = renderer; GL.camera = camera; GL.flash = flash; GL.lights = lights;
     // ── 환경 파티클 ──
     buildAmbient(def, W, H);
+    // v2 이상현상 마커 (이 챕터에 배치된 이상현상이 있으면 다시 세운다)
+    try { if (WG.G && WG.G.anomalies) buildAnomalies(WG.G.anomalies); } catch (e) {}
 
     GL.resize(cssW, cssH);
   };
@@ -831,6 +835,57 @@
     });
   }
 
+  // ── v2 이상현상 빌보드 (뒤틀린 칠판 · 그림자 · 눈 · 천장 사물 · 은반지) ──
+  function buildAnomalies(list) {
+    Object.keys(anomalyObjs).forEach(function (k) {
+      const o = anomalyObjs[k];
+      if (o && o.parent) o.parent.remove(o);
+    });
+    anomalyObjs = {};
+    if (!scene || !list) return;
+    list.forEach(function (a) {
+      let tex = null;
+      try {
+        const cv = WG.HX && WG.HX.texCanvas ? WG.HX.texCanvas(a) : null;
+        if (cv) { tex = new THREE.CanvasTexture(cv); tex.needsUpdate = true; tex.minFilter = THREE.LinearFilter; }
+      } catch (e) { tex = null; }
+      if (!tex) return;
+      const aw = a.w || a.big || 2, ah = a.h || a.big || 2;
+      const big = Math.max(aw, ah);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.97, fog: true, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(aw, ah), mat);
+      mesh.position.set(a.x * C, a.y || 1.5, a.z * C);
+      mesh.visible = false;
+      mesh.renderOrder = 3;
+      const halo = new THREE.Mesh(new THREE.PlaneGeometry(big * 1.35, big * 1.35), T.sprite(T.glow(), 0xff2a4a, 0.0, true));
+      halo.position.set(0, 0, -0.02);
+      mesh.add(halo);
+      scene.add(mesh);
+      mesh.userData.halo = halo;
+      anomalyObjs[a.id] = mesh;
+    });
+  }
+  GL.setAnomalies = function (list) { try { buildAnomalies(list); } catch (e) { console.warn('anom', e); } };
+  GL._anomCount = function () { return Object.keys(anomalyObjs).length; };
+  GL._anomInfo = function () {
+    return Object.keys(anomalyObjs).map(function (k) {
+      const m = anomalyObjs[k];
+      return { id: k, vis: m.visible, pos: [m.position.x, m.position.y, m.position.z], mapw: m.material.map && m.material.map.image && m.material.map.image.width, op: m.material.opacity, inScene: !!(m.parent && m.parent === scene) };
+    });
+  };
+  GL.setAnomaly = function (id, on, op) {
+    const m = anomalyObjs[id];
+    if (!m) return;
+    m.visible = !!on;
+    if (m.userData.halo) m.userData.halo.material.opacity = on ? 0.24 * (op == null ? 1 : op) : 0;
+  };
+  GL.showAnomaly = function (id, on, op) {
+    const m = anomalyObjs[id];
+    if (!m) return;
+    m.visible = !!on;
+    if (m.userData.halo) m.userData.halo.material.opacity = on ? 0.22 * (op == null ? 1 : op) : 0;
+  };
+
   // ── 프레임 동기화 ─────────────────────────────────────
   GL.sync = function (dtReal) {
     const G = WG.G;
@@ -1031,6 +1086,11 @@
         if (GL._warnFill) GL._warnFill.visible = false;
       }
     }
+    // 이상현상 빌보드(카메라를 향함)
+    for (const ak in anomalyObjs) {
+      const am = anomalyObjs[ak];
+      if (am.visible && camera) am.quaternion.copy(camera.quaternion);
+    }
     // FX
     updateFx(dt);
     // 액터
@@ -1067,6 +1127,10 @@
   GL.render = function () {
     if (!renderer || !scene) return;
     renderer.render(scene, camera);
+  };
+  // 챕터 씬을 다 만든 뒤: 이번 챕터의 이상현상 마커를 다시 세운다
+  GL.rebuildAnomalies = function () {
+    try { if (scene && WG.G && WG.G.anomalies) buildAnomalies(WG.G.anomalies); } catch (e) {}
   };
   GL.fpsInfo = function () { return renderer && renderer.info ? renderer.info.render : null; };
 })();

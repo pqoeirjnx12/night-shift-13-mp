@@ -1130,3 +1130,151 @@ body.boss-on #ally-list { margin-top: 58px; }
 body.boss-on #auto-badge:not(.hidden) + #ally-list { margin-top: 0; }
 #seg-start button { font-size: 12px; }
 @media (orientation: landscape) and (max-height: 560px) { #seg-start button { font-size: 11.5px; } }
+
+/* ══════════════════════════════════════════════════════════════
+   v2 공포 확장 — 왜곡 글리치 · 은신 시야 · 호흡/발각 게이지 · 방송 자막 · 조사 확대
+   ══════════════════════════════════════════════════════════════ */
+
+/* ── 왜곡(VHS 글리치): 위험·멘탈·이상현상에 연동 ── */
+#vfx-warp {
+  position: absolute; inset: 0; opacity: 0; pointer-events: none; mix-blend-mode: screen;
+  background:
+    repeating-linear-gradient(0deg, rgba(255,255,255,.05) 0 1px, transparent 1px 4px),
+    linear-gradient(90deg, rgba(255,20,60,.18) 0 2px, transparent 2px 100%),
+    linear-gradient(90deg, transparent 0 98%, rgba(20,220,255,.16) 98% 100%);
+  animation: warpScan 5.5s linear infinite;
+  transition: opacity .25s linear;
+}
+@keyframes warpScan { 0% { background-position: 0 0, 0 0, 0 0; } 100% { background-position: 0 220px, 0 0, 0 0; } }
+#app.warping #view2d, #app.warping #view3d {
+  filter: drop-shadow(calc(var(--warp, 0) * 4px) 0 0 rgba(255,0,60,.42)) drop-shadow(calc(var(--warp, 0) * -4px) 0 0 rgba(0,220,255,.36));
+}
+#app.warp-hi #view2d, #app.warp-hi #view3d { animation: warpJit .22s steps(2) infinite; }
+@keyframes warpJit {
+  0% { transform: translate(0, 0) skewX(0deg); }
+  33% { transform: translate(-3px, 1px) skewX(.6deg); }
+  66% { transform: translate(2px, -1px) skewX(-.5deg); }
+  100% { transform: translate(0, 0) skewX(0deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app.warp-hi #view2d, #app.warp-hi #view3d { animation: none; }
+  #vfx-warp { animation: none; }
+}
+
+/* ── 사물함 은신 시야 (슬랫 너머) ── */
+#hideview { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; transition: opacity .22s; }
+#hideview.on { opacity: 1; }
+#hideview .hv-mask {
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg,
+    #02070a 0%, #030a0d 13%,
+    rgba(3,10,13,.97) 18%, rgba(3,10,13,0) 20.5%,
+    rgba(0,0,0,0) 23.5%, rgba(3,10,13,.97) 26%,
+    #040b0f 29%, #040b0f 44%,
+    rgba(4,11,15,.97) 45%, rgba(4,11,15,.95) 47%,
+    rgba(0,0,0,0) 47.8%, rgba(0,0,0,0) 52.2%,
+    rgba(4,11,15,.95) 53%, rgba(4,11,15,.97) 55%,
+    #040b0f 56%, #040b0f 71%,
+    rgba(4,11,15,.97) 72%, rgba(4,11,15,0) 74%,
+    rgba(0,0,0,0) 77%, rgba(4,11,15,.96) 79.5%,
+    #030a0d 82%, #02070a 100%);
+  box-shadow: inset 0 0 150px 70px rgba(1,4,6,.96), inset 0 0 40px 10px rgba(0,0,0,.9);
+}
+#hideview .hv-mask::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; bottom: 0;
+  background:
+    radial-gradient(ellipse 34% 46% at 50% 49%, rgba(0,0,0,0) 40%, rgba(2,6,9,.72) 100%),
+    repeating-linear-gradient(90deg, rgba(140,170,190,.05) 0 2px, transparent 2px 7px);
+}
+#hideview .hv-label {
+  position: absolute; left: 50%; bottom: calc(var(--sab) + 26px); transform: translateX(-50%);
+  font-family: var(--round); font-size: 11.5px; letter-spacing: .04em; color: rgba(220,210,190,.72);
+  background: rgba(4,8,10,.72); border: 1px solid rgba(140,170,190,.22); border-radius: 999px;
+  padding: 6px 14px; white-space: nowrap; text-shadow: 0 1px 3px #000;
+}
+body.touch #hideview .hv-label { bottom: auto; top: calc(var(--sat) + 52px); font-size: 10px; padding: 4px 12px; }
+
+/* ── 호흡 · 발각 게이지 ── */
+#breath-wrap {
+  position: absolute; left: 50%; bottom: calc(var(--sab) + 196px); transform: translateX(-50%);
+  width: min(240px, 62vw); display: flex; flex-direction: column; gap: 5px;
+  padding: 8px 12px 9px; background: rgba(5,8,10,.82); border: 1px solid rgba(140,180,200,.3);
+  border-radius: 12px; box-shadow: 0 10px 26px rgba(0,0,0,.6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+#breath-wrap.danger { border-color: rgba(255,80,90,.7); box-shadow: 0 0 22px rgba(255,40,60,.3), 0 10px 26px rgba(0,0,0,.6); }
+#breath-wrap .br-row { display: flex; align-items: center; gap: 8px; font-size: 10px; color: var(--muted); font-family: var(--round); }
+#breath-wrap .br-row span { width: 30px; flex: none; }
+#breath-wrap .gbar.br { height: 7px; }
+#breath-wrap .gbar.br div { background: linear-gradient(90deg, #4ab8d8, #bfeaff); transition: width .06s linear; }
+#breath-wrap .gbar.br div.hold { background: linear-gradient(90deg, #6fe0a0, #d8ffe8); }
+#breath-wrap .gbar.br div.low { background: linear-gradient(90deg, #c8202a, #ff6a4a); }
+#breath-wrap .gbar.det { height: 5px; }
+#breath-wrap .gbar.det div { background: linear-gradient(90deg, #7a1420, #ff3a3a); transition: width .12s linear; }
+body.touch #breath-wrap { bottom: calc(var(--sab) + 284px); }
+@media (orientation: landscape) and (max-height: 560px) {
+  #breath-wrap { bottom: calc(var(--sab) + 150px); width: min(200px, 40vw); padding: 6px 10px 7px; }
+  body.touch #breath-wrap { bottom: calc(var(--sab) + 186px); }
+}
+
+/* ── 교내 방송 자막 ── */
+#subtitle {
+  position: absolute; left: 50%; top: calc(var(--sat) + 96px); transform: translateX(-50%) translateY(-6px);
+  max-width: min(680px, 88vw); padding: 8px 16px; text-align: center;
+  font-family: var(--round); font-size: 14px; line-height: 1.5; color: #f2e8d4; letter-spacing: .01em;
+  background: linear-gradient(180deg, rgba(8,6,8,.82), rgba(8,6,8,.62));
+  border: 1px solid rgba(216,176,84,.28); border-radius: 10px;
+  text-shadow: 0 1px 4px #000; opacity: 0; pointer-events: none;
+  transition: opacity .45s ease, transform .45s ease; z-index: 8;
+}
+#subtitle.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+#subtitle::before { content: '📢 '; opacity: .8; }
+#subtitle.whisper { color: #d9c8ee; border-color: rgba(160,120,220,.32); font-style: italic; letter-spacing: .04em; }
+#subtitle.whisper::before { content: '〃 '; opacity: .7; }
+@media (max-width: 760px) { #subtitle { top: auto; bottom: calc(var(--sab) + 190px); font-size: 11.5px; line-height: 1.42; padding: 5px 9px; max-width: 50vw; } }
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 1000px) {
+  #subtitle { top: auto; bottom: calc(var(--sab) + 70px); left: calc(var(--sal) + 14px); transform: none; max-width: 36vw; text-align: left; font-size: 11.5px; line-height: 1.4; padding: 5px 9px; }
+  #subtitle.on { transform: none; }
+}
+
+/* ── HUD: 전지 게이지 ── */
+.gbar div.cell { background: linear-gradient(90deg, #3f9a5a, #b6f08a); }
+.gbar div.cell.low { background: linear-gradient(90deg, #7a1420, #ff5a3a); animation: battBlink .8s ease-in-out infinite; }
+@keyframes battBlink { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+
+/* ── 터치 버튼: 숨기 · 숨참기 ── */
+#btn-hide { right: 204px; bottom: 6px; width: 62px; height: 62px; }
+#btn-hide.on { border-color: rgba(120,200,255,.8); box-shadow: 0 0 20px rgba(80,170,255,.4); }
+#btn-breath {
+  right: 204px; bottom: 78px; width: 72px; height: 72px;
+  border-color: rgba(120,200,255,.66); background: radial-gradient(circle at 32% 24%, rgba(60,140,190,.4), rgba(6,20,30,.7));
+}
+#btn-breath svg { stroke: #d8f2ff; }
+#btn-breath.on { transform: scale(.94); border-color: rgba(180,240,255,.95); box-shadow: 0 0 26px rgba(120,220,255,.55); }
+@media (orientation: landscape) and (max-height: 560px) {
+  #btn-hide { right: 174px; bottom: 0; width: 54px; height: 54px; }
+  #btn-breath { right: 174px; bottom: 62px; width: 64px; height: 64px; }
+}
+
+/* ── 이상현상 조사 확대 모달 ── */
+#examine { z-index: 44; }
+.ex-panel { width: min(430px, 94vw); text-align: center; }
+.ex-panel .panel-tag { text-align: left; }
+.ex-art {
+  width: 190px; height: 190px; margin: 4px auto 10px; border-radius: 8px; overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, rgba(60,20,26,.55), rgba(4,4,6,.9) 78%);
+  border: 1px solid rgba(255,80,90,.32); box-shadow: inset 0 0 40px rgba(0,0,0,.8), 0 0 26px rgba(200,30,50,.2);
+  display: flex; align-items: center; justify-content: center; position: relative;
+}
+.ex-art::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,.06) 0 1px, transparent 1px 4px);
+  mix-blend-mode: screen; animation: warpScan 3s linear infinite;
+}
+.ex-img { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(2px 0 0 rgba(255,0,60,.35)) drop-shadow(-2px 0 0 rgba(0,220,255,.3)); }
+.ex-panel h2 { margin: 4px 0 8px; font-size: 24px; }
+.ex-text { text-align: left; word-break: keep-all; font-size: 14px; line-height: 1.9; color: #e4d8c4; margin: 0 0 6px; white-space: pre-wrap; }
+.ex-btns { display: flex; gap: 8px; margin-top: 14px; align-items: stretch; }
+.ex-btns .start { flex: 1 1 auto; }
+.ex-btns .ghost-btn { flex: 0 0 auto; }
+body.touch #btn-hide .tlbl, body.touch #btn-breath .tlbl { font-size: 8.5px; }

@@ -427,6 +427,8 @@
       }
       else if (propDrawn++ < 46) drawPropSprite(ctx, scr, topY, sh2, s, t, fogA);
     }
+    // ── v2 이상현상 마커 (뒤틀린 칠판 · 그림자 · 눈 · 천장 사물 · 은반지) ──
+    if (WG.HX && WG.HX.draw2d) { try { WG.HX.draw2d(ctx, W, H, t); } catch (e) { console.warn('hx2d', e); } }
     // ── 잔상 (시네온나 돌진/시선) ──
     if (G.enemies) {
       for (let i = 0; i < G.enemies.length; i++) {
@@ -621,7 +623,14 @@
     ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(x, y + float, r * 2.6, 0, 7); ctx.fill();
     ctx.translate(x, y + float);
     ctx.rotate(Math.sin(t * 1.3 + sp.z) * 0.12);
-    if (sp.ref && sp.ref.type === 'key') {
+    if (sp.ref && sp.ref.type === 'battery') {
+      // 예비 배터리 (손전등 충전)
+      ctx.fillStyle = '#243238'; ctx.strokeStyle = '#b8f08a'; ctx.lineWidth = Math.max(1.2, r * 0.12);
+      ctx.fillRect(-r * 0.42, -r * 0.9, r * 0.84, r * 1.8);
+      ctx.strokeRect(-r * 0.42, -r * 0.9, r * 0.84, r * 1.8);
+      ctx.fillStyle = '#b8f08a'; ctx.fillRect(-r * 0.16, -r * 1.12, r * 0.32, r * 0.24);
+      ctx.fillStyle = '#b8f08a'; ctx.fillRect(-r * 0.26, -r * 0.1, r * 0.52, r * 0.22);
+    } else if (sp.ref && sp.ref.type === 'key') {
       ctx.strokeStyle = '#ffe07a'; ctx.lineWidth = Math.max(1.5, r * 0.22); ctx.lineCap = 'round';
       ctx.beginPath(); ctx.arc(-r * 0.4, 0, r * 0.5, 0, 7); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(r * 0.9, 0); ctx.stroke();
