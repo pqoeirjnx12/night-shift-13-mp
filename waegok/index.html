@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>왜곡</title>
-<link rel="stylesheet" href="css/game.css?v=20261224a">
+<link rel="stylesheet" href="css/game.css?v=20261228a">
 </head>
 <body>
 <div id="app">
@@ -245,6 +245,7 @@
         <button id="btn-chapter-select" class="ghost-btn">챕터 선택</button>
         <button id="btn-restart" class="ghost-btn">챕터 다시 시작</button>
         <button id="btn-to-lobby" class="ghost-btn">로비로 나가기</button>
+        <button id="btn-feedback-pause" class="ghost-btn fb-entry" type="button">피드백 남기기</button>
       </div>
       <div class="mini-help" id="pause-help"></div>
     </div>
@@ -290,6 +291,7 @@
       <div class="end-btns">
         <button id="btn-end-lobby" class="start small">로비로 돌아가기</button>
         <button id="btn-end-journal" class="ghost-btn">수첩 보기</button>
+        <button id="btn-feedback-end" class="ghost-btn fb-entry" type="button">피드백 남기기</button>
       </div>
       <div class="end-credit">월야고등학교 · 손박령 · 시네온나 · 수달귀<br>「왜곡」 — 6장 오컬트 공포 스토리</div>
     </div>
@@ -365,6 +367,7 @@
           <button id="btn-help">조작 안내</button><span class="sep">·</span>
           <button id="btn-lobby-journal">수첩 <span id="lobby-notes" class="badge">0</span></button><span class="sep">·</span>
           <button id="btn-lobby-chapters">챕터 선택</button><span class="sep">·</span>
+          <button id="btn-lobby-feedback" class="fb-entry" type="button" aria-label="피드백 창 열기">피드백</button><span class="sep fb-sep">·</span>
           <span id="lobby-status">렌더러 확인 중…</span>
         </div>
         <div class="help hidden" id="help">
@@ -406,6 +409,9 @@
     </div>
   </div>
 
+  <!-- 가로 폰(짧은 높이)에서만 보이는 로비 오른쪽 위 고정 피드백 버튼 -->
+  <button id="btn-lobby-feedback-top" class="fb-entry fb-float" type="button" aria-label="피드백 창 열기">피드백</button>
+
   <!-- ══════════════ 이상현상 조사 확대 모달 ══════════════ -->
   <div id="examine" class="overlay hidden" role="dialog" aria-modal="true">
     <div class="panel ex-panel">
@@ -445,6 +451,60 @@
     </div>
   </div>
 
+  <!-- ══════════════ 피드백 창 ══════════════ -->
+  <div id="feedback" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="fb-title">
+    <div class="panel fb-panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-tag">FEEDBACK · 歪曲</div>
+          <h2 id="fb-title">피드백 창</h2>
+        </div>
+        <button id="fb-close" class="xbtn" type="button" aria-label="피드백 창 닫기">✕</button>
+      </div>
+      <p class="fb-lead">플레이하다 본 버그·개선점·아이디어를 남겨 둬. 저장한 내용은 이 기기에 남고, 스토어 댓글로 복사하거나 피클에게 보낼 수 있어.</p>
+
+      <div class="fb-sec">
+        <div class="fb-label" id="fb-type-label">유형</div>
+        <div class="fb-chips" id="fb-types" role="group" aria-labelledby="fb-type-label">
+          <button type="button" class="fb-chip on" data-type="버그" aria-pressed="true">버그</button>
+          <button type="button" class="fb-chip" data-type="아이디어" aria-pressed="false">아이디어</button>
+          <button type="button" class="fb-chip" data-type="난이도" aria-pressed="false">난이도</button>
+          <button type="button" class="fb-chip" data-type="기타" aria-pressed="false">기타</button>
+        </div>
+      </div>
+
+      <div class="fb-sec">
+        <div class="fb-label" id="fb-star-label">별점 <b id="fb-stars-val">★5</b></div>
+        <div class="fb-stars" id="fb-stars" role="radiogroup" aria-labelledby="fb-star-label">
+          <button type="button" class="fb-star on" data-star="1" role="radio" aria-checked="false" aria-label="1점">★</button>
+          <button type="button" class="fb-star on" data-star="2" role="radio" aria-checked="false" aria-label="2점">★</button>
+          <button type="button" class="fb-star on" data-star="3" role="radio" aria-checked="false" aria-label="3점">★</button>
+          <button type="button" class="fb-star on" data-star="4" role="radio" aria-checked="false" aria-label="4점">★</button>
+          <button type="button" class="fb-star on" data-star="5" role="radio" aria-checked="true" aria-label="5점">★</button>
+        </div>
+      </div>
+
+      <div class="fb-sec">
+        <label class="fb-label" for="fb-text">내용</label>
+        <textarea id="fb-text" class="fb-text" rows="3" maxlength="400" placeholder='예: "3장에서 이 부분이 이상해요 / 이런 기능 있으면 좋겠어요"' aria-label="피드백 내용"></textarea>
+        <div class="fb-meta"><span id="fb-tag">타이틀 · v2</span><span id="fb-count">0 / 400</span></div>
+      </div>
+
+      <div class="fb-actions">
+        <button id="fb-save" class="start small" type="button">저장하기</button>
+        <button id="fb-copy" class="fb-btn" type="button">복사해서 스토어 댓글용</button>
+        <a id="fb-send" class="fb-btn fb-send" href="prompt:왜곡 게임 피드백 보냈어! 확인하고 반영해 줘">피클에게 보내기</a>
+      </div>
+      <textarea id="fb-copy-fallback" class="fb-copy-box hidden" rows="2" aria-label="복사용 피드백 텍스트"></textarea>
+
+      <div class="fb-list-head"><b>내가 남긴 피드백</b><span id="fb-list-count">0개</span></div>
+      <div id="fb-list" class="fb-list" aria-live="polite"></div>
+
+      <p class="fb-note">스토어에서 받은 복사본은 개인 기기에 저장돼요. 복사해서 스토어 댓글에 남기면 다음 업데이트에 반영됩니다.</p>
+    </div>
+    <div id="fb-toast" class="fb-toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
   <div id="boot">
     <div class="boot-seal">歪</div>
     <div class="boot-title">왜 곡</div>
@@ -453,21 +513,22 @@
   </div>
 </div>
 
-<script src="js/vendor/three.min.js?v=20261224a"></script>
-<script src="js/vendor/peerjs.min.js?v=20261224a"></script>
-<script src="js/util.js?v=20261224a"></script>
-<script src="js/story.js?v=20261224a"></script>
-<script src="js/tex.js?v=20261224a"></script>
-<script src="js/worlds.js?v=20261224a"></script>
-<script src="js/models.js?v=20261224a"></script>
-<script src="js/models_boss.js?v=20261224a"></script>
-<script src="js/gl3d.js?v=20261224a"></script>
-<script src="js/rc2d.js?v=20261224a"></script>
-<script src="js/audio.js?v=20261224a"></script>
-<script src="js/net.js?v=20261224a"></script>
-<script src="js/game.js?v=20261224a"></script>
-<script src="js/auto.js?v=20261224a"></script>
-<script src="js/ui.js?v=20261224a"></script>
-<script src="js/horror.js?v=20261224a"></script>
+<script src="js/vendor/three.min.js?v=20261228a"></script>
+<script src="js/vendor/peerjs.min.js?v=20261228a"></script>
+<script src="js/util.js?v=20261228a"></script>
+<script src="js/story.js?v=20261228a"></script>
+<script src="js/tex.js?v=20261228a"></script>
+<script src="js/worlds.js?v=20261228a"></script>
+<script src="js/models.js?v=20261228a"></script>
+<script src="js/models_boss.js?v=20261228a"></script>
+<script src="js/gl3d.js?v=20261228a"></script>
+<script src="js/rc2d.js?v=20261228a"></script>
+<script src="js/audio.js?v=20261228a"></script>
+<script src="js/net.js?v=20261228a"></script>
+<script src="js/game.js?v=20261228a"></script>
+<script src="js/auto.js?v=20261228a"></script>
+<script src="js/ui.js?v=20261228a"></script>
+<script src="js/horror.js?v=20261228a"></script>
+<script src="js/feedback.js?v=20261228a"></script>
 </body>
 </html>

@@ -160,6 +160,7 @@
     $('#ending').classList.add('hidden');
     $('#journal').classList.add('hidden');
     $('#confirm-modal').classList.add('hidden');
+    const fbEl = $('#feedback'); if (fbEl) fbEl.classList.add('hidden');
     hideCut();
     $('#toasts').innerHTML = '';
     const meta = WG.ChapterMeta[ch];
@@ -207,6 +208,7 @@
     $('#ending').classList.add('hidden');
     $('#chselect').classList.add('hidden');
     $('#journal').classList.add('hidden');
+    const fbEl = $('#feedback'); if (fbEl) fbEl.classList.add('hidden');
     if (UI._clearAllyOverlay) UI._clearAllyOverlay();
     WG.Audio.bgm(false);
     if (WG.Net.connected) WG.Net.close();
@@ -897,6 +899,20 @@
   }
   function bindInput() {
     window.addEventListener('keydown', function (e) {
+      // 피드백 입력창·방 코드 입력 중에는 게임 키로 해석하지 않는다 (WASD·T·F·Q·R·J·Space 등)
+      const tEl = e.target;
+      if (tEl && (tEl.tagName === 'TEXTAREA' || tEl.tagName === 'INPUT' || tEl.isContentEditable)) {
+        if (e.code === 'Escape') { try { tEl.blur(); } catch (er) {} }
+        return;
+      }
+      // 피드백 창이 열려 있으면 Esc 로만 닫는다
+      if (UI.feedbackOpen && UI.feedbackOpen()) {
+        if (e.code === 'Escape') {
+          if (UI.confirmOpen && UI.confirmOpen()) UI.closeConfirm();
+          else UI.closeFeedback();
+        }
+        return;
+      }
       if (e.repeat) {
         if (e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD' ||
           e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') e.preventDefault();
@@ -985,7 +1001,7 @@
     // ── 오른쪽 화면 드래그 시점 (멀티터치 분리) ──
     let lookId = null, lx = 0, ly = 0, lookMoved = 0, lookT0 = 0;
     const lookStart = function (e) {
-      if (!UI.inGame || G.phase !== 'play') return;
+      if (!UI.inGame || G.phase !== 'play' || G.paused) return;
       const list = e.changedTouches || [];
       const target = e.target;
       for (let i = 0; i < list.length; i++) {
@@ -999,7 +1015,7 @@
       }
     };
     const lookMove = function (e) {
-      if (lookId == null || !UI.inGame || G.phase !== 'play') return;
+      if (lookId == null || !UI.inGame || G.phase !== 'play' || G.paused) return;
       const list = e.changedTouches || [];
       for (let i = 0; i < list.length; i++) {
         const t = list[i];
