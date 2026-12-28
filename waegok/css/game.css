@@ -1295,9 +1295,15 @@ body.touch #btn-hide .tlbl, body.touch #btn-breath .tlbl { font-size: 8.5px; }
   color: #f8ecd6; font-size: 12px; padding: 0 13px; text-decoration: none;
   border-color: rgba(216,176,84,.5); background: rgba(70,24,30,.5);
 }
-/* 일시정지 · 엔딩 화면의 피드백 버튼: 터치 타깃 44px */
-.pause-btns #btn-feedback-pause, .end-btns #btn-feedback-end { min-height: 44px; }
-.end-btns #btn-feedback-end { flex: none; }
+/* 일시정지 · 엔딩 화면의 피드백 버튼: 터치 타깃 44px. 일시정지는 패널 오른쪽 위에 고정(스크롤 없이 바로 보임) */
+.pause-panel { position: relative; }
+.pause-panel .fb-pause-pill {
+  position: absolute; top: 13px; right: 15px; flex: none; width: auto; min-height: 44px; padding: 0 14px;
+  border-radius: 999px; font-size: 12px; font-family: var(--round); white-space: nowrap;
+  background: rgba(60,20,26,.55); border: 1px solid rgba(216,176,84,.45); color: #f4e8d0;
+}
+.pause-panel .fb-pause-pill:active { transform: scale(.97); }
+.end-btns #btn-feedback-end { min-height: 44px; flex: none; }
 
 #feedback { z-index: 56; }
 .fb-panel { width: min(500px, 96vw); }
