@@ -171,52 +171,30 @@
     else run();
   }
 
-  // ── 복사 (클립보드 API + textarea 폴백) ──────────────────
+  // ── 복사 (textarea 선택 → execCommand, 실패 시 선택 가능한 폴백 상자) ──
+  // 피클 미니앱 화면에서는 브라우저 클립보드 API가 동작하지 않으므로 쓰지 않는다(외부 호출 없음).
   function fbCopyText(text) {
-    // 1) textarea 선택 → execCommand (사용자 탭 안에서 동기 실행이라 웹뷰에서도 잘 먹는다)
     const ta = $('#fb-copy-fallback');
-    if (ta) {
-      const wasHidden = ta.classList.contains('hidden');
-      let ok = false;
-      try {
-        ta.value = text;
-        ta.classList.remove('hidden');
-        ta.focus({ preventScroll: true });
-        ta.select();
-        try { ta.setSelectionRange(0, text.length); } catch (e) {}
-        ok = !!(document.execCommand && document.execCommand('copy'));
-      } catch (e) { ok = false; }
-      if (ok) {
-        if (wasHidden) { ta.classList.add('hidden'); try { ta.blur(); } catch (e) {} }
-        return 'exec';
-      }
-      // 실패하면 상자를 그대로 열어 두고 길게 눌러 복사하게 한다
+    if (!ta) return false;
+    const wasHidden = ta.classList.contains('hidden');
+    let ok = false;
+    try {
       ta.value = text;
       ta.classList.remove('hidden');
-      try { ta.focus({ preventScroll: true }); ta.select(); } catch (e) {}
+      ta.focus({ preventScroll: true });
+      ta.select();
+      try { ta.setSelectionRange(0, text.length); } catch (e) {}
+      ok = !!(document.execCommand && document.execCommand('copy'));
+    } catch (e) { ok = false; }
+    if (ok) {
+      if (wasHidden) { ta.classList.add('hidden'); try { ta.blur(); } catch (e) {} }
+      return true;
     }
-    // 2) 비동기 클립보드 API
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      try {
-        navigator.clipboard.writeText(text).then(function () {
-          fbToast('복사 완료 — 스토어 댓글에 붙여넣어 줘.', 'good');
-        }, function () {
-          fbShowFallbackDone(text);
-        });
-        return 'clipboard';
-      } catch (e) {}
-    }
-    fbShowFallbackDone(text);
-    return 'fallback';
-  }
-  function fbShowFallbackDone(text) {
-    const ta = $('#fb-copy-fallback');
-    if (ta) {
-      ta.value = text;
-      ta.classList.remove('hidden');
-      try { ta.focus({ preventScroll: true }); ta.select(); } catch (e) {}
-    }
-    fbToast('자동 복사가 안 돼. 아래 상자에서 길게 눌러 복사해 줘.', 'warn');
+    // 자동 복사가 안 되면 상자를 열어 두고 길게 눌러 복사하게 한다
+    ta.value = text;
+    ta.classList.remove('hidden');
+    try { ta.focus({ preventScroll: true }); ta.select(); } catch (e) {}
+    return false;
   }
 
   function fbCopyLatest() {
@@ -236,10 +214,11 @@
       return;
     }
     const text = fbLine(o);
-    const how = fbCopyText(text);
-    if (how === 'exec') {
+    if (fbCopyText(text)) {
       fbToast('복사 완료 — 스토어 댓글에 붙여넣어 줘.', 'good');
       try { if (WG.Audio && WG.Audio.play) WG.Audio.play('click', 0.5); } catch (e) {}
+    } else {
+      fbToast('아래 상자에 복사할 내용을 띄웠다. 길게 눌러 복사해 스토어 댓글에 붙여넣어 줘.', 'warn');
     }
   }
 
