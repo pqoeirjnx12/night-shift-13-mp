@@ -249,11 +249,9 @@
       if (kind !== 'ping') html.tries++;
       const done = function () {
         if (kind === 'ping') { html.pings++; }
-        else {
-          html.plays++; html.lastKind = kind; html.lastAtOk = nowMs();
-          // 실제 재생에 성공하면 이전 제스처 전 autoplay 거부 기록은 지운다
-          html.lastError = ''; lastError = '';
-        }
+        else { html.plays++; html.lastKind = kind; html.lastAtOk = nowMs(); }
+        // 실제 재생(제스처 핑 포함)에 성공하면 이전 제스처 전 autoplay 거부 기록은 지운다
+        html.lastError = ''; lastError = '';
       };
       if (p && typeof p.then === 'function') {
         p.then(done).catch(function (err) {
