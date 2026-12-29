@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#14150f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>1944 · 통곡의 전선 — 방어전</title>
+<link rel="stylesheet" href="css/game.css?v=20261229a">
+</head>
+<body data-mode="fp">
+<div id="app">
+  <canvas id="gl"></canvas>
+  <canvas id="ov"></canvas>
+  <div id="fx-vig"></div>
+  <div id="cine"><i class="cb top"></i><i class="cb bot"></i><span id="cine-skip">화면을 탭하면 건너뛰기</span></div>
+  <div id="fx-flash"></div>
+
+  <!-- 1인칭 크로스헤어 -->
+  <div id="reticle" class="hidden" aria-hidden="true">
+    <i class="r-ring"></i>
+    <i class="r-dot"></i>
+    <i class="r-tk t"></i><i class="r-tk b"></i><i class="r-tk l"></i><i class="r-tk r"></i>
+  </div>
+
+  <!-- ══════════ HUD ══════════ -->
+  <div id="hud" class="hidden">
+    <div id="hud-top">
+      <div class="ht"><span data-short="웨">웨이브</span><b id="h-wave">1/8</b></div>
+      <div class="ht"><span data-short="적">남은 적</span><b id="h-left">0</b></div>
+      <div class="ht grow"><span data-short="방">방어선</span><div class="bar"><i id="h-def"></i></div><b id="h-def-n">100%</b></div>
+      <div class="ht"><span data-short="지">지원</span><b id="h-points">80</b></div>
+      <div class="ht"><span data-short="☢">핵</span><div class="bar nk"><i id="h-nuke"></i></div><b id="h-nuke-n">0%</b></div>
+      <div class="ht-btns">
+        <button id="btn-sound" class="ib" aria-label="소리">🔊</button>
+        <button id="btn-pause" class="ib" aria-label="일시정지">⏸</button>
+      </div>
+    </div>
+
+    <div id="hud-msg"><b id="msg-title"></b><small id="msg-sub"></small></div>
+    <div id="hud-toast"></div>
+    <div id="cmd-hint" class="hidden"></div>
+    <div id="cmd-zoom" class="hidden">
+      <button id="z-in" aria-label="확대">＋</button>
+      <button id="z-out" aria-label="축소">−</button>
+    </div>
+
+    <div id="hud-bottom">
+      <div id="gun-box">
+        <div class="gb-row"><span>과열</span><div class="bar heat"><i id="h-heat"></i></div><b id="h-ammo">250</b></div>
+        <div id="h-gun-status">M1919 중기관총 — 사격 대기</div>
+      </div>
+      <div id="support-box">
+        <button class="sup" data-sup="art"><em>1</em><i>💥</i><span>포격</span><b id="c-art">90p</b></button>
+        <button class="sup" data-sup="tank"><em>2</em><i>🛡️</i><span>전차</span><b id="c-tank">140p</b></button>
+        <button class="sup" data-sup="carpet"><em>3</em><i>✈️</i><span>융단폭격</span><b id="c-carpet">220p</b></button>
+        <button class="sup nuke" data-sup="nuke"><em>4</em><i>☢️</i><span>핵폭격</span><b id="c-nuke">0%</b></button>
+      </div>
+      <div id="right-box">
+        <button id="btn-view"><i>🎯</i><span id="btn-view-tx">지휘</span><em>V</em></button>
+        <button id="btn-fire" aria-label="사격">FIRE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ 타이틀 ══════════ -->
+  <div id="title">
+    <div class="t-top">1944.08.17 · 가상 동부 전선 — 제7방어선</div>
+    <div class="t-main">
+      <h1>1944 · 통곡의 전선</h1>
+      <p>전선 방어전 — 고대 대군 vs 2차대전 화력</p>
+    </div>
+    <div class="t-bottom">
+      <button id="btn-start">⚔️ 출격하기</button>
+      <div class="t-meta"><span id="t-best">최고 기록 없음</span><button id="btn-howto">조작 방법</button></div>
+    </div>
+    <button id="t-sound" class="ib" aria-label="소리">🔊</button>
+    <div id="howto" class="hidden">
+      <h3>조작 방법</h3>
+      <p><b>PC</b> — 마우스 위치로 기관총을 좌우/상하 조준 · <b>좌클릭(누르고 있기)</b> 또는 <kbd>Space</kbd> 연사 · <kbd>1</kbd>~<kbd>4</kbd> 지원화력 · <kbd>V</kbd> 지휘 전환 · <kbd>R</kbd> 재장전 · <kbd>P</kbd> 일시정지</p>
+      <p><b>모바일</b> — 화면 드래그로 조준 · <b>FIRE</b> 누르고 연사 · 🎯 <b>지휘</b> 버튼으로 전술지도</p>
+      <p><b>전술 지휘</b> — 드래그로 지도 이동 · ＋/− (또는 휠) 확대 · 지원 병기를 고른 뒤 지도를 탭하면 좌표 지정. 참호 화면에서는 조준점에 바로 발사됩니다.</p>
+      <p><b>팁</b> — 철조망에서 느려진 대군을 쓸어버리고, 과열을 식히며 쏘세요. 핵폭격은 핵 게이지 100% 또는 최종 웨이브에서 승인됩니다.</p>
+    </div>
+  </div>
+
+  <!-- ══════════ 모달 ══════════ -->
+  <div id="modal" class="hidden">
+    <div class="m-card">
+      <h2 id="m-title"></h2>
+      <p id="m-sub"></p>
+      <div id="m-stats"></div>
+      <div id="m-btns"></div>
+    </div>
+  </div>
+</div>
+<script src="js/vendor/three.min.js"></script>
+<script src="js/models.js?v=20261229a"></script>
+<script src="js/audio.js?v=20261229a"></script>
+<script src="js/game.js?v=20261229a"></script>
+</body>
+</html>
