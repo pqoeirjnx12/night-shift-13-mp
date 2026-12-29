@@ -294,6 +294,72 @@
     return mergeParts(p);
   }
 
+  // ───────────────────────── allied WW2 soldiers (v2) ─────────────────────────
+  // 병과별: rifle(소총수) · mg(기관총조) · mortar(박격포조). 모델 정면 = 로컬 -z
+  function geoAlly(type) {
+    const U = 0x4f5637, UD = 0x3c422c, HLM = 0x3d4434, SKIN = 0xb08a65, WOOD = 0x5b3d22, STEEL = 0x2c2f2c,
+      PACK = 0x5c5a3a, BOOT = 0x2a241c, BELT = 0x2c2a20, CRATE = 0x4b5233;
+    const p = [];
+    if (type === 'rifle') {
+      // legs + boots
+      p.push(bx(0.17, 0.70, 0.19, -0.11, 0.42, 0.02, UD)); p.push(bx(0.17, 0.70, 0.19, 0.11, 0.42, 0.02, UD));
+      p.push(bx(0.18, 0.13, 0.28, -0.11, 0.07, -0.03, BOOT)); p.push(bx(0.18, 0.13, 0.28, 0.11, 0.07, -0.03, BOOT));
+      // torso + belt + pouches
+      p.push(bx(0.46, 0.54, 0.26, 0, 1.06, 0, U));
+      p.push(bx(0.49, 0.08, 0.29, 0, 0.85, 0, BELT));
+      p.push(bx(0.42, 0.07, 0.1, 0, 0.84, -0.17, 0x6b5a34));
+      // pack + bedroll
+      p.push(bx(0.34, 0.38, 0.19, 0, 1.08, 0.24, PACK));
+      p.push(cy(0.075, 0.075, 0.36, 6, 0, 1.31, 0.24, 0x6b6146, 0, 0, Math.PI / 2));
+      // head + helmet
+      p.push(sp(0.135, 7, 5, 0, 1.5, -0.01, SKIN));
+      p.push(cy(0.22, 0.23, 0.1, 8, 0, 1.6, -0.01, HLM));
+      p.push(sp(0.155, 8, 5, 0, 1.66, -0.01, HLM));
+      // arms holding rifle forward
+      p.push(bx(0.12, 0.42, 0.13, -0.28, 1.12, -0.06, U));
+      p.push(bx(0.12, 0.13, 0.46, -0.24, 1.10, -0.3, U));
+      p.push(bx(0.12, 0.42, 0.13, 0.28, 1.15, 0.0, U));
+      p.push(bx(0.12, 0.13, 0.34, 0.25, 1.17, -0.22, U));
+      // rifle
+      p.push(bx(0.05, 0.085, 0.62, 0.2, 1.14, -0.42, WOOD));
+      p.push(cy(0.017, 0.017, 0.52, 5, 0.2, 1.16, -0.93, STEEL, Math.PI / 2, 0, 0));
+      p.push(bx(0.04, 0.05, 0.2, 0.2, 1.19, -0.72, 0x3a3226));
+    } else if (type === 'mg') {
+      // crouched gunner behind tripod MG
+      p.push(bx(0.4, 0.36, 0.24, -0.15, 0.55, 0.2, UD));
+      p.push(bx(0.46, 0.5, 0.26, -0.15, 0.95, 0.15, U));
+      p.push(bx(0.34, 0.34, 0.17, -0.15, 1.0, 0.36, PACK));
+      p.push(sp(0.13, 7, 5, -0.15, 1.34, 0.08, SKIN));
+      p.push(cy(0.21, 0.22, 0.1, 8, -0.15, 1.44, 0.08, HLM));
+      p.push(sp(0.15, 8, 5, -0.15, 1.5, 0.08, HLM));
+      p.push(bx(0.11, 0.36, 0.12, -0.42, 0.94, -0.02, U));
+      p.push(bx(0.11, 0.36, 0.12, 0.12, 0.94, -0.02, U));
+      // medium MG on bipod (barrel forward -z)
+      p.push(bx(0.13, 0.16, 0.55, 0, 1.02, -0.45, STEEL));
+      p.push(cy(0.035, 0.04, 0.7, 6, 0, 1.04, -1.05, 0x1f211f, Math.PI / 2, 0, 0));
+      p.push(bx(0.09, 0.09, 0.42, 0, 1.11, -0.86, 0x33362f));
+      p.push(cy(0.016, 0.016, 0.55, 4, -0.14, 0.78, -0.78, STEEL, 0.55, 0, 0.35));
+      p.push(cy(0.016, 0.016, 0.55, 4, 0.14, 0.78, -0.78, STEEL, 0.55, 0, -0.35));
+      p.push(bx(0.17, 0.2, 0.3, 0.26, 0.78, -0.5, CRATE));
+    } else {
+      // mortar crew: kneeling soldier + tube on baseplate
+      p.push(bx(0.4, 0.34, 0.26, -0.42, 0.42, 0.12, UD));
+      p.push(bx(0.44, 0.48, 0.26, -0.42, 0.8, 0.08, U));
+      p.push(bx(0.32, 0.32, 0.16, -0.42, 0.84, 0.28, PACK));
+      p.push(sp(0.13, 7, 5, -0.42, 1.16, 0.02, SKIN));
+      p.push(cy(0.21, 0.22, 0.1, 8, -0.42, 1.26, 0.02, HLM));
+      p.push(sp(0.15, 8, 5, -0.42, 1.32, 0.02, HLM));
+      p.push(bx(0.11, 0.36, 0.34, -0.24, 0.78, -0.14, U));
+      p.push(bx(0.42, 0.07, 0.42, 0.2, 0.045, -0.1, 0x33352f));
+      p.push(cy(0.055, 0.07, 1.0, 7, 0.2, 0.52, -0.18, 0x232522, -0.72, 0, 0));
+      p.push(cy(0.02, 0.02, 0.56, 4, 0.04, 0.5, -0.1, STEEL, 0.5, 0, 0.5));
+      p.push(cy(0.02, 0.02, 0.56, 4, 0.36, 0.5, -0.1, STEEL, 0.5, 0, -0.5));
+      p.push(bx(0.3, 0.2, 0.24, -0.05, 0.12, 0.42, CRATE));
+      p.push(cy(0.04, 0.04, 0.22, 5, 0.0, 0.28, 0.42, 0x3b3d35));
+    }
+    return mergeParts(p);
+  }
+
   // ───────────────────────── props ─────────────────────────
   function geoBag() {
     const g = new THREE.SphereGeometry(0.5, 6, 4);
@@ -692,7 +758,7 @@
   global.WModels = {
     mkCanvas, lcg, mat, mergeParts,
     texSoft, texSmoke, texFlash, texFire, texFlag, texGround, texSky,
-    geoUnit, geoBag, geoWire, geoHedge, geoTree, geoHouse, geoWreck,
+    geoUnit, geoAlly, geoBag, geoWire, geoHedge, geoTree, geoHouse, geoWreck,
     buildTank, buildPlane, buildMG,
     PPool, SpritePool, TracerPool, RingPool, CasingPool,
     COLORS: C

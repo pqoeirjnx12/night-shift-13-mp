@@ -7,13 +7,40 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>1944 · 통곡의 전선 — 방어전</title>
-<link rel="stylesheet" href="css/game.css?v=20261229a">
+<link rel="stylesheet" href="css/game.css?v=20261229v2">
 </head>
-<body data-mode="fp">
+<body data-mode="fp" data-zoom="0">
 <div id="app">
   <canvas id="gl"></canvas>
+  <div id="scope" class="hidden" aria-hidden="true">
+    <i class="sc-mask"></i>
+    <svg class="sc-svg" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet">
+      <circle cx="200" cy="200" r="197" fill="none" stroke="#070806" stroke-width="7"/>
+      <circle cx="200" cy="200" r="190" fill="none" stroke="rgba(230,225,200,.18)" stroke-width="1.2"/>
+      <line x1="22" y1="200" x2="172" y2="200" stroke="#0a0c08" stroke-width="2.2"/>
+      <line x1="228" y1="200" x2="378" y2="200" stroke="#0a0c08" stroke-width="2.2"/>
+      <line x1="200" y1="22" x2="200" y2="172" stroke="#0a0c08" stroke-width="2.2"/>
+      <line x1="200" y1="228" x2="200" y2="378" stroke="#0a0c08" stroke-width="2.2"/>
+      <circle id="sc-dot" cx="200" cy="200" r="2.4" fill="#0a0c08"/>
+      <circle cx="200" cy="200" r="4.5" fill="none" stroke="#0a0c08" stroke-width="1.4"/>
+      <!-- mil ticks horizontal -->
+      <g stroke="#0a0c08" stroke-width="1.6">
+        <line x1="180" y1="195" x2="180" y2="205"/><line x1="160" y1="196" x2="160" y2="204"/><line x1="140" y1="195" x2="140" y2="205"/><line x1="120" y1="197" x2="120" y2="203"/>
+        <line x1="220" y1="195" x2="220" y2="205"/><line x1="240" y1="196" x2="240" y2="204"/><line x1="260" y1="195" x2="260" y2="205"/><line x1="280" y1="197" x2="280" y2="203"/>
+        <!-- range ladder vertical -->
+        <line x1="195" y1="220" x2="205" y2="220"/><line x1="197" y1="240" x2="203" y2="240"/><line x1="194" y1="260" x2="206" y2="260"/><line x1="197" y1="280" x2="203" y2="280"/>
+        <line x1="193" y1="300" x2="207" y2="300"/><line x1="197" y1="320" x2="203" y2="320"/><line x1="194" y1="340" x2="206" y2="340"/>
+      </g>
+      <g fill="#0a0c08" font-family="Arial, sans-serif" font-size="11" font-weight="700" text-anchor="middle">
+        <text x="216" y="242">2</text><text x="216" y="282">4</text><text x="216" y="322">6</text><text x="216" y="362">8</text>
+      </g>
+    </svg>
+    <div id="scope-mag">2.5×</div>
+    <div class="sc-hint">적에 조준 · 정밀 사격</div>
+  </div>
   <canvas id="ov"></canvas>
   <div id="fx-vig"></div>
+  <div id="fx-hurt"></div>
   <div id="cine"><i class="cb top"></i><i class="cb bot"></i><span id="cine-skip">화면을 탭하면 건너뛰기</span></div>
   <div id="fx-flash"></div>
 
@@ -30,6 +57,8 @@
       <div class="ht"><span data-short="웨">웨이브</span><b id="h-wave">1/8</b></div>
       <div class="ht"><span data-short="적">남은 적</span><b id="h-left">0</b></div>
       <div class="ht grow"><span data-short="방">방어선</span><div class="bar"><i id="h-def"></i></div><b id="h-def-n">100%</b></div>
+      <div class="ht"><span data-short="아군">아군</span><b id="h-ally">0</b></div>
+      <div class="ht hp-cell"><span data-short="사수">사수</span><div class="bar hp"><i id="h-hp"></i></div><b id="h-hp-n">100</b></div>
       <div class="ht"><span data-short="지">지원</span><b id="h-points">80</b></div>
       <div class="ht"><span data-short="☢">핵</span><div class="bar nk"><i id="h-nuke"></i></div><b id="h-nuke-n">0%</b></div>
       <div class="ht-btns">
@@ -38,12 +67,36 @@
       </div>
     </div>
 
+    <div id="breach-warn" class="hidden">
+      <b>⚠ 방어선 붕괴 — 돌파당함!</b>
+      <span>아군 병사·사수가 직접 교전 중 · 적이 아군을 모두 섬멸하면 패배</span>
+    </div>
+
     <div id="hud-msg"><b id="msg-title"></b><small id="msg-sub"></small></div>
     <div id="hud-toast"></div>
     <div id="cmd-hint" class="hidden"></div>
     <div id="cmd-zoom" class="hidden">
       <button id="z-in" aria-label="확대">＋</button>
       <button id="z-out" aria-label="축소">−</button>
+    </div>
+
+    <div id="rts-bar" class="hidden">
+      <div id="rts-chips" class="rts-chips"></div>
+      <div class="rts-ctrl">
+        <div class="rts-grp" id="rts-filters">
+          <button class="rts-btn" data-sel="all">전체 <small>ALL</small></button>
+          <button class="rts-btn" data-sel="inf">보병</button>
+          <button class="rts-btn" data-sel="heavy">중화기</button>
+          <button class="rts-btn" data-sel="tank">전차</button>
+        </div>
+        <button id="rts-hold" class="rts-btn hold">🛡 홀드</button>
+        <div class="rts-grp" id="rts-build">
+          <button class="rts-btn bld" data-build="rifle"><i>R</i>소총<small>6명</small><b>80p</b></button>
+          <button class="rts-btn bld" data-build="mg"><i>MG</i>기관<small>2명</small><b>110p</b></button>
+          <button class="rts-btn bld" data-build="mortar"><i>M</i>박격<small>2명</small><b>130p</b></button>
+          <button class="rts-btn bld" data-build="tank"><i>TK</i>전차<small>1대</small><b>140p</b></button>
+        </div>
+      </div>
     </div>
 
     <div id="hud-bottom">
@@ -58,6 +111,7 @@
         <button class="sup nuke" data-sup="nuke"><em>4</em><i>☢️</i><span>핵폭격</span><b id="c-nuke">0%</b></button>
       </div>
       <div id="right-box">
+        <button id="btn-zoom" aria-label="조준경 확대"><i>🔭</i><span id="btn-zoom-tx">1×</span><em>Z</em></button>
         <button id="btn-view"><i>🎯</i><span id="btn-view-tx">지휘</span><em>V</em></button>
         <button id="btn-fire" aria-label="사격">FIRE</button>
       </div>
@@ -78,9 +132,11 @@
     <button id="t-sound" class="ib" aria-label="소리">🔊</button>
     <div id="howto" class="hidden">
       <h3>조작 방법</h3>
-      <p><b>PC</b> — 마우스 위치로 기관총을 좌우/상하 조준 · <b>좌클릭(누르고 있기)</b> 또는 <kbd>Space</kbd> 연사 · <kbd>1</kbd>~<kbd>4</kbd> 지원화력 · <kbd>V</kbd> 지휘 전환 · <kbd>R</kbd> 재장전 · <kbd>P</kbd> 일시정지</p>
-      <p><b>모바일</b> — 화면 드래그로 조준 · <b>FIRE</b> 누르고 연사 · 🎯 <b>지휘</b> 버튼으로 전술지도</p>
-      <p><b>전술 지휘</b> — 드래그로 지도 이동 · ＋/− (또는 휠) 확대 · 지원 병기를 고른 뒤 지도를 탭하면 좌표 지정. 참호 화면에서는 조준점에 바로 발사됩니다.</p>
+      <p><b>PC</b> — 마우스 위치로 기관총 조준 · <b>좌클릭(누르고 있기)</b> 또는 <kbd>Space</kbd> 연사 · <kbd>1</kbd>~<kbd>4</kbd> 지원화력 · <kbd>V</kbd> 지휘 전환 · <kbd>R</kbd> 재장전 · <kbd>P</kbd> 일시정지</p>
+      <p><b>조준경</b> — <kbd>Z</kbd> 단계 전환(1×→2.5×→4×), <kbd>Shift</kbd> 누르고 있는 동안 확대, <b>우클릭</b> 전환 또는 화면의 🔭 버튼. 확대 중에는 조준이 자동으로 정밀해집니다.</p>
+      <p><b>모바일</b> — 화면 드래그로 조준 · <b>FIRE</b> 누르고 연사 · 🔭 버튼으로 조준경 · 🎯 <b>지휘</b> 버튼으로 전술지도</p>
+      <p><b>아군</b> — 소총수·기관총병·박격포병·전차가 함께 싸웁니다. 방어선이 붕괴돼도 전투는 끝나지 않고, 고대 대군이 아군 전력을 <b>완전히 전멸시켜야</b> 패배합니다. 사수가 쓰러지면 지휘 뷰로 남은 병력을 이어서 지휘합니다.</p>
+      <p><b>RTS 지휘</b> — 지휘 뷰에서 분대 칩·전체/보병/중화기/전차 버튼으로 부대를 고르고 지도를 탭(PC 우클릭도)하면 <b>이동(녹색)·집중 공격(적색)</b> 명령. 🛡 홀드로 진지 사수. 아래 증원 버튼으로 소총 분대(80p)·기관총조(110p)·박격포조(130p)·전차(140p)를 투입. 드래그로 지도 이동 · 휠/핀치/± 확대 · <kbd>WASD</kbd>·방향키 이동 · PC는 <kbd>Shift</kbd>+드래그로 박스 선택.</p>
       <p><b>팁</b> — 철조망에서 느려진 대군을 쓸어버리고, 과열을 식히며 쏘세요. 핵폭격은 핵 게이지 100% 또는 최종 웨이브에서 승인됩니다.</p>
     </div>
   </div>
@@ -96,8 +152,8 @@
   </div>
 </div>
 <script src="js/vendor/three.min.js"></script>
-<script src="js/models.js?v=20261229a"></script>
-<script src="js/audio.js?v=20261229a"></script>
-<script src="js/game.js?v=20261229a"></script>
+<script src="js/models.js?v=20261229v2"></script>
+<script src="js/audio.js?v=20261229v2"></script>
+<script src="js/game.js?v=20261229v2"></script>
 </body>
 </html>
