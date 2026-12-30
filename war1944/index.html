@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>1944 · 통곡의 전선 — 방어전</title>
-<link rel="stylesheet" href="css/game.css?v=20261230v4">
+<link rel="stylesheet" href="css/game.css?v=20261230v41">
 </head>
 <body data-mode="fp" data-zoom="0">
 <div id="app">
@@ -102,25 +102,16 @@
     </div>
 
     <div id="carpet-panel" class="hidden" aria-live="polite">
-      <span class="cp-title">✈️ 융단포격 띠 <b id="carpet-len-val">70m</b> × <b id="carpet-wid-val">26m</b></span>
-      <div class="cp-row">
-        <span class="cp-lbl">길이</span>
-        <button id="carpet-len-minus" class="cp-btn" aria-label="길이 줄이기">−</button>
-        <input id="carpet-len-range" class="cp-range" type="range" min="25" max="130" step="5" value="70" aria-label="폭격 띠 길이">
-        <button id="carpet-len-plus" class="cp-btn" aria-label="길이 늘리기">＋</button>
+      <div class="cp-head">
+        <span class="cp-title">✈️ 융단폭격 띠 <b id="carpet-len-val">75m</b> × <b id="carpet-wid-val">26m</b></span>
+        <span class="cp-hint">드래그=방향·길이 · 탭=이동</span>
       </div>
-      <div class="cp-row">
-        <span class="cp-lbl">폭</span>
-        <button id="carpet-wid-minus" class="cp-btn" aria-label="폭 줄이기">−</button>
-        <input id="carpet-wid-range" class="cp-range" type="range" min="12" max="40" step="2" value="26" aria-label="폭격 띠 폭">
-        <button id="carpet-wid-plus" class="cp-btn" aria-label="폭 늘리기">＋</button>
-        <div class="cp-row" id="carpet-presets">
-          <button class="cp-btn preset" data-w="12">좁게</button>
-          <button class="cp-btn preset on" data-w="26">보통</button>
-          <button class="cp-btn preset" data-w="40">넓게</button>
+      <div class="cp-acts">
+        <div class="cp-presets" id="carpet-presets">
+          <button class="cp-btn preset" data-w="14">좁게<small>14m</small></button>
+          <button class="cp-btn preset on" data-w="26">보통<small>26m</small></button>
+          <button class="cp-btn preset" data-w="40">넓게<small>40m</small></button>
         </div>
-      </div>
-      <div class="cp-row">
         <button id="carpet-cancel" class="cp-btn cancel">취소</button>
         <button id="carpet-fire" class="cp-btn fire">✈️ 투하!</button>
       </div>
@@ -172,7 +163,7 @@
       <p><b>모바일</b> — 화면 드래그로 조준 · <b>FIRE</b> 누르고 연사 · 🔭 버튼으로 조준경 · 🎯 <b>지휘</b> 버튼으로 전술지도</p>
       <p><b>아군</b> — 시작은 소총수 1분대(6명)뿐입니다. 지휘 뷰에서 증원(소총·기관·박격·전차)하며 최대 <b>보병 18명 · 전차 2대</b>까지 운용합니다(정원 가득이면 증원 버튼에 표시). 방어선이 붕괴돼도 전투는 끝나지 않고, 고대 대군이 아군 전력을 <b>완전히 전멸시켜야</b> 패배합니다. 사수가 쓰러지면 지휘 뷰로 남은 병력을 이어서 지휘합니다.</p>
       <p><b>RTS 지휘</b> — 지휘 뷰에서 분대 칩·전체/보병/중화기/전차 버튼으로 부대를 고르고 지도를 탭(PC 우클릭도)하면 <b>이동(녹색)·집중 공격(적색)</b> 명령. 🛡 홀드로 진지 사수. 아래 증원 버튼으로 소총 분대(80p)·기관총조(110p)·박격포조(130p)·전차(140p)를 투입. 드래그로 지도 이동 · 휠/핀치/± 확대 · <kbd>WASD</kbd>·방향키 이동 · PC는 <kbd>Shift</kbd>+드래그로 박스 선택.</p>
-      <p><b>지원 스킬 (지휘 뷰)</b> — 아래 <b>포격(90p)·전차(140p)·융단폭격(220p)·핵폭격(100%)·함포(180p · 쿨다운 10초)</b> 버튼을 탭해 무장한 뒤 지도를 탭하면 그 자리에 즉시 발동합니다. 무장 상태에선 분대 선택·이동 대신 스킬이 우선하며, 발동 후 자동으로 풀립니다. <b>함포 사격</b>은 지평선 너머 전함에서 16인치 함포탄 6발이 하강 휘파람과 함께 고각으로 떨어져 반경 16.5m를 초토화합니다. <b>융단폭격</b>은 무장 → 지도 <b>1번째 탭: 시작점</b> → <b>2번째 탭: 끝점</b>으로 일자 띠(길이 25~130m 자동)를 만들고, 띠가 잡힌 뒤 지도를 <b>꾹 누르면(0.25초~) 폭이 12→40m까지 부드럽게 확장</b>됩니다(최대치에서 손 떼고 다시 꾹 누르면 12m부터). 슬라이더·−＋·좁게(12m)/보통(26m)/넓게(40m)로도 조절 → <b>✈️ 투하!</b> 확정. B-29 3대가 띠를 따라 폭탄 36발을 다열로 쏟아붓습니다. 참호 뷰에선 조준점 기준 기본 띠로 바로 투하됩니다.</p>
+      <p><b>지원 스킬 (지휘 뷰)</b> — 아래 <b>포격(90p)·전차(140p)·융단폭격(220p)·핵폭격(100%)·함포(180p · 쿨다운 10초)</b> 버튼을 탭해 무장한 뒤 지도를 탭하면 그 자리에 즉시 발동합니다. 무장 상태에선 분대 선택·이동 대신 스킬이 우선하며, 발동 후 자동으로 풀립니다. <b>함포 사격</b>은 지평선 너머 전함에서 16인치 함포탄 6발이 하강 휘파람과 함께 고각으로 떨어져 반경 16.5m를 초토화합니다. <b>융단폭격</b>은 무장하면 적이 가장 빽빽한 곳에 기본 띠(75×26m)가 바로 잡히고, <b>지도를 누른 채 드래그</b>하면 그 방향·길이(25~130m)대로 실시간으로 그려지며 손을 떼는 즉시 고정됩니다. 드래그 없이 <b>한 번 짧게 탭</b>하면 띠가 그 지점으로 이동합니다. 폭은 <b>좁게(14m)·보통(26m)·넓게(40m)</b> 버튼 3개로 고르고 <b>✈️ 투하!</b>만 누르면 끝. B-29 3대가 띠를 따라 폭탄 36발을 다열로 쏟아붓습니다. 참호 뷰에선 조준점 기준 기본 띠로 바로 투하됩니다.</p>
       <p><b>팁</b> — 적은 무리 지어 전력 질주(기병은 폭풍 돌격)로 밀려옵니다. 중기관총은 최대 3명을 관통하니 밀집 종대 한가운데를 쓸어버리세요. 적을 처치하면 핵 게이지가 차서 100%가 되면 핵폭격이 승인되며, <b>투하하면 게이지가 0%로 초기화</b>되고 전투는 그대로 이어집니다 — 다시 100%를 채우면 몇 번이고 재투하할 수 있습니다.</p>
     </div>
   </div>
@@ -188,8 +179,8 @@
   </div>
 </div>
 <script src="js/vendor/three.min.js"></script>
-<script src="js/models.js?v=20261230v4"></script>
-<script src="js/audio.js?v=20261230v4"></script>
-<script src="js/game.js?v=20261230v4"></script>
+<script src="js/models.js?v=20261230v41"></script>
+<script src="js/audio.js?v=20261230v41"></script>
+<script src="js/game.js?v=20261230v41"></script>
 </body>
 </html>
