@@ -154,7 +154,7 @@ body[data-mode="cmd"] #reticle, body.scoped #reticle { display: none; }
 #hud-msg.ok b { color: #cfe3a4; }
 
 #hud-toast {
-  position: absolute; left: 50%; bottom: calc(112px + var(--sa-b)); transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: calc(var(--hud-bh, 112px) + var(--sa-b) + 10px); transform: translateX(-50%);
   padding: 7px 14px; background: rgba(10,11,8,.8); border: 1px solid var(--line); border-radius: 20px;
   font-size: 13px; opacity: 0; pointer-events: none; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
 }
@@ -228,6 +228,9 @@ body.breached #hud-top .ht.grow .bar i { background: linear-gradient(90deg, #c84
 .sup.nuke.ready { border-color: #ffe25a; animation: nukeGlow 1.1s ease-in-out infinite alternate; }
 .sup.nuke.ready b { color: #ffe25a; }
 @keyframes nukeGlow { from { box-shadow: 0 0 3px rgba(255,226,90,.35); } to { box-shadow: 0 0 16px rgba(255,226,90,.9); } }
+/* v4: ⚓ 함포 사격 */
+.sup.naval i { font-style: normal; }
+.sup.naval b { color: #8fd8ff; }
 
 /* ── v3: 자동사격 · AI 플레이 토글 ── */
 #auto-box { display: flex; align-items: flex-end; gap: 6px; flex: 0 0 auto; }
@@ -357,7 +360,7 @@ body[data-mode="cmd"] #gun-box { display: none; }
 .rts-btn.full { opacity: .5; border-color: rgba(255,120,90,.5); }
 .rts-btn.full b { color: #ff9a7a; font-size: 9.5px; letter-spacing: -.02em; }
 #rts-build { margin-left: auto; }
-body[data-mode="cmd"] #hud-toast { bottom: calc(var(--hud-bh, 76px) + var(--rts-h, 150px) + 10px); }
+body[data-mode="cmd"] #hud-toast { bottom: calc(var(--hud-bh, 76px) + var(--rts-h, 150px) + var(--sa-b) + 10px); }
 body[data-mode="cmd"] #hud-bottom { background: linear-gradient(0deg, rgba(8,9,6,.86), rgba(8,9,6,.6)); }
 #btn-fire {
   width: 74px; height: 74px; border-radius: 50%; border: 2px solid rgba(255,190,120,.6);
@@ -445,8 +448,9 @@ body[data-mode="cmd"] #btn-fire, body.gunner-down #btn-fire { display: none; }
   .ht-btns { order: 99; }
   #breach-warn { top: calc(92px + var(--sa-t)); }
   #cmd-hint { top: calc(92px + var(--sa-t)); }
-  #hud-toast { bottom: calc(var(--hud-bh, 120px) + 8px + var(--sa-b)); }
-  body[data-mode="cmd"] #hud-toast { bottom: calc(var(--hud-bh, 66px) + var(--rts-h, 150px) + 10px + var(--sa-b)); }
+  /* v4: 토스트는 하단 바(var(--hud-bh), ResizeObserver로 실시간 갱신) 위로 확실히 띄운다 */
+  #hud-toast { bottom: calc(var(--hud-bh, 120px) + var(--sa-b) + 12px); }
+  body[data-mode="cmd"] #hud-toast { bottom: calc(var(--hud-bh, 66px) + var(--rts-h, 150px) + var(--sa-b) + 12px); }
 }
 @media (orientation: portrait) and (max-width: 700px) {
   #hud-bottom { flex-wrap: wrap; row-gap: 8px; }
@@ -484,6 +488,10 @@ body[data-mode="cmd"] #btn-fire, body.gunner-down #btn-fire { display: none; }
   .cp-range { width: 84px; }
   .cp-btn.preset { padding: 0 5px; min-width: 44px; }
   .rts-btn.full i { display: none; }
+  /* v4: 함포 추가로 지원 버튼 5개 — 글자·패딩 축소로 390px 폭에서도 44px 이상 유지 */
+  .sup { padding: 4px 3px 3px; }
+  .sup span { font-size: 11px; letter-spacing: 0; }
+  .sup b { font-size: 10px; }
 }
 @media (max-width: 720px) and (max-height: 460px) and (orientation: landscape) {
   /* 아주 작은 가로 화면(예: 667×375): 하단 바 넘침 방지 */
@@ -500,7 +508,7 @@ body[data-mode="cmd"] #btn-fire, body.gunner-down #btn-fire { display: none; }
   #btn-fire { width: 62px; height: 62px; font-size: 13px; }
   #gun-box { padding: 5px 8px; }
   #h-gun-status { margin-top: 2px; font-size: 10px; }
-  #hud-toast { bottom: calc(80px + var(--sa-b)); }
+  #hud-toast { bottom: calc(var(--hud-bh, 80px) + var(--sa-b) + 8px); }
   #cmd-hint { top: calc(42px + var(--sa-t)); }
   #breach-warn { top: calc(42px + var(--sa-t)); padding: 3px 12px 4px; }
   #breach-warn b { font-size: 12.5px; }

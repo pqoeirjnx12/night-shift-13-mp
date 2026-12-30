@@ -144,6 +144,23 @@
       return Math.tanh((sub * 1.0 + body * 0.75 + rumble + sec + crack) * atk * 1.15);
     };
   }
+  function rawNaval(sr) {
+    // v4: 전함 16인치 함포 폭발 — 묵직한 초저음 + 항아리 같은 저역 럼블 + 충격파
+    let ph1 = 0, ph2 = 0, lp = 0, lp2 = 0;
+    return function (t) {
+      const nz = Math.random() * 2 - 1;
+      lp += (nz - lp) * (0.012 + 0.16 * Math.exp(-t * 2.6));
+      lp2 += (lp - lp2) * 0.08;
+      const f1 = 19 + 46 * Math.exp(-t * 1.9); ph1 += f1 / sr;
+      const f2 = 30 + 78 * Math.exp(-t * 4.0); ph2 += f2 / sr;
+      const sub = Math.sin(ph1 * 6.2831853) * Math.exp(-t * 1.0);
+      const body = Math.sin(ph2 * 6.2831853) * Math.exp(-t * 2.3);
+      const crack = nz * Math.exp(-t * 42) * 0.5;
+      const rumble = lp2 * 10 * Math.exp(-t * 1.05);
+      const atk = 1 - Math.exp(-t * 300);
+      return Math.tanh((sub * 1.25 + body * 0.9 + rumble + crack) * atk * 1.2);
+    };
+  }
   function rawConfirm(sr) {
     let p1 = 0, p2 = 0;
     return function (t) {
@@ -180,6 +197,7 @@
     allyShot:   { dur: 0.09, peak: 0.30, size: 3, gap: 55,  raw: rawAllyShot },
     explode:    { dur: 0.95, peak: 0.85, size: 3, gap: 60,  raw: rawExplode },
     tankCannon: { dur: 0.70, peak: 0.80, size: 2, gap: 80,  raw: rawTank },
+    navalBoom:  { dur: 2.40, peak: 1.00, size: 2, gap: 120, raw: rawNaval },
     nukeBoom:   { dur: 3.40, peak: 1.00, size: 1, gap: 200, raw: rawNuke },
     confirm:    { dur: 0.40, peak: 0.55, size: 2, gap: 60,  raw: rawConfirm },
     click:      { dur: 0.05, peak: 0.22, size: 1, gap: 40,  raw: rawClick },
@@ -219,7 +237,7 @@
         return false;
       }
       for (const k in HTML_SOUNDS) {
-        if (k === 'nukeBoom') continue;   // 큰 샘플은 첫 사용 시 생성
+        if (k === 'nukeBoom' || k === 'navalBoom') continue;   // 큰 샘플은 첫 사용 시 생성
         buildPool(k);
       }
       html.ready = true;
@@ -540,7 +558,7 @@
     route('explode', function () {
       const t = now();
       const v = Math.max(0.14, Math.min(1, near == null ? 0.7 : near));
-      const big = kind === 'bomb' ? 1.35 : kind === 'arty' ? 1.0 : kind === 'tank' ? 0.85 : 0.7;
+      const big = kind === 'naval' ? 1.9 : kind === 'bomb' ? 1.35 : kind === 'arty' ? 1.0 : kind === 'tank' ? 0.85 : 0.7;
       noise(t, 1.25 * big, 'lowpass', 1600, 70, 0.8, 0.9 * v, 0.012);
       noise(t, 0.16, 'highpass', 2600, 700, 0.7, 0.46 * v, 0.004);
       tone(t, 0.55 * big, 'sine', 92, 26, 1.0 * v, 0.01);
@@ -553,6 +571,27 @@
       const t = now();
       noise(t, 0.7, 'lowpass', 2000, 120, 0.9, 0.68, 0.008);
       tone(t, 0.45, 'sine', 120, 34, 0.78, 0.008);
+    });
+  }
+  // v4: 함포 사격 — 하강 휘파람(포탄 낙하음) + 16인치급 묵직한 저음 폭발
+  function navalWhistle() {
+    note('navalWhistle');
+    if (!ok()) return;
+    const t = now();
+    tone(t, 1.15, 'sine', 2100, 190, 0.075, 0.22);
+    tone(t, 1.15, 'triangle', 1050, 95, 0.05, 0.25);
+    noise(t, 1.1, 'bandpass', 2600, 400, 3.0, 0.05, 0.3);
+  }
+  function navalBoom() {
+    note('navalBoom');
+    route('navalBoom', function () {
+      const t = now();
+      noise(t, 2.4, 'lowpass', 1100, 32, 0.9, 1.0, 0.008);
+      noise(t, 0.25, 'highpass', 2200, 500, 0.7, 0.5, 0.004);
+      tone(t, 1.9, 'sine', 62, 16, 1.25, 0.012);
+      tone(t, 1.3, 'triangle', 128, 30, 0.8, 0.01);
+      tone(t + 0.18, 1.7, 'sine', 36, 15, 0.95, 0.25);
+      noise(t + 0.25, 2.0, 'lowpass', 300, 45, 0.7, 0.55, 0.3);
     });
   }
   function planePass(dur, vol) {
@@ -722,6 +761,7 @@
   global.WAudio = {
     init, unlock, resume, setMuted, isMuted, getState, started: () => !!ctx,
     shot, allyShot, overheat, reload, click, confirmTone, testSound, htmlPing, whisper: htmlPing, whistle, explode, tankCannon, planePass, nukeBoom,
+    navalBoom, navalWhistle,
     waveHorn, alarm, hurt, victory, defeat, killTick, startAmbient, distantBoom, distantBurst,
     _forceHtml: function (on) { forceHtml = !!on; return forceHtml; }
   };
