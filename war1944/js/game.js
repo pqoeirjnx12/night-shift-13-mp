@@ -677,7 +677,9 @@
 
   // ───────────────────────── game state ─────────────────────────
   let state = 'title';          // title | playing | paused | victory | gameover
-  let gameSpeed = 1;            // v4.2: 게임 배속 (1× / 2× / 3×) — 시뮬레이션 시간에만 곱한다
+  const SPEED_STEPS = [1, 2, 3, 5, 10];  // v4.2.1: 배속 5단계 (1×/2×/3×/5×/10×)
+  const SIM_MAX_STEP = 0.05, SIM_MAX_SUBSTEPS = 16, SIM_MAX_ADVANCE = SIM_MAX_STEP * SIM_MAX_SUBSTEPS;
+  let gameSpeed = 1;            // v4.2: 게임 배속 — 시뮬레이션 시간에만 곱한다
   let mode = 'fp';              // fp | cmd
   let infinite = false;
   let wsTime = 0, lastNow = performance.now();
@@ -705,7 +707,7 @@
   let recoilP = 0, recoilY = 0, gunKick = 0, trauma = 0;
   let shakeP = 0, shakeY = 0, shakeR = 0, shakePx = 0;
   let sceneDark = 0, sceneDarkT = 0, hemiFlash = 0, ashT = 0;
-  const nuke = { active: false, t: 0, phase: 0, gx: 0, gz: 0, dropped: false };
+  const nuke = { active: false, t: 0, phase: 0, gx: 0, gz: 0, dropped: false, aiSkipDrop: false, aiSkipEnd: false };
   // v4.1: 융단폭격 띠 조준 상태 — 중심(x,z)·방향(ux,uz)·길이(len)·폭(wid)
   // stage 0=없음, 2=띠 배치됨(무장 즉시 기본 띠 자동 배치 → 드래그로 방향·길이, 탭으로 중심 이동)
   const carpetAim = { active: false, stage: 0, sx: 0, sz: 0, x: 0, z: 0, ux: 0, uz: -1, len: CARPET_LEN_DEF, wid: CARPET_WID_DEF, dragging: false };
@@ -716,7 +718,7 @@
     thinkT: 0.8, rtsT: 0.6, burstT: 0, restT: 0, bursting: true, hot: null, hotT: 0,
     lastSupportT: -99, lastBuildT: -99, lastRtsTry: -99, lastRtsAt: -99, lastNukeTryT: -99,
     lastAction: '', lastActionAt: -99,
-    stats: { supportUses: 0, buildUses: 0, rtsOrders: 0, nukeUses: 0, burstVolleys: 0 }
+    stats: { supportUses: 0, buildUses: 0, rtsOrders: 0, nukeUses: 0, burstVolleys: 0, nukeSkips: 0 }
   };
   const tanks = [];
   let planes = [];
@@ -797,28 +799,38 @@
     el.btnSound.textContent = ic; el.tSound.textContent = ic;
   }
 
-  // ───────────────────────── v4.2: 게임 배속 (1×/2×/3×) ─────────────────────────
+  // ───────────────────────── v4.2.1: 게임 배속 (1×/2×/3×/5×/10×) ─────────────────────────
   function updateSpeedUI() {
     if (!el.btnSpeed) return;
     el.btnSpeed.textContent = gameSpeed + '×';
     el.btnSpeed.classList.toggle('spd2', gameSpeed === 2);
     el.btnSpeed.classList.toggle('spd3', gameSpeed === 3);
+    el.btnSpeed.classList.toggle('spd5', gameSpeed === 5);
+    el.btnSpeed.classList.toggle('spd10', gameSpeed === 10);
     el.btnSpeed.setAttribute('aria-pressed', gameSpeed > 1 ? 'true' : 'false');
-    el.btnSpeed.setAttribute('aria-label', '게임 배속 ' + gameSpeed + '배 (탭하여 순환)');
+    el.btnSpeed.setAttribute('aria-label', '게임 배속 ' + gameSpeed + '배 (탭하여 순환: 1·2·3·5·10배)');
+    el.btnSpeed.title = '게임 배속 ' + SPEED_STEPS.join('×→') + '× (T)';
     document.body.dataset.speed = String(gameSpeed);
   }
   function setGameSpeed(n, silent) {
-    gameSpeed = clamp(Math.round(n), 1, 3);
+    const want = clamp(Math.round(n), 1, 10);
+    let best = SPEED_STEPS[0];
+    for (let i = 0; i < SPEED_STEPS.length; i++) if (Math.abs(SPEED_STEPS[i] - want) < Math.abs(best - want)) best = SPEED_STEPS[i];
+    gameSpeed = best;
     updateSpeedUI();
     if (!silent && state === 'playing') {
       A.click();
-      toast(gameSpeed === 1 ? '⏩ 배속 1× — 보통 속도' : '⏩ 배속 ' + gameSpeed + '× — 전투·이동·쿨다운·과열·지원 ' + gameSpeed + '배속');
+      const msg = gameSpeed === 1 ? '⏩ 배속 1× — 보통 속도'
+        : gameSpeed === 10 ? '⏩ 배속 10× — 최고 속도! 전투·이동·쿨다운·과열·지원 10배속'
+        : '⏩ 배속 ' + gameSpeed + '× — 전투·이동·쿨다운·과열·지원 ' + gameSpeed + '배속';
+      toast(msg);
     }
   }
   function toggleGameSpeed() {
     if (state !== 'playing' || nuke.active) return;
     ensureAudio();
-    setGameSpeed(gameSpeed >= 3 ? 1 : gameSpeed + 1);
+    const i = SPEED_STEPS.indexOf(gameSpeed);
+    setGameSpeed(SPEED_STEPS[(i + 1) % SPEED_STEPS.length]);
   }
 
   // ───────────────────────── v3: 자동사격 · AI 플레이 토글 ─────────────────────────
@@ -2277,7 +2289,7 @@
     game.nukeUses = (game.nukeUses || 0) + 1;
     game.nukeUsed = true; game.nukeUnlocked = false; game.gauge = 0;
     game.armed = null; carpetAim.active = false; carpetAim.stage = 0; carpetAim.dragging = false; updateArmUI();
-    nuke.active = true; nuke.t = 0; nuke.phase = 0; nuke.gx = gx; nuke.gz = gz; nuke.dropped = false;
+    nuke.active = true; nuke.t = 0; nuke.phase = 0; nuke.gx = gx; nuke.gz = gz; nuke.dropped = false; nuke.aiSkipDrop = false; nuke.aiSkipEnd = false;
     game.firing = false;
     if (guidonMesh) guidonMesh.visible = false;
     if (mode !== 'fp') setMode('fp', 0.3);
@@ -2357,7 +2369,7 @@
   }
 
   function endNuke() {
-    nuke.active = false; nuke.phase = 0; nuke.t = 0; nuke.dropped = false;
+    nuke.active = false; nuke.phase = 0; nuke.t = 0; nuke.dropped = false; nuke.aiSkipDrop = false; nuke.aiSkipEnd = false;
     document.body.classList.remove('cine', 'nukefx');
     if (guidonMesh) guidonMesh.visible = true;
     beginCamMix(1.4);
@@ -2393,6 +2405,11 @@
           A.navalWhistle();
         }
       }
+      // v4.2.1: AI 자동 플레이 — 핵 낙하 연출이 길어 끊기지 않게, 투하 0.8초 뒤 자동으로 착탄 단계로 건너뛴다
+      if (aiPlayOn && nuke.dropped && !nuke.aiSkipDrop && nuke.t >= NUKE_T_DROP + 0.8) {
+        nuke.aiSkipDrop = true;
+        nuke.t = NUKE_T_BLAST;
+      }
       if (nuke.t >= NUKE_T_BLAST) nukeBlast();
     } else {
       const bt = nuke.t - nuke.blastT;
@@ -2404,6 +2421,15 @@
           const cx = camera.position.x + rand(-40, 40), cz = camera.position.z - rand(5, 60);
           smokeP.spawn({ x: cx, y: rand(14, 30), z: cz, vx: rand(-0.5, 0.9), vy: rand(-2.2, -1.2), vz: rand(-0.4, 0.4), life: rand(5, 8), s0: 0.16, s1: 0.12, c0: [0.8, 0.77, 0.7], c1: [0.62, 0.58, 0.52], a0: 0.85, grav: 0, drag: 0.999, fin: 1 });
         }
+      }
+      // v4.2.1: AI 자동 플레이 — 착탄 후 버섯구름 연출 1.5초만 보고 자동으로 '건너뛰기'해 전투를 이어 간다
+      // (착탄 피해·게이지 0%·반복 투하 규칙은 nukeBlast/startNuke에서 이미 처리된 그대로 유지)
+      if (aiPlayOn && bt >= 1.5 && !nuke.aiSkipEnd) {
+        nuke.aiSkipEnd = true;
+        aiState.stats.nukeSkips = (aiState.stats.nukeSkips || 0) + 1;
+        aiState.lastAction = '☢ 핵폭발 연출 자동 건너뛰기'; aiState.lastActionAt = game.time;
+        skipNuke();
+        return;
       }
       if (nuke.t >= NUKE_T_END) endNuke();
     }
@@ -3474,7 +3500,7 @@
     aiState.thinkT = 0.8; aiState.rtsT = 0.6; aiState.burstT = 0; aiState.restT = 0; aiState.bursting = true; aiState.hot = null; aiState.hotT = 0;
     aiState.lastSupportT = -99; aiState.lastBuildT = -99; aiState.lastRtsTry = -99; aiState.lastRtsAt = -99; aiState.lastNukeTryT = -99;
     aiState.lastAction = ''; aiState.lastActionAt = -99;
-    aiState.stats = { supportUses: 0, buildUses: 0, rtsOrders: 0, nukeUses: 0, burstVolleys: 0 };
+    aiState.stats = { supportUses: 0, buildUses: 0, rtsOrders: 0, nukeUses: 0, burstVolleys: 0, nukeSkips: 0 };
     game.carpetLast = null;
     sceneDark = 0; sceneDarkT = 0; hemiFlash = 0; ashT = 0;
     cmd.px = 0; cmd.pz = -14; cmd.zoom = 1; cmd.hover = null; cmd.touched = false;
@@ -4077,11 +4103,14 @@
           if (mv) { cmd.px = clamp(cmd.px, -210, 210); cmd.pz = clamp(cmd.pz, -260, 82); cmd.touched = true; }
         }
       }
-      // v4.2: 배속 — 시뮬레이션을 최대 0.05초 고정 서브스텝으로 gameSpeed번 나누어 돌려 물리·탄도·과열 안정성 유지
-      const steps = Math.max(1, Math.round(gameSpeed));
+      // v4.2.1: 배속 — 이번 프레임의 시뮬레이션 시간 = dtReal × gameSpeed.
+      // 어떤 배속에서도 서브스텝은 최대 0.05초(고정 상한)로 쪼개 물리·탄도·과열이 터지지 않게 하고,
+      // 최대 16서브스텝(0.8초)까지만 진행해 프레임 드랍 후 한꺼번에 폭주하지 않게 한다.
+      const simAdvance = Math.min(dtReal * gameSpeed, SIM_MAX_ADVANCE);
+      const steps = Math.max(1, Math.min(SIM_MAX_SUBSTEPS, Math.ceil(simAdvance / SIM_MAX_STEP)));
+      const sdt = simAdvance / steps;
       for (let si = 0; si < steps; si++) {
         if (state !== 'playing') break;
-        const sdt = dt;
         game.time += sdt;
         if (game.carpetT > 0) game.carpetT = Math.max(0, game.carpetT - sdt);
         if (game.navalCd > 0) game.navalCd = Math.max(0, game.navalCd - sdt);
@@ -4253,7 +4282,8 @@
         form: { cols: FORM_COLS, rows: FORM_ROWS, blk: FORM_BLK, sx: FORM_SX, sr: FORM_SR, lanes: FORM_LANES, baseR: FORM_BASE_R },
         qcaps: QCFG.map(function (q) { return q.cap; }), activeCap: activeCap,
         maxEnemies: TYPE_KEYS.reduce(function (s, k) { return s + TYPES[k].cap; }, 0),
-        nuke: { tDrop: NUKE_T_DROP, tBlast: NUKE_T_BLAST, tEnd: NUKE_T_END, fall: NUKE_FALL, oldFall: NUKE_OLD_FALL, oldBlast: 4.1, oldEnd: 4.1 + 9.2 }
+        nuke: { tDrop: NUKE_T_DROP, tBlast: NUKE_T_BLAST, tEnd: NUKE_T_END, fall: NUKE_FALL, oldFall: NUKE_OLD_FALL, oldBlast: 4.1, oldEnd: 4.1 + 9.2 },
+        speed: { steps: SPEED_STEPS.slice(), maxSubstep: SIM_MAX_STEP, maxSubsteps: SIM_MAX_SUBSTEPS, maxAdvance: SIM_MAX_ADVANCE, aiNukeSkipDrop: 0.8, aiNukeSkipAfterBlast: 1.5 }
       };
     },
     get carpet() { return carpetAim; },

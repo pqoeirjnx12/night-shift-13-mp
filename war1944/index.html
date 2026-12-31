@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>1944 · 통곡의 전선 — 방어전</title>
-<link rel="stylesheet" href="css/game.css?v=20270101v42">
+<link rel="stylesheet" href="css/game.css?v=20270101v421">
 </head>
 <body data-mode="fp" data-zoom="0">
 <div id="app">
@@ -64,7 +64,7 @@
       <div class="ht"><span data-short="☢">핵</span><div class="bar nk"><i id="h-nuke"></i></div><b id="h-nuke-n">0%</b></div>
       <div class="ht-btns">
         <div id="ai-badge" class="hidden" aria-live="polite"><i></i>AI 지휘 중</div>
-        <button id="btn-speed" class="ib" aria-label="게임 배속 1배 (탭하여 순환)" aria-pressed="false" title="게임 배속 1×→2×→3× (T)">1×</button>
+        <button id="btn-speed" class="ib" aria-label="게임 배속 1배 (탭하여 순환)" aria-pressed="false" title="게임 배속 1×→2×→3×→5×→10× (T)">1×</button>
         <button id="btn-sound" class="ib" aria-label="소리" title="소리 켜기/끄기 · 길게 누르면 확인음">🔊</button>
         <button id="btn-pause" class="ib" aria-label="일시정지">⏸</button>
       </div>
@@ -162,11 +162,11 @@
     <div id="howto" class="hidden">
       <h3>조작 방법</h3>
       <p><b>PC</b> — 마우스 위치로 기관총 조준 · <b>좌클릭(누르고 있기)</b> 또는 <kbd>Space</kbd> 연사 · <kbd>1</kbd>·<kbd>2</kbd>·<kbd>3</kbd> 화기 전환(M1919A4 · MG 42 · M2 .50) · <kbd>4</kbd> 핵폭격 · <kbd>5</kbd> 함포 · <kbd>T</kbd> 배속 · <kbd>V</kbd> 지휘 전환 · <kbd>R</kbd> 재장전 · <kbd>P</kbd> 일시정지 · <kbd>F</kbd> 자동사격 · <kbd>G</kbd> AI 플레이 · (지휘 뷰에서는 <kbd>1</kbd>~<kbd>5</kbd>가 지원화력)</p>
-      <p><b>배속 (상단 1× 버튼 · <kbd>T</kbd>)</b> — 1× → 2× → 3×로 순환합니다. 전투·적 이동·탄도·쿨다운·과열·지원 화력·웨이브가 같은 배율로 빨라지고, 조준·카메라·UI 반응은 실시간 그대로입니다. 2×·3×는 버튼이 주황·적색으로 강조됩니다.</p>
+      <p><b>배속 (상단 1× 버튼 · <kbd>T</kbd>)</b> — 1× → 2× → 3× → 5× → 10×로 순환합니다. 전투·적 이동·탄도·쿨다운·과열·지원 화력·웨이브가 같은 배율로 빨라지고, 조준·카메라·UI 반응은 실시간 그대로입니다. 2×·3×·5×·10×는 버튼이 주황·적색·보라·금색으로 강조됩니다. 5×·10×에서도 시뮬레이션은 최대 0.05초 서브스텝으로 쪼개 계산해 물리·탄도가 깨지지 않습니다.</p>
       <p><b>핵폭격</b> — B-29가 폭심지 상공 118m에서 핵폭탄을 투하하면 약 4.9초에 걸쳐 느리게 낙하하며 하강 휘슬이 울립니다. 100% 게이지를 다시 채우면 몇 번이고 반복 투하할 수 있고, 투하 후에도 전투는 그대로 이어집니다.</p>
       <p><b>화기 3종 (하단 화기 바 또는 키 1·2·3)</b> — <b>M1919A4</b>는 안정적인 기본 중기관총(탄띠 250발 · 3명 관통). <b>MG 42</b>는 '히틀러의 전기톱'으로 초고속 연사(20발/초 ≈ 분당 1,200발 · 탄띠 380발 · 4명 관통 · 화끈한 총구 화염과 예광탄). <b>M2 .50 브라우닝</b>은 묵직한 대구경(탄띠 180발 · 6명 관통 · 기병·장수 원샷~투샷 · 저음 쿵쿵 사격음). 과열까지 연속 사격은 M1919 약 15초 · MG 42 약 13초 · M2 약 18초이며 짧게만 쉬어도 빠르게 식습니다.</p>
       <p><b>자동사격 (🎯 자동사격 · <kbd>F</kbd>)</b> — 켜면 조준선 근처·시야 안의 적을 포착해 스스로 조준·연사합니다. 과열 85%에 닿으면 잠깐 멈춰 식히고 다시 쏘며, 탄이 떨어지면 알아서 재장전합니다. 직접 드래그·마우스로 조준하면 그 방향을 우선하며 조준점 근처의 적만 자동으로 쏩니다. 끄면 기존 수동 사격과 똑같습니다.</p>
-      <p><b>AI 플레이 (🤖 AI 플레이 · <kbd>G</kbd>)</b> — 켜면 AI가 사수 대신 싸웁니다. 위협도 순으로 적을 조준·점사하고, 지원 포인트가 모이면 포격·함포·전차·융단폭격·핵폭격과 증원을 판단해 쓰며, 3~5초마다 아군 분대와 전차에 집중 공격·방어 진지 명령을 내립니다. 켜 둔 채로 🎯 지휘 버튼으로 구경만 해도 되고, 한 번 더 누르면 즉시 내 조작으로 돌아옵니다.</p>
+      <p><b>AI 플레이 (🤖 AI 플레이 · <kbd>G</kbd>)</b> — 켜면 AI가 사수 대신 싸웁니다. 위협도 순으로 적을 조준·점사하고, 지원 포인트가 모이면 포격·함포·전차·융단폭격·핵폭격과 증원을 판단해 쓰며, 3~5초마다 아군 분대와 전차에 집중 공격·방어 진지 명령을 내립니다. AI 모드에서 핵폭격을 떨구면 낙하·버섯구름 연출은 잠깐만 보여 주고 <b>'건너뛰기'를 자동으로 눌러</b> 끊김 없이 전투를 이어 갑니다. 켜 둔 채로 🎯 지휘 버튼으로 구경만 해도 되고, 한 번 더 누르면 즉시 내 조작으로 돌아옵니다.</p>
       <p><b>소리가 안 들릴 때</b> — 🔊 버튼을 <b>길게 누르면</b> 확인음이 재생되고 오디오 상태를 알려 줍니다. 소리를 껐다 켜거나 기기 음량·무음 모드를 확인해 주세요.</p>
       <p><b>조준경</b> — <kbd>Z</kbd> 단계 전환(1×→2.5×→4×), <kbd>Shift</kbd> 누르고 있는 동안 확대, <b>우클릭</b> 전환 또는 화면의 🔭 버튼. 확대 중에는 조준이 자동으로 정밀해집니다.</p>
       <p><b>모바일</b> — 화면 드래그로 조준 · <b>FIRE</b> 누르고 연사 · 🔭 버튼으로 조준경 · 🎯 <b>지휘</b> 버튼으로 전술지도</p>
@@ -188,8 +188,8 @@
   </div>
 </div>
 <script src="js/vendor/three.min.js"></script>
-<script src="js/models.js?v=20270101v42"></script>
-<script src="js/audio.js?v=20270101v42"></script>
-<script src="js/game.js?v=20270101v42"></script>
+<script src="js/models.js?v=20270101v421"></script>
+<script src="js/audio.js?v=20270101v421"></script>
+<script src="js/game.js?v=20270101v421"></script>
 </body>
 </html>
