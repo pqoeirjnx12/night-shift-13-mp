@@ -497,7 +497,108 @@
     const muzzle = new THREE.Object3D();
     muzzle.position.set(0, 0.09, -1.25);
     g.add(muzzle);
-    return { group: g, muzzle: muzzle };
+    return { group: g, muzzle: muzzle, kind: 'm1919' };
+  }
+
+  // ── v4.2: 병합 파츠용 스트럿(두 점을 잇는 원기둥) · 단일 버텍스컬러 메시 ──
+  function bar(x0, y0, z0, x1, y1, z1, r, col, seg) {
+    const ax = x1 - x0, ay = y1 - y0, az = z1 - z0;
+    const len = Math.sqrt(ax * ax + ay * ay + az * az) || 0.001;
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(ax / len, ay / len, az / len));
+    const m = new THREE.Matrix4().compose(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), q, new THREE.Vector3(1, 1, 1));
+    return { g: new THREE.CylinderGeometry(r, r, len, seg || 6), m: m, c: col };
+  }
+  function gunMesh(parts) {
+    const mesh = new THREE.Mesh(mergeParts(parts), new THREE.MeshLambertMaterial({ vertexColors: true, fog: false }));
+    const g = new THREE.Group(); g.add(mesh);
+    return g;
+  }
+
+  // ── v4.2: MG 42 — 구멍 뚫린 사각형 냉각 재킷 · 소염기 · 넓은 양각대 · 나무 개머리판 ──
+  function buildMG42() {
+    const S = 0x2b2e2a, S2 = 0x3c403a, DK = 0x070807, WD = 0x3e2d1e, OL = 0x475033, BLT = 0x8f7a3a;
+    const p = [];
+    // 넓은 양각대 + 후방 지지대(마운트)
+    p.push(bar(0.05, 0.0, -0.62, 0.52, -0.82, -0.98, 0.024, S));
+    p.push(bar(-0.05, 0.0, -0.62, -0.52, -0.82, -0.98, 0.024, S));
+    p.push(bar(0, -0.03, 0.30, 0, -0.9, 0.58, 0.024, S));
+    p.push(bx(0.19, 0.06, 0.24, 0, -0.01, 0.1, S2));
+    // 리시버 + 덮개
+    p.push(bx(0.12, 0.13, 0.48, 0, 0.09, 0.16, S));
+    p.push(bx(0.105, 0.045, 0.36, 0, 0.17, 0.12, S2));
+    // 권총 손잡이 + 개머리판
+    p.push(bx(0.05, 0.15, 0.07, 0, -0.02, 0.42, WD));
+    p.push(bx(0.075, 0.13, 0.34, 0, 0.08, 0.66, WD));
+    // 구멍 뚫린 사각형 냉각 재킷(양옆 3줄 × 8개 + 윗면 2줄 × 8개)
+    p.push(bx(0.115, 0.115, 0.54, 0, 0.09, -0.36, S2));
+    for (let side = -1; side <= 1; side += 2) {
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 8; c++) {
+          p.push(bx(0.014, 0.021, 0.032, side * 0.0575, 0.062 + r * 0.028, -0.585 + c * 0.065, DK));
+        }
+      }
+    }
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 8; c++) p.push(bx(0.022, 0.014, 0.032, -0.026 + r * 0.052, 0.1475, -0.585 + c * 0.065, DK));
+    }
+    // 총신 + 소염기(양옆 슬롯)
+    p.push(cy(0.022, 0.024, 0.5, 8, 0, 0.09, -0.88, 0x222421, Math.PI / 2, 0, 0));
+    p.push(cy(0.048, 0.042, 0.16, 8, 0, 0.09, -1.17, 0x343831, Math.PI / 2, 0, 0));
+    p.push(bx(0.104, 0.018, 0.034, 0, 0.09, -1.13, DK));
+    p.push(bx(0.104, 0.018, 0.034, 0, 0.09, -1.19, DK));
+    p.push(cn(0.05, 0.1, 8, 0, 0.09, -1.29, 0x2b2e2a, -Math.PI / 2, 0, 0));
+    // 가늠자 · 가늠쇠
+    p.push(bx(0.016, 0.08, 0.02, 0, 0.19, -0.86, S));
+    p.push(bx(0.07, 0.05, 0.02, 0, 0.19, 0.30, S));
+    // 급탄구 + 탄띠 + 탄약통
+    p.push(bx(0.22, 0.19, 0.30, 0.22, -0.04, 0.14, OL));
+    p.push(bx(0.06, 0.035, 0.30, 0.11, 0.105, 0.06, BLT, 0, 0.45, 0));
+    p.push(bx(0.05, 0.02, 0.2, 0.05, 0.152, 0.16, BLT));
+    const g = gunMesh(p);
+    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.09, -1.36); g.add(muzzle);
+    return { group: g, muzzle: muzzle, kind: 'mg42' };
+  }
+
+  // ── v4.2: M2 .50 브라우닝 — 굵고 긴 총신 · 대형 손잡이(스페이드 그립) · 냉각 구멍 재킷 · 중삼각대 ──
+  function buildM2() {
+    const S = 0x242624, S2 = 0x363a34, DK = 0x080908, WD = 0x3e2d1e, OL = 0x4a5334, BLT = 0x9a8340;
+    const p = [];
+    // 묵직한 삼각대(양옆 넓게 + 후방)
+    p.push(bar(0.0, -0.03, 0.16, 0.6, -0.82, -0.42, 0.034, S));
+    p.push(bar(0.0, -0.03, 0.16, -0.6, -0.82, -0.42, 0.034, S));
+    p.push(bar(0.0, -0.03, 0.22, 0.0, -0.9, 0.64, 0.034, S));
+    p.push(bx(0.26, 0.085, 0.3, 0, -0.01, 0.08, S2));
+    // 대형 리시버 + 덮개 + 급탄 덮개
+    p.push(bx(0.16, 0.16, 0.62, 0, 0.10, 0.16, S));
+    p.push(bx(0.145, 0.05, 0.48, 0, 0.205, 0.1, S2));
+    p.push(bx(0.06, 0.06, 0.2, 0, 0.245, 0.0, S));
+    // 냉각 구멍 재킷(원통 + 양옆 2줄 × 8 + 윗면 8)
+    p.push(cy(0.068, 0.068, 0.66, 10, 0, 0.10, -0.5, S2, Math.PI / 2, 0, 0));
+    for (let side = -1; side <= 1; side += 2) {
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 8; c++) {
+          p.push(bx(0.016, 0.028, 0.038, side * 0.064, 0.078 + r * 0.048, -0.76 + c * 0.072, DK));
+        }
+      }
+    }
+    for (let c = 0; c < 8; c++) p.push(bx(0.032, 0.016, 0.038, 0, 0.168, -0.76 + c * 0.072, DK));
+    // 굵고 긴 총신 + 포구 + 소염기
+    p.push(cy(0.036, 0.04, 0.78, 8, 0, 0.10, -1.2, 0x1e201e, Math.PI / 2, 0, 0));
+    p.push(cy(0.052, 0.048, 0.14, 8, 0, 0.10, -1.56, S2, Math.PI / 2, 0, 0));
+    p.push(cn(0.056, 0.2, 8, 0, 0.10, -1.7, S, -Math.PI / 2, 0, 0));
+    // 가늠자 · 가늠쇠
+    p.push(bx(0.02, 0.1, 0.025, 0, 0.22, -1.0, S));
+    p.push(bx(0.09, 0.06, 0.025, 0, 0.22, 0.36, S));
+    // 대형 스페이드 그립(양손 손잡이)
+    p.push(bx(0.30, 0.05, 0.06, 0, 0.17, 0.55, S2));
+    p.push(bx(0.055, 0.2, 0.075, -0.12, 0.06, 0.55, WD));
+    p.push(bx(0.055, 0.2, 0.075, 0.12, 0.06, 0.55, WD));
+    // 탄띠 + 대형 탄약통
+    p.push(bx(0.24, 0.24, 0.34, 0.25, -0.05, 0.14, OL));
+    p.push(bx(0.07, 0.04, 0.32, 0.12, 0.10, 0.03, BLT, 0, 0.5, 0));
+    const g = gunMesh(p);
+    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.10, -1.82); g.add(muzzle);
+    return { group: g, muzzle: muzzle, kind: 'm2' };
   }
 
   // ───────────────────────── FX POOLS ─────────────────────────
@@ -759,7 +860,7 @@
     mkCanvas, lcg, mat, mergeParts,
     texSoft, texSmoke, texFlash, texFire, texFlag, texGround, texSky,
     geoUnit, geoAlly, geoBag, geoWire, geoHedge, geoTree, geoHouse, geoWreck,
-    buildTank, buildPlane, buildMG,
+    buildTank, buildPlane, buildMG, buildMG42, buildM2,
     PPool, SpritePool, TracerPool, RingPool, CasingPool,
     COLORS: C
   };

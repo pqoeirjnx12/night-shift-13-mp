@@ -24,10 +24,42 @@
   const SPAWN_R0 = 195, SPAWN_R1 = 230;   // v4.1: 지평선 쪽으로 대폭 후퇴(기존 140~170 → 195~230m)
   const FINAL_WAVE = 8;
   const AMMO_MAX = 250;
-  const NUKE_T_DROP = 1.5, NUKE_T_BLAST = 4.1, NUKE_T_END = 4.1 + 9.2;
+  // v4.2: 핵 낙하 완화 — 투하→착탄 낙하 2.6초 → 4.9초(약 1.88배 느리고 묵직), 버섯구름 여운 9.2 → 9.6초
+  const NUKE_T_DROP = 1.5, NUKE_FALL = 4.9, NUKE_T_BLAST = NUKE_T_DROP + NUKE_FALL, NUKE_T_END = NUKE_T_BLAST + 9.6;
+  const NUKE_OLD_FALL = 2.6;
   // v4: 중기관총 관통(일렬 종대 관통) — 한 발이 최대 3명까지 꿰뚫는다(창병은 관통되는 세 명 모두 한 발에 쓰러짐)
   const MG_DMG = 38, MG_RATE = 9.5, MG_PIERCE = 3;
   const MG_FALLOFF = [1, 0.9, 0.8];
+  // v4.2: 화기 3종 — M1919A4(기본) · MG 42(히틀러의 전기톱) · M2 .50 브라우닝(대구경)
+  // 과열 완화: 열 상승을 기존(1.55/발 · 14.7/s)의 30~50% 수준으로 낮춰 연속 사격 M1919 ≈14.8초 · MG 42 ≈12.8초 · M2 ≈17.9초,
+  // 냉각은 2~2.6배 빠르게(55~60/s · 과열 시 46~50/s) 하고 과열 복구선도 20% 수준으로 낮춰 짧은 쉼이면 바로 식는다.
+  const WEAPON_ORDER = ['m1919', 'mg42', 'm2'];
+  const WEAPONS = {
+    m1919: {
+      id: 'm1919', key: 1, name: 'M1919', full: 'M1919A4 중기관총', tag: '기본 · 안정 밸런스',
+      dmg: MG_DMG, rate: MG_RATE, pierce: MG_PIERCE, falloff: MG_FALLOFF,
+      ammoMax: AMMO_MAX, reloadT: 1.5, heatPerShot: 0.71, coolRate: 55, overheatCoolRate: 46, resumeHeat: 20,
+      audio: 'shot', tracerSpeed: 330, tracerLen: 12, tracerThick: 0.085,
+      flashS0: [0.65, 1.0], flashS1: [0.85, 1.25], flashDur: 0.055,
+      recoilP: 0.0012, recoilPY: 0.0012, recoilY: 0.0034, kick: 1, swapT: 0.4
+    },
+    mg42: {
+      id: 'mg42', key: 2, name: 'MG 42', full: 'MG 42 기관총', tag: '전기톱 · 초고속 연사',
+      dmg: 32, rate: 20, pierce: 4, falloff: [1, 0.9, 0.8, 0.7],
+      ammoMax: 380, reloadT: 1.9, heatPerShot: 0.39, coolRate: 60, overheatCoolRate: 50, resumeHeat: 20,
+      audio: 'mg42Fire', tracerSpeed: 380, tracerLen: 17, tracerThick: 0.075,
+      flashS0: [0.85, 1.25], flashS1: [1.1, 1.65], flashDur: 0.05,
+      recoilP: 0.0011, recoilPY: 0.0018, recoilY: 0.0048, kick: 0.9, swapT: 0.4
+    },
+    m2: {
+      id: 'm2', key: 3, name: 'M2 .50', full: 'M2 .50 브라우닝', tag: '대구경 · 6명 관통',
+      dmg: 420, rate: 8, pierce: 6, falloff: [1, 0.94, 0.88, 0.82, 0.76, 0.7],
+      ammoMax: 180, reloadT: 2.3, heatPerShot: 0.70, coolRate: 54, overheatCoolRate: 48, resumeHeat: 18,
+      audio: 'm2Fire', tracerSpeed: 400, tracerLen: 19, tracerThick: 0.14,
+      flashS0: [1.25, 1.7], flashS1: [1.7, 2.4], flashDur: 0.08,
+      recoilP: 0.0038, recoilPY: 0.0016, recoilY: 0.0072, kick: 1.9, swapT: 0.45
+    }
+  };
   // v4 밸런스: 최대 아군 상한 — 보병 18명(시작 6명) · 전차 2대(시작 0대)
   const MAX_INFANTRY = 18, MAX_TANKS = 2;
   // v4.1: 융단폭격 띠(직사각형) 범위 상수 — 원-드래그로 방향·길이(25~130m), 폭은 큰 버튼 3개(14/26/40m)만
@@ -46,7 +78,8 @@
   // v4: 함포 사격(전함 16인치 일제사격)
   const NAVAL_SHELLS = 6, NAVAL_KILL_R = 16.5, NAVAL_HURT_R = 26, NAVAL_CD = 10;
   // v3/v4: 자동사격 · AI 자동 플레이 — v4: 초고속 스냅 조준(2.5~3배) · 과열 정지선 94% → 52% 냉각
-  const AUTO_HEAT_CAP = 94, AUTO_HEAT_RESUME = 52;
+  // v4.2: 자동사격 · AI 과열 컷선 상향(94/52 → 97/60) — 오래 쓸어버린 뒤 짧게 식힌다
+  const AUTO_HEAT_CAP = 97, AUTO_HEAT_RESUME = 60;
   const AI_TURN_Y = 7.2, AI_TURN_P = 5.4, AF_TURN_Y = 8.8, AF_TURN_P = 6.6;
 
   // 조준경 배율 단계 (1× → 2.5× → 4×)
@@ -67,10 +100,12 @@
     tank: { cost: 140, name: '전차 T-34', n: 1, label: '전차' }
   };
   // 아군 병과 (v4 밸런스: 연사·데미지 ≈ 50% 수준 — 엄호·보조 전력, 플레이어 MG·지원화력이 캐리)
+  // v4.2: 아군 화력 +25~35% 상향 — 소총수 8→10.5(+31%) · 중기관총 6.5→8.5(+31%) · 박격포 34→44(+29%, 탄착 42→55/+31%) · T-34 75→98(+31%)
+  const MORTAR_DMG = 55, TANK_DMG = 98;
   const ALLY_TYPES = {
-    rifle: { cap: 54, hp: 100, sp: 4.2, rad: 0.44, hitH: 1.9, range: 58, rate: 0.72, dmg: 8, acc: 0.6, glyph: 'R', col: '#6fd0ff' },
-    mg: { cap: 18, hp: 150, sp: 3.0, rad: 0.52, hitH: 1.8, range: 82, rate: 3.8, dmg: 6.5, acc: 0.72, glyph: 'MG', col: '#ffb04a' },
-    mortar: { cap: 14, hp: 95, sp: 2.6, rad: 0.56, hitH: 1.6, range: 150, minR: 26, rate: 0.16, dmg: 34, acc: 0.9, glyph: 'M', col: '#d59bff' }
+    rifle: { cap: 54, hp: 100, sp: 4.2, rad: 0.44, hitH: 1.9, range: 58, rate: 0.72, dmg: 10.5, acc: 0.6, glyph: 'R', col: '#6fd0ff' },
+    mg: { cap: 18, hp: 150, sp: 3.0, rad: 0.52, hitH: 1.8, range: 82, rate: 3.8, dmg: 8.5, acc: 0.72, glyph: 'MG', col: '#ffb04a' },
+    mortar: { cap: 14, hp: 95, sp: 2.6, rad: 0.56, hitH: 1.6, range: 150, minR: 26, rate: 0.16, dmg: 44, acc: 0.9, glyph: 'M', col: '#d59bff' }
   };
   const ALLY_KEYS = ['rifle', 'mg', 'mortar'];
 
@@ -521,18 +556,35 @@
       s.m.position.set(x, y, z);
       if (k >= 1) {
         s.on = false; s.m.visible = false;
-        if (state === 'playing' && !nuke.active) blastAt(s.x1, s.z1, 3.4, 6.4, 42, 'arty');
+        if (state === 'playing' && !nuke.active) blastAt(s.x1, s.z1, 3.4, 6.4, MORTAR_DMG, 'arty');
       }
     }
   }
 
   // ───────────────────────── MG model ─────────────────────────
+  // v4.2: 화기 3종 3D 모델 — M1919A4(기본) · MG 42(구멍 뚫린 사각 재킷·소염기·넓은 양각대) · M2 .50(굵고 긴 총신·스페이드 그립)
   const mg = M.buildMG();
+  const gunModels = { m1919: mg, mg42: M.buildMG42(), m2: M.buildM2() };
+  let curWid = 'm1919';        // 현재 선택된 화기
+  let swapT = 0;               // 화기 교체 볼트 작동 잠금(초)
   const gunPivot = new THREE.Group();
   const GUN_X = 0.14, GUN_Y = HILL_H + 1.24, GUN_DZ = -0.52;
   gunPivot.position.set(GUN_X, GUN_Y, CZ + GUN_DZ);
-  gunPivot.add(mg.group);
+  for (let i = 0; i < WEAPON_ORDER.length; i++) {
+    const id = WEAPON_ORDER[i], gm = gunModels[id];
+    gm.group.visible = id === curWid;
+    gunPivot.add(gm.group);
+  }
   scene.add(gunPivot);
+  function curW() { return WEAPONS[curWid]; }
+  function curGun() { return gunModels[curWid]; }
+  function gunTris(gm) {
+    let n = 0;
+    gm.group.traverse(function (o) {
+      if (o.isMesh && o.geometry) { const g = o.geometry; n += g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0); }
+    });
+    return Math.round(n);
+  }
 
   // ───────────────────────── FX pools ─────────────────────────
   const softTex = M.texSoft(), smokeTex = M.texSmoke(), flashTex = M.texFlash(), fireTex = M.texFire();
@@ -625,6 +677,7 @@
 
   // ───────────────────────── game state ─────────────────────────
   let state = 'title';          // title | playing | paused | victory | gameover
+  let gameSpeed = 1;            // v4.2: 게임 배속 (1× / 2× / 3×) — 시뮬레이션 시간에만 곱한다
   let mode = 'fp';              // fp | cmd
   let infinite = false;
   let wsTime = 0, lastNow = performance.now();
@@ -637,6 +690,7 @@
     kills: 0, score: 0, time: 0, shots: 0, hits: 0, carpetT: 0, cdCarpet: 0,
     heat: 0, ammo: AMMO_MAX, overheated: false, reloading: false, reloadT: 0,
     firing: false, fireAcc: 0, armed: null,
+    shotsBy: { m1919: 0, mg42: 0, m2: 0 }, weaponSwaps: 0,
     // v2: 방어선 붕괴·아군·사수 HP
     breached: false, hp: 100, playerAlive: true, allyKills: 0, allyShots: 0,
     squadSeq: 0, alliesLost: 0, orderPing: null, playerDownT: 0
@@ -695,7 +749,7 @@
     scope: $('scope'), scopeMag: $('scope-mag'), fxHurt: $('fx-hurt'),
     btnFire: $('btn-fire'), btnView: $('btn-view'), btnViewTx: $('btn-view-tx'),
     btnZoom: $('btn-zoom'), btnZoomTx: $('btn-zoom-tx'),
-    btnSound: $('btn-sound'), btnPause: $('btn-pause'), tSound: $('t-sound'),
+    btnSound: $('btn-sound'), btnPause: $('btn-pause'), tSound: $('t-sound'), btnSpeed: $('btn-speed'),
     btnStart: $('btn-start'), btnHowto: $('btn-howto'), howto: $('howto'), tBest: $('t-best'),
     mTitle: $('m-title'), mSub: $('m-sub'), mStats: $('m-stats'), mBtns: $('m-btns'),
     fxFlash: $('fx-flash'), hudBottom: $('hud-bottom'),
@@ -706,6 +760,7 @@
     carpetPresets: $('carpet-presets'), carpetFire: $('carpet-fire'), carpetCancel: $('carpet-cancel')
   };
   const supBtns = Array.prototype.slice.call(document.querySelectorAll('.sup'));
+  const wpnBtns = Array.prototype.slice.call(document.querySelectorAll('#weapon-bar .wpn'));
 
   // ───────────────────────── sound / storage ─────────────────────────
   let ambientStarted = false, soundReady = false;
@@ -740,6 +795,30 @@
   function updateSoundIcons() {
     const ic = wantMuted ? '🔇' : '🔊';
     el.btnSound.textContent = ic; el.tSound.textContent = ic;
+  }
+
+  // ───────────────────────── v4.2: 게임 배속 (1×/2×/3×) ─────────────────────────
+  function updateSpeedUI() {
+    if (!el.btnSpeed) return;
+    el.btnSpeed.textContent = gameSpeed + '×';
+    el.btnSpeed.classList.toggle('spd2', gameSpeed === 2);
+    el.btnSpeed.classList.toggle('spd3', gameSpeed === 3);
+    el.btnSpeed.setAttribute('aria-pressed', gameSpeed > 1 ? 'true' : 'false');
+    el.btnSpeed.setAttribute('aria-label', '게임 배속 ' + gameSpeed + '배 (탭하여 순환)');
+    document.body.dataset.speed = String(gameSpeed);
+  }
+  function setGameSpeed(n, silent) {
+    gameSpeed = clamp(Math.round(n), 1, 3);
+    updateSpeedUI();
+    if (!silent && state === 'playing') {
+      A.click();
+      toast(gameSpeed === 1 ? '⏩ 배속 1× — 보통 속도' : '⏩ 배속 ' + gameSpeed + '× — 전투·이동·쿨다운·과열·지원 ' + gameSpeed + '배속');
+    }
+  }
+  function toggleGameSpeed() {
+    if (state !== 'playing' || nuke.active) return;
+    ensureAudio();
+    setGameSpeed(gameSpeed >= 3 ? 1 : gameSpeed + 1);
   }
 
   // ───────────────────────── v3: 자동사격 · AI 플레이 토글 ─────────────────────────
@@ -1825,16 +1904,46 @@
   }
 
   // ───────────────────────── MG ─────────────────────────
+  // v4.2: 화기 교체 (M1919A4 ↔ MG 42 ↔ M2 .50) — 3D 모델 교체 + 탄띠 교체 + 짧은 볼트 작동
+  function updateWeaponUI() {
+    for (let i = 0; i < wpnBtns.length; i++) {
+      const b = wpnBtns[i], on = b.dataset.w === curWid;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    document.body.dataset.weapon = curWid;
+  }
+  function setWeapon(id, force) {
+    if (!WEAPONS[id] || id === curWid) return false;
+    if (!force && (state !== 'playing' || nuke.active || !game.playerAlive)) return false;
+    curWid = id;
+    for (let i = 0; i < WEAPON_ORDER.length; i++) gunModels[WEAPON_ORDER[i]].group.visible = WEAPON_ORDER[i] === id;
+    const W = curW();
+    game.reloading = false; game.reloadT = 0;
+    game.ammo = W.ammoMax;
+    game.fireAcc = 0;
+    swapT = W.swapT;
+    autoState.heatHold = false;
+    game.weaponSwaps = (game.weaponSwaps || 0) + 1;
+    if (A.bolt) A.bolt(); else A.click();
+    if (state === 'playing') toast('🔫 ' + W.full + ' — ' + W.tag + ' · 탄띠 ' + W.ammoMax + '발');
+    updateWeaponUI();
+    return true;
+  }
   function startReload(manual) {
     if (game.reloading || nuke.active || state !== 'playing') return;
-    if (manual && game.ammo >= AMMO_MAX) return;
-    game.reloading = true; game.reloadT = 2.1;
+    const W = curW();
+    if (manual && game.ammo >= W.ammoMax) return;
+    game.reloading = true; game.reloadT = W.reloadT;
     A.reload();
-    toast('탄띠 교체 중… (2.1초)');
+    toast('탄띠 교체 중… (' + W.reloadT.toFixed(1) + '초)');
   }
 
   function shootOnce() {
+    const W = curW();
     game.ammo--; game.shots++;
+    if (!game.shotsBy) game.shotsBy = { m1919: 0, mg42: 0, m2: 0 };
+    game.shotsBy[curWid] = (game.shotsBy[curWid] || 0) + 1;
     // v4: 사격 방향은 카메라가 아니라 항상 거너의 조준각(aim.yaw/pitch)에서 나온다 — 지휘 뷰에서도 AI 자동 사격이 가능
     const cp0 = Math.cos(aim.pitch), sp0 = Math.sin(aim.pitch);
     const fwdX = -Math.sin(aim.yaw) * cp0, fwdY = sp0, fwdZ = -Math.cos(aim.yaw) * cp0;
@@ -1846,7 +1955,7 @@
     const zk = Math.max(1, zoom.cur);
     const sy = ((Math.random() - 0.5) * 0.0078) / zk, sp = ((Math.random() - 0.5) * 0.0068) / zk;
 
-    mg.muzzle.getWorldPosition(muzzleWorld);
+    curGun().muzzle.getWorldPosition(muzzleWorld);
     const ox = muzzleWorld.x, oy = muzzleWorld.y, oz = muzzleWorld.z;
     // converge at aim point 46m ahead of the gunner's eye (hill top)
     let dx = CX + fwdX * 46 - ox, dy = (HILL_H + EYE) + fwdY * 46 - oy, dz = CZ + fwdZ * 46 - oz;
@@ -1855,15 +1964,15 @@
     dx += fwdX * 0 + rx * sy + upx * sp; dy += upy * sp; dz += rz * sy + upz * sp;
     l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
 
-    const hits = raycastUnitsMulti(ox, oy, oz, dx, dy, dz, 420, MG_PIERCE);
+    const hits = raycastUnitsMulti(ox, oy, oz, dx, dy, dz, 420, W.pierce);
     let tEnd = 320;
     if (hits.length) {
       tEnd = hits[hits.length - 1].t; game.hits++;
       game.pierceHits = (game.pierceHits || 0) + hits.length;
-      // v4: 관통 — 밀집 종대를 꿰뚫어 최대 3명까지 연쇄 타격(뒤로 갈수록 약간 감소)
+      // v4.2: 화기별 관통·데미지 — M1919 3명 · MG 42 4명 · M2 .50 6명(뒤로 갈수록 화기별 폴오프)
       for (let k = 0; k < hits.length; k++) {
         const h = hits[k];
-        hurtUnit(h.u, h.ty, MG_DMG * MG_FALLOFF[k], dx, dz, ox + dx * h.t, oy + dy * h.t, oz + dz * h.t, 'mg');
+        hurtUnit(h.u, h.ty, W.dmg * (W.falloff[k] == null ? 0.6 : W.falloff[k]), dx, dz, ox + dx * h.t, oy + dy * h.t, oz + dz * h.t, 'mg');
       }
       const ret = el.reticle; ret.classList.remove('hit'); void ret.offsetWidth; ret.classList.add('hit');
       clearTimeout(retHitTO); retHitTO = setTimeout(() => ret.classList.remove('hit'), 150);
@@ -1871,29 +1980,41 @@
     } else if (dy < -0.005) {
       tEnd = Math.min(tEnd, groundHitT(ox, oy, oz, dx, dy, dz, tEnd));
     }
-    tracers.fire(ox, oy, oz, ox + dx * tEnd, oy + dy * tEnd, oz + dz * tEnd, 330, 12, 0.085);
-    flashS.spawn({ x: ox + dx * 0.25, y: oy + dy * 0.25, z: oz + dz * 0.25, s0: rand(0.65, 1.0), s1: rand(0.85, 1.25), c0: 0xffe6a0, c1: 0xff9a2a, dur: 0.055, a0: 1 });
+    tracers.fire(ox, oy, oz, ox + dx * tEnd, oy + dy * tEnd, oz + dz * tEnd, W.tracerSpeed, W.tracerLen, W.tracerThick);
+    // 총구 화염 — MG 42는 두 겹 번쩍, M2는 크고 진한 화구 + 연기
+    flashS.spawn({ x: ox + dx * 0.25, y: oy + dy * 0.25, z: oz + dz * 0.25, s0: rand(W.flashS0[0], W.flashS0[1]), s1: rand(W.flashS1[0], W.flashS1[1]), c0: 0xffe6a0, c1: W.id === 'm2' ? 0xff7a1e : 0xff9a2a, dur: W.flashDur, a0: 1 });
+    if (W.id === 'mg42') {
+      flashS.spawn({ x: ox + dx * 0.42, y: oy + dy * 0.42, z: oz + dz * 0.42, s0: rand(0.5, 0.9), s1: rand(1.05, 1.5), c0: 0xfff2c0, c1: 0xffb030, dur: 0.045, a0: 0.9 });
+    } else if (W.id === 'm2') {
+      flashS.spawn({ x: ox + dx * 0.35, y: oy + dy * 0.35, z: oz + dz * 0.35, s0: 1.2, s1: 2.8, c0: 0xfff4d0, c1: 0xff5a14, dur: 0.09, a0: 0.95 });
+      smokeP.spawn({ x: ox + dx * 0.5, y: oy + dy * 0.5, z: oz + dz * 0.5, vx: dx * 1.6 + rand(-0.4, 0.4), vy: rand(0.2, 0.8), vz: dz * 1.6 + rand(-0.4, 0.4), life: rand(0.5, 0.9), s0: 0.8, s1: 3.0, c0: [0.42, 0.4, 0.36], c1: [0.3, 0.29, 0.27], a0: 0.45, grav: -0.1, drag: 0.94, fin: 1 });
+    }
 
-    recoilP += 0.0012 + Math.random() * 0.0005; recoilY += (Math.random() - 0.5) * 0.0034;
-    gunKick = 1;
+    recoilP += W.recoilP + Math.random() * W.recoilPY; recoilY += (Math.random() - 0.5) * W.recoilY;
+    gunKick = W.kick;
     casings.spawn(ox + rx * 0.12, oy + 0.02, oz + 0.25, rx * rand(1.8, 2.8) + rand(-0.4, 0.4), rand(1.4, 2.4), rz * rand(1.8, 2.8) + rand(-0.3, 0.3));
-    game.heat += 1.55;
+    game.heat += W.heatPerShot;
     if (game.heat > 100) game.heat = 100;
-    A.shot();
+    // v4.2: 화기별 전용 사격음 — M1919 shot · MG 42 mg42Fire · M2 .50 m2Fire
+    if (W.audio === 'mg42Fire' && A.mg42Fire) A.mg42Fire();
+    else if (W.audio === 'm2Fire' && A.m2Fire) A.m2Fire();
+    else A.shot();
   }
 
   function updateMG(dt) {
     if (state !== 'playing') return;
+    const W = curW();
+    if (swapT > 0) swapT = Math.max(0, swapT - dt);
     if (game.reloading) {
       game.reloadT -= dt;
-      if (game.reloadT <= 0) { game.reloading = false; game.ammo = AMMO_MAX; A.click(); }
+      if (game.reloadT <= 0) { game.reloading = false; game.ammo = W.ammoMax; A.click(); }
     }
     const wantFire = game.firing || autoState.wantFire;
-    const canFire = (mode === 'fp' || aiPlayOn) && game.playerAlive && wantFire && !nuke.active && !game.reloading && !game.overheated && game.ammo > 0;
+    const canFire = (mode === 'fp' || aiPlayOn) && game.playerAlive && wantFire && !nuke.active && !game.reloading && !game.overheated && game.ammo > 0 && swapT <= 0;
     if (canFire) {
-      game.fireAcc += dt * MG_RATE;
+      game.fireAcc += dt * W.rate;
       let guard = 0;
-      while (game.fireAcc >= 1 && guard++ < 4) {
+      while (game.fireAcc >= 1 && guard++ < 6) {
         game.fireAcc -= 1;
         if (game.ammo <= 0 || game.overheated || game.reloading) break;
         shootOnce();
@@ -1903,10 +2024,10 @@
       game.fireAcc = 0;
     }
     if (!canFire) {
-      game.heat = Math.max(0, game.heat - (game.overheated ? 26 : 22) * dt);
-      if (game.overheated && game.heat <= 28) { game.overheated = false; toast('총열 냉각 완료 — 사격 재개'); }
+      game.heat = Math.max(0, game.heat - (game.overheated ? W.overheatCoolRate : W.coolRate) * dt);
+      if (game.overheated && game.heat <= W.resumeHeat) { game.overheated = false; toast('총열 냉각 완료 — 사격 재개'); }
     }
-    if (game.ammo <= 0 && !game.reloading && !nuke.active) startReload();
+    if (game.ammo <= 0 && !game.reloading && !nuke.active && swapT <= 0) startReload();
   }
 
   // ───────────────────────── support fire ─────────────────────────
@@ -2258,10 +2379,19 @@
     nuke.t += dt;
     if (nuke.phase === 0) {
       if (!nuke.dropped && nuke.t >= NUKE_T_DROP) {
-        nuke.dropped = true;
-        releaseBomb(nuke.gx, nuke.gz, 98, NUKE_T_BLAST - NUKE_T_DROP, 'nuke');
-        toast('핵폭탄 투하!!');
+        nuke.dropped = true; nuke.whNext = 0.35;
+        // v4.2: 118m 상공에서 4.9초에 걸쳐 느리게 낙하(기존 98m·2.6초)
+        releaseBomb(nuke.gx, nuke.gz, 118, NUKE_FALL, 'nuke');
+        toast('핵폭탄 투하!! — 상공 118m · 낙하 ' + NUKE_FALL.toFixed(1) + '초');
         A.whistle();
+      }
+      // 낙하하는 동안 하강 휘슬 3회(중반·후반·착탄 직전)로 긴장감 연출
+      if (nuke.dropped && nuke.whNext != null && nuke.whNext > 0) {
+        const ft = nuke.t - NUKE_T_DROP;
+        if (ft >= nuke.whNext) {
+          nuke.whNext = ft < 1.6 ? 1.95 : (ft < 3.4 ? 3.6 : -1);
+          A.navalWhistle();
+        }
       }
       if (nuke.t >= NUKE_T_BLAST) nukeBlast();
     } else {
@@ -2433,7 +2563,7 @@
           tracers.fire(mx, my, mz, tk.tx, 0.4, tk.tz, 150, 6, 0.25);
           A.tankCannon();
           const tx0 = tk.tx, tz0 = tk.tz;
-          schedule(0.24, () => { if (state === 'playing') blastAt(tx0, tz0, 6.2, 9.4, 75, 'tank'); });
+          schedule(0.24, () => { if (state === 'playing') blastAt(tx0, tz0, 6.2, 9.4, TANK_DMG, 'tank'); });
           tk.fireT = 1.6; tk.hasT = false;
         }
       }
@@ -2490,6 +2620,14 @@
       const bx = b.x + (b.x1 - b.x) * k, bz = b.z + (b.z1 - b.z) * k;
       b.m.position.set(bx, b.y0 * (1 - k * k) + 0.7, bz);
       b.m.rotation.set(0.25, b.t * 2.2, 0.1);
+      // v4.2: 핵폭탄 낙하 궤적 — 고공에서 떨어지는 동안 옅은 연기 자쿼드를 남긴다
+      if (b.kind === 'nuke') {
+        b.trailT = (b.trailT || 0) - dt;
+        if (b.trailT <= 0) {
+          b.trailT = 0.05;
+          smokeP.spawn({ x: bx, y: b.y0 * (1 - k * k) + 0.7, z: bz, vx: rand(-0.3, 0.3), vy: rand(0.2, 0.8), vz: rand(-0.3, 0.3), life: rand(0.6, 1.1), s0: 1.5, s1: 4.6, c0: [0.82, 0.8, 0.74], c1: [0.64, 0.62, 0.58], a0: 0.5, grav: 0.1, drag: 0.96, fin: 1 });
+        }
+      }
       if (k >= 1) {
         b.on = false; b.m.visible = false;
         if (b.kind === 'nuke') { /* blast fires on nuke timer */ }
@@ -2853,12 +2991,12 @@
     autoState.aligned = aligned;
     if (!aligned || autoState.heatHold || game.reloading || game.overheated || game.ammo <= 0) return;
     if (aiPlayOn) {
-      // v4 점사: 1.8~2.5초 연사 → 0.05~0.12초 미세 휴식(과열 임박 시 0.7~1.1초로 줄여 냉각)
+      // v4.2: 점사 2.6~3.8초 연사 → 0.05~0.12초 미세 휴식(과열 임박 93%↑ 시 0.5~0.8초로 줄여 냉각) — 선택한 화기의 연사·과열·관통 그대로 사용
       if (aiState.bursting) {
         if (aiState.burstT <= 0) { aiState.bursting = false; aiState.restT = rand(0.05, 0.12); return; }
         autoState.wantFire = true;
       } else if (aiState.restT <= 0) {
-        aiState.bursting = true; aiState.burstT = game.heat > 86 ? rand(0.7, 1.1) : rand(1.8, 2.5); aiState.stats.burstVolleys++;
+        aiState.bursting = true; aiState.burstT = game.heat > 93 ? rand(0.5, 0.8) : rand(2.6, 3.8); aiState.stats.burstVolleys++;
       }
     } else {
       autoState.wantFire = true;   // 자동사격: 정렬되면 연속 사격 (94% 과열 임계에서 멈춤)
@@ -2872,7 +3010,7 @@
     // v4: 0.35초마다 최밀집 전선(핫 클러스터) 갱신 — 자동사격·AI 타깃팅이 이 방향으로 쓸어 쏜다
     aiState.hotT -= dt;
     if (aiState.hotT <= 0) { aiState.hotT = 0.35; aiState.hot = findDensestCluster(20, 185); }
-    // 과열 임계 히스테리시스: 94% 이상 → 냉각 대기, 52% 이하 → 재개
+    // 과열 임계 히스테리시스: 97% 이상 → 냉각 대기, 60% 이하 → 재개 (v4.2 상향)
     if (autoState.heatHold) { if (game.heat <= AUTO_HEAT_RESUME) autoState.heatHold = false; }
     else if (game.heat >= AUTO_HEAT_CAP) autoState.heatHold = true;
     if (aiPlayOn) {
@@ -3019,7 +3157,7 @@
     else if (mode === 'fp' && aiPlayOn) stat = autoState.heatHold ? '🤖 AI 사격 통제 — 총열 냉각 대기' : '🤖 AI 사격 통제 — ' + (autoState.target ? '목표 조준·점사' : '목표 탐색');
     else if (mode === 'fp' && autoFireOn) stat = autoState.heatHold ? '🎯 자동사격 — 과열 방지 냉각' : '🎯 자동사격 ON — ' + (autoState.target ? '목표 추적·사격' : '목표 탐색');
     else if (game.heat > 75) stat = '과열 주의 — 단발/냉각';
-    else stat = 'M1919 중기관총 — ' + (mode === 'cmd' ? '안전' : '사격 대기');
+    else stat = curW().full + ' — ' + (mode === 'cmd' ? '안전' : '사격 대기');
     setTx(el.gunStat, 'gunStat', stat);
     // support buttons
     setTx(el.cArt, 'cArt', SUPS.art.cost + 'p');
@@ -3298,6 +3436,10 @@
 
   // ───────────────────────── run control ─────────────────────────
   function resetRun() {
+    curWid = 'm1919'; swapT = 0;
+    gameSpeed = 1; updateSpeedUI();
+    for (let i = 0; i < WEAPON_ORDER.length; i++) gunModels[WEAPON_ORDER[i]].group.visible = WEAPON_ORDER[i] === curWid;
+    updateWeaponUI();
     for (const ty of TYPE_KEYS) { units[ty].length = 0; unitIM[ty].count = 0; }
     flagIM.count = 0;
     for (const tk of tanks) disposeGroup(tk.tk.group); tanks.length = 0;
@@ -3313,8 +3455,9 @@
       waveRate: 2, waveSp: 1, hpMul: 1, waveFinal: false, interT: 0, interNext: 1,
       defense: 100, points: 80, gauge: 0, nukeUnlocked: false, nukeUsed: false, nukeUses: 0, navalCd: 0,
       kills: 0, score: 0, time: 0, shots: 0, hits: 0, carpetT: 0,
-      heat: 0, ammo: AMMO_MAX, overheated: false, reloading: false, reloadT: 0,
+      heat: 0, ammo: WEAPONS.m1919.ammoMax, overheated: false, reloading: false, reloadT: 0,
       firing: false, fireAcc: 0, armed: null,
+      shotsBy: { m1919: 0, mg42: 0, m2: 0 }, weaponSwaps: 0,
       breached: false, hp: 100, playerAlive: true, allyKills: 0, allyShots: 0,
       squadSeq: 0, alliesLost: 0, orderPing: null, playerDownT: 0
     });
@@ -3746,11 +3889,13 @@
     if (e.repeat) return;
     if (k === 'f') { toggleAutoFire(); return; }
     if (k === 'g') { toggleAiPlay(); return; }
+    if (k === 't') { toggleGameSpeed(); return; }
     if (k === 'v') { toggleView(); return; }
     if (k === 'z') { cycleZoom(); return; }
     if (k === 'escape' || k === 'p') { if (state === 'playing' && !nuke.active) pauseGame(); else if (state === 'paused') resumeGame(); return; }
     if (k === 'm') { toggleSound(); return; }
     if (k === 'r') { if (state === 'playing' && !nuke.active) startReload(true); return; }
+    if (k >= '1' && k <= '3' && mode === 'fp') { if (state === 'playing') { ensureAudio(); setWeapon(WEAPON_ORDER[parseInt(k, 10) - 1]); } return; }
     if (k >= '1' && k <= '5') { useSupportButton(['art', 'tank', 'carpet', 'nuke', 'naval'][parseInt(k, 10) - 1]); return; }
     if (state === 'playing') {
       if (k === 'arrowleft' || k === 'a') keys.left = true;
@@ -3780,6 +3925,7 @@
   el.btnView.addEventListener('click', (e) => { e.preventDefault(); el.btnView.blur(); toggleView(); });
   if (el.btnZoom) el.btnZoom.addEventListener('click', (e) => { e.preventDefault(); el.btnZoom.blur(); cycleZoom(); });
   el.btnPause.addEventListener('click', (e) => { e.preventDefault(); el.btnPause.blur(); pauseGame(); });
+  if (el.btnSpeed) el.btnSpeed.addEventListener('click', (e) => { e.preventDefault(); el.btnSpeed.blur(); toggleGameSpeed(); });
   // 🔊 소리: 탭 = 음소거 토글(해제 시 두 채널 확인음), 600ms 이상 길게 = 상태 유지한 채 확인음 테스트
   let soundHoldTO = 0, soundHoldFired = false;
   el.btnSound.addEventListener('pointerdown', (e) => {
@@ -3828,6 +3974,8 @@
   bindHoldZoom('z-in', 0.64);
   bindHoldZoom('z-out', 1 / 0.64);
   supBtns.forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); b.blur(); useSupportButton(b.dataset.sup); }));
+  // v4.2: 화기 선택 바 — 모바일·PC 모두 한 손으로 톡톡 전환
+  wpnBtns.forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); b.blur(); if (state === 'playing') { ensureAudio(); setWeapon(b.dataset.w); } }));
 
   // RTS 바: 분대 칩·필터·홀드·증원 버튼 (이벤트 위임)
   el.rtsBar.addEventListener('click', (e) => {
@@ -3910,11 +4058,7 @@
     }
 
     if (state === 'playing') {
-      game.time += dt;
-      if (game.carpetT > 0) game.carpetT = Math.max(0, game.carpetT - dt);
-      if (game.navalCd > 0) game.navalCd = Math.max(0, game.navalCd - dt);
-      if (game.orderPing) game.orderPing.t += dt;
-      // 키보드 입력: fp 조준 / cmd 카메라 팬(WASD·방향키)
+      // 키보드 입력: fp 조준 / cmd 카메라 팬(WASD·방향키) — 조준·카메라·UI 반응은 실시간 dt 기준
       if (!nuke.active) {
         if (mode === 'fp' && game.playerAlive) {
           if (keys.left) aim.tyaw = clamp(aim.tyaw + 1.9 * dt, -1.5, 1.5);
@@ -3933,31 +4077,41 @@
           if (mv) { cmd.px = clamp(cmd.px, -210, 210); cmd.pz = clamp(cmd.pz, -260, 82); cmd.touched = true; }
         }
       }
-      updatePending();
-      updateNuke(dt);
-      if (state === 'playing') {
-        const drain = updateUnits(dt);
-        updateAllies(dt);
-        updateMortarShells(dt);
-        updateAutoSystems(dt);
-        updateMG(dt);
-        updateWaves(dt);
-        updateTanks(dt);
-        updatePlanes(dt);
-        updateBombs(dt);
-        updateNavalShells(dt);
-        // 방어선 HP 0 → 즉시 게임오버가 아니라 방어선 붕괴(돌파 허용, 전 병력 교전)만 발동
-        if (!nuke.active && state === 'playing' && drain > 0 && !game.breached) {
-          game.defense -= drain * dt;
-          if (game.defense <= 0) { game.defense = 0; onBreach(); }
+      // v4.2: 배속 — 시뮬레이션을 최대 0.05초 고정 서브스텝으로 gameSpeed번 나누어 돌려 물리·탄도·과열 안정성 유지
+      const steps = Math.max(1, Math.round(gameSpeed));
+      for (let si = 0; si < steps; si++) {
+        if (state !== 'playing') break;
+        const sdt = dt;
+        game.time += sdt;
+        if (game.carpetT > 0) game.carpetT = Math.max(0, game.carpetT - sdt);
+        if (game.navalCd > 0) game.navalCd = Math.max(0, game.navalCd - sdt);
+        if (game.orderPing) game.orderPing.t += sdt;
+        updatePending();
+        updateNuke(sdt);
+        if (state === 'playing') {
+          const drain = updateUnits(sdt);
+          updateAllies(sdt);
+          updateMortarShells(sdt);
+          updateAutoSystems(sdt);
+          updateMG(sdt);
+          updateWaves(sdt);
+          updateTanks(sdt);
+          updatePlanes(sdt);
+          updateBombs(sdt);
+          updateNavalShells(sdt);
+          // 방어선 HP 0 → 즉시 게임오버가 아니라 방어선 붕괴(돌파 허용, 전 병력 교전)만 발동
+          if (!nuke.active && state === 'playing' && drain > 0 && !game.breached) {
+            game.defense -= drain * sdt;
+            if (game.defense <= 0) { game.defense = 0; onBreach(); }
+          }
+          // 진짜 패배: 사수 사망 + 아군 병사 0 + 전차 0 (완전 전멸)일 때만
+          if (!nuke.active && state === 'playing' && !game.playerAlive && alliesAliveCount() === 0 && tanks.length === 0) {
+            gameOver('wiped');
+          }
+        } else {
+          // state changed inside updateNuke (victory)
+          updateTanks(sdt); updatePlanes(sdt); updateBombs(sdt); updateNavalShells(sdt); updateAllies(sdt); updateMortarShells(sdt);
         }
-        // 진짜 패배: 사수 사망 + 아군 병사 0 + 전차 0 (완전 전멸)일 때만
-        if (!nuke.active && state === 'playing' && !game.playerAlive && alliesAliveCount() === 0 && tanks.length === 0) {
-          gameOver('wiped');
-        }
-      } else {
-        // state changed inside updateNuke (victory)
-        updateTanks(dt); updatePlanes(dt); updateBombs(dt); updateNavalShells(dt); updateAllies(dt); updateMortarShells(dt);
       }
     } else if (state === 'title') {
       updateTitle(dt);
@@ -3973,16 +4127,17 @@
       updateTanks(dt); updatePlanes(dt); updateBombs(dt);
     }
 
-    // fx pools
+    // fx pools — 배속 중에는 이펙트도 같은 시뮬레이션 배율로 진행
+    const dtFx = state === 'playing' ? dt * gameSpeed : dt;
     if (state !== 'paused') {
-      smokeP.update(dt); fireP.update(dt);
-      flashS.update(dt); fireS.update(dt); smokeS.update(dt);
-      tracers.update(dt, camera.position);
-      rings.update(dt);
-      casings.update(dt);
+      smokeP.update(dtFx); fireP.update(dtFx);
+      flashS.update(dtFx); fireS.update(dtFx); smokeS.update(dtFx);
+      tracers.update(dtFx, camera.position);
+      rings.update(dtFx);
+      casings.update(dtFx);
       // ambient smoke emitters
       for (const em of smokeEmitters) {
-        em.t -= dt;
+        em.t -= dtFx;
         if (em.t <= 0 && state !== 'paused') {
           em.t = em.rate;
           smokeP.spawn({ x: em.x + rand(-0.5, 0.5), y: em.y, z: em.z + rand(-0.5, 0.5), vx: rand(0.4, 1.2), vy: rand(1.6, 2.8), vz: rand(-0.2, 0.4), life: em.life, s0: em.s, s1: em.s * 3.4, c0: [0.2, 0.19, 0.17], c1: [0.34, 0.32, 0.29], a0: 0.5, grav: -0.15, drag: 0.995, fin: 1 });
@@ -4050,6 +4205,7 @@
   }
   updateLayoutVars();
   updateSoundIcons();
+  updateSpeedUI();
   updateTitleBest();
   el.title.classList.remove('hidden');
   el.hud.classList.add('hidden');
@@ -4066,6 +4222,17 @@
     get zoom() { return { step: zoom.step, target: zoom.target, cur: zoom.cur, fov: camera.fov }; },
     get autofire() { return autoFireOn; }, get aiPlay() { return aiPlayOn; },
     get auto() { return autoState; }, get ai() { return aiState; },
+    get weapon() { return curWid; },
+    get gameSpeed() { return gameSpeed; },
+    get weapons() { return WEAPONS; },
+    get gun() {
+      const gm = curGun(); gm.muzzle.getWorldPosition(muzzleWorld);
+      const models = {};
+      for (let i = 0; i < WEAPON_ORDER.length; i++) { const id = WEAPON_ORDER[i]; models[id] = { visible: gunModels[id].group.visible, tris: gunTris(gunModels[id]) }; }
+      return { id: curWid, muzzle: [muzzleWorld.x, muzzleWorld.y, muzzleWorld.z], swapT: swapT, models: models, muzzleLocal: [gm.muzzle.position.x, gm.muzzle.position.y, gm.muzzle.position.z] };
+    },
+    get heatInfo() { return { heat: game.heat, overheated: game.overheated, cap: AUTO_HEAT_CAP, resume: AUTO_HEAT_RESUME }; },
+    get renderInfo() { return { ctxLost: renderer.getContext().isContextLost(), sceneDark: sceneDark, sceneDarkT: sceneDarkT, hemiFlash: hemiFlash, blastI: blastI, hemi: hemi.intensity, sun: sun.intensity, blastLight: blastLight.intensity, fog: sceneFog.color.getHexString(), fogOn: scene.fog === sceneFog, flashOn: flashS.items.filter(function (i) { return i.on; }).length, smokeOn: smokeS.items.filter(function (i) { return i.on; }).length, fireOn: fireS.items.filter(function (i) { return i.on; }).length, planes: planes.length, bombsOn: bombs.filter(function (b) { return b.on; }).length }; },
     get carpetAim() { return carpetAim; },
     get carpetLast() { return game.carpetLast || null; },
     get balance() {
@@ -4073,17 +4240,20 @@
       TYPE_KEYS.forEach(function (k) { types[k] = { sp: TYPES[k].sp, hp: TYPES[k].hp, cap: TYPES[k].cap, pts: TYPES[k].pts, gauge: TYPES[k].gauge, dmg: TYPES[k].dmg, rad: TYPES[k].rad }; });
       return {
         maxInfantry: MAX_INFANTRY, maxTanks: MAX_TANKS, ally: ALLY_TYPES,
+        allyBlast: { mortar: MORTAR_DMG, tank: TANK_DMG, oldRifle: 8, oldMg: 6.5, oldMortar: 34, oldMortarShell: 42, oldTank: 75 },
         waves: WAVES.map(w => w.n), waveRates: WAVES.map(w => w.rate), waveSp: WAVES.map(w => w.sp),
         hpMul: waveDef(game.wave || 1).hpMul, skills: Object.keys(BUILDS).map(k => [k, BUILDS[k].n, BUILDS[k].cost]),
         types: types,
         mg: { dmg: MG_DMG, rate: MG_RATE, pierce: MG_PIERCE, falloff: MG_FALLOFF },
+        weapons: WEAPON_ORDER.map(function (id) { const w = WEAPONS[id]; return { id: id, name: w.name, full: w.full, dmg: w.dmg, rate: w.rate, pierce: w.pierce, falloff: w.falloff, ammoMax: w.ammoMax, reloadT: w.reloadT, heatPerShot: w.heatPerShot, heatTime: Math.round((100 / (w.rate * w.heatPerShot)) * 100) / 100, coolRate: w.coolRate, overheatCoolRate: w.overheatCoolRate, resumeHeat: w.resumeHeat, audio: w.audio }; }),
+        heat: { autoCap: AUTO_HEAT_CAP, autoResume: AUTO_HEAT_RESUME, oldPerShot: 1.55, oldCool: 22, oldOverheatCool: 26, oldReload: 2.1 },
         sups: { art: SUPS.art, tank: SUPS.tank, carpet: SUPS.carpet, nuke: SUPS.nuke, naval: SUPS.naval },
         naval: { shells: NAVAL_SHELLS, killR: NAVAL_KILL_R, hurtR: NAVAL_HURT_R, cd: NAVAL_CD, cost: SUPS.naval.cost },
         carpet: { lenMin: CARPET_LEN_MIN, lenMax: CARPET_LEN_MAX, lenDef: CARPET_LEN_DEF, widMin: CARPET_WID_MIN, widMax: CARPET_WID_MAX, widDef: CARPET_WID_DEF, widPresets: CARPET_WID_PRESETS, bombs: CARPET_BOMBS },
         form: { cols: FORM_COLS, rows: FORM_ROWS, blk: FORM_BLK, sx: FORM_SX, sr: FORM_SR, lanes: FORM_LANES, baseR: FORM_BASE_R },
         qcaps: QCFG.map(function (q) { return q.cap; }), activeCap: activeCap,
         maxEnemies: TYPE_KEYS.reduce(function (s, k) { return s + TYPES[k].cap; }, 0),
-        nuke: { tDrop: NUKE_T_DROP, tBlast: NUKE_T_BLAST, tEnd: NUKE_T_END }
+        nuke: { tDrop: NUKE_T_DROP, tBlast: NUKE_T_BLAST, tEnd: NUKE_T_END, fall: NUKE_FALL, oldFall: NUKE_OLD_FALL, oldBlast: 4.1, oldEnd: 4.1 + 9.2 }
       };
     },
     get carpet() { return carpetAim; },
@@ -4150,6 +4320,11 @@
       cmdMetrics: cmdMetrics, panByPixels: panByPixels, zoomCmdBy: zoomCmdBy,
       // v3 제어
       toggleAutoFire: toggleAutoFire, toggleAiPlay: toggleAiPlay,
+      setWeapon: function (id) { if (typeof id === 'number') id = WEAPON_ORDER[id]; return setWeapon(id, true); },
+      setSpeed: function (n) { setGameSpeed(n, true); return gameSpeed; },
+      setHeat: function (v) { game.heat = clamp(v, 0, 100); if (v < 100) game.overheated = false; },
+      setAmmo: function (v) { game.ammo = v; },
+      fireCounts: function () { return A.getState().fireCounts; },
       setAutoFire: function (on) { setAutoFire(!!on, true); },
       setAiPlay: function (on) { setAiPlay(!!on, true); },
       cancelSupportAim: cancelSupportAim, confirmCarpet: confirmCarpetAim,
@@ -4183,7 +4358,7 @@
       probe: function () {
         let best = null, bd = 1e9;
         for (const ty of TYPE_KEYS) for (const u of units[ty]) { if (u.st === 2) continue; if (u.r < bd) { bd = u.r; best = { ty: ty, u: u }; } }
-        camera.getWorldDirection(tmpV); mg.muzzle.getWorldPosition(muzzleWorld);
+        camera.getWorldDirection(tmpV); curGun().muzzle.getWorldPosition(muzzleWorld);
         const cp = camera.position;
         let dx = cp.x + tmpV.x * 46 - muzzleWorld.x, dy = cp.y + tmpV.y * 46 - muzzleWorld.y, dz = cp.z + tmpV.z * 46 - muzzleWorld.z;
         const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;

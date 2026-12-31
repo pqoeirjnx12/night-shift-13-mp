@@ -135,6 +135,10 @@ body[data-mode="cmd"] #reticle, body.scoped #reticle { display: none; }
   padding: 0;
 }
 .ib:active { background: rgba(44,42,30,.9); }
+/* v4.2: 게임 배속 버튼 (1× → 2× → 3×) */
+#btn-speed { font-size: 13px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+#btn-speed.spd2 { border-color: #ffb04a; background: rgba(58,38,10,.94); color: #ffe9c0; box-shadow: 0 0 0 1px #ffb04a inset, 0 0 12px rgba(255,176,74,.55); }
+#btn-speed.spd3 { border-color: #ff6a3a; background: rgba(72,22,8,.95); color: #ffe2cc; box-shadow: 0 0 0 1px #ff6a3a inset, 0 0 14px rgba(255,96,44,.7); }
 
 #hud-msg {
   position: absolute; left: 50%; top: 13%; transform: translate(-50%, -8px); text-align: center;
@@ -210,6 +214,26 @@ body.breached #hud-top .ht.grow .bar i { background: linear-gradient(90deg, #c84
 .bar.heat i.hot { background: linear-gradient(90deg, #ff7a3a, #ff3a1a); }
 #h-ammo.low { color: #ff8a5a; }
 #h-gun-status { margin-top: 4px; font-size: 11px; color: rgba(228,220,194,.62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── v4.2: 화기 선택 바 (M1919 · MG 42 · M2 .50) ── */
+#weapon-bar { display: flex; align-items: stretch; gap: 5px; flex: 0 0 auto; }
+.wpn {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  min-width: 72px; height: 58px; padding: 3px 8px 2px; border-radius: 10px; border: 1px solid var(--line);
+  background: rgba(14,15,11,.82); color: var(--paper); cursor: pointer; touch-action: manipulation;
+  transition: transform .06s, border-color .15s, background .15s, box-shadow .15s;
+}
+.wpn em { position: absolute; top: 2px; left: 5px; font-style: normal; font-size: 9px; font-weight: 700; color: rgba(228,220,194,.45); }
+.wpn i { font-style: normal; font-size: 12.5px; font-weight: 800; letter-spacing: .01em; white-space: nowrap; }
+.wpn small { font-size: 9.5px; font-weight: 700; color: rgba(228,220,194,.55); font-variant-numeric: tabular-nums; }
+.wpn:active { transform: translateY(1px); }
+.wpn.on {
+  border-color: var(--amber); background: rgba(58,38,10,.94); color: #ffe9c0;
+  box-shadow: 0 0 0 1px var(--amber) inset, 0 0 12px rgba(255,176,74,.5);
+}
+.wpn.on em { color: #ffd27a; }
+.wpn.on small { color: #ffd27a; }
+body[data-mode="cmd"] #weapon-bar, body.gunner-down #weapon-bar { display: none; }
 
 #support-box { display: flex; gap: 6px; flex: 0 1 auto; margin: 0 auto; }
 .sup {
@@ -460,6 +484,12 @@ body[data-mode="cmd"] #btn-fire, body.gunner-down #btn-fire { display: none; }
   .sup { flex: 1 1 0; max-width: 96px; min-width: 0; height: 52px; }
   .sup em { display: none; }
   #gun-box { flex: 1 1 auto; max-width: none; min-width: 0; }
+  /* v4.2: 모바일 세로 — 화기 바는 한 줄 전체(맨 위), 44px 터치 타깃 */
+  #weapon-bar { order: -3; width: 100%; }
+  .wpn { flex: 1 1 0; min-width: 0; height: 44px; flex-direction: row; gap: 5px; padding: 0 4px; }
+  .wpn em { position: static; font-size: 9px; }
+  .wpn i { font-size: 12px; }
+  .wpn small { font-size: 9.5px; }
   #btn-fire { width: 68px; height: 68px; }
   #btn-view, #btn-zoom { width: 52px; }
   /* v3: 모바일 세로 — 자동사격·AI 플레이 토글은 한 줄 전체 사용, 지휘 뷰에선 좌측 세로 스택 */
@@ -499,6 +529,10 @@ body[data-mode="cmd"] #btn-fire, body.gunner-down #btn-fire { display: none; }
   .sup { padding: 4px 3px 3px; }
   .sup span { font-size: 11px; letter-spacing: 0; }
   .sup b { font-size: 10px; }
+  .wpn { gap: 3px; padding: 0 2px; }
+  .wpn em { font-size: 8.5px; }
+  .wpn i { font-size: 11px; }
+  .wpn small { font-size: 9px; }
 }
 @media (max-width: 720px) and (max-height: 460px) and (orientation: landscape) {
   /* 아주 작은 가로 화면(예: 667×375): 하단 바 넘침 방지 */
@@ -517,6 +551,8 @@ body[data-mode="cmd"] #btn-fire, body.gunner-down #btn-fire { display: none; }
   #h-gun-status { margin-top: 2px; font-size: 10px; }
   #hud-toast { bottom: calc(var(--hud-bh, 80px) + var(--sa-b) + 8px); }
   #cmd-hint { top: calc(42px + var(--sa-t)); }
+  .wpn { height: 44px; min-width: 60px; }
+  #weapon-bar { gap: 4px; }
   #breach-warn { top: calc(42px + var(--sa-t)); padding: 3px 12px 4px; }
   #breach-warn b { font-size: 12.5px; }
   #breach-warn span { font-size: 9.5px; }

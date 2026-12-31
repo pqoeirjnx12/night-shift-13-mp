@@ -23,6 +23,7 @@
   let ambientOn = false, ambNodes = [];
   let events = 0, lastSound = '', lastEventAt = 0;
   let allyShotAt = 0;
+  const fireCounts = { shot: 0, mg42Fire: 0, m2Fire: 0 };   // v4.2: 화기별 발사음 호출 횟수(진단용)
   let lastError = '';
   const MASTER_VOL = 0.85;
 
@@ -86,6 +87,34 @@
       const thump = Math.sin(ph * 6.2831853) * Math.exp(-t * 22);
       const crack = hp * Math.exp(-t * 46);
       return Math.tanh((thump * 0.62 + crack * 0.58) * 1.25);
+    };
+  }
+  // v4.2: MG 42 — 날카롭고 찢어지는 듯한 고속 연사음('히틀러의 전기톱')
+  function rawMg42(sr) {
+    let ph = 0, lp = 0, rp = 0;
+    return function (t) {
+      const nz = Math.random() * 2 - 1;
+      lp += (nz - lp) * 0.82; const hp = nz - lp;
+      const rip = Math.sin((rp += 145 / sr) * 6.2831853);      // 145Hz 톱니 변조로 찢어지는 질감
+      const f = 120 + 430 * Math.exp(-t * 46); ph += f / sr;
+      const crack = hp * Math.exp(-t * 68) * (0.72 + 0.28 * rip);
+      const body = Math.sin(ph * 6.2831853) * Math.exp(-t * 34);
+      return Math.tanh((crack * 0.72 + body * 0.5) * 1.4);
+    };
+  }
+  // v4.2: M2 .50 브라우닝 — 묵직하게 쿵쿵 울리는 저음 대구경 사격음
+  function rawM2(sr) {
+    let ph = 0, ph2 = 0, lp = 0, lp2 = 0;
+    return function (t) {
+      const nz = Math.random() * 2 - 1;
+      lp += (nz - lp) * (0.2 + 0.5 * Math.exp(-t * 18)); lp2 += (lp - lp2) * 0.25;
+      const f = 34 + 120 * Math.exp(-t * 16); ph += f / sr;
+      const f2 = 70 + 190 * Math.exp(-t * 26); ph2 += f2 / sr;
+      const sub = Math.sin(ph * 6.2831853) * Math.exp(-t * 13);
+      const body = Math.sin(ph2 * 6.2831853) * Math.exp(-t * 22);
+      const crack = nz * Math.exp(-t * 60) * 0.5;
+      const atk = 1 - Math.exp(-t * 420);
+      return Math.tanh((sub * 1.0 + body * 0.62 + lp2 * 1.6 * Math.exp(-t * 12) + crack) * atk * 1.15);
     };
   }
   function rawAllyShot(sr) {
@@ -194,6 +223,8 @@
   // kind: dur(초) · peak(정규화 피크=체감 음량) · size(풀 개수) · gap(ms 최소 간격) · raw
   const HTML_SOUNDS = {
     shot:       { dur: 0.11, peak: 0.55, size: 5, gap: 18,  raw: rawShot },
+    mg42Fire:   { dur: 0.075, peak: 0.52, size: 6, gap: 10, raw: rawMg42 },
+    m2Fire:     { dur: 0.17, peak: 0.66, size: 4, gap: 20,  raw: rawM2 },
     allyShot:   { dur: 0.09, peak: 0.30, size: 3, gap: 55,  raw: rawAllyShot },
     explode:    { dur: 0.95, peak: 0.85, size: 3, gap: 60,  raw: rawExplode },
     tankCannon: { dur: 0.70, peak: 0.80, size: 2, gap: 80,  raw: rawTank },
@@ -426,6 +457,7 @@
   function now() { return ctx.currentTime; }
   function note(name) {
     events++; lastSound = name; lastEventAt = nowMs();
+    if (fireCounts[name] != null) fireCounts[name]++;
     if (!ctx) init();
   }
 
@@ -493,6 +525,39 @@
       const t = now();
       noise(t, 0.075, 'bandpass', 2400, 700, 0.9, 0.42, 0.003);
       tone(t, 0.09, 'triangle', 170, 52, 0.48, 0.003);
+    });
+  }
+  // v4.2: MG 42 발사음 — AudioContext 채널(날카롭고 찢어지는 연속 전기톱)
+  function mg42Fire() {
+    note('mg42Fire');
+    route('mg42Fire', function () {
+      const t = now();
+      noise(t, 0.05, 'bandpass', 3800, 1500, 1.5, 0.34, 0.0015);
+      noise(t, 0.028, 'highpass', 5600, 2800, 0.8, 0.2, 0.001);
+      tone(t, 0.045, 'sawtooth', 320, 130, 0.17, 0.0015);
+      tone(t, 0.055, 'triangle', 190, 62, 0.24, 0.0015);
+    });
+  }
+  // v4.2: M2 .50 브라우닝 발사음 — 묵직한 저음 쿵쿵 사격음
+  function m2Fire() {
+    note('m2Fire');
+    route('m2Fire', function () {
+      const t = now();
+      noise(t, 0.17, 'lowpass', 1100, 120, 0.9, 0.62, 0.004);
+      noise(t, 0.04, 'highpass', 2600, 900, 0.7, 0.24, 0.002);
+      tone(t, 0.21, 'sine', 96, 28, 0.78, 0.004);
+      tone(t, 0.1, 'triangle', 210, 55, 0.42, 0.003);
+    });
+  }
+  // v4.2: 화기 교체 볼트 작동음(짧은 철컥-철컥)
+  function bolt() {
+    note('bolt');
+    route('click', function () {
+      const t = now();
+      tone(t, 0.04, 'square', 1150, 520, 0.13, 0.003);
+      noise(t, 0.05, 'highpass', 3200, 1500, 0.8, 0.15, 0.004);
+      tone(t + 0.085, 0.045, 'square', 840, 420, 0.14, 0.003);
+      noise(t + 0.085, 0.05, 'bandpass', 2400, 900, 1.0, 0.13, 0.004);
     });
   }
   function allyShot() {
@@ -754,6 +819,7 @@
       iosWebView: IS_WEBVIEW,
       forceHtml: forceHtml,
       htmlPools: Object.keys(html.pools).length,
+      fireCounts: { shot: fireCounts.shot, mg42Fire: fireCounts.mg42Fire, m2Fire: fireCounts.m2Fire },
       lastError: lastError || html.lastError || ''
     };
   }
@@ -761,6 +827,7 @@
   global.WAudio = {
     init, unlock, resume, setMuted, isMuted, getState, started: () => !!ctx,
     shot, allyShot, overheat, reload, click, confirmTone, testSound, htmlPing, whisper: htmlPing, whistle, explode, tankCannon, planePass, nukeBoom,
+    mg42Fire, m2Fire, bolt,
     navalBoom, navalWhistle,
     waveHorn, alarm, hurt, victory, defeat, killTick, startAmbient, distantBoom, distantBurst,
     _forceHtml: function (on) { forceHtml = !!on; return forceHtml; }
