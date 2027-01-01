@@ -77,10 +77,40 @@
   const FORM_LANES = [0, -1, 1, -2, 2, -3, 3, -4, 4].map(function (k) { return k * FORM_LANE_STEP; });  // 옆 오프셋(m), 중앙→양쪽
   // v4: 함포 사격(전함 16인치 일제사격)
   const NAVAL_SHELLS = 6, NAVAL_KILL_R = 16.5, NAVAL_HURT_R = 26, NAVAL_CD = 10;
-  // v3/v4: 자동사격 · AI 자동 플레이 — v4: 초고속 스냅 조준(2.5~3배) · 과열 정지선 94% → 52% 냉각
-  // v4.2: 자동사격 · AI 과열 컷선 상향(94/52 → 97/60) — 오래 쓸어버린 뒤 짧게 식힌다
+  // v3/v4: 자동사격 — v4: 초고속 스냅 조준(2.5~3배) · 과열 정지선 94% → 52% 냉각
+  // v4.2: 자동사격 과열 컷선 상향(94/52 → 97/60) — 오래 쓸어버린 뒤 짧게 식힌다
+  // v4.3: AI 자동 플레이 제거 — 자동사격(F)만 유지
   const AUTO_HEAT_CAP = 97, AUTO_HEAT_RESUME = 60;
-  const AI_TURN_Y = 7.2, AI_TURN_P = 5.4, AF_TURN_Y = 8.8, AF_TURN_P = 6.6;
+  const AF_TURN_Y = 8.8, AF_TURN_P = 6.6;
+
+  // ───────────────────────── v4.3: 난이도 4단계 (쉬움 · 중간 · 어려움 · 지옥) ─────────────────────────
+  // count: 웨이브 적 수 배율 · hp: 적 HP 배율 · sp: 적 이동속도 배율 · dmg: 적 근접 공격력 배율
+  // spawnInt: 스폰 간격 배율(클수록 천천히 나온다) · pts: 포인트 획득 배율 · gauge: 핵 게이지 충전 배율 · startPoints: 시작 지원 포인트
+  const DIFF_ORDER = ['easy', 'mid', 'hard', 'hell'];
+  const DIFFS = {
+    easy: {
+      id: 'easy', name: '쉬움', color: '#6fe07a',
+      count: 0.65, hp: 0.75, sp: 0.88, dmg: 0.70, spawnInt: 1.30, pts: 1.30, gauge: 1.35, startPoints: 160, extraMg: true,
+      summary: '적 65% · HP 75% · 포인트 130% · 시작 160p', short: '적 65% · HP 75%'
+    },
+    mid: {
+      id: 'mid', name: '중간', color: '#6fb6ff',
+      count: 1.00, hp: 1.00, sp: 1.00, dmg: 1.00, spawnInt: 1.00, pts: 1.00, gauge: 1.00, startPoints: 80, extraMg: false,
+      summary: '표준 전선 · 적·HP·포인트 100%', short: '표준 · 100%'
+    },
+    hard: {
+      id: 'hard', name: '어려움', color: '#ffa53c',
+      count: 1.35, hp: 1.25, sp: 1.08, dmg: 1.30, spawnInt: 0.85, pts: 0.90, gauge: 0.90, startPoints: 80, extraMg: false,
+      summary: '적 135% · HP 125% · 포인트 90%', short: '적 135% · HP 125%'
+    },
+    hell: {
+      id: 'hell', name: '지옥', color: '#ff4d3d',
+      count: 1.85, hp: 1.55, sp: 1.18, dmg: 1.70, spawnInt: 0.70, pts: 0.80, gauge: 0.80, startPoints: 80, extraMg: false,
+      summary: '적 185% · HP 155% · 속도 118% · 공격 170%', short: '적 185% · HP 155%'
+    }
+  };
+  let difficulty = 'mid';                 // 기본 선택: 중간
+  function diffCfg() { return DIFFS[difficulty] || DIFFS.mid; }
 
   // 조준경 배율 단계 (1× → 2.5× → 4×)
   const ZOOM_STEPS = [1, 2.5, 4];
@@ -122,11 +152,12 @@
   const TYPES = {
     // v4.1: 진격 속도 하향 — 사용자 피드백 "애들 속도가 너무 빨라 진격 속도가"
     // 보병 2.35~2.55m/s(힘찬 전열 구보), 기병 4.45m/s — 물량 3배는 그대로, 속도만 정확히 낮췄다
-    spear: { cap: 820, hp: 30, sp: 2.55, rad: 0.55, cy: 1.0, sc: 1.0, hitH: 1.95, pts: 3, gauge: 0.12, dmg: 0.28, wob: 0.0008 },
-    shield: { cap: 720, hp: 62, sp: 2.35, rad: 0.68, cy: 1.0, sc: 1.0, hitH: 1.95, pts: 4, gauge: 0.18, dmg: 0.36, wob: 0.0008 },
-    cav: { cap: 700, hp: 52, sp: 4.45, rad: 1.05, cy: 1.65, sc: 1.0, hitH: 3.0, pts: 5, gauge: 0.24, dmg: 0.42, wob: 0.0035 },
-    banner: { cap: 220, hp: 42, sp: 2.45, rad: 0.62, cy: 1.2, sc: 1.0, hitH: 2.0, pts: 8, gauge: 0.35, dmg: 0.16, wob: 0.0008 },
-    general: { cap: 30, hp: 800, sp: 2.40, rad: 1.7, cy: 1.5, sc: 1.85, hitH: 1.95, pts: 120, gauge: 5.0, dmg: 2.4, wob: 0.0 }
+    // v4.3: 지옥 난이도(적 물량 ×1.85)에서 웨이브 8(2,405명)·무한 웨이브도 상한에 걸리지 않도록 종류별 상한 확대(총 4,968)
+    spear: { cap: 1600, hp: 30, sp: 2.55, rad: 0.55, cy: 1.0, sc: 1.0, hitH: 1.95, pts: 3, gauge: 0.12, dmg: 0.28, wob: 0.0008 },
+    shield: { cap: 1400, hp: 62, sp: 2.35, rad: 0.68, cy: 1.0, sc: 1.0, hitH: 1.95, pts: 4, gauge: 0.18, dmg: 0.36, wob: 0.0008 },
+    cav: { cap: 1500, hp: 52, sp: 4.45, rad: 1.05, cy: 1.65, sc: 1.0, hitH: 3.0, pts: 5, gauge: 0.24, dmg: 0.42, wob: 0.0035 },
+    banner: { cap: 420, hp: 42, sp: 2.45, rad: 0.62, cy: 1.2, sc: 1.0, hitH: 2.0, pts: 8, gauge: 0.35, dmg: 0.16, wob: 0.0008 },
+    general: { cap: 48, hp: 800, sp: 2.40, rad: 1.7, cy: 1.5, sc: 1.85, hitH: 1.95, pts: 120, gauge: 5.0, dmg: 2.4, wob: 0.0 }
   };
   const TYPE_KEYS = ['spear', 'shield', 'cav', 'banner', 'general'];
 
@@ -707,19 +738,13 @@
   let recoilP = 0, recoilY = 0, gunKick = 0, trauma = 0;
   let shakeP = 0, shakeY = 0, shakeR = 0, shakePx = 0;
   let sceneDark = 0, sceneDarkT = 0, hemiFlash = 0, ashT = 0;
-  const nuke = { active: false, t: 0, phase: 0, gx: 0, gz: 0, dropped: false, aiSkipDrop: false, aiSkipEnd: false };
+  const nuke = { active: false, t: 0, phase: 0, gx: 0, gz: 0, dropped: false };
   // v4.1: 융단폭격 띠 조준 상태 — 중심(x,z)·방향(ux,uz)·길이(len)·폭(wid)
   // stage 0=없음, 2=띠 배치됨(무장 즉시 기본 띠 자동 배치 → 드래그로 방향·길이, 탭으로 중심 이동)
   const carpetAim = { active: false, stage: 0, sx: 0, sz: 0, x: 0, z: 0, ux: 0, uz: -1, len: CARPET_LEN_DEF, wid: CARPET_WID_DEF, dragging: false };
-  // v3: 자동사격 · AI 자동 플레이
-  let autoFireOn = false, aiPlayOn = false;
-  const autoState = { wantFire: false, target: null, targetTy: null, aligned: false, heatHold: false, steering: false, lastManualAim: -99 };
-  const aiState = {
-    thinkT: 0.8, rtsT: 0.6, burstT: 0, restT: 0, bursting: true, hot: null, hotT: 0,
-    lastSupportT: -99, lastBuildT: -99, lastRtsTry: -99, lastRtsAt: -99, lastNukeTryT: -99,
-    lastAction: '', lastActionAt: -99,
-    stats: { supportUses: 0, buildUses: 0, rtsOrders: 0, nukeUses: 0, burstVolleys: 0, nukeSkips: 0 }
-  };
+  // v3: 자동사격 (v4.3: AI 자동 플레이 제거)
+  let autoFireOn = false;
+  const autoState = { wantFire: false, target: null, targetTy: null, aligned: false, heatHold: false, steering: false, lastManualAim: -99, hot: null, hotT: 0 };
   const tanks = [];
   let planes = [];
   const pending = [];
@@ -757,12 +782,13 @@
     fxFlash: $('fx-flash'), hudBottom: $('hud-bottom'),
     rtsBar: $('rts-bar'), rtsChips: $('rts-chips'), rtsHold: $('rts-hold'), rtsFilters: $('rts-filters'), rtsBuild: $('rts-build'),
     // v3
-    btnAuto: $('btn-auto'), btnAi: $('btn-ai'), btnAutoSt: $('btn-auto-st'), btnAiSt: $('btn-ai-st'), aiBadge: $('ai-badge'),
+    btnAuto: $('btn-auto'), btnAutoSt: $('btn-auto-st'), diffBadge: $('diff-badge'),
     carpetPanel: $('carpet-panel'), carpetLenVal: $('carpet-len-val'), carpetWidVal: $('carpet-wid-val'),
     carpetPresets: $('carpet-presets'), carpetFire: $('carpet-fire'), carpetCancel: $('carpet-cancel')
   };
   const supBtns = Array.prototype.slice.call(document.querySelectorAll('.sup'));
   const wpnBtns = Array.prototype.slice.call(document.querySelectorAll('#weapon-bar .wpn'));
+  const diffBtns = Array.prototype.slice.call(document.querySelectorAll('#diff-pick .diff-btn'));
 
   // ───────────────────────── sound / storage ─────────────────────────
   let ambientStarted = false, soundReady = false;
@@ -833,27 +859,20 @@
     setGameSpeed(SPEED_STEPS[(i + 1) % SPEED_STEPS.length]);
   }
 
-  // ───────────────────────── v3: 자동사격 · AI 플레이 토글 ─────────────────────────
+  // ───────────────────────── v3: 자동사격 토글 (v4.3: AI 플레이 제거) ─────────────────────────
   function updateAutoUI() {
     if (el.btnAuto) {
       el.btnAuto.classList.toggle('on', autoFireOn);
       el.btnAuto.setAttribute('aria-pressed', autoFireOn ? 'true' : 'false');
       if (el.btnAutoSt) el.btnAutoSt.textContent = autoFireOn ? 'ON' : 'OFF';
     }
-    if (el.btnAi) {
-      el.btnAi.classList.toggle('on', aiPlayOn);
-      el.btnAi.setAttribute('aria-pressed', aiPlayOn ? 'true' : 'false');
-      if (el.btnAiSt) el.btnAiSt.textContent = aiPlayOn ? 'ON' : 'OFF';
-    }
-    if (el.aiBadge) el.aiBadge.classList.toggle('hidden', !aiPlayOn);
     document.body.classList.toggle('auto-on', autoFireOn);
-    document.body.classList.toggle('ai-on', aiPlayOn);
   }
   function setAutoFire(on, silent) {
     autoFireOn = !!on;
     if (!autoFireOn) {
       autoState.target = null; autoState.targetTy = null; autoState.steering = false;
-      if (!aiPlayOn) { autoState.wantFire = false; autoState.heatHold = false; }
+      autoState.wantFire = false; autoState.heatHold = false;
     }
     try { localStorage.setItem('war1944_autofire', autoFireOn ? '1' : '0'); } catch (e) {}
     updateAutoUI();
@@ -867,26 +886,55 @@
     ensureAudio();
     setAutoFire(!autoFireOn);
   }
-  function setAiPlay(on, silent) {
-    aiPlayOn = !!on;
-    if (aiPlayOn) {
-      aiState.thinkT = 0.45; aiState.rtsT = 0.35; aiState.burstT = 0; aiState.restT = 0; aiState.bursting = true;
-      aiState.lastNukeTryT = -99; aiState.lastSupportT = -99; aiState.lastBuildT = -99; aiState.lastRtsTry = -99;
-    } else {
-      autoState.target = null; autoState.targetTy = null; autoState.steering = false;
-      if (!autoFireOn) { autoState.wantFire = false; autoState.heatHold = false; }
-      aiState.burstT = 0; aiState.restT = 0;
+
+  // ───────────────────────── v4.3: 난이도 선택 UI ─────────────────────────
+  function updateDiffUI() {
+    const D = diffCfg();
+    document.body.dataset.diff = difficulty;
+    if (el.diffBadge) {
+      el.diffBadge.textContent = D.name;
+      el.diffBadge.className = 'diff-badge ' + D.id;
+      el.diffBadge.setAttribute('aria-label', '난이도 ' + D.name);
     }
-    updateAutoUI();
-    if (!silent && state === 'playing') {
-      A.click();
-      toast(aiPlayOn ? '🤖 AI 플레이 ON — AI가 사격·지원 화력·RTS 지휘를 맡는다' : 'AI 플레이 OFF — 모든 조작권이 내게 돌아왔다');
+    for (let i = 0; i < diffBtns.length; i++) {
+      const b = diffBtns[i], on = b.dataset.diff === difficulty;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+    // 모달(일시정지·승리·패배) 안의 난이도 선택 + 재시작 버튼 라벨도 함께 갱신
+    const md = $('m-diff');
+    if (md) {
+      const bs = md.querySelectorAll('.diff-btn');
+      for (let i = 0; i < bs.length; i++) {
+        const on = bs[i].dataset.diff === difficulty;
+        bs[i].classList.toggle('on', on);
+        bs[i].setAttribute('aria-checked', on ? 'true' : 'false');
+      }
+    }
+    if (el.mBtns) {
+      const rb = el.mBtns.querySelectorAll('button[data-restart]');
+      for (let i = 0; i < rb.length; i++) rb[i].textContent = '🔄 ' + D.name + ' 난이도로 다시 시작';
     }
   }
-  function toggleAiPlay() {
-    if (state !== 'playing' || nuke.active) return;
-    ensureAudio();
-    setAiPlay(!aiPlayOn);
+  function setDifficulty(id, silent) {
+    if (!DIFFS[id]) return false;
+    const changed = difficulty !== id;
+    difficulty = id;
+    updateDiffUI();
+    updateTitleBest();
+    if (changed && !silent) { ensureAudio(); A.click(); }
+    return true;
+  }
+  // 현재 난이도 설정과 실제 적용된 밸런스 수치 (테스트·디버깅용)
+  function diffInfo() {
+    const D = diffCfg();
+    return {
+      id: D.id, name: D.name, color: D.color,
+      count: D.count, hp: D.hp, sp: D.sp, dmg: D.dmg, spawnInt: D.spawnInt, pts: D.pts, gauge: D.gauge,
+      startPoints: D.startPoints, extraMg: !!D.extraMg,
+      waveTotal: game.waveTotal || 0, waveRate: game.waveRate, waveSp: game.waveSp, hpMul: game.hpMul, dmgMul: game.dmgMul,
+      pointsNow: game.points, gaugeNow: game.gauge
+    };
   }
 
   // ───────────────────────── v4.1: 융단폭격 간단 조작 UI ─────────────────────────
@@ -981,24 +1029,51 @@
     }
     return ok;
   }
-  function readBest() {
+  // v4.3: 최고 기록 — 난이도별로 분리 저장 (war1944_best_score_<난이도> · war1944_best_wave_<난이도>)
+  function bestKey(kind, d) { return 'war1944_best_' + kind + '_' + d; }
+  function readBest(d) {
+    d = d || difficulty;
     let s = 0, w = 0;
-    try { s = parseInt(localStorage.getItem('war1944_best_score') || '0', 10) || 0; w = parseInt(localStorage.getItem('war1944_best_wave') || '0', 10) || 0; } catch (e) {}
+    try {
+      s = parseInt(localStorage.getItem(bestKey('score', d)) || '0', 10) || 0;
+      w = parseInt(localStorage.getItem(bestKey('wave', d)) || '0', 10) || 0;
+      // 이전 버전의 공용 기록은 '중간' 기록으로 이어받는다
+      if (!s && d === 'mid') {
+        s = parseInt(localStorage.getItem('war1944_best_score') || '0', 10) || 0;
+        w = parseInt(localStorage.getItem('war1944_best_wave') || '0', 10) || 0;
+      }
+    } catch (e) {}
     return { score: s, wave: w };
   }
   function saveBest() {
-    const b = readBest();
+    const d = difficulty, b = readBest(d);
     if (game.score > b.score) {
       try {
-        localStorage.setItem('war1944_best_score', String(Math.floor(game.score)));
-        localStorage.setItem('war1944_best_wave', String(game.wave));
+        localStorage.setItem(bestKey('score', d), String(Math.floor(game.score)));
+        localStorage.setItem(bestKey('wave', d), String(game.wave));
       } catch (e) {}
     }
     updateTitleBest();
   }
+  function bestText(d) {
+    const b = readBest(d);
+    return b.score > 0 ? ('제' + b.wave + '웨이브 · ' + b.score.toLocaleString() + '점') : '기록 없음';
+  }
   function updateTitleBest() {
-    const b = readBest();
-    el.tBest.textContent = b.score > 0 ? ('최고 기록 · 제' + b.wave + '웨이브 · ' + b.score.toLocaleString() + '점') : '최고 기록 없음';
+    const D = diffCfg();
+    if (!el.tBest) return;
+    const b = readBest(difficulty);
+    el.tBest.textContent = b.score > 0 ? ('최고 기록 · ' + D.name + ' · 제' + b.wave + '웨이브 · ' + b.score.toLocaleString() + '점') : (D.name + ' 최고 기록 없음');
+    el.tBest.dataset.diff = difficulty;
+    const bs = document.querySelectorAll('#diff-pick .diff-btn');
+    for (let i = 0; i < bs.length; i++) {
+      const tx = bs[i].querySelector('.db-best');
+      if (tx) {
+        const bb = readBest(bs[i].dataset.diff);
+        tx.textContent = bb.score > 0 ? ('최고 ' + bb.score.toLocaleString() + '점') : '';
+        tx.classList.toggle('has', bb.score > 0);
+      }
+    }
   }
 
   // ───────────────────────── toast / banner / modal ─────────────────────────
@@ -1016,6 +1091,29 @@
     clearTimeout(bannerTO);
     bannerTO = setTimeout(() => { el.msg.className = ''; }, 2800);
   }
+  // v4.3: 모달(일시정지·승리·패배) 안의 난이도 4단계 선택기 — 여기서 바로 바꿔 다시 시작한다
+  function buildModalDiff() {
+    const old = $('m-diff');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    const wrap = document.createElement('div'); wrap.id = 'm-diff'; wrap.className = 'm-diff';
+    const lab = document.createElement('span'); lab.className = 'm-diff-lab'; lab.textContent = '난이도';
+    wrap.appendChild(lab);
+    const row = document.createElement('div'); row.className = 'm-diff-row'; row.setAttribute('role', 'radiogroup'); row.setAttribute('aria-label', '난이도 선택');
+    for (let i = 0; i < DIFF_ORDER.length; i++) {
+      const id = DIFF_ORDER[i], D = DIFFS[id];
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'diff-btn m'; b.dataset.diff = id; b.setAttribute('role', 'radio');
+      b.setAttribute('aria-label', D.name + ' 난이도 — ' + D.summary);
+      const nb = document.createElement('b'); nb.textContent = D.name;
+      const sm = document.createElement('small'); sm.textContent = D.short;
+      b.appendChild(nb); b.appendChild(sm);
+      b.addEventListener('click', (ev) => { ev.preventDefault(); b.blur(); setDifficulty(id); });
+      row.appendChild(b);
+    }
+    wrap.appendChild(row);
+    if (el.mStats && el.mStats.parentNode) el.mStats.parentNode.insertBefore(wrap, el.mStats.nextSibling);
+    else el.modal.querySelector('.m-card').insertBefore(wrap, el.mBtns);
+  }
   function showModal(o) {
     el.mTitle.textContent = o.title; el.mSub.textContent = o.sub || '';
     el.mStats.innerHTML = '';
@@ -1026,12 +1124,16 @@
       d.appendChild(s); d.appendChild(b); el.mStats.appendChild(d);
     });
     el.mBtns.innerHTML = '';
+    if (o.diffPicker) buildModalDiff();
+    else { const old = $('m-diff'); if (old && old.parentNode) old.parentNode.removeChild(old); }
     (o.buttons || []).forEach((b) => {
       const btn = document.createElement('button'); btn.textContent = b.label;
       if (b.cls) btn.className = b.cls;
+      if (b.restart) btn.dataset.restart = '1';
       btn.addEventListener('click', (ev) => { ev.preventDefault(); btn.blur(); A.click(); b.fn(); });
       el.mBtns.appendChild(btn);
     });
+    if (o.diffPicker) updateDiffUI();
     el.modal.classList.remove('hidden');
   }
   function hideModal() { el.modal.classList.add('hidden'); }
@@ -1083,7 +1185,7 @@
       sc: T.sc * ((type === 'cav' || type === 'general') ? 1 : rand(0.93, 1.07)),
       hp: hp, max: hp, ph: Math.random() * 6.28, wob: T.wob,
       rot: Math.PI - th, side: Math.random() < 0.5 ? -1 : 1, deadT: 0,
-      x: 0, z: 0, cy: T.cy, rad: T.rad, dmg: T.dmg,
+      x: 0, z: 0, cy: T.cy, rad: T.rad, dmg: T.dmg * game.dmgMul,
       rx: 0, yy: 0, yaw: 0, sway: 0,
       // v2: 돌파 후 아군/사수 추격용
       victim: null, tScan: rand(0, 0.4), atkCd: rand(0, 0.6), lunge: 0
@@ -1107,12 +1209,13 @@
     }
     if (state === 'title') return;
     const T = TYPES[ty];
+    const pm = diffCfg().pts;              // v4.3: 난이도별 포인트 획득 배율
     game.kills++; game.waveKills++;
     if (cause === 'ally') game.allyKills++;
-    game.score += T.pts; game.points += T.pts;
+    game.score += T.pts; game.points += T.pts * pm;
     if (cause !== 'nuke') addGauge(T.gauge);   // v4: 핵폭발 자체 처치로는 게이지가 재충전되지 않는다
     if (ty === 'general') {
-      toast('고대 장수 격파! +' + T.pts + '점');
+      toast('고대 장수 격파! +' + Math.round(T.pts * pm) + '점');
       fxExplosion(u.x, u.z, 'arty');
     }
   }
@@ -1120,7 +1223,7 @@
   function addGauge(g) {
     // v4: 핵폭격은 반복 투하 — 투하 후(게이지 0%)에도 적을 잡으면 다시 100%까지 찬다
     if (game.nukeUnlocked) return;
-    game.gauge = Math.min(100, game.gauge + g);
+    game.gauge = Math.min(100, game.gauge + g * diffCfg().gauge);   // v4.3: 난이도별 핵 게이지 충전 배율
     if (game.gauge >= 100) unlockNuke();
   }
   function unlockNuke() {
@@ -1399,11 +1502,20 @@
 
   function deployStart() {
     // v4 밸런스: 시작 아군은 소총수 1분대(6명)뿐 — 기관·박격·전차·추가 분대는 지원 포인트로 증원(최대 보병 18 / 전차 2)
+    // v4.3: 쉬움 난이도는 기관총조(2명)를 더해 여유있게 시작하고 시작 지원 포인트도 160p
     const sq = makeSquad('rifle');
     const pts = [[-0.15, 23.6], [0.0, 23.4], [0.15, 23.6], [-0.075, 24.6], [0.075, 24.6], [0.0, 22.4]];
     for (const pt of pts) {
       const p = fromPolar(pt[1], pt[0]);
       makeAlly(sq, 'rifle', p.x + rand(-0.25, 0.25), p.z + rand(-0.25, 0.25));
+    }
+    if (diffCfg().extraMg) {
+      const mgSq = makeSquad('mg');
+      const mpts = [[-0.34, 24.2], [0.34, 24.2]];
+      for (const pt of mpts) {
+        const p = fromPolar(pt[1], pt[0]);
+        makeAlly(mgSq, 'mg', p.x + rand(-0.2, 0.2), p.z + rand(-0.2, 0.2));
+      }
     }
   }
 
@@ -1956,7 +2068,7 @@
     game.ammo--; game.shots++;
     if (!game.shotsBy) game.shotsBy = { m1919: 0, mg42: 0, m2: 0 };
     game.shotsBy[curWid] = (game.shotsBy[curWid] || 0) + 1;
-    // v4: 사격 방향은 카메라가 아니라 항상 거너의 조준각(aim.yaw/pitch)에서 나온다 — 지휘 뷰에서도 AI 자동 사격이 가능
+    // v4: 사격 방향은 카메라가 아니라 항상 거너의 조준각(aim.yaw/pitch)에서 나온다
     const cp0 = Math.cos(aim.pitch), sp0 = Math.sin(aim.pitch);
     const fwdX = -Math.sin(aim.yaw) * cp0, fwdY = sp0, fwdZ = -Math.cos(aim.yaw) * cp0;
     // right = Ry(yaw)·(1,0,0), up = right × forward
@@ -2022,7 +2134,7 @@
       if (game.reloadT <= 0) { game.reloading = false; game.ammo = W.ammoMax; A.click(); }
     }
     const wantFire = game.firing || autoState.wantFire;
-    const canFire = (mode === 'fp' || aiPlayOn) && game.playerAlive && wantFire && !nuke.active && !game.reloading && !game.overheated && game.ammo > 0 && swapT <= 0;
+    const canFire = mode === 'fp' && game.playerAlive && wantFire && !nuke.active && !game.reloading && !game.overheated && game.ammo > 0 && swapT <= 0;
     if (canFire) {
       game.fireAcc += dt * W.rate;
       let guard = 0;
@@ -2289,7 +2401,7 @@
     game.nukeUses = (game.nukeUses || 0) + 1;
     game.nukeUsed = true; game.nukeUnlocked = false; game.gauge = 0;
     game.armed = null; carpetAim.active = false; carpetAim.stage = 0; carpetAim.dragging = false; updateArmUI();
-    nuke.active = true; nuke.t = 0; nuke.phase = 0; nuke.gx = gx; nuke.gz = gz; nuke.dropped = false; nuke.aiSkipDrop = false; nuke.aiSkipEnd = false;
+    nuke.active = true; nuke.t = 0; nuke.phase = 0; nuke.gx = gx; nuke.gz = gz; nuke.dropped = false;
     game.firing = false;
     if (guidonMesh) guidonMesh.visible = false;
     if (mode !== 'fp') setMode('fp', 0.3);
@@ -2369,7 +2481,7 @@
   }
 
   function endNuke() {
-    nuke.active = false; nuke.phase = 0; nuke.t = 0; nuke.dropped = false; nuke.aiSkipDrop = false; nuke.aiSkipEnd = false;
+    nuke.active = false; nuke.phase = 0; nuke.t = 0; nuke.dropped = false;
     document.body.classList.remove('cine', 'nukefx');
     if (guidonMesh) guidonMesh.visible = true;
     beginCamMix(1.4);
@@ -2405,11 +2517,7 @@
           A.navalWhistle();
         }
       }
-      // v4.2.1: AI 자동 플레이 — 핵 낙하 연출이 길어 끊기지 않게, 투하 0.8초 뒤 자동으로 착탄 단계로 건너뛴다
-      if (aiPlayOn && nuke.dropped && !nuke.aiSkipDrop && nuke.t >= NUKE_T_DROP + 0.8) {
-        nuke.aiSkipDrop = true;
-        nuke.t = NUKE_T_BLAST;
-      }
+      // v4.3: AI 자동 플레이 제거 — 핵 낙하·버섯구름은 사용자가 직접 '건너뛰기'를 누를 때까지 그대로 진행된다
       if (nuke.t >= NUKE_T_BLAST) nukeBlast();
     } else {
       const bt = nuke.t - nuke.blastT;
@@ -2422,30 +2530,28 @@
           smokeP.spawn({ x: cx, y: rand(14, 30), z: cz, vx: rand(-0.5, 0.9), vy: rand(-2.2, -1.2), vz: rand(-0.4, 0.4), life: rand(5, 8), s0: 0.16, s1: 0.12, c0: [0.8, 0.77, 0.7], c1: [0.62, 0.58, 0.52], a0: 0.85, grav: 0, drag: 0.999, fin: 1 });
         }
       }
-      // v4.2.1: AI 자동 플레이 — 착탄 후 버섯구름 연출 1.5초만 보고 자동으로 '건너뛰기'해 전투를 이어 간다
-      // (착탄 피해·게이지 0%·반복 투하 규칙은 nukeBlast/startNuke에서 이미 처리된 그대로 유지)
-      if (aiPlayOn && bt >= 1.5 && !nuke.aiSkipEnd) {
-        nuke.aiSkipEnd = true;
-        aiState.stats.nukeSkips = (aiState.stats.nukeSkips || 0) + 1;
-        aiState.lastAction = '☢ 핵폭발 연출 자동 건너뛰기'; aiState.lastActionAt = game.time;
-        skipNuke();
-        return;
-      }
+      // v4.3: AI 자동 플레이 제거 — 핵 낙하·버섯구름 연출은 사용자가 직접 '건너뛰기'를 누를 때까지 그대로 진행된다
       if (nuke.t >= NUKE_T_END) endNuke();
     }
   }
 
   // ───────────────────────── wave management ─────────────────────────
   function startWave(n) {
+    const D = diffCfg();                       // v4.3: 난이도별 밸런스 — 적 수 · HP · 속도 · 공격력 · 스폰 간격
     const w = waveDef(n);
+    const total = Math.max(1, Math.round(w.n * D.count));
     game.wave = n;
     game.waveActive = true; game.waveKills = 0; game.spawnT = 0; game.interT = 0;
-    game.waveRate = w.rate; game.waveSp = w.sp; game.hpMul = w.hpMul; game.waveFinal = !!w.final;
+    game.waveRate = w.rate / D.spawnInt;       // 스폰 간격 = 1/rate (쉬움은 더 천천히, 지옥은 더 빠르게)
+    game.waveSp = w.sp * D.sp;                 // 적 이동속도
+    game.hpMul = w.hpMul * D.hp;               // 적 HP
+    game.dmgMul = D.dmg;                       // 적 근접 공격력
+    game.waveCount = total; game.waveFinal = !!w.final;
     // build spawn queue
     const q = [];
     const keys = Object.keys(w.mix);
-    let rest = w.n;
-    for (const k of keys) { const c = Math.floor(w.n * w.mix[k]); for (let i = 0; i < c; i++) q.push(k); rest -= c; }
+    let rest = total;
+    for (const k of keys) { const c = Math.floor(total * w.mix[k]); for (let i = 0; i < c; i++) q.push(k); rest -= c; }
     for (let i = 0; i < rest; i++) q.push(keys[0]);
     for (let i = 0; i < (w.gen || 0); i++) q.push('general');
     // shuffle
@@ -2453,13 +2559,13 @@
     game.queue = q; game.waveTotal = q.length;
     spawnSeq = 0; formSeq = 0;
     if (w.final && !game.nukeUnlocked) unlockNuke();
-    banner((infinite ? '무한 웨이브 ' : '제 ') + n + (infinite ? '' : ' 웨이브'), w.label + ' — 적 ' + q.length.toLocaleString() + '명', w.final ? 'nuke' : '');
+    banner((infinite ? '무한 웨이브 ' : '제 ') + n + (infinite ? '' : ' 웨이브') + ' · ' + D.name, w.label + ' — 적 ' + q.length.toLocaleString() + '명', w.final ? 'nuke' : '');
     A.waveHorn();
   }
 
   function waveClear() {
     game.waveActive = false;
-    const bonus = 60 + game.wave * 15;
+    const bonus = Math.round((60 + game.wave * 15) * diffCfg().pts);   // v4.3: 난이도별 포인트 배율
     game.points += bonus;
     game.score += game.wave * 60;
     game.defense = Math.min(100, game.defense + 12);
@@ -2716,7 +2822,7 @@
     if (best && Math.random() < 0.5) A.distantBurst();
   }
 
-  // ───────────────────────── v3: 자동사격 · AI 자동 플레이 ─────────────────────────
+  // ───────────────────────── v3: 자동사격 타깃팅 · 조준 (v4.3: AI 자동 플레이 제거) ─────────────────────────
   const unitAim = { yaw: 0, pitch: 0, hd: 0 };
   const camAim = { yaw: 0, pitch: 0 };
   const camDirV = new THREE.Vector3();
@@ -2736,8 +2842,8 @@
     camAim.pitch = Math.asin(camDirV.y);
     return camAim;
   }
-  // AI 위협도: 방어선 돌파 임박 > 가까운 적 > 장수 > 기병/깃발병 · v4: 밀집 전선(hot cluster) 근처 적 우선 (작을수록 우선)
-  function aiThreatScore(u, ty) {
+  // 위협도: 방어선 돌파 임박 > 가까운 적 > 장수 > 기병/깃발병 · v4: 밀집 전선(hot cluster) 근처 적 우선 (작을수록 우선)
+  function threatScore(u, ty) {
     const distLine = Math.max(0, u.r - R_ATTACK);
     let tier;
     if (u.st === 1 || distLine < 2.5) tier = 0;
@@ -2746,11 +2852,12 @@
     let bonus = 0;
     if (ty === 'general') bonus = 420;
     else if (ty === 'cav' || ty === 'banner') bonus = 150;
-    const hot = aiState.hot;
+    const hot = autoState.hot;
     if (hot) { const dx = u.x - hot.x, dz = u.z - hot.z; if (dx * dx + dz * dz < 144) bonus += 90; }
     return tier * 100000 + distLine * 100 - bonus;
   }
-  function pickAiTarget() {
+  // 자동사격 폴백: 시야 콘 안에 적이 없으면 사수 회전 범위(±1.52rad) 안에서 가장 위협적인 적을 포착한다
+  function pickFallbackTarget() {
     let best = null, bestTy = null, bs = Infinity;
     for (let t = 0; t < TYPE_KEYS.length; t++) {
       const ty = TYPE_KEYS[t], list = units[ty];
@@ -2758,21 +2865,21 @@
         const u = list[i]; if (u.st === 2) continue;
         const ang = unitAimAngles(u);
         if (ang.yaw < -1.52 || ang.yaw > 1.52) continue;   // 사수 회전 한계 밖
-        // v4: 지금 조준하고 있는 방향에서 가까운 적을 우선(휙휙 가까운 다음 적으로 옮겨가며 쓸어 쏘기) + 현재 표적 유지
+        // 지금 조준하고 있는 방향에서 가까운 적을 우선 + 현재 표적 유지
         const dAng = Math.abs(wrapPi(ang.yaw - aim.tyaw)) * 220 + Math.abs(ang.pitch - aim.tpitch) * 140;
-        let sc = aiThreatScore(u, ty) + dAng;
+        let sc = threatScore(u, ty) + dAng;
         if (u === autoState.target) sc -= 90;
         if (sc < bs) { bs = sc; best = u; bestTy = ty; }
       }
     }
     return best ? { u: best, ty: bestTy } : null;
   }
-  // 자동사격(비 AI): 조준선·시야 콘 안에서 가장 가까운 적 우선 → 없으면 가장 위협적인 적을 포착해 추적
+  // 자동사격: 조준선·시야 콘 안에서 가장 가까운 적 우선 → 없으면 가장 위협적인 적을 포착해 추적
   // v4: 밀집 전선(핫 클러스터) 근처 적을 우선해 쓸어 쏘는 흐름을 만든다
   function pickAutoFireTarget() {
     const c = cameraAimAngles();
     const cyaw = c.yaw, cpitch = c.pitch;
-    const hot = aiState.hot;
+    const hot = autoState.hot;
     let best = null, bestTy = null, bs = Infinity;
     for (let t = 0; t < TYPE_KEYS.length; t++) {
       const ty = TYPE_KEYS[t], list = units[ty];
@@ -2789,9 +2896,9 @@
       }
     }
     if (best) return { u: best, ty: bestTy };
-    return pickAiTarget();
+    return pickFallbackTarget();
   }
-  // 반지름 7m 안에 가장 많은 적이 모인 밀집 지점 탐색
+  // 반지름 7m 안에 가장 많은 적이 모인 밀집 지점 탐색 (자동사격 핫 클러스터 · 융단폭격 기본 띠 배치)
   function findDensestCluster(rMin, rMax) {
     const pts = [];
     for (let t = 0; t < TYPE_KEYS.length; t++) {
@@ -2814,238 +2921,49 @@
     }
     return bc >= 3 ? { x: bx, z: bz, r: br, count: bc } : null;
   }
-  // 적 분포의 가중 평균 방위(공격 축)
-  function battleAxisTheta() {
-    let sx = 0, sz = 0, n = 0;
-    for (let t = 0; t < TYPE_KEYS.length; t++) {
-      const list = units[TYPE_KEYS[t]];
-      for (let i = 0; i < list.length; i++) {
-        const u = list[i]; if (u.st === 2) continue;
-        const w = u.st === 1 ? 3 : (u.ty === 'general' ? 2 : 1);
-        sx += Math.sin(u.th) * w; sz += Math.cos(u.th) * w; n += w;
-      }
-    }
-    if (!n) return 0;
-    return clamp(Math.atan2(sx, sz), -1.05, 1.05);
-  }
 
-  // AI 지원 화력 · 증원 판단 (v4: 0.8초 간격으로 적극 발동 — 융단폭격·함포·포격·핵을 시원하게 퍼붓는다)
-  function aiSupportThink() {
-    if (!aiPlayOn || state !== 'playing' || nuke.active) return;
-    if (game.time - aiState.lastSupportT < 0.8) return;
-    const pts = game.points;
-    const active = activeAlive;
-    const aliveAllies = alliesAliveCount();
-    const tankN = livingTanks();
-    let mgN = 0, mortarN = 0;
-    for (let i = 0; i < allies.length; i++) {
-      const a = allies[i]; if (a.st !== 0) continue;
-      if (a.ty === 'mg') mgN++; else if (a.ty === 'mortar') mortarN++;
-    }
-    // ① 핵폭격: 핵 100% + 필드 적 25명+ → 쿨다운 끝나고 다시 채우면 반복 재투하
-    if (game.nukeUnlocked && !nuke.active && active >= 25 && game.time - aiState.lastNukeTryT > 6) {
-      const c = findDensestCluster(20, 250);
-      if (c) {
-        aiState.lastNukeTryT = game.time;
-        if (trySupport('nuke', c.x, c.z)) {
-          aiState.stats.nukeUses++; aiState.lastSupportT = game.time;
-          aiState.lastAction = '☢ 핵폭격 ' + game.nukeUses + '호 발동'; aiState.lastActionAt = game.time;
-          return;
-        }
-      }
-    }
-    // ② 융단폭격: 220p+ & 적 15명+ → 가장 밀집된 군집의 축을 따라 75×30m 일자 띠 즉시 투하
-    if (pts >= SUPS.carpet.cost && game.carpetT <= 0 && active >= 15) {
-      const c = findDensestCluster(30, 250);
-      if (c) {
-        const th0 = toPolar(c.x, c.z).th;
-        if (trySupport('carpet', c.x, c.z, 75, 30, Math.sin(th0), -Math.cos(th0))) {
-          aiState.stats.supportUses++; aiState.stats.carpetUses = (aiState.stats.carpetUses || 0) + 1; aiState.lastSupportT = game.time;
-          aiState.lastAction = '✈️ 융단폭격 요청 (75×30m)'; aiState.lastActionAt = game.time;
-          return;
-        }
-      }
-    }
-    // ③ ⚓ 함포 사격: 180p+ & 적 10명+ & 재정비 완료 → 적 밀집 중심에 전함 일제사격
-    if (pts >= SUPS.naval.cost && game.navalCd <= 0 && active >= 10) {
-      const c = findDensestCluster(30, 245);
-      if (c) {
-        if (trySupport('naval', c.x, c.z)) {
-          aiState.stats.supportUses++; aiState.stats.navalUses = (aiState.stats.navalUses || 0) + 1; aiState.lastSupportT = game.time;
-          aiState.lastAction = '⚓ 함포 사격 요청'; aiState.lastActionAt = game.time;
-          return;
-        }
-      }
-    }
-    // ④ 일반 포격: 90p+ & 적 8명+ → 즉시 지원
-    if (pts >= SUPS.art.cost && active >= 8) {
-      const c = findDensestCluster(30, 245) || findDensestCluster(20, 250);
-      if (c) {
-        if (trySupport('art', c.x, c.z)) {
-          aiState.stats.supportUses++; aiState.stats.artUses = (aiState.stats.artUses || 0) + 1; aiState.lastSupportT = game.time;
-          aiState.lastAction = '💥 포격 요청'; aiState.lastActionAt = game.time;
-          return;
-        }
-      }
-    }
-    // ⑤ 전차 여유 → T-34 투입
-    if (pts >= SUPS.tank.cost && tankN < MAX_TANKS && active >= 8) {
-      const c = findDensestCluster(40, 125) || { x: CX, z: CZ - 72 };
-      if (trySupport('tank', c.x, c.z)) {
-        aiState.stats.supportUses++; aiState.lastSupportT = game.time;
-        aiState.lastAction = '🛡️ T-34 투입'; aiState.lastActionAt = game.time;
-        return;
-      }
-    }
-    // ⑥ 아군 증원 (소총/기관/박격) — 상한 18명 준수, 공격 스킬과 교차하며 보충
-    const infRoom = MAX_INFANTRY - aliveAllies;
-    if (game.time - aiState.lastBuildT > 0.9 && infRoom >= 2) {
-      let bt = null;
-      if (pts >= BUILDS.rifle.cost && infRoom >= 6 && aliveAllies <= 12) bt = 'rifle';
-      else if (pts >= BUILDS.mg.cost && infRoom >= 2 && mgN === 0 && aliveAllies >= 4) bt = 'mg';
-      else if (pts >= BUILDS.mortar.cost && infRoom >= 2 && mortarN === 0 && aliveAllies >= 6) bt = 'mortar';
-      else if (pts >= BUILDS.rifle.cost && infRoom >= 6 && aliveAllies <= 15) bt = 'rifle';
-      if (bt) {
-        if (buildSquad(bt)) {
-          aiState.lastBuildT = game.time; aiState.lastSupportT = game.time;
-          aiState.stats.buildUses++;
-          aiState.lastAction = '🪖 ' + BUILDS[bt].name + ' 증원'; aiState.lastActionAt = game.time;
-          return;
-        }
-      }
-    }
-  }
-
-  // AI RTS 지휘 (3~5초 간격): 분대 전방 호 배치 · 집중 공격 대상 · 전차 진격
-  function aiRtsThink() {
-    if (!aiPlayOn || state !== 'playing' || nuke.active) return;
-    const axis = battleAxisTheta();
-    const prio = pickAiTarget();
-    const cluster = findDensestCluster(30, 140);
-    let orders = 0;
-    let rifleSlot = 0;
-    const offs = [-0.26, -0.09, 0.09, 0.26, -0.42, 0.42];
-    for (let s = 0; s < squads.length; s++) {
-      const sq = squads[s];
-      if (squadAliveCount(sq) <= 0) continue;
-      const center = squadCenter(sq);
-      if (sq.ty === 'tank') {
-        const tk = sq.tank; if (!tk) continue;
-        const tgt = cluster ? { x: cluster.x, z: cluster.z } : (prio ? { x: prio.u.x, z: prio.u.z } : null);
-        if (!tgt) continue;
-        const tp = toPolar(tgt.x, tgt.z);
-        const gp = fromPolar(clamp(tp.r - 4, 21, 128), clamp(tp.th, -1.45, 1.45));
-        const need = tk.goal ? Math.hypot(tk.goal.x - gp.x, tk.goal.z - gp.z) > 9 : Math.hypot(tk.x - gp.x, tk.z - gp.z) > 11;
-        if (need) { sq.hold = false; setSquadGoal(sq, gp.x, gp.z, true, prio ? prio.u : null); orders++; }
-        continue;
-      }
-      if (sq.ty === 'mortar') {
-        // 박격포는 후방 유지 — 밀집지에 포격 목표만 갱신
-        if (cluster) {
-          const ap = sq.atkPt;
-          if (!ap || Math.hypot(ap.x - cluster.x, ap.z - cluster.z) > 7) { sq.atkPt = { x: cluster.x, z: cluster.z }; sq.atk = true; sq.focus = null; orders++; }
-        } else if (prio) {
-          sq.atkPt = { x: prio.u.x, z: prio.u.z }; sq.atk = true; sq.focus = null; orders++;
-        }
-        continue;
-      }
-      // rifle / mg: 공격 축을 따라 방어선 호에 슬롯 배치
-      const off = offs[rifleSlot++ % offs.length];
-      const slotTh = clamp(axis + off, -1.1, 1.1);
-      const slot = fromPolar(sq.ty === 'mg' ? 24.3 : 23.6, slotTh);
-      const goalFar = center ? Math.hypot(center.x - slot.x, center.z - slot.z) : 0;
-      if (goalFar > 5.5) { sq.hold = false; setSquadGoal(sq, slot.x, slot.z, false, null); orders++; }
-      // 근접 위협(분대 14m 내 적) 우선, 없으면 전장 우선 표적에 집중
-      let near = null, nd = 196;
-      if (center) {
-        for (let t = 0; t < TYPE_KEYS.length; t++) {
-          const list = units[TYPE_KEYS[t]];
-          for (let i = 0; i < list.length; i++) {
-            const u = list[i]; if (u.st === 2) continue;
-            const dx = u.x - center.x, dz = u.z - center.z, d2 = dx * dx + dz * dz;
-            if (d2 < nd) { nd = d2; near = u; }
-          }
-        }
-      }
-      const fu = near || (prio ? prio.u : null);
-      if (fu && sq.focus !== fu) { sq.focus = fu; sq.atk = true; orders++; }
-    }
-    if (orders > 0) {
-      aiState.stats.rtsOrders += orders;
-      aiState.lastRtsAt = game.time;
-      const c0 = cluster || (prio ? { x: prio.u.x, z: prio.u.z } : null);
-      if (c0) {
-        game.orderPing = { x: c0.x, z: c0.z, t: 0, atk: true };
-        rings.spawn(c0.x, c0.z, 0.8, 6.5, 0.7, 0xff5a3c, 0.85, false, groundH(c0.x, c0.z) + 0.25);
-      }
-    }
-  }
-  function updateAiCommander(dt) {
-    aiState.thinkT -= dt;
-    if (aiState.thinkT <= 0) { aiState.thinkT = rand(0.35, 0.55); aiSupportThink(); }
-    aiState.rtsT -= dt;
-    if (aiState.rtsT <= 0) { aiState.rtsT = rand(2.4, 3.6); aiState.lastRtsTry = game.time; aiRtsThink(); }
-  }
-
-  // 기관총 거너 조종 (AI 플레이 또는 자동사격)
+  // 기관총 거너 자동 조준·사격 (자동사격 ON일 때만)
   function updateAutoGunner(dt) {
-    const active = aiPlayOn || autoFireOn;
-    if (!active || (mode !== 'fp' && !aiPlayOn) || !game.playerAlive) { autoState.target = null; autoState.targetTy = null; autoState.aligned = false; autoState.steering = false; return; }
-    const tgt = aiPlayOn ? pickAiTarget() : pickAutoFireTarget();
+    if (!autoFireOn || mode !== 'fp' || !game.playerAlive) { autoState.target = null; autoState.targetTy = null; autoState.aligned = false; autoState.steering = false; return; }
+    const tgt = pickAutoFireTarget();
     autoState.target = tgt ? tgt.u : null;
     autoState.targetTy = tgt ? tgt.ty : null;
     autoState.aligned = false;
     if (!tgt) { autoState.steering = false; return; }
     const ang = unitAimAngles(tgt.u);
     const tYaw = clamp(ang.yaw, -1.5, 1.5), tPitch = clamp(ang.pitch, -0.68, 0.34);
-    // 수동 조준 감지: 자동사격(비 AI) 중 최근 수동 조작이 있으면 조준을 뺏지 않는다(하이브리드)
-    const manualActive = !aiPlayOn && (wsTime - autoState.lastManualAim) < 1.1;
+    // 수동 조준 감지: 최근 수동 조작이 있으면 조준을 뺏지 않는다(하이브리드)
+    const manualActive = (wsTime - autoState.lastManualAim) < 1.1;
     if (!manualActive) {
       autoState.steering = true;
-      const ry = aiPlayOn ? AI_TURN_Y : AF_TURN_Y, rp = aiPlayOn ? AI_TURN_P : AF_TURN_P;
-      aim.tyaw = clamp(aim.tyaw + clamp(wrapPi(tYaw - aim.tyaw), -ry * dt, ry * dt), -1.5, 1.5);
-      aim.tpitch = clamp(aim.tpitch + clamp(tPitch - aim.tpitch, -rp * dt, rp * dt), -0.68, 0.34);
+      aim.tyaw = clamp(aim.tyaw + clamp(wrapPi(tYaw - aim.tyaw), -AF_TURN_Y * dt, AF_TURN_Y * dt), -1.5, 1.5);
+      aim.tpitch = clamp(aim.tpitch + clamp(tPitch - aim.tpitch, -AF_TURN_P * dt, AF_TURN_P * dt), -0.68, 0.34);
     } else {
       autoState.steering = false;
     }
-    // 실제 조준 방향과 표적 각도 비교(1프레임 지연 오차 제거) — 지휘 뷰 AI 사격은 거너 조준각(aim) 기준
+    // 실제 조준 방향과 표적 각도 비교(1프레임 지연 오차 제거)
     // v4: 정렬 허용 각도를 넓혀 총구를 빠르게 돌리는 중에도 탄막을 끊지 않고 긁어 쓸어버린다
-    const eYaw = mode === 'fp' ? Math.abs(wrapPi(cameraAimAngles().yaw - tYaw)) : Math.abs(wrapPi(aim.yaw - tYaw));
-    const ePit = mode === 'fp' ? Math.abs(cameraAimAngles().pitch - tPitch) : Math.abs(aim.pitch - tPitch);
+    const eYaw = Math.abs(wrapPi(cameraAimAngles().yaw - tYaw));
+    const ePit = Math.abs(cameraAimAngles().pitch - tPitch);
     const tol = Math.max(0.045, Math.atan2(tgt.u.rad * tgt.u.sc * 1.15, Math.max(4, ang.hd)) + 0.035);
     const aligned = eYaw <= tol && ePit <= Math.max(0.05, tol * 1.4);
     autoState.aligned = aligned;
     if (!aligned || autoState.heatHold || game.reloading || game.overheated || game.ammo <= 0) return;
-    if (aiPlayOn) {
-      // v4.2: 점사 2.6~3.8초 연사 → 0.05~0.12초 미세 휴식(과열 임박 93%↑ 시 0.5~0.8초로 줄여 냉각) — 선택한 화기의 연사·과열·관통 그대로 사용
-      if (aiState.bursting) {
-        if (aiState.burstT <= 0) { aiState.bursting = false; aiState.restT = rand(0.05, 0.12); return; }
-        autoState.wantFire = true;
-      } else if (aiState.restT <= 0) {
-        aiState.bursting = true; aiState.burstT = game.heat > 93 ? rand(0.5, 0.8) : rand(2.6, 3.8); aiState.stats.burstVolleys++;
-      }
-    } else {
-      autoState.wantFire = true;   // 자동사격: 정렬되면 연속 사격 (94% 과열 임계에서 멈춤)
-    }
+    autoState.wantFire = true;   // 자동사격: 정렬되면 연속 사격 (97% 과열 임계에서 멈춤)
   }
 
   function updateAutoSystems(dt) {
     autoState.wantFire = false;
     if (state !== 'playing' || nuke.active) { autoState.target = null; autoState.steering = false; autoState.aligned = false; return; }
-    if (!(aiPlayOn || autoFireOn)) { autoState.heatHold = false; autoState.target = null; autoState.targetTy = null; autoState.steering = false; return; }
-    // v4: 0.35초마다 최밀집 전선(핫 클러스터) 갱신 — 자동사격·AI 타깃팅이 이 방향으로 쓸어 쏜다
-    aiState.hotT -= dt;
-    if (aiState.hotT <= 0) { aiState.hotT = 0.35; aiState.hot = findDensestCluster(20, 185); }
+    if (!autoFireOn) { autoState.heatHold = false; autoState.target = null; autoState.targetTy = null; autoState.steering = false; return; }
+    // v4: 0.35초마다 최밀집 전선(핫 클러스터) 갱신 — 자동사격 타깃팅이 이 방향으로 쓸어 쏜다
+    autoState.hotT -= dt;
+    if (autoState.hotT <= 0) { autoState.hotT = 0.35; autoState.hot = findDensestCluster(20, 185); }
     // 과열 임계 히스테리시스: 97% 이상 → 냉각 대기, 60% 이하 → 재개 (v4.2 상향)
     if (autoState.heatHold) { if (game.heat <= AUTO_HEAT_RESUME) autoState.heatHold = false; }
     else if (game.heat >= AUTO_HEAT_CAP) autoState.heatHold = true;
-    if (aiPlayOn) {
-      updateAiCommander(dt);
-      if (aiState.bursting) aiState.burstT -= dt; else aiState.restT -= dt;
-    }
     updateAutoGunner(dt);
   }
-
   // ───────────────────────── camera ─────────────────────────
   function lookQuat(ex, ey, ez, tx, ty, tz, out) {
     tmpM3.lookAt(tmpV.set(ex, ey, ez), tmpV2.set(tx, ty, tz), UP);
@@ -3066,8 +2984,8 @@
     shakeR = Math.sin(wsTime * 41.7 + 0.7) * sh * 0.035;
     shakePx = Math.sin(wsTime * 61.1) * sh * 0.25;
 
-    // aim smoothing (fp · 또는 지휘 뷰에서도 AI가 거너를 조준할 수 있게)
-    if (state === 'playing' && (mode === 'fp' || aiPlayOn) && !(nuke.active && nuke.phase === 1)) {
+    // aim smoothing (1인칭)
+    if (state === 'playing' && mode === 'fp' && !(nuke.active && nuke.phase === 1)) {
       const k = 1 - Math.exp(-dt * 22);
       aim.yaw += (aim.tyaw - aim.yaw) * k;
       aim.pitch += (aim.tpitch - aim.pitch) * k;
@@ -3180,7 +3098,6 @@
     else if (nuke.active) stat = '☢ 핵폭격 ' + game.nukeUses + '호 — 전선 소멸';
     else if (game.overheated) stat = '총열 과열 — 냉각 대기';
     else if (game.reloading) stat = '탄띠 교체 중…';
-    else if (mode === 'fp' && aiPlayOn) stat = autoState.heatHold ? '🤖 AI 사격 통제 — 총열 냉각 대기' : '🤖 AI 사격 통제 — ' + (autoState.target ? '목표 조준·점사' : '목표 탐색');
     else if (mode === 'fp' && autoFireOn) stat = autoState.heatHold ? '🎯 자동사격 — 과열 방지 냉각' : '🎯 자동사격 ON — ' + (autoState.target ? '목표 추적·사격' : '목표 탐색');
     else if (game.heat > 75) stat = '과열 주의 — 단발/냉각';
     else stat = curW().full + ' — ' + (mode === 'cmd' ? '안전' : '사격 대기');
@@ -3477,9 +3394,9 @@
     pending.length = 0;
     smokeP.clear(); fireP.clear(); flashS.clear(); fireS.clear(); smokeS.clear(); tracers.clear(); rings.clear(); casings.clear();
     Object.assign(game, {
-      wave: 0, waveActive: false, queue: [], spawnT: 0, waveKills: 0, waveTotal: 0,
-      waveRate: 2, waveSp: 1, hpMul: 1, waveFinal: false, interT: 0, interNext: 1,
-      defense: 100, points: 80, gauge: 0, nukeUnlocked: false, nukeUsed: false, nukeUses: 0, navalCd: 0,
+      wave: 0, waveActive: false, queue: [], spawnT: 0, waveKills: 0, waveTotal: 0, waveCount: 0,
+      waveRate: 2, waveSp: 1, hpMul: 1, dmgMul: diffCfg().dmg, waveFinal: false, interT: 0, interNext: 1,
+      defense: 100, points: diffCfg().startPoints, gauge: 0, nukeUnlocked: false, nukeUsed: false, nukeUses: 0, navalCd: 0,
       kills: 0, score: 0, time: 0, shots: 0, hits: 0, carpetT: 0,
       heat: 0, ammo: WEAPONS.m1919.ammoMax, overheated: false, reloading: false, reloadT: 0,
       firing: false, fireAcc: 0, armed: null,
@@ -3496,11 +3413,7 @@
     recoilP = 0; recoilY = 0; gunKick = 0; trauma = 0; blastI = 0; blastLight.intensity = 0;
     // v3/v4 상태 초기화 (토글 자체는 유지)
     carpetAim.active = false; carpetAim.stage = 0; carpetAim.dragging = false; carpetAim.len = CARPET_LEN_DEF; carpetAim.wid = CARPET_WID_DEF;
-    autoState.wantFire = false; autoState.target = null; autoState.targetTy = null; autoState.aligned = false; autoState.heatHold = false; autoState.steering = false; autoState.lastManualAim = -99;
-    aiState.thinkT = 0.8; aiState.rtsT = 0.6; aiState.burstT = 0; aiState.restT = 0; aiState.bursting = true; aiState.hot = null; aiState.hotT = 0;
-    aiState.lastSupportT = -99; aiState.lastBuildT = -99; aiState.lastRtsTry = -99; aiState.lastRtsAt = -99; aiState.lastNukeTryT = -99;
-    aiState.lastAction = ''; aiState.lastActionAt = -99;
-    aiState.stats = { supportUses: 0, buildUses: 0, rtsOrders: 0, nukeUses: 0, burstVolleys: 0, nukeSkips: 0 };
+    autoState.wantFire = false; autoState.target = null; autoState.targetTy = null; autoState.aligned = false; autoState.heatHold = false; autoState.steering = false; autoState.lastManualAim = -99; autoState.hot = null; autoState.hotT = 0;
     game.carpetLast = null;
     sceneDark = 0; sceneDarkT = 0; hemiFlash = 0; ashT = 0;
     cmd.px = 0; cmd.pz = -14; cmd.zoom = 1; cmd.hover = null; cmd.touched = false;
@@ -3518,9 +3431,22 @@
     deployStart();
     updateAllies(0.001);
     updateAutoUI();
+    updateDiffUI();
     updateHud();
     updateLayoutVars();
     updateTitleBest();
+  }
+
+  // v4.3: 모달에서 난이도를 고른 뒤 바로 다시 시작
+  function restartRun() {
+    hideModal();
+    resetRun();
+    state = 'playing';
+    el.title.classList.add('hidden');
+    el.hud.classList.remove('hidden');
+    updateLayoutVars();
+    beginCamMix(0.1);
+    startWave(1);
   }
 
   function startGame() {
@@ -3552,7 +3478,9 @@
     showModal({
       title: '⏸ 일시정지',
       sub: '제 ' + game.wave + '웨이브 · 격파 ' + game.kills.toLocaleString() + ' · 점수 ' + Math.floor(game.score).toLocaleString(),
+      diffPicker: true,
       stats: [
+        ['난이도', diffCfg().name],
         ['도달 웨이브', (infinite ? '무한 ' : '') + game.wave + (infinite ? '' : ' / 8')],
         ['방어선', game.breached ? '붕괴' : Math.ceil(game.defense) + '%'],
         ['아군 생존', (alliesAliveCount() + livingTanks()) + '명'],
@@ -3560,11 +3488,11 @@
         ['지원 포인트', Math.floor(game.points) + 'p'],
         ['격파', game.kills.toLocaleString() + '명'],
         ['점수', Math.floor(game.score).toLocaleString()],
-        ['조작', isTouch ? '드래그 조준 · FIRE 연사 · 🔭 조준경 · 지휘 버튼' : '마우스 조준 · 클릭/스페이스 사격 · Z/우클릭 조준경 · V 지휘']
+        ['최고 기록', bestText(difficulty)]
       ],
       buttons: [
         { label: '▶ 계속', cls: 'primary', fn: resumeGame },
-        { label: '🔄 다시 시작', fn: function () { hideModal(); resetRun(); state = 'playing'; el.title.classList.add('hidden'); el.hud.classList.remove('hidden'); beginCamMix(0.1); startWave(1); } },
+        { label: '🔄 다시 시작', restart: true, fn: restartRun },
         { label: '🏠 타이틀', fn: toTitle }
       ]
     });
@@ -3576,18 +3504,21 @@
     saveBest(); A.victory();
     showModal({
       title: byNuke ? '☢ 전쟁을 끝냈다' : '🏆 전선을 지켜냈다',
-      sub: byNuke ? '핵폭격 — 통곡의 전선이 재가 되었다' : '최종 웨이브를 막아냈다 — 제7방어선 사수 성공',
+      sub: byNuke ? '핵폭격 — 통곡의 전선이 재가 되었다' : '최종 웨이브를 막아냈다 — 제7방어선 사수 성공 (' + diffCfg().name + ' 난이도)',
+      diffPicker: true,
       stats: [
+        ['난이도', diffCfg().name],
         ['도달 웨이브', (infinite ? '무한 웨이브 ' : '') + game.wave + (infinite ? '' : ' / 8')],
         ['격파', game.kills.toLocaleString() + '명'],
         ['점수', Math.floor(game.score).toLocaleString() + '점'],
         ['플레이 시간', fmtTime(game.time)],
         ['방어선 잔존', game.breached ? '붕괴' : Math.max(0, Math.ceil(game.defense)) + '%'],
-        ['아군 생존', (alliesAliveCount() + livingTanks()) + '명']
+        ['아군 생존', (alliesAliveCount() + livingTanks()) + '명'],
+        ['최고 기록', bestText(difficulty)]
       ],
       buttons: [
         { label: '♾ 무한모드 계속', cls: 'primary', fn: continueInfinite },
-        { label: '🔄 다시 시작', fn: function () { hideModal(); resetRun(); state = 'playing'; el.title.classList.add('hidden'); el.hud.classList.remove('hidden'); beginCamMix(0.1); startWave(1); } },
+        { label: '🔄 다시 시작', restart: true, fn: restartRun },
         { label: '🏠 타이틀', fn: toTitle }
       ]
     });
@@ -3612,17 +3543,20 @@
     fxExplosion(p.x + rand(-6, 6), p.z + rand(-2, 2), 'bomb');
     showModal({
       title: '💀 전군 전멸',
-      sub: '고대 대군이 아군 전력을 모두 섬멸했다 — 제 ' + game.wave + '웨이브에서 패배',
+      sub: '고대 대군이 아군 전력을 모두 섬멸했다 — ' + diffCfg().name + ' 난이도 제 ' + game.wave + '웨이브에서 패배',
+      diffPicker: true,
       stats: [
+        ['난이도', diffCfg().name],
         ['도달 웨이브', (infinite ? '무한 ' : '') + game.wave + (infinite ? '' : ' / 8')],
         ['격파', game.kills.toLocaleString() + '명'],
         ['점수', Math.floor(game.score).toLocaleString() + '점'],
         ['플레이 시간', fmtTime(game.time)],
         ['아군 전사', game.alliesLost.toLocaleString() + '명'],
-        ['방어선', game.breached ? '붕괴' : Math.max(0, Math.ceil(game.defense)) + '%']
+        ['방어선', game.breached ? '붕괴' : Math.max(0, Math.ceil(game.defense)) + '%'],
+        ['최고 기록', bestText(difficulty)]
       ],
       buttons: [
-        { label: '🔄 다시 시작', cls: 'primary', fn: function () { hideModal(); resetRun(); state = 'playing'; el.title.classList.add('hidden'); el.hud.classList.remove('hidden'); beginCamMix(0.1); startWave(1); } },
+        { label: '🔄 다시 시작', cls: 'primary', restart: true, fn: restartRun },
         { label: '🏠 타이틀', fn: toTitle }
       ]
     });
@@ -3914,7 +3848,6 @@
     }
     if (e.repeat) return;
     if (k === 'f') { toggleAutoFire(); return; }
-    if (k === 'g') { toggleAiPlay(); return; }
     if (k === 't') { toggleGameSpeed(); return; }
     if (k === 'v') { toggleView(); return; }
     if (k === 'z') { cycleZoom(); return; }
@@ -3965,9 +3898,10 @@
     if (soundHoldFired) { soundHoldFired = false; return; }
     toggleSound();
   });
-  // v3: 자동사격 · AI 플레이 토글
+  // v3: 자동사격 토글 (v4.3: AI 플레이 버튼·단축키 제거)
   if (el.btnAuto) el.btnAuto.addEventListener('click', (e) => { e.preventDefault(); el.btnAuto.blur(); toggleAutoFire(); });
-  if (el.btnAi) el.btnAi.addEventListener('click', (e) => { e.preventDefault(); el.btnAi.blur(); toggleAiPlay(); });
+  // v4.3: 타이틀 난이도 4단계 선택 버튼
+  diffBtns.forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); b.blur(); setDifficulty(b.dataset.diff); }));
   // v4.1: 융단폭격 간단 패널 — 폭 버튼 3개(14/26/40m) + [투하!] + [취소]만
   if (el.carpetPresets) el.carpetPresets.addEventListener('click', (e) => {
     const b = e.target.closest ? e.target.closest('[data-w]') : null;
@@ -4249,8 +4183,11 @@
     get alive() { return activeAlive; }, get fps() { return fpsAvg; }, get quality() { return qLevel; },
     get audioState() { return A.getState(); },
     get zoom() { return { step: zoom.step, target: zoom.target, cur: zoom.cur, fov: camera.fov }; },
-    get autofire() { return autoFireOn; }, get aiPlay() { return aiPlayOn; },
-    get auto() { return autoState; }, get ai() { return aiState; },
+    get autofire() { return autoFireOn; },
+    get auto() { return autoState; },
+    get difficulty() { return difficulty; },
+    get difficultyInfo() { return diffInfo(); },
+    get difficulties() { return DIFF_ORDER.map(function (id) { return Object.assign({}, DIFFS[id]); }); },
     get weapon() { return curWid; },
     get gameSpeed() { return gameSpeed; },
     get weapons() { return WEAPONS; },
@@ -4271,7 +4208,8 @@
         maxInfantry: MAX_INFANTRY, maxTanks: MAX_TANKS, ally: ALLY_TYPES,
         allyBlast: { mortar: MORTAR_DMG, tank: TANK_DMG, oldRifle: 8, oldMg: 6.5, oldMortar: 34, oldMortarShell: 42, oldTank: 75 },
         waves: WAVES.map(w => w.n), waveRates: WAVES.map(w => w.rate), waveSp: WAVES.map(w => w.sp),
-        hpMul: waveDef(game.wave || 1).hpMul, skills: Object.keys(BUILDS).map(k => [k, BUILDS[k].n, BUILDS[k].cost]),
+        hpMul: waveDef(game.wave || 1).hpMul * diffCfg().hp, skills: Object.keys(BUILDS).map(k => [k, BUILDS[k].n, BUILDS[k].cost]),
+        difficulty: diffInfo(), diffs: DIFF_ORDER.map(function (id) { return Object.assign({}, DIFFS[id]); }),
         types: types,
         mg: { dmg: MG_DMG, rate: MG_RATE, pierce: MG_PIERCE, falloff: MG_FALLOFF },
         weapons: WEAPON_ORDER.map(function (id) { const w = WEAPONS[id]; return { id: id, name: w.name, full: w.full, dmg: w.dmg, rate: w.rate, pierce: w.pierce, falloff: w.falloff, ammoMax: w.ammoMax, reloadT: w.reloadT, heatPerShot: w.heatPerShot, heatTime: Math.round((100 / (w.rate * w.heatPerShot)) * 100) / 100, coolRate: w.coolRate, overheatCoolRate: w.overheatCoolRate, resumeHeat: w.resumeHeat, audio: w.audio }; }),
@@ -4283,7 +4221,7 @@
         qcaps: QCFG.map(function (q) { return q.cap; }), activeCap: activeCap,
         maxEnemies: TYPE_KEYS.reduce(function (s, k) { return s + TYPES[k].cap; }, 0),
         nuke: { tDrop: NUKE_T_DROP, tBlast: NUKE_T_BLAST, tEnd: NUKE_T_END, fall: NUKE_FALL, oldFall: NUKE_OLD_FALL, oldBlast: 4.1, oldEnd: 4.1 + 9.2 },
-        speed: { steps: SPEED_STEPS.slice(), maxSubstep: SIM_MAX_STEP, maxSubsteps: SIM_MAX_SUBSTEPS, maxAdvance: SIM_MAX_ADVANCE, aiNukeSkipDrop: 0.8, aiNukeSkipAfterBlast: 1.5 }
+        speed: { steps: SPEED_STEPS.slice(), maxSubstep: SIM_MAX_STEP, maxSubsteps: SIM_MAX_SUBSTEPS, maxAdvance: SIM_MAX_ADVANCE }
       };
     },
     get carpet() { return carpetAim; },
@@ -4349,14 +4287,14 @@
       squadInfo: function () { return squads.map(s => ({ id: s.id, ty: s.ty, short: s.short, alive: squadAliveCount(s), max: squadMaxCount(s), hp: squadHpRatio(s), selected: s.selected, hold: s.hold, center: squadCenter(s), goal: s.goal, atk: s.atk, tankGoal: s.tank ? s.tank.goal : null })); },
       cmdMetrics: cmdMetrics, panByPixels: panByPixels, zoomCmdBy: zoomCmdBy,
       // v3 제어
-      toggleAutoFire: toggleAutoFire, toggleAiPlay: toggleAiPlay,
+      toggleAutoFire: toggleAutoFire,
+      setDifficulty: function (id) { return setDifficulty(id, true); },
       setWeapon: function (id) { if (typeof id === 'number') id = WEAPON_ORDER[id]; return setWeapon(id, true); },
       setSpeed: function (n) { setGameSpeed(n, true); return gameSpeed; },
       setHeat: function (v) { game.heat = clamp(v, 0, 100); if (v < 100) game.overheated = false; },
       setAmmo: function (v) { game.ammo = v; },
       fireCounts: function () { return A.getState().fireCounts; },
       setAutoFire: function (on) { setAutoFire(!!on, true); },
-      setAiPlay: function (on) { setAiPlay(!!on, true); },
       cancelSupportAim: cancelSupportAim, confirmCarpet: confirmCarpetAim,
       setCarpetLen: setCarpetLen, setCarpetWid: setCarpetWid,
       callCarpetAt: function (x, z, len, wid) { callCarpet(x, z, len, wid); },
