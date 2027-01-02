@@ -315,6 +315,7 @@
     confirmCb = onYes || null;
     UI._confirmPaused = !!(UI.inGame && G.phase === 'play' && !G.paused);
     if (UI._confirmPaused) G.paused = true;
+    if (UI._resetLook) UI._resetLook();
     $('#confirm-title').textContent = title || '확인';
     $('#confirm-msg').textContent = msg || '';
     $('#confirm-yes').textContent = okLabel || '확인';
@@ -327,6 +328,7 @@
     if (box) box.classList.add('hidden');
     confirmCb = null;
     if (UI._confirmPaused) { UI._confirmPaused = false; if (G.phase === 'play') G.paused = false; }
+    if (UI._resetLook) UI._resetLook();
   };
   UI.confirmOpen = function () {
     const box = $('#confirm-modal');
@@ -693,6 +695,7 @@
     $('#nv-count').textContent = '수첩 ' + (idx + 1) + ' / ' + WG.TOTAL_NOTES;
     UI._notePaused = (G.phase === 'play' && !G.paused);
     if (UI._notePaused) G.paused = true;
+    if (UI._resetLook) UI._resetLook();
     $('#noteview').classList.remove('hidden');
     WG.Audio.play('pickup', 0.5);
   };
@@ -813,7 +816,7 @@
     d.save();
     d.beginPath(); d.arc(cx, cy, Math.min(w, h) / 2 - 1, 0, 7); d.clip();
     d.translate(cx, cy);
-    d.rotate(pa);
+    d.rotate(-pa);   // 캔버스 회전은 시계 방향(+)이라 시점 회전(반시계+)과 부호를 맞춘다
     const px = G.player.x, pz = G.player.z;
     const R = Math.ceil((Math.min(w, h) / 2) / S) + 2;
     const c0 = Math.floor(px), r0 = Math.floor(pz);
@@ -927,7 +930,7 @@
         if (UI._exOpen && UI._exOpen()) { if (UI._exClose) UI._exClose(); return; }
         if (UI.confirmOpen && UI.confirmOpen()) { UI.closeConfirm(); return; }
         if (!$('#noteview').classList.contains('hidden')) { if (UI._closeNote) UI._closeNote(); return; }
-        if (!$('#journal').classList.contains('hidden')) { $('#journal').classList.add('hidden'); if (UI.inGame) G.paused = false; return; }
+        if (!$('#journal').classList.contains('hidden')) { $('#journal').classList.add('hidden'); if (UI.inGame) G.paused = false; if (UI._resetLook) UI._resetLook(); return; }
         if (!$('#chselect').classList.contains('hidden')) { $('#chselect').classList.add('hidden'); return; }
         if (UI.inGame) togglePause();
         return;
@@ -962,30 +965,38 @@
     });
 
     // ── 마우스: 포인터락 1인칭 + 클릭 공격/상호작용 ──
-    let dragging = false, lastX = 0, lastY = 0, moved = 0;
+    let dragging = false, lastX = 0, lastY = 0, moved = 0, lockSkip = 0;
     const isLocked = function () { return document.pointerLockElement === cvs3d; };
     cvs3d.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     cvs3d.addEventListener('mousedown', function (e) {
-      if (!UI.inGame || G.phase !== 'play' || e.button !== 0) return;
+      if (!UI.inGame || G.phase !== 'play' || G.paused || e.button !== 0) return;
       WG.Audio.unlock();
       const near = G.nearestInteract ? G.nearestInteract() : null;
       if (near && facing(near.x, near.z, 0.35)) { G.interact(); return; }
       if (isLocked()) { G.throwTalisman(); return; }
       try { if (cvs3d.requestPointerLock) cvs3d.requestPointerLock(); } catch (er) {}
       dragging = true; lastX = e.clientX; lastY = e.clientY; moved = 0;
+      lockSkip = 2;   // 락 진입 직후 발생하는 비정상 movement 폭주를 건너뛴다
     });
     window.addEventListener('mouseup', function () { dragging = false; });
     document.addEventListener('pointerlockchange', function () {
       const on = isLocked();
       document.body.classList.toggle('locked', on);
+      dragging = false;
+      lockSkip = on ? 2 : 0;
       if (on && UI.inGame) UI.toast('마우스 고정 시점 — WASD 이동 · 클릭 부적 · Esc 해제', 'note');
     });
     cvs3d.addEventListener('mousemove', function (e) {
-      if (!UI.inGame || G.phase !== 'play') return;
+      if (!UI.inGame || G.phase !== 'play' || G.paused) return;
       const s = 0.0030 * sens;
       if (isLocked()) {
-        G.player.a += e.movementX * s;
-        G.player.pitch = U.clamp(G.player.pitch - e.movementY * s * 0.82, -0.85, 0.85);
+        if (lockSkip > 0) { lockSkip--; return; }
+        const rawX = e.movementX || 0, rawY = e.movementY || 0;
+        // 락 전환·브라우저 글리치에서 오는 비정상 스파이크(한 이벤트에 400px 초과)는 버리고, 나머지는 140px로 제한
+        if (Math.abs(rawX) > 400 || Math.abs(rawY) > 400) return;
+        const mx = U.clamp(rawX, -140, 140), my = U.clamp(rawY, -140, 140);
+        G.player.a += mx * s;
+        G.player.pitch = U.clamp(G.player.pitch - my * s * 0.82, -0.85, 0.85);
       } else if (dragging) {
         moved += Math.abs(e.clientX - lastX) + Math.abs(e.clientY - lastY);
         G.player.a += (e.clientX - lastX) * s * 1.25;
@@ -1000,6 +1011,8 @@
 
     // ── 오른쪽 화면 드래그 시점 (멀티터치 분리) ──
     let lookId = null, lx = 0, ly = 0, lookMoved = 0, lookT0 = 0;
+    // 일시정지·쪽지·조사·수첩 등 모달을 열고 닫을 때 진행 중인 시점 드래그를 끊는다(재개 직후 튐 방지)
+    UI._resetLook = function () { lookId = null; dragging = false; lockSkip = 0; };
     const lookStart = function (e) {
       if (!UI.inGame || G.phase !== 'play' || G.paused) return;
       const list = e.changedTouches || [];
@@ -1015,16 +1028,19 @@
       }
     };
     const lookMove = function (e) {
-      if (lookId == null || !UI.inGame || G.phase !== 'play' || G.paused) return;
+      if (lookId == null || !UI.inGame || G.phase !== 'play') return;
       const list = e.changedTouches || [];
+      const paused = !!G.paused;
       for (let i = 0; i < list.length; i++) {
         const t = list[i];
         if (t.identifier !== lookId) continue;
+        // 일시정지 중에도 매 이벤트마다 기준점을 갱신해 두어야 재개 후 첫 이동에서 밀린 거리가 한꺼번에 튀지 않는다
+        if (paused) { lx = t.clientX; ly = t.clientY; continue; }
         const dx = t.clientX - lx, dy = t.clientY - ly;
         lx = t.clientX; ly = t.clientY;
         lookMoved += Math.abs(dx) + Math.abs(dy);
-        G.player.a += dx * 0.0040 * sens;
-        G.player.pitch = U.clamp(G.player.pitch - dy * 0.0030 * sens, -0.85, 0.85);
+        G.player.a += dx * 0.0044 * sens;
+        G.player.pitch = U.clamp(G.player.pitch - dy * 0.0032 * sens, -0.85, 0.85);
       }
       if (e.cancelable) e.preventDefault();
     };
@@ -1390,6 +1406,7 @@
     $('#btn-to-lobby').addEventListener('click', function () { G.paused = false; UI.toLobby(); });
     $('#btn-chapter-select').addEventListener('click', function () {
       G.paused = true;
+      if (UI._resetLook) UI._resetLook();
       openChapterSelect(function (ch) {
         $('#pause').classList.add('hidden');
         G.paused = false;
@@ -1405,13 +1422,14 @@
     const closeNote = function () {
       $('#noteview').classList.add('hidden');
       if (UI._notePaused) { UI._notePaused = false; G.paused = false; }
+      if (UI._resetLook) UI._resetLook();
     };
     $('#nv-close').addEventListener('click', closeNote);
     $('#noteview').addEventListener('click', function (e) { if (e.target.id === 'noteview') closeNote(); });
     UI._closeNote = closeNote;
-    $('#journal-close').addEventListener('click', function () { $('#journal').classList.add('hidden'); if (UI.inGame) G.paused = false; });
+    $('#journal-close').addEventListener('click', function () { $('#journal').classList.add('hidden'); if (UI.inGame) G.paused = false; if (UI._resetLook) UI._resetLook(); });
     $$('.jtab').forEach(function (b) { b.addEventListener('click', function () { $$('.jtab').forEach(function (x) { x.classList.toggle('on', x === b); }); renderJournal(b.dataset.jtab); }); });
-    $('#chselect-close').addEventListener('click', function () { $('#chselect').classList.add('hidden'); if (UI.inGame) { G.paused = false; $('#pause').classList.remove('hidden'); } });
+    $('#chselect-close').addEventListener('click', function () { $('#chselect').classList.add('hidden'); if (UI.inGame) { G.paused = false; $('#pause').classList.remove('hidden'); } if (UI._resetLook) UI._resetLook(); });
     $('#ch-free-toggle').addEventListener('change', function () { renderChList(); });
     $('#cs-skip').addEventListener('click', function (e) { e.stopPropagation(); if (UI._cutEnd) UI._cutEnd(); });
     $('#cutscene').addEventListener('click', function (e) {
@@ -1495,6 +1513,7 @@
     if (G.phase === 'dead' || G.phase === 'ending') return;
     const on = force == null ? !G.paused : force;
     G.paused = on;
+    if (UI._resetLook) UI._resetLook();
     $('#pause').classList.toggle('hidden', !on);
     if (on) {
       $('#set-quality').textContent = quality > 1.1 ? '높음' : (quality > 0.6 ? '보통' : '낮음');
@@ -1526,6 +1545,7 @@
   // ════════════════ 수첩 ════════════════
   function openJournal() {
     if (UI.inGame && G.phase === 'play') { G.paused = true; }
+    if (UI._resetLook) UI._resetLook();
     $('#journal').classList.remove('hidden');
     $$('.jtab').forEach(function (x, i) { x.classList.toggle('on', i === 0); });
     renderJournal('notes');

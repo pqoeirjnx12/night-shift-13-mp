@@ -3,16 +3,35 @@
   const WG = (window.WG = window.WG || {});
   const U = WG.U;
   const R = (WG.RC2D = {});
-  const C = U.CELL, WH = U.WALL_H, EH = U.EYE_H, FOV = Math.PI / 2.05;
+  const C = U.CELL, WH = U.WALL_H, EH = U.EYE_H;
+  // 3D 카메라(PerspectiveCamera 세로 72°)와 같은 세로 화각. 초점거리 F = (H*0.5)/tan(36°)를
+  // 가로/세로 모든 투영에 공통으로 써서 세로·가로 화면 모두 원근이 어긋나지 않게 한다.
+  const VFOV = 72 * Math.PI / 180;
+  const TAN_V = Math.tan(VFOV / 2);
 
   let cv = null, ctx = null, W = 960, H = 540;
   let zbuf = new Float32Array(1024);
   let dpr = 1;
+  let colDx = new Float32Array(1), colCos = new Float32Array(1), cols = 1, cw = 1;
   let parts = [], fogSheets = [];
   let noiseCanvas = null, grainCtx = null;
   let vignette = null;
 
-  R.version = 'rc2d-3';
+  R.version = 'rc2d-4';
+  // 화면 폭을 열(스트립)로 나누고, 각 열의 시선 이탈각 δ=atan((x-W/2)/F)와 어안 보정용 cosδ를 미리 계산해 둔다.
+  function layoutCols() {
+    const stripW = W > 760 ? 3 : 2;
+    cols = Math.max(1, Math.min(340, Math.ceil(W / stripW)));
+    cw = W / cols;
+    colDx = new Float32Array(cols);
+    colCos = new Float32Array(cols);
+    const F = (H * 0.5) / TAN_V, halfW = W * 0.5;
+    for (let i = 0; i < cols; i++) {
+      const dx = ((i + 0.5) * cw - halfW) / F;
+      colDx[i] = Math.atan(dx);
+      colCos[i] = 1 / Math.sqrt(1 + dx * dx);
+    }
+  }
   R.init = function (canvas) {
     cv = canvas;
     ctx = cv.getContext('2d');
@@ -27,6 +46,7 @@
     cv.width = Math.floor(W * dpr); cv.height = Math.floor(H * dpr);
     cv.style.width = W + 'px'; cv.style.height = H + 'px';
     zbuf = new Float32Array(Math.ceil(W));
+    layoutCols();
     if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     noiseCanvas = document.createElement('canvas'); noiseCanvas.width = 96; noiseCanvas.height = 96;
     grainCtx = noiseCanvas.getContext('2d');
@@ -42,8 +62,9 @@
   R.project = function (x, z, y) {
     const G = WG.G;
     if (!G || !G.player) return null;
-    const camA = G.player.a, horizon = H * 0.5 - (G.player.pitch || 0) * H * 0.9, scale = (H * 0.5) / Math.tan(FOV / 2);
-    return project(x, z, y == null ? 1.9 : y, G.player.x, G.player.z, camA, horizon, scale);
+    const pitch = G.player.pitch || 0;
+    const F = (H * 0.5) / TAN_V;
+    return project(x, z, y == null ? 1.9 : y, G.player.x, G.player.z, G.player.a, F, Math.cos(pitch), Math.sin(pitch));
   };
 
   function castRay(G, ang) {
@@ -132,17 +153,21 @@
     return out;
   }
 
-  // 월드 좌표 → 화면 좌표 (수면 파문·인장·경고등 투사용)
-  function project(x, z, y, camX, camZ, camA, horizon, scale) {
+  // 월드 좌표 → 화면 좌표 (핀홀 투영: 초점 F·피치(cp/sp)까지 3D 카메라와 동일)
+  function project(x, z, y, camX, camZ, camA, F, cp, sp) {
     const dx = x - camX, dz = z - camZ;
     const rel = Math.atan2(dx, -dz) - camA;
     const d = Math.hypot(dx, dz);
     if (d < 0.15) return null;
     const depth = d * Math.cos(rel) * C;
     if (depth < 0.12) return null;
+    const X = d * Math.sin(rel) * C;
+    const vy = (y || 0) - EH;
+    let zc = depth * cp + vy * sp;
+    if (zc < 0.1) zc = 0.1;
     return {
-      sx: W / 2 + Math.tan(rel) / Math.tan(FOV / 2) * (W / 2),
-      sy: horizon - ((y || 0) - EH) * scale / depth,
+      sx: W * 0.5 + F * X / zc,
+      sy: H * 0.5 - F * (vy * cp - depth * sp) / zc,
       depth: depth, rel: rel,
       k: Math.min(1, Math.max(0.05, 1.15 - depth * 0.05)),
     };
@@ -160,7 +185,9 @@
     const camX = play ? G.player.x : (def.spawn ? def.spawn.x : 1.5);
     const camZ = play ? G.player.z : (def.spawn ? def.spawn.z : 1.5);
     const pitch = play ? (G.player.pitch || 0) : 0;
-    const horizon = H * 0.5 - pitch * H * 0.9;
+    const F = (H * 0.5) / TAN_V, halfH = H * 0.5;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const horizon = halfH + F * Math.tan(pitch);   // 위를 보면(피치 +) 지평선이 아래로 내려온다
 
     // ── 천장/하늘 ──
     if (def.style.ceil == null) {
@@ -211,9 +238,9 @@
     ctx.fillStyle = fg; ctx.fillRect(0, horizon, W, H - horizon);
     // 바닥 타일 원근선
     ctx.strokeStyle = 'rgba(0,0,0,0.16)'; ctx.lineWidth = 1;
-    for (let i = -6; i < 14; i++) {
-      const a = camA + (i / 8) * (FOV / 2);
-      const ex = W / 2 + Math.tan(a - camA) / Math.tan(FOV / 2) * (W / 2);
+    const halfHF = Math.atan((W * 0.5) / F);
+    for (let i = -8; i <= 8; i++) {
+      const ex = W / 2 + Math.tan((i / 8) * halfHF) * F;
       ctx.beginPath(); ctx.moveTo(W / 2, horizon); ctx.lineTo(ex, H); ctx.stroke();
     }
     for (let k = 0; k < 8; k++) {
@@ -227,7 +254,7 @@
     if (G.ch === 6 && play) {
       const P = WG.POOL6 || { x0: 9, x1: 22, z0: 5, z1: 18 };
       const corners = [[P.x0, P.z0], [P.x1, P.z0], [P.x0, P.z1], [P.x1, P.z1]];
-      const pr = corners.map(function (c) { return project(c[0], c[1], 0.24, camX, camZ, camA, horizon, scale); });
+      const pr = corners.map(function (c) { return project(c[0], c[1], 0.24, camX, camZ, camA, F, cp, sp); });
       if (pr[0] && pr[1] && pr[2] && pr[3]) {
         ctx.save();
         ctx.beginPath();
@@ -267,24 +294,26 @@
     }
 
     // ── 벽 레이캐스팅 (실제 벽 텍스처 스트립 + 거리/손전등 셰이딩) ──
-    const stripW = W > 760 ? 3 : 2;
-    const cols = Math.min(340, Math.ceil(W / stripW));
-    const cw = W / cols;
     const wc = wallColor(def);
     const flashOn = (G.flashOn !== false) && play;
     const flick = G.fx && G.fx.flashFlicker != null ? G.fx.flashFlicker : 1;
-    const scale = (H * 0.5) / Math.tan(FOV / 2);
     const isRed = (def.ch === 5 || def.ch === 3);
     const wallImg = wallCanvas(def);
     const iw = wallImg.width, ih = wallImg.height;
     const tintCol = isRed ? 'rgba(90,10,18,' : (def.ch === 4 ? 'rgba(70,40,120,' : (def.ch === 2 ? 'rgba(8,40,26,' : 'rgba(8,14,20,'));
+    const vTopW = WH - EH, vBotW = -EH, vDoorW = 2.12 - EH;
     for (let i = 0; i < cols; i++) {
-      const a = camA - FOV / 2 + ((i + 0.5) / cols) * FOV;
+      const delta = colDx[i];
+      const a = camA + delta;
       const r = castRay({ mapArr: G.mapArr, player: { x: camX, z: camZ }, doors: G.doors }, a);
-      const d = Math.max(0.05, r.dist * C);
+      // 어안 보정: 광선 거리(유클리드) × cosδ = 카메라 평면까지의 수직 깊이
+      const d = Math.max(0.05, r.dist * C * colCos[i]);
       zbuf[i] = d;
-      const yTop = horizon + (EH - WH) * scale / d;
-      const yBot = horizon + EH * scale / d;
+      // 벽 상·하단을 피치까지 반영한 핀홀 투영으로 구한다
+      let zT = d * cp + vTopW * sp; if (zT < 0.05) zT = 0.05;
+      let zB = d * cp + vBotW * sp; if (zB < 0.05) zB = 0.05;
+      const yTop = Math.max(-4 * H, halfH - F * ((vTopW * cp - d * sp) / zT));
+      const yBot = Math.min(5 * H, halfH - F * ((vBotW * cp - d * sp) / zB));
       const hgt = Math.max(1, yBot - yTop);
       let k = U.clamp(1.18 - d * (def.style.ceil ? 0.062 : 0.03), 0.06, 1.0);
       if (r.side === 1) k *= 0.84;
@@ -299,7 +328,8 @@
       if (r.door) {
         // 문은 텍스처 대신 나무 판으로
         const frac = r.side === 0 ? (r.hz - Math.floor(r.hz)) : (r.hx - Math.floor(r.hx));
-        const doorTop = horizon + (EH - 2.12) * scale / d;
+        let zD = d * cp + vDoorW * sp; if (zD < 0.05) zD = 0.05;
+        const doorTop = halfH - F * ((vDoorW * cp - d * sp) / zD);
         const ph = Math.max(1, yBot - doorTop);
         const edge = (frac < 0.05 || frac > 0.95);
         const woodBase = edge ? 0x2a1c10 : 0x6a4a2c;
@@ -335,7 +365,7 @@
         // 벽 하단 어두운 접지 (걸레받이 그림자)
         if (d < 9) {
           ctx.fillStyle = 'rgba(0,0,0,' + (0.3 * (1 - d / 9)).toFixed(3) + ')';
-          ctx.fillRect(x0, yBot - Math.max(1, scale * 0.1 / d), cw + 1.2, Math.max(1, scale * 0.1 / d));
+          ctx.fillRect(x0, yBot - Math.max(1, F * 0.1 / d), cw + 1.2, Math.max(1, F * 0.1 / d));
         }
       }
       // 발광 악센트
@@ -349,9 +379,9 @@
     if (def.lights && play) {
       for (let li = 0; li < def.lights.length; li++) {
         const L = def.lights[li];
-        const pr = project(L.x, L.z, L.y, camX, camZ, camA, horizon, scale);
+        const pr = project(L.x, L.z, L.y, camX, camZ, camA, F, cp, sp);
         if (!pr || pr.depth > 14) continue;
-        const rr = (L.d || 6) * C * scale / pr.depth * 0.55;
+        const rr = (L.d || 6) * C * F / pr.depth * 0.55;
         const cc = L.color;
         const rgb = ((cc >> 16) & 255) + ',' + ((cc >> 8) & 255) + ',' + (cc & 255);
         const fl2 = 0.8 + 0.2 * Math.sin(t * 9 + li * 2.3) + (L.flick ? Math.sin(t * 23 + li) * 0.12 : 0);
@@ -378,7 +408,7 @@
         const ph = (t * 0.13 + i * 0.37) % 1;
         const ang = (Math.sin(i * 12.9) * 0.5) + Math.sin(t * 0.3 + i) * 0.06;
         const dd = 0.6 + ph * 6.5;
-        const sx2 = W / 2 + Math.tan(ang) / Math.tan(FOV / 2) * (W / 2);
+        const sx2 = W / 2 + Math.tan(ang) * F;
         const sy2 = horizon + Math.sin(t * 0.5 + i * 1.7) * 8 + (dd * 12);
         const a2 = Math.max(0, 0.5 - dd * 0.06) * (0.4 + 0.6 * Math.abs(Math.sin(t + i)));
         ctx.fillStyle = 'rgba(255,240,210,' + a2.toFixed(3) + ')';
@@ -405,20 +435,25 @@
       let rel = s.ang - camA;
       while (rel > Math.PI) rel -= Math.PI * 2;
       while (rel < -Math.PI) rel += Math.PI * 2;
-      if (Math.abs(rel) > FOV / 2 + 0.35) continue;
+      if (Math.abs(rel) > halfHF + 0.35) continue;
       if (s.kind === 'ally' && s.dist < 0.65) continue;   // 카메라 코앞 동료는 화면을 가리지 않게 잠시 숨김
       const depth = s.dist * Math.cos(rel) * C;
       if (depth < 0.12) continue;
-      const scr = W / 2 + Math.tan(rel) / Math.tan(FOV / 2) * (W / 2);
-      const scale = (H * 0.5) / Math.tan(FOV / 2);
-      const sh2 = (s.h * scale) / depth;
-      const groundY = horizon + ((EH - (s.y || 0)) * scale) / depth;
-      const topY = groundY - sh2;
+      // 스프라이트도 벽과 같은 초점 F·피치 투영을 써서 가장자리에서도 벽과 어긋나지 않는다
+      const baseY = s.y || 0, topWorldY = baseY + (s.h || 0.5);
+      const vyMid = (baseY + topWorldY) * 0.5 - EH;
+      let zMid = depth * cp + vyMid * sp; if (zMid < 0.1) zMid = 0.1;
+      const scr = W * 0.5 + F * (s.dist * Math.sin(rel) * C) / zMid;
+      let zT = depth * cp + (topWorldY - EH) * sp; if (zT < 0.06) zT = 0.06;
+      let zB = depth * cp + (baseY - EH) * sp; if (zB < 0.06) zB = 0.06;
+      const topY = Math.max(-4 * H, halfH - F * (((topWorldY - EH) * cp - depth * sp) / zT));
+      const botY = Math.min(5 * H, halfH - F * (((baseY - EH) * cp - depth * sp) / zB));
+      const sh2 = Math.max(1, botY - topY);
       const colAt = U.clamp(Math.floor((scr / W) * cols), 0, cols - 1);
       const vis = zbuf[colAt] == null ? 1 : (depth <= zbuf[colAt] + 0.22 ? 1 : 0);
       if (!vis) continue;
       const fogA = U.clamp(1 - Math.exp(-depth * (p.fogD * 12)), 0, 0.9);
-      if (s.kind === 'item') drawItemSprite(ctx, scr, groundY - sh2 * 0.5, sh2, s, t, fogA);
+      if (s.kind === 'item') drawItemSprite(ctx, scr, (topY + botY) * 0.5, sh2, s, t, fogA);
       else if (s.kind === 'enemy') drawEnemySprite(ctx, scr, topY, sh2, s, t, fogA, depth);
       else if (s.kind === 'ally') {
         if (depth < 0.85) continue;   // 카메라 코앞 동료는 화면을 가리지 않게 잠시 숨김
@@ -437,9 +472,9 @@
         if (e.state !== 'dash' && e.state !== 'gaze') continue;
         for (let g2 = 1; g2 <= 2; g2++) {
           const bx = e.x - Math.sin(e.dir || 0) * g2 * 0.55, bz = e.z + Math.cos(e.dir || 0) * g2 * 0.55;
-          const pr = project(bx, bz, 0, camX, camZ, camA, horizon, scale);
+          const pr = project(bx, bz, 0, camX, camZ, camA, F, cp, sp);
           if (!pr || pr.depth < 0.3) continue;
-          const hh = (2.9 * scale) / pr.depth;
+          const hh = (2.9 * F) / pr.depth;
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
           ctx.globalAlpha = 0.2 / g2;
@@ -454,7 +489,7 @@
     // ── 수달귀 잠수 거품 ──
     if (G.ch === 6 && G.boss6 && !G.boss6.dead && G.boss6.submerged) {
       const b = G.boss6;
-      const pr = project(b.x, b.z, 0.28, camX, camZ, camA, horizon, scale);
+      const pr = project(b.x, b.z, 0.28, camX, camZ, camA, F, cp, sp);
       if (pr) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
@@ -478,9 +513,9 @@
     // ── 경고 범위 (보스 패턴 텔레그래프) — 바닥에 투사 ──
     if (G.warn && G.warn.t > 0) {
       const w = G.warn;
-      const pr = project(w.x, w.z, 0.02, camX, camZ, camA, horizon, scale);
+      const pr = project(w.x, w.z, 0.02, camX, camZ, camA, F, cp, sp);
       if (pr) {
-        const rr = ((w.r || 1.2) * C * scale) / pr.depth;
+        const rr = ((w.r || 1.2) * C * F) / pr.depth;
         const col = w.color || 0xff3030;
         const rgb = ((col >> 16) & 255) + ',' + ((col >> 8) & 255) + ',' + (col & 255);
         ctx.save();
@@ -500,9 +535,9 @@
         const f = G.sealFx[i];
         const k = Math.max(0, 1 - f.t / 0.5);
         if (k <= 0) continue;
-        const pr = project(f.x, f.z, f.y || 1.2, camX, camZ, camA, horizon, scale);
+        const pr = project(f.x, f.z, f.y || 1.2, camX, camZ, camA, F, cp, sp);
         if (!pr) continue;
-        const size = (0.9 * scale) / pr.depth * (0.7 + (1 - k) * 1.6);
+        const size = (0.9 * F) / pr.depth * (0.7 + (1 - k) * 1.6);
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = k;

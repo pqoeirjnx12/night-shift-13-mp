@@ -447,6 +447,7 @@
     } catch (e) { art.innerHTML = ''; }
     $('#examine').classList.remove('hidden');
     G.paused = true;
+    if (WG.UI && WG.UI._resetLook) WG.UI._resetLook();
     WG.Audio.play(a.state === 'found' ? 'static' : 'gaze', 0.5);
   }
   HX.closeExamine = function (silent) {
@@ -455,6 +456,7 @@
     HX.exam = null;
     const G = WG.G;
     if (G && G.phase === 'play') G.paused = false;
+    if (WG.UI && WG.UI._resetLook) WG.UI._resetLook();
     void silent;
   };
   function fixAnomaly(a) {
@@ -735,7 +737,7 @@
       const ang = Math.abs(U.angDiff(Math.atan2(a.x - G.player.x, -(a.z - G.player.z)), G.player.a));
       if (ang > 1.05) continue;
       const c = HX.texCanvas(a);
-      const scale = (H * 0.5) / Math.tan(Math.PI / 2.05 / 2);
+      const scale = (H * 0.5) / Math.tan(36 * Math.PI / 180);   // rc2d와 같은 세로 72° 초점
       const szW = Math.max(8, (a.w || a.big || 2) * scale / pr.depth);
       const szH = Math.max(6, (a.h || a.big || 2) * scale / pr.depth);
       const sz = Math.max(szW, szH);

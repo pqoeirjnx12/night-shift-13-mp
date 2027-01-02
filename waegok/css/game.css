@@ -300,7 +300,7 @@ body.touch #crosshair { display: none; }
 .touch-only { }
 #touch { position: absolute; inset: 0; pointer-events: none; z-index: 7; }
 /* 왼쪽 절반 어디든 터치하면 그 자리에 생기는 플로팅 조이스틱 */
-#joyzone { position: absolute; left: 0; bottom: 0; width: 54%; height: 82%; pointer-events: auto; touch-action: none; }
+#joyzone { position: absolute; left: 0; bottom: 0; width: 46%; height: 82%; pointer-events: auto; touch-action: none; }
 #joy-guide {
   position: absolute; left: calc(var(--sal) + 104px); bottom: calc(var(--sab) + 150px);
   width: 128px; height: 128px; margin: 0 0 -64px -64px; border-radius: 50%;
@@ -713,7 +713,7 @@ body.touch #crosshair { display: none; }
   #hint-pc, #hint-touch { display: none; }
   #minimap-wrap { width: 74px; height: 74px; bottom: calc(var(--sab) + 106px); }
   #tbtns { right: calc(var(--sar) + 12px); bottom: calc(var(--sab) + 16px); }
-  #joyzone { width: 50%; height: 88%; }
+  #joyzone { width: 46%; height: 88%; }
   body.touch #hp-row { bottom: calc(var(--sab) + 118px); left: calc(var(--sal) + 14px); }
   body.touch .gauges { bottom: calc(var(--sab) + 96px); width: 104px; left: calc(var(--sal) + 14px); }
   body.touch #prompt { bottom: calc(var(--sab) + 92px); }
